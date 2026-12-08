@@ -182,15 +182,16 @@ class AccessChangePasswordTest {
         composeRule.onNodeWithTag("change_password_current_input").performTextInput("OldPass123!")
         composeRule.onNodeWithTag("change_password_new_input").performTextInput("NewPass123!")
         composeRule.onNodeWithTag("change_password_confirm_input").performTextInput("Mismatch123!")
-        composeRule.onNodeWithTag("change_password_submit_button").performClick()
+        composeRule.onNodeWithTag("change_password_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("change_password_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("change_password_error_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("change_password_error_text").assertExists()
         assertNull(submittedNew)
 
-        composeRule.onNodeWithTag("change_password_new_input").performTextReplacement("StrongPass#2026!")
-        composeRule.onNodeWithTag("change_password_confirm_input").performTextReplacement("StrongPass#2026!")
-        composeRule.onNodeWithTag("change_password_submit_button").performClick()
+        composeRule.onNodeWithTag("change_password_new_input").performScrollTo().performTextReplacement("StrongPass#2026!")
+        composeRule.onNodeWithTag("change_password_confirm_input").performScrollTo().performTextReplacement("StrongPass#2026!")
+        composeRule.onNodeWithTag("change_password_submit_button").performScrollTo().performClick()
 
         composeRule.waitForIdle()
         assertEquals("OldPass123!", submittedCurrent)

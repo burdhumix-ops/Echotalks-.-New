@@ -90,6 +90,18 @@ class SupabaseBackendTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.Before
+    fun setUp() {
+        co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+    }
+
     @Test
     fun `supabase config rejects blank, placeholder, and service_role keys and exposes buildconfig fields`() {
         assertFalse(SupabaseConfig.isValidConfig("", ""))

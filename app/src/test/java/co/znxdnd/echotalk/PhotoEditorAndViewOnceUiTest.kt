@@ -32,6 +32,13 @@ class PhotoEditorAndViewOnceUiTest {
     @Before
     fun resetTheme() {
         ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
     }
 
     @Test

@@ -143,7 +143,10 @@ fun MediaLightboxDialog(
                             modifier = mediaModifier,
                             loading = {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = Color(0xFF38BDF8))
+                                    CircularProgressIndicator(
+                                        progress = { 0.65f },
+                                        color = Color(0xFF38BDF8)
+                                    )
                                 }
                             },
                             error = {

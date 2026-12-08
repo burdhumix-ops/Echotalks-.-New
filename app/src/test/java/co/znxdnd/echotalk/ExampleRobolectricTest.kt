@@ -859,6 +859,7 @@ class ExampleRobolectricTest {
     val slateScheme = ThemeManager.getColorScheme(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
     assertEquals(androidx.compose.ui.graphics.Color(0xFF38BDF8), slateScheme.primary)
     assertEquals(androidx.compose.ui.graphics.Color(0xFF0A0F18), slateScheme.background)
+    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
   }
 
   @Test

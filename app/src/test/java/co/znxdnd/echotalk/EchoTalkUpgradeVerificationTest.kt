@@ -37,11 +37,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.theme.ThemeManager
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -49,6 +54,18 @@ class EchoTalkUpgradeVerificationTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun setUp() {
+        ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        EchoAnimations.reduceMotionGlobal = true
+    }
+
+    @After
+    fun tearDown() {
+        ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        EchoAnimations.reduceMotionGlobal = false
+    }
 
     @Test
     fun `error classification distinguishes network timeouts from expired jwt and auth credentials`() {
