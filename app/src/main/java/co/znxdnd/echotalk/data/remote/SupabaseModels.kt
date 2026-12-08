@@ -619,6 +619,7 @@ object SupabaseMappers {
         }
         val createdMs = parseIsoMillis(createdAt) ?: System.currentTimeMillis()
         val expiresMs = parseIsoMillis(expiresAt) ?: (createdMs + 24 * 60 * 60 * 1000L)
+        val decodedMusic = co.znxdnd.echotalk.data.model.MusicTrackCodec.decode(stickerPackId)
         return ChatMessage(
             id = id ?: clientMsgId ?: "dm-$createdMs",
             sender = senderName,
@@ -629,7 +630,7 @@ object SupabaseMappers {
             viewed = viewed,
             isDoodle = messageType == "doodle",
             mediaUrl = if (safetyRemoved) null else mediaUrl,
-            isAudio = messageType == "audio",
+            isAudio = if (decodedMusic != null) false else messageType == "audio",
             audioDuration = audioDuration,
             audioWaveform = audioWaveform,
             isChallenge = messageType == "challenge" || challengeData != null,
@@ -651,7 +652,7 @@ object SupabaseMappers {
             reactions = reactions,
             isSticker = messageType == "sticker",
             isGif = messageType == "gif",
-                    stickerPackId = stickerPackId,
+            stickerPackId = stickerPackId,
             isForwarded = isForwarded,
             forwardedFrom = forwardedFrom,
             replyToId = replyToId,
@@ -661,7 +662,9 @@ object SupabaseMappers {
             expiresAtMillis = expiresMs,
             safetyCaseId = safetyCaseId,
             safetyBlurred = safetyBlurred && !safetyRemoved,
-            safetyRemoved = safetyRemoved
+            safetyRemoved = safetyRemoved,
+            isMusic = decodedMusic != null && !safetyRemoved,
+            musicTrack = if (safetyRemoved) null else decodedMusic
         )
     }
 

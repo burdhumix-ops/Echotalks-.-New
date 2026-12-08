@@ -407,6 +407,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(onboardingState, currentUser.id) {
+                co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().attachContext(
+                    context = this@MainActivity,
+                    currentUserIdProvider = {
+                        repository.resolveCanonicalAccountId() ?: repository.currentUser.value.id
+                    },
+                    currentUserNameProvider = { repository.currentUser.value.name },
+                    syncBroadcaster = { event -> repository.broadcastMusicSync(event) }
+                )
+            }
+
+            LaunchedEffect(callUiState.isIncomingVisible, callUiState.isModalVisible) {
+                if (callUiState.isIncomingVisible || callUiState.isModalVisible) {
+                    co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().onVoiceRecordingOrCallStarted()
+                }
+            }
+
             EchoTalkTheme(theme = activeTheme) {
                 val themeColors = ThemeManager.colors
                 SideEffect {
@@ -417,6 +434,9 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (themeColors.isAuroraPulse) {
                         AuroraPulseLivingBackground(modifier = Modifier.fillMaxSize())
+                    }
+                    if (onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
+                        EmbeddedYouTubeAudioHost()
                     }
                     when {
                         showUserGuideScreen -> {
@@ -874,6 +894,32 @@ class MainActivity : ComponentActivity() {
                                         onOpenStudio = { showCompanionStudio = true }
                                     )
                                 }
+
+                                val miniPlayerBottomPad = if (adaptiveLayout.navigationMode == AdaptiveNavigationMode.BOTTOM_BAR) {
+                                    floatingBarClearance + 6.dp
+                                } else {
+                                    14.dp + navBarBottomInset
+                                }
+                                FloatingMusicMiniPlayer(
+                                    visible = !isImmersive &&
+                                        !isKeyboardOpen &&
+                                        !hasBlockingOverlay &&
+                                        !isAppLocked,
+                                    onOpenConversation = { convOrPartnerId ->
+                                        if (!convOrPartnerId.isNullOrBlank()) {
+                                            val matchedPartner = users.firstOrNull {
+                                                it.id == convOrPartnerId || repository.resolveMusicSyncConversationId(it.id) == convOrPartnerId
+                                            }
+                                            if (matchedPartner != null) {
+                                                repository.setActivePartner(matchedPartner.id)
+                                            }
+                                        }
+                                        currentTab = NavTab.DMS
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = miniPlayerBottomPad)
+                                )
                             }
 
                 // Global Modals

@@ -175,6 +175,7 @@ fun DMsScreen(
     var showGamePicker by remember { mutableStateOf(false) }
     var sendErrorMessage by remember(activePartnerId) { mutableStateOf<String?>(null) }
     var showStickerDrawer by remember { mutableStateOf(false) }
+    var showMusicPickerDialog by remember { mutableStateOf(false) }
 
     val callController = remember { CallController.getInstance() }
 
@@ -486,6 +487,7 @@ fun DMsScreen(
             when {
                 selectedMessageForMenu != null -> selectedMessageForMenu = null
                 showStickerDrawer -> showStickerDrawer = false
+                showMusicPickerDialog -> showMusicPickerDialog = false
                 showGamePicker -> showGamePicker = false
                 showPhotoEditorDialog -> showPhotoEditorDialog = false
                 showDoodleDialog -> showDoodleDialog = false
@@ -1204,6 +1206,15 @@ fun DMsScreen(
                 }
             }
 
+            val dmSyncConvId = remember(activePartner.id, resolvedConversationId) {
+                resolvedConversationId.ifBlank { repository.resolveMusicSyncConversationId(activePartner.id) }
+            }
+            ListenTogetherBanner(
+                conversationId = dmSyncConvId,
+                partnerId = activePartner.id,
+                partnerName = activePartner.name
+            )
+
             // 1v1 Game Challenge Drawer
             AnimatedVisibility(visible = showGamePicker) {
                 var selectedPreset by remember { mutableStateOf(co.znxdnd.echotalk.data.remote.ChessTimeControlPreset.BLITZ_5_0) }
@@ -1568,7 +1579,10 @@ fun DMsScreen(
                                     },
                                     isFirstInGroup = item.isFirstInGroup,
                                     isLastInGroup = item.isLastInGroup,
-                                    showMetadata = item.isLastInGroup
+                                    showMetadata = item.isLastInGroup,
+                                    musicConversationId = dmSyncConvId,
+                                    musicPartnerId = activePartner.id,
+                                    musicPartnerName = activePartner.name
                                 )
                             }
                         }
@@ -1909,6 +1923,7 @@ fun DMsScreen(
                             Manifest.permission.RECORD_AUDIO
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
+                            co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().onVoiceRecordingOrCallStarted()
                             if (voiceRecorder.startRecording()) {
                                 isRecording = true
                                 EchoHapticManager.getInstance(context).performPixelClick(view)
@@ -1927,6 +1942,10 @@ fun DMsScreen(
                     if (next) {
                         SoundEffectManager.getInstance(context).playOpenDrawer()
                     }
+                },
+                onOpenMusicPicker = {
+                    showMusicPickerDialog = true
+                    SoundEffectManager.getInstance(context).playOpenDrawer()
                 },
                 isInputBlocked = isInputBlocked,
                 placeholder = if (editingMessage != null) "Edit message..." else "Message ${activePartner.name}...",
@@ -1985,6 +2004,30 @@ fun DMsScreen(
                         }
                     },
                     onDismiss = { showStickerDrawer = false }
+                )
+            }
+
+            if (showMusicPickerDialog) {
+                MusicPickerSheet(
+                    onDismiss = { showMusicPickerDialog = false },
+                    onTrackSelected = { track ->
+                        val (ok, err) = repository.sendDM(
+                            recipientId = activePartner.id,
+                            text = co.znxdnd.echotalk.data.model.MusicTrackCodec.toTransportText(track),
+                            mediaUrl = track.thumbnailUrl,
+                            audioDuration = track.formattedDuration(),
+                            isMusic = true,
+                            musicTrack = track
+                        )
+                        if (ok) {
+                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                            SoundEffectManager.getInstance(context).playSendMessage()
+                            sendErrorMessage = null
+                        } else {
+                            sendErrorMessage = err
+                            confirmationController.show(err ?: "Could not share track.")
+                        }
+                    }
                 )
             }
 

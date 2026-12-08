@@ -5,6 +5,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.GameChallengeData
+import co.znxdnd.echotalk.data.model.MusicTrackCodec
 
 /**
  * LocalChatMessageEntity: Room database entity defining the schema for local
@@ -115,6 +116,8 @@ data class LocalChatMessageEntity(
             }
         }
 
+        val decodedMusic = MusicTrackCodec.decode(stickerPackId)
+
         return ChatMessage(
             id = id,
             sender = sender,
@@ -125,7 +128,7 @@ data class LocalChatMessageEntity(
             viewed = viewed,
             isDoodle = isDoodle,
             mediaUrl = mediaUrl,
-            isAudio = isAudio,
+            isAudio = if (decodedMusic != null) false else isAudio,
             audioDuration = audioDuration,
             audioWaveform = waveformList,
             isChallenge = isChallenge,
@@ -141,7 +144,9 @@ data class LocalChatMessageEntity(
             replyToText = replyToText,
             userReactions = userReactionMap,
             timestampMillis = timestampMillis,
-            expiresAtMillis = expiresAtMillis
+            expiresAtMillis = expiresAtMillis,
+            isMusic = decodedMusic != null,
+            musicTrack = decodedMusic
         )
     }
 
@@ -162,6 +167,12 @@ data class LocalChatMessageEntity(
                 "$emoji=${users.joinToString(",")}"
             }
 
+            val encodedStickerOrMusic = if (msg.isMusic && msg.musicTrack != null) {
+                MusicTrackCodec.encode(msg.musicTrack)
+            } else {
+                msg.stickerPackId
+            }
+
             return LocalChatMessageEntity(
                 id = msg.id,
                 ownerAccountId = ownerAccountId,
@@ -175,9 +186,9 @@ data class LocalChatMessageEntity(
                 isViewOnce = msg.isViewOnce,
                 viewed = msg.viewed,
                 isDoodle = msg.isDoodle,
-                mediaUrl = msg.mediaUrl,
-                isAudio = msg.isAudio,
-                audioDuration = msg.audioDuration,
+                mediaUrl = msg.mediaUrl ?: msg.musicTrack?.thumbnailUrl,
+                isAudio = if (msg.isMusic) false else msg.isAudio,
+                audioDuration = msg.audioDuration ?: msg.musicTrack?.formattedDuration(),
                 audioWaveformCsv = waveformCsv,
                 isChallenge = msg.isChallenge,
                 challengeGameId = msg.challengeData?.gameId,
@@ -194,7 +205,7 @@ data class LocalChatMessageEntity(
                 reactionsRaw = reactionsStr,
                 isSticker = msg.isSticker,
                 isGif = msg.isGif,
-                stickerPackId = msg.stickerPackId,
+                stickerPackId = encodedStickerOrMusic,
                 isForwarded = msg.isForwarded,
                 forwardedFrom = msg.forwardedFrom,
                 replyToId = msg.replyToId,

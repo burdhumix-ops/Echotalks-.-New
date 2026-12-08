@@ -1,21 +1,55 @@
 package co.znxdnd.echotalk.ui.components
 
-import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -24,152 +58,424 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import co.znxdnd.echotalk.data.model.MusicTrack
+import co.znxdnd.echotalk.data.model.MusicTrackCodec
+import co.znxdnd.echotalk.media.MusicPlaybackManager
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
+import co.znxdnd.echotalk.ui.theme.AuroraPulseInkSecondary
+import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
-import kotlinx.coroutines.delay
 
+/**
+ * Rich in-chat YouTube Music card with an attached compact Floating Audio Bar
+ * (48dp Play/Pause, interactive seekbar, numeric progress, and Listen Together sync toggle).
+ * Backed by the single global MusicPlaybackManager so audio plays inline without leaving EchoTalk.
+ */
 @Composable
 fun MusicChatCard(
     track: MusicTrack,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    messageId: String? = null,
+    conversationId: String? = null,
+    partnerId: String? = null,
+    partnerName: String? = null,
+    isMe: Boolean = false,
+    onListenTogetherToggle: ((MusicTrack) -> Unit)? = null,
+    playbackManager: MusicPlaybackManager = remember { MusicPlaybackManager.getInstance() }
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
-    var isPlaying by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    val hapticManager = remember(context) { EchoHapticManager.getInstance(context) }
+    val reduceMotion = EchoAnimations.isMotionReduced()
+    val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val inkPrimary = if (isAuroraPulse) AuroraPulseInkPrimary else MaterialTheme.colorScheme.onSurface
+    val inkSecondary = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant
 
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) {
-            while (isPlaying) {
-                delay(1000L)
-                progress += (1f / track.durationSeconds.toFloat()).coerceAtMost(1f)
-                if (progress >= 1f) {
-                    progress = 0f
-                    isPlaying = false
-                }
-            }
+    val playbackState by playbackManager.playbackState.collectAsState()
+    val listenTogetherState by playbackManager.listenTogetherState.collectAsState()
+
+    val isThisCardActive = remember(playbackState.activeTrack?.videoId, playbackState.activeMessageId, playbackState.isPreviewMode, track.videoId, messageId) {
+        val active = playbackState.activeTrack ?: return@remember false
+        if (playbackState.isPreviewMode) return@remember false
+        if (!messageId.isNullOrBlank() && !playbackState.activeMessageId.isNullOrBlank()) {
+            playbackState.activeMessageId == messageId && active.videoId == track.videoId
+        } else {
+            active.videoId == track.videoId
         }
     }
 
+    val isPlaying = isThisCardActive && playbackState.isPlaying
+    val isBuffering = isThisCardActive && playbackState.isBuffering
+    val totalDurationSec = if (isThisCardActive && playbackState.durationSeconds > 0) {
+        playbackState.durationSeconds
+    } else {
+        track.durationSeconds.coerceAtLeast(1)
+    }
+
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPositionSec by remember { mutableFloatStateOf(0f) }
+
+    val displayedSeconds = when {
+        isScrubbing -> scrubPositionSec
+        isThisCardActive -> playbackState.currentPositionSeconds
+        else -> 0f
+    }.coerceIn(0f, totalDurationSec.toFloat())
+
+    val isSyncedHere = listenTogetherState.isActive &&
+        !conversationId.isNullOrBlank() &&
+        listenTogetherState.conversationId == conversationId
+    val partnerHasJoinableSync = !isSyncedHere &&
+        !conversationId.isNullOrBlank() &&
+        listenTogetherState.conversationId == conversationId &&
+        listenTogetherState.partnerTrack != null &&
+        listenTogetherState.partnerIsPlaying
+
     Surface(
         modifier = modifier
-            .width(260.dp)
+            .fillMaxWidth()
             .testTag("music_chat_card_${track.videoId}"),
         shape = RoundedCornerShape(18.dp),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant),
-        tonalElevation = 2.dp
+        color = echoAdaptiveSurfaceColor(
+            AuroraGlassTint.BLUE,
+            if (isMe) MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
+            else MaterialTheme.colorScheme.surfaceVariant
+        ),
+        border = if (isAuroraPulse) {
+            auroraGlassBorder(0.85f, AuroraGlassTint.BLUE)
+        } else {
+            BorderStroke(
+                0.75.dp,
+                if (isThisCardActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+        }
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
+            // Artwork + Metadata Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
                     AsyncImage(
                         model = track.thumbnailUrl,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                        contentDescription = "${track.title} album art",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(3.dp)
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(10.dp)
-                        )
+                    if (isPlaying) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.42f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AnimatedEqualizerBars(animate = !reduceMotion)
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(3.dp)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
                     }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = inkPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = track.artist,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = track.sourcePlatform,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = track.sourcePlatform,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (isSyncedHere) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "LIVE SYNC",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // Compact Floating Audio Player Bar attached to card
+            // Attached Compact Floating Audio Bar
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("music_floating_audio_bar_${track.videoId}"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                 ) {
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            isPlaying = !isPlaying
-                        },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("music_play_pause_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        IconButton(
+                            onClick = {
+                                hapticManager.performPixelClick(view)
+                                playbackManager.toggleTrackPlayback(
+                                    track = track,
+                                    messageId = messageId,
+                                    conversationId = conversationId,
+                                    isPreviewMode = false
+                                )
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("music_play_pause_button")
+                        ) {
+                            if (isBuffering) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause ${track.title}" else "Play ${track.title}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Slider(
+                                value = displayedSeconds,
+                                onValueChange = { nextSec ->
+                                    isScrubbing = true
+                                    scrubPositionSec = nextSec
+                                },
+                                onValueChangeFinished = {
+                                    val target = scrubPositionSec
+                                    isScrubbing = false
+                                    if (isThisCardActive) {
+                                        playbackManager.seekTo(target)
+                                    } else {
+                                        playbackManager.playTrack(
+                                            track = track,
+                                            messageId = messageId,
+                                            conversationId = conversationId,
+                                            isPreviewMode = false,
+                                            startPositionSeconds = target
+                                        )
+                                    }
+                                },
+                                valueRange = 0f..totalDurationSec.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(28.dp)
+                                    .testTag("music_seek_slider_${track.videoId}")
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = MusicTrackCodec.formatSeconds(displayedSeconds.toInt()),
+                                    fontSize = 10.sp,
+                                    color = inkSecondary
+                                )
+                                Text(
+                                    text = MusicTrackCodec.formatSeconds(totalDurationSec),
+                                    fontSize = 10.sp,
+                                    color = inkSecondary
+                                )
+                            }
+                        }
                     }
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        LinearProgressIndicator(
-                            progress = { progress },
+                    // Listen Together Sync Action Pill
+                    if (onListenTogetherToggle != null || (!conversationId.isNullOrBlank() && !partnerId.isNullOrBlank())) {
+                        val syncLabel = when {
+                            isSyncedHere -> "Synced with ${partnerName ?: "Partner"} • Tap to leave"
+                            partnerHasJoinableSync -> "Join ${partnerName ?: "Partner"} • Listen Together"
+                            else -> "Listen Together"
+                        }
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp)),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    hapticManager.performPixelClick(view)
+                                    if (onListenTogetherToggle != null) {
+                                        onListenTogetherToggle(track)
+                                    } else if (!conversationId.isNullOrBlank() && !partnerId.isNullOrBlank()) {
+                                        if (isSyncedHere) {
+                                            playbackManager.leaveListenTogether()
+                                        } else {
+                                            playbackManager.startOrJoinListenTogether(
+                                                conversationId = conversationId,
+                                                partnerId = partnerId,
+                                                partnerName = partnerName ?: "Partner",
+                                                track = track,
+                                                messageId = messageId
+                                            )
+                                        }
+                                    }
+                                }
+                                .testTag("music_listen_together_button_${track.videoId}"),
+                            shape = RoundedCornerShape(10.dp),
+                            color = when {
+                                isSyncedHere -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                partnerHasJoinableSync -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Group,
+                                    contentDescription = syncLabel,
+                                    tint = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = syncLabel,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
 
-                    val currentSec = (progress * track.durationSeconds).toInt()
-                    val min = currentSec / 60
-                    val sec = currentSec % 60
-                    Text(
-                        text = String.format("%d:%02d", min, sec),
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (isThisCardActive && !playbackState.errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = playbackState.errorMessage!!,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedEqualizerBars(animate: Boolean) {
+    val heights = if (animate) {
+        val transition = rememberInfiniteTransition(label = "MusicEq")
+        val h1 by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq1"
+        )
+        val h2 by transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 0.3f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq2"
+        )
+        val h3 by transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(380, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq3"
+        )
+        listOf(h1, h2, h3)
+    } else {
+        listOf(0.55f, 0.95f, 0.65f)
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.height(16.dp)
+    ) {
+        heights.forEach { frac ->
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((16f * frac).dp)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(Color.White)
+            )
         }
     }
 }

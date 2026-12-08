@@ -110,8 +110,10 @@ import co.znxdnd.echotalk.ui.components.DoodleCanvasDialog
 import co.znxdnd.echotalk.ui.components.ForwardMessageDialog
 import co.znxdnd.echotalk.ui.components.IosChatBubble
 import co.znxdnd.echotalk.ui.components.IosMessageInputDock
+import co.znxdnd.echotalk.ui.components.ListenTogetherBanner
 import co.znxdnd.echotalk.ui.components.MediaLightboxDialog
 import co.znxdnd.echotalk.ui.components.MessengerFloatingTray
+import co.znxdnd.echotalk.ui.components.MusicPickerSheet
 import co.znxdnd.echotalk.ui.components.PhotoEditorDialog
 import co.znxdnd.echotalk.ui.components.ViewOnceViewerDialog
 import co.znxdnd.echotalk.utils.EchoHapticManager
@@ -171,6 +173,7 @@ fun ChatScreen(
     var showPhotoEditor by remember { mutableStateOf(false) }
     var photoEditorInitialUri by remember { mutableStateOf<Uri?>(null) }
     var showSketchDialog by remember { mutableStateOf(false) }
+    var showMusicPicker by remember { mutableStateOf(false) }
 
     var replyingToMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -231,8 +234,9 @@ fun ChatScreen(
         }
     }
 
-    BackHandler(enabled = showAttachmentMenu || isSearchActive || showChatDrawer || onBack != null) {
+    BackHandler(enabled = showMusicPicker || showAttachmentMenu || isSearchActive || showChatDrawer || onBack != null) {
         when {
+            showMusicPicker -> showMusicPicker = false
             showAttachmentMenu -> showAttachmentMenu = false
             isSearchActive -> {
                 isSearchActive = false
@@ -648,6 +652,12 @@ fun ChatScreen(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
+
+                    ListenTogetherBanner(
+                        conversationId = repository.resolveMusicSyncConversationId(recipientId),
+                        partnerId = recipientId,
+                        partnerName = recipientName
+                    )
                 }
             }
         },
@@ -678,6 +688,11 @@ fun ChatScreen(
                     showAttachmentMenu = false
                     showSketchDialog = true
                 },
+                onOpenMusicPicker = {
+                    showAttachmentMenu = false
+                    showMusicPicker = true
+                    soundEffectManager.playOpenDrawer()
+                },
                 isViewOnce = isViewOnce,
                 onToggleViewOnce = { isViewOnce = !isViewOnce },
                 pendingAttachmentUri = pendingAttachmentUri,
@@ -703,6 +718,7 @@ fun ChatScreen(
                         Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED
                     if (granted) {
+                        co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().onVoiceRecordingOrCallStarted()
                         if (voiceRecorder.startRecording()) {
                             isRecording = true
                             hapticManager.performPixelClick(view)
@@ -897,7 +913,10 @@ fun ChatScreen(
                                 onOpenViewOnce = { viewOnceMessage = it },
                                 onReactionTap = { emoji ->
                                     repository.addReactionToDM(recipientId, msg.id, emoji)
-                                }
+                                },
+                                musicConversationId = repository.resolveMusicSyncConversationId(recipientId),
+                                musicPartnerId = recipientId,
+                                musicPartnerName = recipientName
                             )
                         }
                     }
@@ -1072,6 +1091,28 @@ fun ChatScreen(
                     } else if (!err.isNullOrBlank()) {
                         coroutineScope.launch { snackbarHostState.showSnackbar(err) }
                     }
+                }
+            }
+        )
+    }
+
+    if (showMusicPicker) {
+        MusicPickerSheet(
+            onDismiss = { showMusicPicker = false },
+            onTrackSelected = { track ->
+                val (ok, err) = repository.sendDM(
+                    recipientId = recipientId,
+                    text = co.znxdnd.echotalk.data.model.MusicTrackCodec.toTransportText(track),
+                    mediaUrl = track.thumbnailUrl,
+                    audioDuration = track.formattedDuration(),
+                    isMusic = true,
+                    musicTrack = track
+                )
+                if (ok) {
+                    hapticManager.performMessageSent(view)
+                    soundEffectManager.playSendMessage()
+                } else if (!err.isNullOrBlank()) {
+                    coroutineScope.launch { snackbarHostState.showSnackbar(err) }
                 }
             }
         )

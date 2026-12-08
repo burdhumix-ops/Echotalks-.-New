@@ -152,6 +152,10 @@ fun TelegramChatBubble(
     isFirstInGroup: Boolean = true,
     isLastInGroup: Boolean = true,
     showMetadata: Boolean = true,
+    musicConversationId: String? = null,
+    musicPartnerId: String? = null,
+    musicPartnerName: String? = null,
+    onListenTogetherToggle: ((co.znxdnd.echotalk.data.model.MusicTrack) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -229,7 +233,15 @@ fun TelegramChatBubble(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        MusicChatCard(track = message.musicTrack!!)
+                        MusicChatCard(
+                            track = message.musicTrack!!,
+                            messageId = message.id,
+                            conversationId = musicConversationId,
+                            partnerId = musicPartnerId,
+                            partnerName = musicPartnerName,
+                            isMe = isMe,
+                            onListenTogetherToggle = onListenTogetherToggle
+                        )
                         if (showMetadata) {
                             Row(
                                 modifier = Modifier

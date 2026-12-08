@@ -442,6 +442,7 @@ class OfflineQueueManager private constructor(
                 kind = meta.challengeKind ?: "friend"
             )
         } else null
+        val decodedMusic = co.znxdnd.echotalk.data.model.MusicTrackCodec.decode(meta?.stickerPackId)
         return ChatMessage(
             id = task.idempotencyKey.ifBlank { task.id },
             sender = task.senderName,
@@ -450,9 +451,9 @@ class OfflineQueueManager private constructor(
             status = if (isTestHarness && testDispatcher == null) "delivered" else "sent",
             isViewOnce = task.isViewOnce,
             isDoodle = task.isDoodle,
-            mediaUrl = task.mediaUrl,
-            isAudio = task.isAudio,
-            audioDuration = task.audioDuration,
+            mediaUrl = task.mediaUrl ?: decodedMusic?.thumbnailUrl,
+            isAudio = if (decodedMusic != null) false else task.isAudio,
+            audioDuration = task.audioDuration ?: decodedMusic?.formattedDuration(),
             audioWaveform = meta?.audioWaveform ?: emptyList(),
             isChallenge = challenge != null,
             challengeData = challenge,
@@ -463,7 +464,9 @@ class OfflineQueueManager private constructor(
             forwardedFrom = meta?.forwardedFrom,
             replyToId = meta?.replyToId,
             replyToSender = meta?.replyToSender,
-            replyToText = meta?.replyToText
+            replyToText = meta?.replyToText,
+            isMusic = decodedMusic != null,
+            musicTrack = decodedMusic
         )
     }
 

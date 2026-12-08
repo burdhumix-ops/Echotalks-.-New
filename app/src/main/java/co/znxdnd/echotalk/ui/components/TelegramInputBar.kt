@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Stop
@@ -63,6 +64,7 @@ fun TelegramInputBar(
     onToggleVoiceRecording: () -> Unit,
     isRecording: Boolean,
     onOpenGameChallenge: () -> Unit,
+    onOpenMusicPicker: () -> Unit = {},
     isInputBlocked: Boolean,
     placeholder: String = "Message...",
     replyingToText: String? = null,
@@ -98,6 +100,17 @@ fun TelegramInputBar(
             onClick = {
                 hapticManager.performTelegramDmContextMenu(view)
                 onOpenDoodle()
+            }
+        ),
+        ChatPillAction(
+            id = "dm_music",
+            icon = Icons.Rounded.MusicNote,
+            label = "Music",
+            tint = if (isAuroraPulse) AuroraPulseCyan else Color(0xFFEF4444),
+            testTag = "dm_attach_music",
+            onClick = {
+                hapticManager.performTelegramDmContextMenu(view)
+                onOpenMusicPicker()
             }
         ),
         ChatPillAction(

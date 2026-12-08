@@ -552,6 +552,7 @@ class EchoTalkRepository private constructor() {
                     if (unexpiredRemote.isNotEmpty()) {
                         dmOldestCursor[partnerId] = unexpiredRemote.first().timestamp
                     }
+                    partnerConversationIds[partnerId] = convId
                     observeActivePartnerRealtime(partnerId, convId, expectedOwner)
                 }
         }
@@ -666,8 +667,26 @@ class EchoTalkRepository private constructor() {
                         runCatching { db.chatMessageDao().deleteMessageByIdForOwner(deletedId, ownerSnapshot) }
                     }
                 }
+            },
+            onMusicSyncEvent = { syncEvent ->
+                if (expectedOwner != null && resolveCanonicalAccountId() != expectedOwner) return@observeDirectConversationRealtime
+                co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance()
+                    .onIncomingSyncEvent(syncEvent, expectedOwner ?: _currentUser.value.id)
             }
         )
+    }
+
+    private val partnerConversationIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun resolveMusicSyncConversationId(partnerId: String): String {
+        return partnerConversationIds[partnerId] ?: partnerId
+    }
+
+    fun broadcastMusicSync(event: co.znxdnd.echotalk.media.MusicSyncEvent) {
+        if (!isCloudSyncActive()) return
+        sessionIoScope.launch {
+            supabaseRepo.broadcastMusicSync(event)
+        }
     }
 
     fun stopPartnerRealtime() {
@@ -2089,23 +2108,45 @@ class EchoTalkRepository private constructor() {
             else -> "sent"
         }
 
+        val isMusicPayload = isMusic && musicTrack != null
+        val resolvedText = if (isMusicPayload) {
+            text.ifBlank { MusicTrackCodec.toTransportText(musicTrack!!) }
+        } else {
+            text
+        }
+        val resolvedMediaUrl = if (isMusicPayload) {
+            mediaUrl ?: musicTrack!!.thumbnailUrl
+        } else {
+            mediaUrl
+        }
+        val resolvedAudioDuration = if (isMusicPayload) {
+            audioDuration ?: musicTrack!!.formattedDuration()
+        } else {
+            audioDuration
+        }
+        val resolvedStickerPackId = if (isMusicPayload) {
+            MusicTrackCodec.encode(musicTrack!!)
+        } else {
+            stickerPackId
+        }
+
         val newMsg = ChatMessage(
             id = if (cloudActive) clientMsgId else "dm-${nowMs}-${UUID.randomUUID().toString().take(6)}",
             sender = _currentUser.value.name,
-            text = text,
+            text = resolvedText,
             timestamp = now(),
             status = msgStatus,
             isViewOnce = isViewOnce,
             isDoodle = isDoodle,
-            mediaUrl = mediaUrl,
-            isAudio = isAudio,
-            audioDuration = audioDuration,
+            mediaUrl = resolvedMediaUrl,
+            isAudio = if (isMusicPayload) false else isAudio,
+            audioDuration = resolvedAudioDuration,
             audioWaveform = audioWaveform,
             isChallenge = challengeData != null,
             challengeData = challengeData,
             isSticker = isSticker,
             isGif = isGif,
-            stickerPackId = stickerPackId,
+            stickerPackId = resolvedStickerPackId,
             isForwarded = isForwarded,
             forwardedFrom = forwardedFrom,
             replyToId = replyToId,
@@ -2115,7 +2156,7 @@ class EchoTalkRepository private constructor() {
             expiresAtMillis = dmExpiresAtMs,
             safetyCaseId = safetyCaseId,
             safetyBlurred = safetyBlurred,
-            isMusic = isMusic,
+            isMusic = isMusicPayload,
             musicTrack = musicTrack
         )
 

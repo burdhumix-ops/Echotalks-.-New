@@ -16,9 +16,13 @@ import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import co.znxdnd.echotalk.data.model.MusicTrackCodec
+import co.znxdnd.echotalk.media.MusicSyncEvent
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.Presence
 import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.broadcast
+import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
@@ -202,6 +206,8 @@ class SupabaseSocialRepository private constructor() {
     private var dmUpsertCallback: ((ChatMessage) -> Unit)? = null
     @Volatile
     private var dmDeleteCallback: ((String) -> Unit)? = null
+    @Volatile
+    private var dmMusicSyncCallback: ((MusicSyncEvent) -> Unit)? = null
 
     fun currentUid(): String? {
         val client = SupabaseClientProvider.getClientOrNull() ?: return null
@@ -854,10 +860,11 @@ class SupabaseSocialRepository private constructor() {
         val cId = observedConvId
         val dUpsert = dmUpsertCallback
         val dDelete = dmDeleteCallback
+        val dMusicSync = dmMusicSyncCallback
         if (!cId.isNullOrBlank() && dUpsert != null && dDelete != null &&
             (dmRealtimeChannel == null || dmRealtimeJob?.isActive != true)
         ) {
-            observeDirectConversationRealtime(cId, dUpsert, dDelete)
+            observeDirectConversationRealtime(cId, dUpsert, dDelete, dMusicSync)
         }
     }
 
@@ -1262,7 +1269,9 @@ class SupabaseSocialRepository private constructor() {
         val convId = getOrCreateConversationId(partnerId)
             .getOrElse { return@withContext Result.failure(it) }
 
+        val isMusicMsg = message.isMusic && message.musicTrack != null
         val msgType = when {
+            isMusicMsg -> "audio"
             message.isAudio -> "audio"
             message.isDoodle -> "doodle"
             message.isSticker -> "sticker"
@@ -1271,6 +1280,26 @@ class SupabaseSocialRepository private constructor() {
             !message.mediaUrl.isNullOrBlank() -> "image"
             else -> "text"
         }
+        val resolvedContent = if (isMusicMsg) {
+            message.text.ifBlank { MusicTrackCodec.toTransportText(message.musicTrack!!) }
+        } else {
+            message.text.ifBlank { " " }
+        }
+        val resolvedMediaUrl = if (isMusicMsg) {
+            message.mediaUrl ?: message.musicTrack!!.thumbnailUrl
+        } else {
+            message.mediaUrl
+        }
+        val resolvedAudioDuration = if (isMusicMsg) {
+            message.audioDuration ?: message.musicTrack!!.formattedDuration()
+        } else {
+            message.audioDuration
+        }
+        val resolvedStickerPackId = if (isMusicMsg) {
+            MusicTrackCodec.encode(message.musicTrack!!)
+        } else {
+            message.stickerPackId
+        }
 
         return@withContext ResilienceGuardian.executeSupabaseCall("sendDirectMessage", maxTransientRetries = 1) {
             val dto = DirectMessageDto(
@@ -1278,10 +1307,10 @@ class SupabaseSocialRepository private constructor() {
                 conversationId = convId,
                 senderId = uid,
                 senderName = senderName,
-                content = message.text.ifBlank { " " },
+                content = resolvedContent,
                 messageType = msgType,
-                mediaUrl = message.mediaUrl,
-                audioDuration = message.audioDuration,
+                mediaUrl = resolvedMediaUrl,
+                audioDuration = resolvedAudioDuration,
                 audioWaveform = message.audioWaveform,
                 challengeData = message.challengeData?.let {
                     ChallengePayloadDto(
@@ -1298,7 +1327,7 @@ class SupabaseSocialRepository private constructor() {
                         kind = it.kind
                     )
                 },
-                stickerPackId = message.stickerPackId,
+                stickerPackId = resolvedStickerPackId,
                 replyToId = message.replyToId?.takeIf { isUuid(it) },
                 replyToSender = message.replyToSender,
                 replyToText = message.replyToText,
@@ -1322,12 +1351,17 @@ class SupabaseSocialRepository private constructor() {
             }
 
             val domainMsg = saved.toDomain()
+            val preview = when {
+                message.isViewOnce -> "Sent a view-once photo"
+                isMusicMsg -> "Shared a song: ${message.musicTrack!!.title}".take(120)
+                else -> message.text.take(120)
+            }
             dispatchPushNotification(
                 recipientId = partnerId,
                 conversationId = convId,
                 messageId = domainMsg.id,
                 clientMsgId = clientMsgId,
-                previewText = if (message.isViewOnce) "Sent a view-once photo" else message.text.take(120),
+                previewText = preview,
                 notificationType = "dm"
             )
             domainMsg
@@ -1469,13 +1503,15 @@ class SupabaseSocialRepository private constructor() {
     fun observeDirectConversationRealtime(
         conversationId: String,
         onMessageUpsert: (ChatMessage) -> Unit,
-        onMessageUnsentOrDeleted: (String) -> Unit
+        onMessageUnsentOrDeleted: (String) -> Unit,
+        onMusicSyncEvent: ((MusicSyncEvent) -> Unit)? = null
     ) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return
         stopDirectConversationRealtime()
         observedConvId = conversationId
         dmUpsertCallback = onMessageUpsert
         dmDeleteCallback = onMessageUnsentOrDeleted
+        dmMusicSyncCallback = onMusicSyncEvent
         dmRealtimeJob = ioScope.launch {
             try {
                 val ch = client.realtime.channel("dm-conv-$conversationId")
@@ -1484,6 +1520,7 @@ class SupabaseSocialRepository private constructor() {
                     table = "direct_messages"
                     filter("conversation_id", FilterOperator.EQ, conversationId)
                 }
+                val musicSyncFlow = ch.broadcastFlow<JsonObject>(event = "music_sync")
                 launch {
                     flow.collect { action ->
                         when (action) {
@@ -1521,6 +1558,17 @@ class SupabaseSocialRepository private constructor() {
                         }
                     }
                 }
+                launch {
+                    musicSyncFlow.collect { payload ->
+                        runCatching {
+                            val event = SupabaseClientProvider.json.decodeFromJsonElement(
+                                MusicSyncEvent.serializer(),
+                                payload
+                            )
+                            onMusicSyncEvent?.invoke(event)
+                        }
+                    }
+                }
                 ch.subscribe()
             } catch (e: Exception) {
                 Log.w(TAG, "DM realtime warning: ${e.message}")
@@ -1528,10 +1576,24 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
+    suspend fun broadcastMusicSync(event: MusicSyncEvent) {
+        val ch = dmRealtimeChannel ?: return
+        runCatching {
+            val jsonObj = SupabaseClientProvider.json.encodeToJsonElement(
+                MusicSyncEvent.serializer(),
+                event
+            ).jsonObject
+            ch.broadcast(event = "music_sync", message = jsonObj)
+        }.onFailure { err ->
+            Log.d(TAG, "Music sync broadcast skipped: ${err.message}")
+        }
+    }
+
     fun stopDirectConversationRealtime() {
         observedConvId = null
         dmUpsertCallback = null
         dmDeleteCallback = null
+        dmMusicSyncCallback = null
         dmRealtimeJob?.cancel()
         dmRealtimeJob = null
         val ch = dmRealtimeChannel

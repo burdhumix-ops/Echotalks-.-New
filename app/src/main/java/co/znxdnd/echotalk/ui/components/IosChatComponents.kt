@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,6 +106,10 @@ fun IosChatBubble(
     onOpenMedia: (ChatMessage) -> Unit,
     onOpenViewOnce: (ChatMessage) -> Unit,
     onReactionTap: (String) -> Unit,
+    musicConversationId: String? = null,
+    musicPartnerId: String? = null,
+    musicPartnerName: String? = null,
+    onListenTogetherToggle: ((co.znxdnd.echotalk.data.model.MusicTrack) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -324,6 +329,16 @@ fun IosChatBubble(
                                 )
                             }
                         }
+                    } else if (message.isMusic && message.musicTrack != null) {
+                        MusicChatCard(
+                            track = message.musicTrack,
+                            messageId = message.id,
+                            conversationId = musicConversationId,
+                            partnerId = musicPartnerId,
+                            partnerName = musicPartnerName,
+                            isMe = isMe,
+                            onListenTogetherToggle = onListenTogetherToggle
+                        )
                     } else if (message.isAudio) {
                         VoiceNotePlayer(
                             duration = message.audioDuration ?: "0:05",
@@ -359,7 +374,7 @@ fun IosChatBubble(
                         }
                     }
 
-                    if (message.text.isNotBlank() && !message.isAudio && !(message.isViewOnce && message.viewed)) {
+                    if (message.text.isNotBlank() && !message.isAudio && !message.isMusic && !(message.isViewOnce && message.viewed)) {
                         Text(
                             text = message.text,
                             fontSize = 14.sp,
@@ -459,6 +474,7 @@ fun IosMessageInputDock(
     onPickPhoto: () -> Unit,
     onOpenPhotoStudio: () -> Unit,
     onOpenSketchCanvas: () -> Unit,
+    onOpenMusicPicker: () -> Unit = {},
     isViewOnce: Boolean,
     onToggleViewOnce: () -> Unit,
     pendingAttachmentUri: Uri?,
@@ -547,6 +563,14 @@ fun IosMessageInputDock(
             tint = Color(0xFFFF375F),
             testTag = "chat_attach_sketch",
             onClick = onOpenSketchCanvas
+        ),
+        ChatPillAction(
+            id = "ios_music",
+            icon = Icons.Default.MusicNote,
+            label = "Music",
+            tint = Color(0xFFEF4444),
+            testTag = "chat_attach_music",
+            onClick = onOpenMusicPicker
         ),
         ChatPillAction(
             id = "ios_view_once",
