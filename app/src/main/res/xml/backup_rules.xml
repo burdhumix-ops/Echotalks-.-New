@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="database" path="echotalk_room.db" />
+    <exclude domain="database" path="echotalk_room.db-wal" />
+    <exclude domain="database" path="echotalk_room.db-shm" />
+    <exclude domain="sharedpref" path="echotalk_resilience_prefs.xml" />
+    <exclude domain="sharedpref" path="echotalk_sync_prefs.xml" />
+    <exclude domain="sharedpref" path="echotalk_onboarding_prefs.xml" />
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>

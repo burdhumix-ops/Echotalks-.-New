@@ -1,0 +1,35 @@
+project_id = "echotalks"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+enable_signup = true
+
+[functions.send-push-notification]
+verify_jwt = true
+
+[functions.livekit-token]
+verify_jwt = true
+
+[functions.login-with-username]
+verify_jwt = false
+
+[functions.request-password-reset]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.vault-image-intake]
+verify_jwt = true
+
+[functions.vault-purge]
+verify_jwt = false
