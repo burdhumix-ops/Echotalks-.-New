@@ -80,6 +80,7 @@ fun AdaptiveNavigationRail(
 
     val showLabels = mode == AdaptiveNavigationMode.RAIL_PERMANENT_LABELED
     val isFlip = mode == AdaptiveNavigationMode.FLIP_SIDE_RAIL
+    val isFlipAiko = isFlip && isAikoActive()
 
     Surface(
         modifier = modifier
@@ -101,16 +102,26 @@ fun AdaptiveNavigationRail(
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = if (isFlip) 4.dp else 12.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (isFlip) 6.dp else 12.dp, Alignment.CenterVertically)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isFlipAiko) {
+                SpecialAikoCoverBackdrop(
+                    veilTop = Color(0xC8FBF4F6),
+                    veilBottom = Color(0xB8F3E4EC),
+                    imageAlpha = 0.88f,
+                    shiftX = 8.dp,
+                    shiftY = 6.dp
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = if (isFlip) 4.dp else 12.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (isFlip) 6.dp else 12.dp, Alignment.CenterVertically)
+            ) {
             ORDERED_NAV_TABS.forEach { tab ->
                 val isSelected = tab == activeTab
                 val interactionSource = remember { MutableInteractionSource() }
@@ -225,6 +236,7 @@ fun AdaptiveNavigationRail(
                     }
                 }
             }
+        }
         }
     }
 }

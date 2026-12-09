@@ -64,6 +64,8 @@ import co.znxdnd.echotalk.ui.screens.vault.VaultCaseScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultQueueScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultViewModel
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
+import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
+import co.znxdnd.echotalk.ui.theme.resolveSpecialArtworkResId
 import co.znxdnd.echotalk.ui.theme.EchoTalkTheme
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
@@ -432,6 +434,19 @@ class MainActivity : ComponentActivity() {
                     insetsController.isAppearanceLightNavigationBars = !themeColors.isDark
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
+                    val resolvedArtworkRes = resolveSpecialArtworkResId(
+                        theme = themeColors.theme,
+                        defaultArtworkResId = themeColors.artworkResId,
+                        isFlipCoverScreen = adaptiveLayout.isShortAndNarrow
+                    )
+                    resolvedArtworkRes?.let { artworkRes ->
+                        SpecialArtworkBackground(
+                            artworkResId = artworkRes,
+                            veilTop = themeColors.artworkVeilTop,
+                            veilBottom = themeColors.artworkVeilBottom,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     if (themeColors.isAuroraPulse) {
                         AuroraPulseLivingBackground(modifier = Modifier.fillMaxSize())
                     }

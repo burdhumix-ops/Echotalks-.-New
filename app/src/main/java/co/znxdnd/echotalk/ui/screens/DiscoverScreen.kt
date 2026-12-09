@@ -5,6 +5,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,8 +54,11 @@ import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
 import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
 import co.znxdnd.echotalk.companion.physics.SurfaceShape
 import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
+import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
+import co.znxdnd.echotalk.ui.theme.isAikoActive
+import co.znxdnd.echotalk.ui.theme.specialCardTint
 import co.znxdnd.echotalk.data.experience.ExperienceCoordinator
 import co.znxdnd.echotalk.data.experience.InterestGraphRepository
 import co.znxdnd.echotalk.data.experience.PeopleDiscoveryEngine
@@ -238,65 +242,92 @@ fun DiscoverScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Single-line compact header with aligned online badge and reset action
-            Row(
+            val aikoHeaderActive = isAikoActive()
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Discover",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false
+                    .then(
+                        if (aikoHeaderActive) {
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                        } else {
+                            Modifier
+                        }
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF10B981).copy(alpha = 0.16f)
+            ) {
+                SpecialAikoCoverBackdrop(
+                    veilTop = Color(0xDCFBF4F6),
+                    veilBottom = Color(0xC4F3E4EC),
+                    imageAlpha = 0.86f,
+                    shiftX = 9.dp,
+                    shiftY = 5.dp
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .then(if (aikoHeaderActive) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Text(
+                            text = "Discover",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF10B981).copy(alpha = 0.16f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981))
-                            )
-                            Text(
-                                text = "${filteredUsers.count { it.online }} Online",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10B981))
+                                )
+                                Text(
+                                    text = "${filteredUsers.count { it.online }} Online",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF10B981),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
-                }
 
-                if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
-                    TextButton(
-                        onClick = {
-                            selectedGender = "All"
-                            selectedCountry = "All"
-                            minAge = 18f
-                            maxAge = 35f
-                            searchQuery = ""
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
-                    ) {
-                        Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                selectedGender = "All"
+                                selectedCountry = "All"
+                                minAge = 18f
+                                maxAge = 35f
+                                searchQuery = ""
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                        ) {
+                            Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -822,26 +853,40 @@ fun DiscoverScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 32.dp, end = 32.dp, top = 32.dp, bottom = floatingBottomClearance),
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = floatingBottomClearance),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
                 ) {
-                    Text(text = "\uD83D\uDD0D", fontSize = 42.sp)
-                    Text(
-                        text = "No Profiles Match Filters",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                    SpecialAikoCoverBackdrop(
+                        veilTop = Color(0xD8FBF4F6),
+                        veilBottom = Color(0xC2F3E4EC),
+                        imageAlpha = 0.9f
                     )
-                    Text(
-                        text = "Try adjusting your gender, country, or age sliders to discover more members.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = "\uD83D\uDD0D", fontSize = 42.sp)
+                        Text(
+                            text = "No Profiles Match Filters",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Try adjusting your gender, country, or age sliders to discover more members.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 }
             }
         } else {
@@ -1008,7 +1053,7 @@ fun DiscoverProfileCard(
                 isSafeForAutonomousPlay = true
             )
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0x14FFFFFF))
+            .background(specialCardTint())
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {

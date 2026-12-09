@@ -37,6 +37,11 @@ import co.znxdnd.echotalk.data.personalization.*
 import co.znxdnd.echotalk.data.personalization.SemanticColorRoles.Companion.toHex
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.data.repository.ThemeGroup
+import co.znxdnd.echotalk.data.repository.isVisibleInPicker
+import co.znxdnd.echotalk.data.repository.themeCredit
+import co.znxdnd.echotalk.data.repository.themeGroup
+import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
@@ -380,7 +385,7 @@ private fun ThemesAndColorsSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Built-in Presets (${AppTheme.entries.size})",
+                    text = "Built-in Presets (${AppTheme.entries.count { it.isVisibleInPicker() }})",
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -393,7 +398,17 @@ private fun ThemesAndColorsSection(
             }
         }
 
-        items(AppTheme.entries.toList()) { theme ->
+        ThemeGroup.entries.forEach { group ->
+            item(key = "theme_group_${group.name}") {
+                ThemeGroupHeader(
+                    group = group,
+                    count = AppTheme.entries.count { it.themeGroup() == group && it.isVisibleInPicker() },
+                    showTiltToggle = group == ThemeGroup.SPECIAL,
+                    activeTheme = activeTheme,
+                    onPickSpecial = { onSelectBuiltInTheme(it) }
+                )
+            }
+            items(AppTheme.entries.filter { it.themeGroup() == group && it.isVisibleInPicker() }, key = { it.name }) { theme ->
             val isSelected = !isCustomActive && activeTheme == theme
             val previewColors = remember(theme) { co.znxdnd.echotalk.ui.theme.ThemeManager.getCustomColors(theme) }
             Surface(
@@ -406,41 +421,53 @@ private fun ThemesAndColorsSection(
                 color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                 border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(previewColors.bgGradient ?: previewColors.gradientBrush)
-                            .border(1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = theme.displayName,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = theme.description,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (theme == AppTheme.SPECIAL_AIKO && isSelected) {
+                        SpecialAikoCoverBackdrop(
+                            veilTop = Color(0xCCFBF4F6),
+                            veilBottom = Color(0xB5F3E4EC),
+                            imageAlpha = 0.88f,
+                            shiftX = 9.dp,
+                            shiftY = 6.dp
                         )
                     }
-                    if (isSelected) {
-                        Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = "Selected",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(previewColors.bgGradient ?: previewColors.gradientBrush)
+                                .border(1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = theme.displayName,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = theme.description + (theme.themeCredit()?.let { "\n" + it } ?: ""),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
+        }
         }
 
         // Custom Themes Header with 10 themes count constraint

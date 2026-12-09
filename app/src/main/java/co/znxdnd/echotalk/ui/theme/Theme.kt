@@ -140,6 +140,46 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             outline = AuroraLightBorder,
             outlineVariant = AuroraLightSelectedSurface
         )
+        AppTheme.SPECIAL_AIKO -> lightColorScheme(
+            primary = Color(0xFFD9607F),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE3EA),
+            onPrimaryContainer = Color(0xFF5A1F33),
+            secondary = Color(0xFF8E8CC9),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE6E4F7),
+            onSecondaryContainer = Color(0xFF2E2A4D),
+            tertiary = Color(0xFFE8736B),
+            onTertiary = Color.White,
+            background = Color(0xFFFBF4F6),
+            onBackground = Color(0xFF2B1F26),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF2B1F26),
+            surfaceVariant = Color(0xFFF6E9EE),
+            onSurfaceVariant = Color(0xFF6E5A64),
+            outline = Color(0xFFE7C6D2),
+            outlineVariant = Color(0xFFF3DCE4)
+        )
+        AppTheme.SPECIAL_WEB -> darkColorScheme(
+            primary = Color(0xFFC9A7EB),
+            onPrimary = Color(0xFF1A0F26),
+            primaryContainer = Color(0xFF3B2452),
+            onPrimaryContainer = Color(0xFFEBDDFF),
+            secondary = Color(0xFFB58AD9),
+            onSecondary = Color(0xFF140A1E),
+            secondaryContainer = Color(0xFF2A1A3C),
+            onSecondaryContainer = Color(0xFFE3D4F5),
+            tertiary = Color(0xFFF08BC2),
+            onTertiary = Color(0xFF2A0B1E),
+            background = Color(0xFF0E0814),
+            onBackground = Color(0xFFF3EDFA),
+            surface = Color(0xFF1A1024),
+            onSurface = Color(0xFFF3EDFA),
+            surfaceVariant = Color(0xFF261733),
+            onSurfaceVariant = Color(0xFFB9A8D0),
+            outline = Color(0xFF4A3366),
+            outlineVariant = Color(0xFF33204A)
+        )
         AppTheme.AURORA_PULSE -> lightColorScheme(
             primary = AuroraPulseRoyalBlue,
             onPrimary = Color.White,

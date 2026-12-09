@@ -41,6 +41,7 @@ import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.data.repository.isVisibleInPicker
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
@@ -67,6 +68,7 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseMagenta
 import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseTurquoise
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
+import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
@@ -190,7 +192,15 @@ fun ProfileScreen(
                 border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 3.dp
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    SpecialAikoCoverBackdrop(
+                        veilTop = Color(0xD4FBF4F6),
+                        veilBottom = Color(0xC0F3E4EC),
+                        imageAlpha = 0.90f,
+                        shiftX = 10.dp,
+                        shiftY = 7.dp
+                    )
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -391,6 +401,7 @@ fun ProfileScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -721,7 +732,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Color Themes (${AppTheme.entries.size} Styles)",
+                            text = "Color Themes (${AppTheme.entries.count { it.isVisibleInPicker() }} Styles)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -732,7 +743,7 @@ fun ProfileScreen(
                     val semanticColors = ThemeManager.semanticColors
                     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppTheme.entries.forEach { t ->
+                        AppTheme.entries.filter { it.isVisibleInPicker() }.forEach { t ->
                             val isSelected = activeTheme == t
                             val rowHighlight = when (t) {
                                 AppTheme.AURORA_PULSE -> AuroraPulseCyan.copy(alpha = 0.24f)
@@ -757,6 +768,8 @@ fun ProfileScreen(
                                 AppTheme.OBSIDIAN -> listOf(Color(0xFF8B5CF6), Color(0xFF1E1B4B), Color(0xFFA78BFA))
                                 AppTheme.VELVET_ROSE_GOLD -> listOf(Color(0xFFE8A5C8), Color(0xFF4C1D95), Color(0xFFFBBF24))
                                 AppTheme.MIDNIGHT_SLATE -> listOf(Color(0xFF38BDF8), Color(0xFF0F172A), Color(0xFF818CF8))
+                                AppTheme.SPECIAL_AIKO -> listOf(Color(0xFFD9607F), Color(0xFFF4A7BC), Color(0xFF8E8CC9))
+                                AppTheme.SPECIAL_WEB -> listOf(Color(0xFFC9A7EB), Color(0xFF0E0814), Color(0xFFE88AC0))
                             }
                             Surface(
                                 modifier = Modifier
@@ -767,43 +780,54 @@ fun ProfileScreen(
                                 color = animatedBg,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, animatedBorder)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(26.dp)
-                                                .clip(CircleShape)
-                                                .background(Brush.linearGradient(swatchColors))
-                                                .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    if (t == AppTheme.SPECIAL_AIKO && isSelected) {
+                                        SpecialAikoCoverBackdrop(
+                                            veilTop = Color(0xCCFBF4F6),
+                                            veilBottom = Color(0xB8F3E4EC),
+                                            imageAlpha = 0.88f,
+                                            shiftX = 8.dp,
+                                            shiftY = 5.dp
                                         )
-                                        Column {
-                                            Text(
-                                                text = t.displayName,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                color = if (isSelected) {
-                                                    if (isAuroraPulse) AuroraPulseRoyalBlue else semanticColors.selectedBorder
-                                                } else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(text = t.description, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
                                     }
-                                    if (isSelected) {
-                                        Icon(
-                                            Icons.Default.CheckCircle,
-                                            contentDescription = "Active",
-                                            tint = if (isAuroraPulse) AuroraPulseRoyalBlue else semanticColors.selectedBorder
-                                        )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Brush.linearGradient(swatchColors))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = t.displayName,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (isSelected) {
+                                                        if (isAuroraPulse) AuroraPulseRoyalBlue else semanticColors.selectedBorder
+                                                    } else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(text = t.description, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                Icons.Default.CheckCircle,
+                                                contentDescription = "Active",
+                                                tint = if (isAuroraPulse) AuroraPulseRoyalBlue else semanticColors.selectedBorder
+                                            )
+                                        }
                                     }
                                 }
                             }

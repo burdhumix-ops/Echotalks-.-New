@@ -1,0 +1,901 @@
+ECHOTALKS: FINAL THEME PICKER. THREE SECTIONS, ARTWORK THEMES "AIKO" AND "ICHIRO" WITH CREDIT, TILT MOTION, ARTWORK DESIGN ON KEY SURFACES, AND HIDDEN CLASSIC AND MIDNIGHT SLATE. Package co.znxdnd.echotalk.
+
+HOW TO USE THIS PROMPT
+- Do the steps in order, 1 to 14. Do not skip a step.
+- Before each step, search for the new text. If it is already present (an earlier run may have added it), skip that edit and say so in the final report.
+- Find each place by the quoted text, not by line number. Line numbers are only hints.
+- Keep the indentation shown.
+- Do not create backup, copy or temporary files in the repository.
+
+WHAT THE APP MUST LOOK LIKE AFTER THIS (check on the phone)
+- Theme picker, under the "Built-in Presets" heading, with three sections in this order:
+  1. Themes. Subtitle "Calm, static backgrounds". Count chip "7 themes".
+  2. Live Themes. Subtitle "Slow animated backgrounds". Count chip "1 theme". Contains Aurora Pulse.
+  3. Special Themes. Subtitle "Artwork by Suseth Macías. Tilt the phone to move it." Count chip "2 themes". Two artwork tiles, "Aiko" and "Ichiro". Tapping a tile applies that theme. A "Tilt motion" switch on the right, on by default.
+- Each artwork card shows its description, then "Artwork by Suseth Macías".
+- Classic and Midnight Slate are hidden. The Built-in Presets heading shows 10, and the profile color list shows the same 10.
+- With Aiko or Ichiro active:
+  - The selected tab in the bottom bar has an artwork gradient.
+  - The message box has an artwork-coloured border.
+  - Chat bubbles have a thin artwork border (sent and received differ).
+  - Discover cards have an artwork tint.
+  - The artwork appears as the full-screen background, with tilt motion (Ichiro and Aiko).
+- With any other theme, nothing in this list changes.
+
+STEP 1: ARTWORK FILES
+Copy these seven files (provided with this prompt) into app/src/main/res/drawable-nodpi/. Create the folder if it does not exist. Keep the names exactly:
+- theme_special_aiko.webp (full Aiko artwork, background)
+- theme_special_web.webp (full Ichiro artwork, background)
+- special_aiko_face.webp (Aiko face, square)
+- special_aiko_paper.webp (paper texture)
+- special_ichiro_face.webp (Ichiro face, square)
+- special_ichiro_web.png (spiderweb lines, transparent)
+- special_ichiro_spider.png (spider sticker, transparent)
+Add no other image files.
+
+STEP 2: EDIT app/src/main/java/co/znxdnd/echotalk/data/repository/EchoTalkRepository.kt
+2a. Find the line that starts with `    AURORA_PULSE("aurora_pulse",`. It is the last entry of `enum class AppTheme`. Add a comma after its closing `)`, so the line ends with `),`.
+2b. Directly below that line, add these two entries. The first ends with a comma. The last has no comma, because the next line is the enum's closing `}`:
+    SPECIAL_AIKO("special_aiko", "Aiko", "Blush pink and silver lilac, soft pastel glow"),
+    SPECIAL_WEB("special_web", "Ichiro", "Midnight plum and lavender, spider-web shimmer")
+If SPECIAL_AIKO or SPECIAL_WEB already exist from an earlier run, do not add them again. Only change their name and description to the values above.
+2c. Find the line containing `val resolvedTheme = AppTheme.entries.find { it.id == prefs.themeId } ?: _settings.value.theme`. Change it to:
+    val resolvedTheme = AppTheme.entries.find { it.id == prefs.themeId }?.pickerReplacement() ?: _settings.value.theme
+2d. Find the line containing `val targetTheme = AppTheme.entries.find { it.id == result.mergedPreferences.themeId }`. Add `?.pickerReplacement()` directly after the closing `}` of find(), so it reads:
+    val targetTheme = AppTheme.entries.find { it.id == result.mergedPreferences.themeId }?.pickerReplacement()
+2e. Find `fun setTheme(theme: AppTheme) {`. Its body has one line, `updateTheme(theme)`. Change that line to:
+        updateTheme(theme.pickerReplacement())
+Change nothing else in this file. pickerReplacement() is in the same package, so no import is needed.
+
+STEP 3: CREATE (OR REPLACE) app/src/main/java/co/znxdnd/echotalk/data/repository/ThemeGroups.kt
+Put exactly this content in the file. If the file exists, replace its whole content.
+
+package co.znxdnd.echotalk.data.repository
+
+/** Credit shown for the two artwork themes. */
+const val SPECIAL_ARTWORK_CREDIT = "Artwork by Suseth Macías"
+
+/** The three sections of the theme picker, in display order. */
+enum class ThemeGroup(val title: String, val subtitle: String) {
+    THEME("Themes", "Calm, static backgrounds"),
+    LIVE("Live Themes", "Slow animated backgrounds"),
+    SPECIAL("Special Themes", "$SPECIAL_ARTWORK_CREDIT. Tilt the phone to move it.")
+}
+
+/** The picker section a theme belongs to. Every AppTheme belongs to exactly one section. */
+fun AppTheme.themeGroup(): ThemeGroup = when (this) {
+    AppTheme.AURORA_PULSE -> ThemeGroup.LIVE
+    AppTheme.SPECIAL_AIKO, AppTheme.SPECIAL_WEB -> ThemeGroup.SPECIAL
+    else -> ThemeGroup.THEME
+}
+
+/** Themes hidden from the picker. Their ids stay in the code, so saved choices keep working. */
+val HIDDEN_FROM_PICKER: Set<AppTheme> = setOf(AppTheme.MIDNIGHT_SLATE, AppTheme.CLASSIC)
+
+fun AppTheme.isVisibleInPicker(): Boolean = this !in HIDDEN_FROM_PICKER
+
+/** The visible theme that a hidden theme turns into. Visible themes map to themselves. */
+fun AppTheme.pickerReplacement(): AppTheme = when (this) {
+    AppTheme.MIDNIGHT_SLATE -> AppTheme.IOS_GLASS
+    AppTheme.CLASSIC -> AppTheme.AURORA_BLOOM
+    else -> this
+}
+
+/** Credit line for the artwork themes. Null for every other theme. */
+fun AppTheme.themeCredit(): String? = when (this) {
+    AppTheme.SPECIAL_AIKO, AppTheme.SPECIAL_WEB -> SPECIAL_ARTWORK_CREDIT
+    else -> null
+}
+
+STEP 4: EDIT app/src/main/java/co/znxdnd/echotalk/ui/theme/ThemeManager.kt
+4a. Find the line `import co.znxdnd.echotalk.data.repository.EchoTalkRepository`. Add this line directly below it (skip if already present):
+import co.znxdnd.echotalk.R
+4b. Find the line `    val isAuroraPulse: Boolean = false` (the last property of `data class ThemeCustomColors`). Replace that one line with these four lines:
+    val isAuroraPulse: Boolean = false,
+    val artworkResId: Int? = null,
+    val artworkVeilTop: Color = Color.Transparent,
+    val artworkVeilBottom: Color = Color.Transparent
+The `)` line after it stays as it is.
+4c. Inside `fun isDark(`, find the line `theme != AppTheme.AURORA_PULSE`. It is the last line of the returned expression. Replace it with these two lines:
+            theme != AppTheme.AURORA_PULSE &&
+            theme != AppTheme.SPECIAL_AIKO
+4d. Find the line containing `AppTheme.AURORA_PULSE -> ThemeCustomColors(`. Insert the block below directly ABOVE that line, with the same indentation as that line:
+            AppTheme.SPECIAL_AIKO -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = Color(0xFFD9607F),
+                secondaryAccent = Color(0xFF8E8CC9),
+                gradientBrush = Brush.horizontalGradient(listOf(Color(0xFFF4A7BC), Color(0xFFD9607F))),
+                bgGradient = Brush.verticalGradient(listOf(Color(0xFFFBF4F6), Color(0xFFF3E4EC))),
+                cardBackground = Color(0xFFFFFFFF),
+                surfaceTranslucent = Color(0xF2FFFFFF),
+                ambientGlowColor = Color(0x33D9607F),
+                unreadBadgeColor = Color(0xFFD9607F),
+                borderStroke = Color(0xFFE7C6D2),
+                isDark = false,
+                artworkResId = R.drawable.theme_special_aiko,
+                artworkVeilTop = Color(0xD9FBF4F6),
+                artworkVeilBottom = Color(0xC7FBF4F6)
+            )
+            AppTheme.SPECIAL_WEB -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = Color(0xFFC9A7EB),
+                secondaryAccent = Color(0xFFB58AD9),
+                gradientBrush = Brush.horizontalGradient(listOf(Color(0xFFC9A7EB), Color(0xFFE88AC0))),
+                bgGradient = Brush.verticalGradient(listOf(Color(0xFF0E0814), Color(0xFF1A1024))),
+                cardBackground = Color(0xFF1A1024),
+                surfaceTranslucent = Color(0xD91A1024),
+                ambientGlowColor = Color(0x33C9A7EB),
+                unreadBadgeColor = Color(0xFFE88AC0),
+                borderStroke = Color(0xFF4A3366),
+                isDark = true,
+                artworkResId = R.drawable.theme_special_web,
+                artworkVeilTop = Color(0x99080410),
+                artworkVeilBottom = Color(0xD9080410)
+            )
+
+STEP 5: EDIT app/src/main/java/co/znxdnd/echotalk/ui/theme/Theme.kt
+Find the line containing `AppTheme.AURORA_PULSE -> lightColorScheme(`. Insert the block below directly ABOVE it, with the same 8-space indentation:
+        AppTheme.SPECIAL_AIKO -> lightColorScheme(
+            primary = Color(0xFFD9607F),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE3EA),
+            onPrimaryContainer = Color(0xFF5A1F33),
+            secondary = Color(0xFF8E8CC9),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE6E4F7),
+            onSecondaryContainer = Color(0xFF2E2A4D),
+            tertiary = Color(0xFFE8736B),
+            onTertiary = Color.White,
+            background = Color(0xFFFBF4F6),
+            onBackground = Color(0xFF2B1F26),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF2B1F26),
+            surfaceVariant = Color(0xFFF6E9EE),
+            onSurfaceVariant = Color(0xFF6E5A64),
+            outline = Color(0xFFE7C6D2),
+            outlineVariant = Color(0xFFF3DCE4)
+        )
+        AppTheme.SPECIAL_WEB -> darkColorScheme(
+            primary = Color(0xFFC9A7EB),
+            onPrimary = Color(0xFF1A0F26),
+            primaryContainer = Color(0xFF3B2452),
+            onPrimaryContainer = Color(0xFFEBDDFF),
+            secondary = Color(0xFFB58AD9),
+            onSecondary = Color(0xFF140A1E),
+            secondaryContainer = Color(0xFF2A1A3C),
+            onSecondaryContainer = Color(0xFFE3D4F5),
+            tertiary = Color(0xFFF08BC2),
+            onTertiary = Color(0xFF2A0B1E),
+            background = Color(0xFF0E0814),
+            onBackground = Color(0xFFF3EDFA),
+            surface = Color(0xFF1A1024),
+            onSurface = Color(0xFFF3EDFA),
+            surfaceVariant = Color(0xFF261733),
+            onSurfaceVariant = Color(0xFFB9A8D0),
+            outline = Color(0xFF4A3366),
+            outlineVariant = Color(0xFF33204A)
+        )
+`darkColorScheme`, `lightColorScheme` and `Color` are already imported in this file. Do not add duplicates.
+
+STEP 6: EDIT app/src/main/java/co/znxdnd/echotalk/ui/screens/ProfileScreen.kt
+6a. Find `import co.znxdnd.echotalk.data.repository.AppTheme`. Add directly below it:
+import co.znxdnd.echotalk.data.repository.isVisibleInPicker
+6b. Find `Color Themes (${AppTheme.entries.size} Styles)`. Replace it with:
+Color Themes (${AppTheme.entries.count { it.isVisibleInPicker() }} Styles)
+6c. Find `AppTheme.entries.forEach { t ->`. Replace it with:
+AppTheme.entries.filter { it.isVisibleInPicker() }.forEach { t ->
+6d. Find the line containing `AppTheme.MIDNIGHT_SLATE -> listOf(`. Insert these two lines directly BELOW it, with the same 32-space indentation:
+                                AppTheme.SPECIAL_AIKO -> listOf(Color(0xFFD9607F), Color(0xFFF4A7BC), Color(0xFF8E8CC9))
+                                AppTheme.SPECIAL_WEB -> listOf(Color(0xFFC9A7EB), Color(0xFF0E0814), Color(0xFFE88AC0))
+Do not change any other branch of that `when`.
+
+STEP 7: CREATE (OR REPLACE) app/src/main/java/co/znxdnd/echotalk/ui/theme/SpecialArtworkBackground.kt
+Put exactly this content in the file. If the file exists, replace its whole content.
+
+package co.znxdnd.echotalk.ui.theme
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import co.znxdnd.echotalk.data.personalization.AnimationLevel
+import co.znxdnd.echotalk.data.personalization.PerformanceMode
+import co.znxdnd.echotalk.data.personalization.PersonalizationManager
+import co.znxdnd.echotalk.ui.components.EchoAnimations
+
+/** Tilt motion setting for the artwork themes. On by default. Needs no permission. */
+object SpecialThemeMotion {
+    private const val PREFS = "special_theme_motion"
+    private const val KEY_TILT = "tilt_enabled"
+    private var loaded = false
+    val tiltEnabled: MutableState<Boolean> = mutableStateOf(true)
+
+    fun init(context: Context) {
+        if (loaded) return
+        loaded = true
+        tiltEnabled.value = prefs(context).getBoolean(KEY_TILT, true)
+    }
+
+    fun setTilt(context: Context, enabled: Boolean) {
+        tiltEnabled.value = enabled
+        prefs(context).edit().putBoolean(KEY_TILT, enabled).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
+
+internal const val MAX_TILT_RAD = 0.5f
+internal const val TILT_SMOOTHING = 0.12f
+
+/** Maps a tilt angle in radians to the range -1 to 1. */
+internal fun normalizeTilt(radians: Float): Float = (radians / MAX_TILT_RAD).coerceIn(-1f, 1f)
+
+/** Moves the current value a small step toward the target, so the motion stays smooth. */
+internal fun smoothTilt(current: Float, target: Float): Float =
+    current + (target - current) * TILT_SMOOTHING
+
+@Composable
+fun SpecialArtworkBackground(
+    artworkResId: Int,
+    veilTop: Color,
+    veilBottom: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    LaunchedEffect(context) { SpecialThemeMotion.init(context) }
+    val personalization = remember(context) { PersonalizationManager.getInstance(context) }
+    val config by personalization.config.collectAsState()
+    val tiltAllowed = SpecialThemeMotion.tiltEnabled.value &&
+        !EchoAnimations.reduceMotionGlobal &&
+        config.animationLevel != AnimationLevel.OFF &&
+        config.performanceMode != PerformanceMode.BATTERY_SAVER
+    val tilt = rememberTiltOffset(enabled = tiltAllowed)
+    val density = LocalDensity.current
+    val maxShiftX = with(density) { 14.dp.toPx() }
+    val maxShiftY = with(density) { 10.dp.toPx() }
+
+    Box(modifier = modifier.clipToBounds()) {
+        Image(
+            painter = painterResource(id = artworkResId),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.12f
+                    scaleY = 1.12f
+                    translationX = -tilt.value.x * maxShiftX
+                    translationY = -tilt.value.y * maxShiftY
+                }
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(veilTop, veilBottom)))
+        )
+    }
+}
+
+/** Reads the device tilt only while the screen is resumed. Gives a value from -1 to 1 on each axis. */
+@Composable
+fun rememberTiltOffset(enabled: Boolean): State<Offset> {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val tilt = remember { mutableStateOf(Offset.Zero) }
+
+    DisposableEffect(lifecycleOwner, enabled) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor: Sensor? = if (!enabled || sensorManager == null) {
+            null
+        } else {
+            sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+                ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        }
+        val listener: TiltListener? = if (sensor == null) null else TiltListener(tilt)
+
+        fun start() {
+            if (sensorManager != null && sensor != null && listener != null) {
+                sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
+
+        fun stop() {
+            if (sensorManager != null && listener != null) {
+                sensorManager.unregisterListener(listener)
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> start()
+                Lifecycle.Event.ON_PAUSE -> stop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            stop()
+            tilt.value = Offset.Zero
+        }
+    }
+    return tilt
+}
+
+private class TiltListener(private val target: MutableState<Offset>) : SensorEventListener {
+    private val rotation = FloatArray(9)
+    private val orientation = FloatArray(3)
+    private var smoothX = 0f
+    private var smoothY = 0f
+
+    override fun onSensorChanged(event: SensorEvent) {
+        SensorManager.getRotationMatrixFromVector(rotation, event.values)
+        SensorManager.getOrientation(rotation, orientation)
+        smoothX = smoothTilt(smoothX, normalizeTilt(orientation[2]))
+        smoothY = smoothTilt(smoothY, normalizeTilt(orientation[1]))
+        target.value = Offset(smoothX, smoothY)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+}
+
+STEP 8: CREATE (OR REPLACE) app/src/main/java/co/znxdnd/echotalk/ui/components/ThemeGroupHeader.kt
+Put exactly this content in the file. If the file exists, replace its whole content.
+
+package co.znxdnd.echotalk.ui.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.R
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.data.repository.ThemeGroup
+import co.znxdnd.echotalk.ui.theme.SpecialThemeMotion
+
+/** One heading of the theme picker: title, subtitle, count, and for Special Themes the artwork tiles. */
+@Composable
+fun ThemeGroupHeader(
+    group: ThemeGroup,
+    count: Int,
+    showTiltToggle: Boolean,
+    activeTheme: AppTheme,
+    onPickSpecial: (AppTheme) -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = group.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = group.subtitle,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(percent = 50),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    text = if (count == 1) "1 theme" else "$count themes",
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (group == ThemeGroup.SPECIAL) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SpecialArtworkTile(
+                        theme = AppTheme.SPECIAL_AIKO,
+                        selected = activeTheme == AppTheme.SPECIAL_AIKO,
+                        onClick = { onPickSpecial(AppTheme.SPECIAL_AIKO) }
+                    )
+                    SpecialArtworkTile(
+                        theme = AppTheme.SPECIAL_WEB,
+                        selected = activeTheme == AppTheme.SPECIAL_WEB,
+                        onClick = { onPickSpecial(AppTheme.SPECIAL_WEB) }
+                    )
+                }
+                if (showTiltToggle) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Tilt motion",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Switch(
+                            checked = SpecialThemeMotion.tiltEnabled.value,
+                            onCheckedChange = { SpecialThemeMotion.setTilt(context, it) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A tappable artwork tile with the theme name under it. The selected tile has a thicker primary border. */
+@Composable
+private fun SpecialArtworkTile(
+    theme: AppTheme,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val artwork = if (theme == AppTheme.SPECIAL_AIKO) R.drawable.theme_special_aiko else R.drawable.theme_special_web
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier.width(96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 96.dp, height = 72.dp)
+                .clip(shape)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    shape = shape
+                )
+                .clickable(onClick = onClick)
+        ) {
+            Image(
+                painter = painterResource(id = artwork),
+                contentDescription = "${theme.displayName} theme. $SPECIAL_ARTWORK_CREDIT",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = theme.displayName,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+STEP 9: EDIT app/src/main/java/co/znxdnd/echotalk/ui/components/PersonalizationSettingsView.kt
+9a. Find `import co.znxdnd.echotalk.data.repository.EchoTalkRepository`. Add these four lines directly below it:
+import co.znxdnd.echotalk.data.repository.ThemeGroup
+import co.znxdnd.echotalk.data.repository.isVisibleInPicker
+import co.znxdnd.echotalk.data.repository.themeCredit
+import co.znxdnd.echotalk.data.repository.themeGroup
+9b. Find `Built-in Presets (${AppTheme.entries.size})`. Replace it with:
+Built-in Presets (${AppTheme.entries.count { it.isVisibleInPicker() }})
+9c. Find the line `items(AppTheme.entries.toList()) { theme ->`. Replace that ONE line with these lines (8-space indentation):
+        ThemeGroup.entries.forEach { group ->
+            item(key = "theme_group_${group.name}") {
+                ThemeGroupHeader(
+                    group = group,
+                    count = AppTheme.entries.count { it.themeGroup() == group && it.isVisibleInPicker() },
+                    showTiltToggle = group == ThemeGroup.SPECIAL,
+                    activeTheme = activeTheme,
+                    onPickSpecial = { repository.setTheme(it) }
+                )
+            }
+            items(AppTheme.entries.filter { it.themeGroup() == group && it.isVisibleInPicker() }, key = { it.name }) { theme ->
+Keep every line of the items body (the lines after it) exactly as they are.
+9d. Find the line `text = theme.description,` inside the theme card. Replace it with (keep its indentation):
+                            text = theme.description + (theme.themeCredit()?.let { "\n" + it } ?: ""),
+9e. The items block ends with a line `        }`, then a blank line, then the comment `// Custom Themes Header with 10 themes count constraint`. Insert ONE new line `        }` directly after the `        }` that closes the items block, before the blank line. This closes the `ThemeGroup.entries.forEach` loop.
+Check that the braces balance. If the comment text differs, find the `}` that closes the `items(...) { theme ->` block by counting braces, and insert the new `}` right after it.
+
+STEP 10: EDIT app/src/main/java/co/znxdnd/echotalk/MainActivity.kt
+10a. Find `import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground`. Add directly below it:
+import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
+10b. Find the line `if (themeColors.isAuroraPulse) {` (20 leading spaces, inside `Box(modifier = Modifier.fillMaxSize()) {`). Insert the block below directly ABOVE it, with the same 20-space indentation:
+                    themeColors.artworkResId?.let { artworkRes ->
+                        SpecialArtworkBackground(
+                            artworkResId = artworkRes,
+                            veilTop = themeColors.artworkVeilTop,
+                            veilBottom = themeColors.artworkVeilBottom,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+STEP 11: CREATE (OR REPLACE) app/src/main/java/co/znxdnd/echotalk/ui/theme/SpecialThemeKit.kt
+Put exactly this content in the file. This is the shared design kit for the artwork themes. Other screens can use it later.
+
+package co.znxdnd.echotalk.ui.theme
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.R
+import co.znxdnd.echotalk.data.repository.AppTheme
+
+/** Colours and artwork that decorate one artwork theme. */
+data class SpecialPalette(
+    val theme: AppTheme,
+    val accent: Color,
+    val accentEnd: Color,
+    val border: Color,
+    val onAccent: Color,
+    val faceRes: Int,
+    val textureRes: Int,
+    val spiderRes: Int?,
+    val isDark: Boolean
+)
+
+/** Palette for a theme, or null for every normal theme. Pure function, so it can be unit tested. */
+fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
+    AppTheme.SPECIAL_AIKO -> SpecialPalette(
+        theme = theme,
+        accent = Color(0xFFD9607F),
+        accentEnd = Color(0xFFF4A7BC),
+        border = Color(0xFFE7C6D2),
+        onAccent = Color(0xFF2B0F1A),
+        faceRes = R.drawable.special_aiko_face,
+        textureRes = R.drawable.special_aiko_paper,
+        spiderRes = null,
+        isDark = false
+    )
+    AppTheme.SPECIAL_WEB -> SpecialPalette(
+        theme = theme,
+        accent = Color(0xFFC9A7EB),
+        accentEnd = Color(0xFFE88AC0),
+        border = Color(0xFF4A3366),
+        onAccent = Color(0xFF1A0F26),
+        faceRes = R.drawable.special_ichiro_face,
+        textureRes = R.drawable.special_ichiro_web,
+        spiderRes = R.drawable.special_ichiro_spider,
+        isDark = true
+    )
+    else -> null
+}
+
+/** Palette of the theme that is active right now. Null when a normal theme is active. */
+fun activeSpecialPalette(): SpecialPalette? = specialPaletteFor(ThemeManager.colors.theme)
+
+/** Selected-tab gradient for the bottom bar. Translucent, so the icon and label stay readable. */
+fun SpecialPalette.navBrush(): Brush = Brush.horizontalGradient(
+    listOf(accentEnd.copy(alpha = 0.32f), accent.copy(alpha = 0.32f))
+)
+
+/** Background tint for Discover cards. Normal themes keep their current tint. */
+fun specialCardTint(): Color {
+    val palette = activeSpecialPalette() ?: return Color(0x14FFFFFF)
+    return if (palette.isDark) Color(0x2AC9A7EB) else Color(0x33F4A7BC)
+}
+
+/** Border colour for the composer pill. Normal themes keep their current colour. */
+fun specialPillBorderColor(default: Color): Color {
+    val palette = activeSpecialPalette() ?: return default
+    return palette.accent.copy(alpha = 0.75f)
+}
+
+/** Thin border for chat bubbles. Null for normal themes, so their bubbles stay exactly as they are. */
+fun specialBubbleBorder(isMine: Boolean): BorderStroke? {
+    val palette = activeSpecialPalette() ?: return null
+    val color = if (isMine) palette.accentEnd.copy(alpha = 0.9f) else palette.border.copy(alpha = 0.9f)
+    return BorderStroke(1.dp, color)
+}
+
+/** Full-size paper or web texture, drawn inside a Box. Use it as the first child of a card. */
+@Composable
+fun BoxScope.SpecialTextureLayer(palette: SpecialPalette, alpha: Float = 0.22f) {
+    Image(
+        painter = painterResource(id = palette.textureRes),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.matchParentSize().alpha(alpha)
+    )
+}
+
+/** Small spider drawing for Ichiro. Draws nothing for other themes. */
+@Composable
+fun BoxScope.SpecialSpiderSticker(palette: SpecialPalette, modifier: Modifier = Modifier) {
+    val spider = palette.spiderRes ?: return
+    Image(
+        painter = painterResource(id = spider),
+        contentDescription = null,
+        modifier = modifier.alpha(0.85f)
+    )
+}
+
+/** Circular face portrait with a thin accent ring. Use it as a theme badge or a decorative frame. */
+@Composable
+fun SpecialFaceBadge(palette: SpecialPalette, diameterDp: Int = 40, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(id = palette.faceRes),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(diameterDp.dp)
+            .clip(CircleShape)
+            .border(1.5.dp, palette.accent, CircleShape)
+    )
+}
+
+STEP 12: ADD ARTWORK DESIGN TO EXISTING SURFACES (exact edits)
+12a. BOTTOM BAR, selected tab (file app/src/main/java/co/znxdnd/echotalk/ui/components/BottomNavBar.kt)
+Find the line `    val animatedPillBrush = if (isAuroraPulse && isSelected) {`. Replace that ONE line with these three lines:
+    val specialPalette = activeSpecialPalette()
+    val animatedPillBrush = if (specialPalette != null && isSelected) {
+        specialPalette.navBrush()
+    } else if (isAuroraPulse && isSelected) {
+Leave the rest of that expression exactly as it is. Its original `} else null` still ends it.
+Add `import co.znxdnd.echotalk.ui.theme.activeSpecialPalette` and `import co.znxdnd.echotalk.ui.theme.navBrush` below the other imports of this file.
+
+12b. COMPOSER PILL (file app/src/main/java/co/znxdnd/echotalk/ui/components/MinimalAdaptiveChatPill.kt)
+Find the line `border = BorderStroke(0.85.dp, pillBorderColor),`. Replace it with:
+                border = BorderStroke(0.85.dp, specialPillBorderColor(pillBorderColor)),
+Keep the indentation of the original line.
+Add `import co.znxdnd.echotalk.ui.theme.specialPillBorderColor` below the other imports of this file.
+
+12c. CHAT BUBBLES (file app/src/main/java/co/znxdnd/echotalk/ui/components/TelegramChatBubble.kt)
+There are exactly two lines `shape = bubbleShape,`, both inside a Surface. For EACH of the two occurrences, add this line directly BELOW it, with the same indentation:
+                    border = specialBubbleBorder(isMe),
+Do not add it anywhere else. Normal themes get null, so their bubbles look exactly as they do now.
+Add `import co.znxdnd.echotalk.ui.theme.specialBubbleBorder` below the other imports of this file.
+
+12d. DISCOVER CARDS (file app/src/main/java/co/znxdnd/echotalk/ui/screens/DiscoverScreen.kt)
+Find the line `.background(Color(0x14FFFFFF))`, which is in `fun DiscoverProfileCard(`. Replace it with:
+            .background(specialCardTint())
+Add `import co.znxdnd.echotalk.ui.theme.specialCardTint` below the other imports of this file.
+
+STEP 13: TESTS
+13a. CREATE (OR REPLACE) app/src/test/java/co/znxdnd/echotalk/SpecialThemeTest.kt with exactly this content:
+
+package co.znxdnd.echotalk
+
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.data.repository.SPECIAL_ARTWORK_CREDIT
+import co.znxdnd.echotalk.data.repository.ThemeGroup
+import co.znxdnd.echotalk.data.repository.isVisibleInPicker
+import co.znxdnd.echotalk.data.repository.pickerReplacement
+import co.znxdnd.echotalk.data.repository.themeCredit
+import co.znxdnd.echotalk.data.repository.themeGroup
+import co.znxdnd.echotalk.ui.theme.MAX_TILT_RAD
+import co.znxdnd.echotalk.ui.theme.normalizeTilt
+import co.znxdnd.echotalk.ui.theme.smoothTilt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SpecialThemeTest {
+
+    @Test
+    fun `aurora pulse is in the live group`() {
+        assertEquals(ThemeGroup.LIVE, AppTheme.AURORA_PULSE.themeGroup())
+    }
+
+    @Test
+    fun `artwork themes are in the special group`() {
+        assertEquals(ThemeGroup.SPECIAL, AppTheme.SPECIAL_AIKO.themeGroup())
+        assertEquals(ThemeGroup.SPECIAL, AppTheme.SPECIAL_WEB.themeGroup())
+    }
+
+    @Test
+    fun `other themes are in the themes group`() {
+        assertEquals(ThemeGroup.THEME, AppTheme.IOS_GLASS.themeGroup())
+        assertEquals(ThemeGroup.THEME, AppTheme.AURORA_BLOOM.themeGroup())
+    }
+
+    @Test
+    fun `artwork themes are named Aiko and Ichiro`() {
+        assertEquals("Aiko", AppTheme.SPECIAL_AIKO.displayName)
+        assertEquals("Ichiro", AppTheme.SPECIAL_WEB.displayName)
+    }
+
+    @Test
+    fun `artwork themes carry the credit and other themes do not`() {
+        assertEquals("Artwork by Suseth Macías", SPECIAL_ARTWORK_CREDIT)
+        assertEquals(SPECIAL_ARTWORK_CREDIT, AppTheme.SPECIAL_AIKO.themeCredit())
+        assertEquals(SPECIAL_ARTWORK_CREDIT, AppTheme.SPECIAL_WEB.themeCredit())
+        assertNull(AppTheme.AURORA_BLOOM.themeCredit())
+    }
+
+    @Test
+    fun `every saved theme id still resolves`() {
+        listOf(
+            "classic", "ios_glass", "warm_sand", "midnight_emerald", "obsidian",
+            "velvet_rose_gold", "midnight_slate", "pink_blush", "aurora_bloom",
+            "aurora_pulse", "special_aiko", "special_web"
+        ).forEach { id ->
+            assertNotNull("theme id $id must resolve", AppTheme.entries.find { it.id == id })
+        }
+    }
+
+    @Test
+    fun `classic and midnight slate are hidden and everything else is visible`() {
+        assertEquals(false, AppTheme.CLASSIC.isVisibleInPicker())
+        assertEquals(false, AppTheme.MIDNIGHT_SLATE.isVisibleInPicker())
+        AppTheme.entries
+            .filter { it != AppTheme.CLASSIC && it != AppTheme.MIDNIGHT_SLATE }
+            .forEach { assertEquals(true, it.isVisibleInPicker()) }
+        assertEquals(10, AppTheme.entries.count { it.isVisibleInPicker() })
+    }
+
+    @Test
+    fun `hidden themes fall back to a visible theme and visible themes stay put`() {
+        assertEquals(AppTheme.IOS_GLASS, AppTheme.MIDNIGHT_SLATE.pickerReplacement())
+        assertEquals(AppTheme.AURORA_BLOOM, AppTheme.CLASSIC.pickerReplacement())
+        AppTheme.entries
+            .filter { it.isVisibleInPicker() }
+            .forEach { assertEquals(it, it.pickerReplacement()) }
+    }
+
+    @Test
+    fun `there are exactly three groups and every theme has one`() {
+        assertEquals(3, ThemeGroup.entries.size)
+        AppTheme.entries.forEach { assertNotNull(it.themeGroup()) }
+    }
+
+    @Test
+    fun `tilt normalises to the range minus one to one`() {
+        assertEquals(0.0, normalizeTilt(0f).toDouble(), 0.0001)
+        assertEquals(1.0, normalizeTilt(MAX_TILT_RAD).toDouble(), 0.0001)
+        assertEquals(-1.0, normalizeTilt(-10f).toDouble(), 0.0001)
+    }
+
+    @Test
+    fun `tilt smoothing moves toward the target without jumping`() {
+        assertEquals(0.12, smoothTilt(0f, 1f).toDouble(), 0.0001)
+        assertEquals(0.0, smoothTilt(0f, 0f).toDouble(), 0.0001)
+    }
+}
+
+13b. CREATE (OR REPLACE) app/src/test/java/co/znxdnd/echotalk/SpecialThemeKitTest.kt with exactly this content:
+
+package co.znxdnd.echotalk
+
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.ui.theme.specialPaletteFor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SpecialThemeKitTest {
+
+    @Test
+    fun `normal themes have no special palette`() {
+        AppTheme.entries
+            .filter { it != AppTheme.SPECIAL_AIKO && it != AppTheme.SPECIAL_WEB }
+            .forEach { assertNull("${it.name} must not have a palette", specialPaletteFor(it)) }
+    }
+
+    @Test
+    fun `aiko is a light palette with a face and a paper texture and no spider`() {
+        val palette = specialPaletteFor(AppTheme.SPECIAL_AIKO)
+        assertNotNull(palette)
+        assertFalse(palette!!.isDark)
+        assertNotNull(palette.textureRes)
+        assertNull(palette.spiderRes)
+        assertEquals(AppTheme.SPECIAL_AIKO, palette.theme)
+    }
+
+    @Test
+    fun `ichiro is a dark palette with a face, a web texture and a spider`() {
+        val palette = specialPaletteFor(AppTheme.SPECIAL_WEB)
+        assertNotNull(palette)
+        assertTrue(palette!!.isDark)
+        assertNotNull(palette.spiderRes)
+        assertEquals(AppTheme.SPECIAL_WEB, palette.theme)
+    }
+}
+
+STEP 14: BUILD, TEST AND VERIFY
+14a. Run assembleDebug. If it fails:
+  - Read the first error. It is in a line this prompt wrote, or right next to it.
+  - Fix only that line, so it matches this prompt. Rebuild.
+  - If the error is "'when' expression must be exhaustive" in a file not listed above, add the branches AppTheme.SPECIAL_AIKO and AppTheme.SPECIAL_WEB to that `when`, using the same values as the nearest existing branch. Report the file name.
+  - If an image resource is not found, check that the seven files from Step 1 are in app/src/main/res/drawable-nodpi/ with the exact names.
+  - If you still cannot fix it in one change, revert the step that caused it and report the exact error.
+14b. Run all unit tests. Report the exact counts. SpecialThemeTest must have 11 passing tests, and SpecialThemeKitTest must have 3 passing tests.
+14c. Search app/src/main and confirm:
+  - SPECIAL_AIKO appears in EchoTalkRepository.kt, ThemeGroups.kt, ThemeManager.kt, Theme.kt, ProfileScreen.kt and SpecialThemeKit.kt.
+  - pickerReplacement appears in EchoTalkRepository.kt (two places plus setTheme) and in ThemeGroups.kt.
+  - isVisibleInPicker appears in ThemeGroups.kt, PersonalizationSettingsView.kt and ProfileScreen.kt.
+  - specialBubbleBorder appears in TelegramChatBubble.kt (two places).
+  - specialCardTint appears in DiscoverScreen.kt.
+  - activeSpecialPalette appears in BottomNavBar.kt.
+
+RULES
+- Change nothing outside the files named in these steps.
+- Delete no theme, no id, and no existing code, except the single lines this prompt tells you to replace.
+- Do not change server files or Supabase files.
+- Do not claim that the artwork, the tilt motion or the new surfaces look right until you have tested them on a real phone. Say this in the report.
+
+FINAL REPORT
+- Files created, files replaced, and files changed, each with its step number.
+- Build result (pass or fail, with the exact error if any).
+- Exact unit test results for both test classes.
+- Anything skipped because it was already present.
+- Anything that needs a real phone to check: the artwork look, the tilt feel, the sensor on the device, the selected tab, the composer border, the bubble border and the Discover tint.

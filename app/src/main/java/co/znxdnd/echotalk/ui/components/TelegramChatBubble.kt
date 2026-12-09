@@ -46,6 +46,7 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.ui.theme.specialBubbleBorder
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.launch
 
@@ -382,6 +383,7 @@ fun TelegramChatBubble(
                 }
                 Surface(
                     shape = bubbleShape,
+                    border = specialBubbleBorder(isMe),
                     color = finalBubbleColor,
                     shadowElevation = 1.dp,
                     modifier = Modifier
@@ -495,6 +497,7 @@ fun TelegramChatBubble(
             else {
                 Surface(
                     shape = bubbleShape,
+                    border = specialBubbleBorder(isMe),
                     color = finalBubbleColor,
                     shadowElevation = 1.dp,
                     modifier = Modifier

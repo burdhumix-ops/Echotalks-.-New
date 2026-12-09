@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import co.znxdnd.echotalk.ui.theme.specialPillBorderColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -343,7 +344,7 @@ fun MinimalAdaptiveChatPill(
                     .then(pillSurfaceModifier),
                 shape = pillShape,
                 color = if (isAuroraPulse) Color.Transparent else pillBgColor,
-                border = BorderStroke(0.85.dp, pillBorderColor),
+                border = BorderStroke(0.85.dp, specialPillBorderColor(pillBorderColor)),
                 shadowElevation = if (isAuroraPulse) 4.dp else 2.dp
             ) {
                 val pillInnerBgModifier = if (isAuroraPulse) {

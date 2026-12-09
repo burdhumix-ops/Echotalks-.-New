@@ -58,7 +58,9 @@ enum class AppTheme(val id: String, val displayName: String, val description: St
     MIDNIGHT_SLATE("midnight_slate", "Midnight Slate", "Deep Slate #0F172A, Cool Steel Charcoal #1E293B, Ice Cyan & Silver Accents"),
     PINK_BLUSH("pink_blush", "Pink Blush & Rose", "Porcelain #FFF5F7, soft rose cards, vibrant ruby & raspberry accents"),
     AURORA_BLOOM("aurora_bloom", "Aurora Bloom", "Luminous Aqua #72CDBB, soft rose #F2A6C7, lavender & deep violet #7867D8"),
-    AURORA_PULSE("aurora_pulse", "Aurora Pulse", "Living full-screen turquoise, cyan, electric blue, violet & magenta liquid gradient")
+    AURORA_PULSE("aurora_pulse", "Aurora Pulse", "Living full-screen turquoise, cyan, electric blue, violet & magenta liquid gradient"),
+    SPECIAL_AIKO("special_aiko", "Aiko", "Blush pink and silver lilac, soft pastel glow"),
+    SPECIAL_WEB("special_web", "Ichiro", "Midnight plum and lavender, spider-web shimmer")
 }
 
 enum class ChatBackgroundPreset(
@@ -454,7 +456,7 @@ class EchoTalkRepository private constructor() {
                 supabaseRepo.fetchUserPreferences().onSuccess { prefs ->
                     if (resolveCanonicalAccountId() != expectedOwner) return@launch
                     if (prefs != null) {
-                        val resolvedTheme = AppTheme.entries.find { it.id == prefs.themeId } ?: _settings.value.theme
+                        val resolvedTheme = AppTheme.entries.find { it.id == prefs.themeId }?.pickerReplacement() ?: _settings.value.theme
                         val resolvedWallpaper = prefs.chatWallpaper.ifBlank { _settings.value.chatWallpaper }
                         val resolvedTextSize = prefs.chatTextSize.ifBlank { _settings.value.chatTextSize }
                         val updatedSettings = _settings.value.copy(
@@ -992,7 +994,7 @@ class EchoTalkRepository private constructor() {
     }
 
     fun setTheme(theme: AppTheme) {
-        updateTheme(theme)
+        updateTheme(theme.pickerReplacement())
     }
 
     fun updateGhostMode(enabled: Boolean) {
@@ -3055,7 +3057,7 @@ class EchoTalkRepository private constructor() {
         _dms.value = result.mergedChatHistory
 
         // Apply resolved preference if newer
-        val targetTheme = AppTheme.entries.find { it.id == result.mergedPreferences.themeId }
+        val targetTheme = AppTheme.entries.find { it.id == result.mergedPreferences.themeId }?.pickerReplacement()
         if (targetTheme != null && targetTheme != _theme.value) {
             _theme.value = targetTheme
             _preferencesLastUpdatedIso = result.mergedPreferences.lastUpdatedIso

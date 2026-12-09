@@ -70,16 +70,21 @@ import co.znxdnd.echotalk.data.storage.DriveManager
 import co.znxdnd.echotalk.fcm.FcmNotificationManager
 import co.znxdnd.echotalk.security.AppLockManager
 import co.znxdnd.echotalk.ui.components.*
+import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
 import co.znxdnd.echotalk.ui.screens.vault.VaultReasonCodes
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
 import co.znxdnd.echotalk.ui.theme.SemanticColorTokens
 import co.znxdnd.echotalk.ui.theme.SemanticInteractionColors
+import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
+import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
+import co.znxdnd.echotalk.ui.theme.isAikoActive
+import co.znxdnd.echotalk.ui.theme.resolveSpecialArtworkResId
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PerformanceManager
 import co.znxdnd.echotalk.utils.PerformanceProfile
@@ -227,9 +232,25 @@ fun SettingsScreen(
 
     val semanticColors = remember(activeTheme) { ThemeManager.getSemanticColors(activeTheme) }
     val semanticTokens = remember(activeTheme) { ThemeManager.getSemanticTokens(activeTheme) }
-    val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val themeColors = ThemeManager.colors
+    val isAuroraPulse = themeColors.isAuroraPulse
+    val adaptiveLayout = rememberAdaptiveLayoutState()
+    val aikoHeaderActive = isAikoActive()
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val resolvedArtworkRes = resolveSpecialArtworkResId(
+            theme = themeColors.theme,
+            defaultArtworkResId = themeColors.artworkResId,
+            isFlipCoverScreen = adaptiveLayout.isShortAndNarrow
+        )
+        resolvedArtworkRes?.let { artworkRes ->
+            SpecialArtworkBackground(
+                artworkResId = artworkRes,
+                veilTop = themeColors.artworkVeilTop,
+                veilBottom = themeColors.artworkVeilBottom,
+                modifier = Modifier.matchParentSize()
+            )
+        }
         if (isAuroraPulse) {
             AuroraPulseLivingBackground(modifier = Modifier.matchParentSize())
         }
@@ -238,7 +259,15 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = echoScaffoldContainerColor(),
             topBar = {
-            TopAppBar(
+            Box(modifier = Modifier.fillMaxWidth()) {
+                SpecialAikoCoverBackdrop(
+                    veilTop = Color(0xD8FBF4F6),
+                    veilBottom = Color(0xC6F3E4EC),
+                    imageAlpha = 0.88f,
+                    shiftX = 9.dp,
+                    shiftY = 5.dp
+                )
+                TopAppBar(
                 title = {
                     Column {
                         Text(
@@ -324,9 +353,14 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else MaterialTheme.colorScheme.background
+                    containerColor = when {
+                        aikoHeaderActive -> Color.Transparent
+                        isAuroraPulse -> auroraGlassColor(AuroraGlassTint.CYAN)
+                        else -> MaterialTheme.colorScheme.background
+                    }
                 )
             )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -1313,51 +1347,60 @@ private fun SettingsMainIngredientsPage(
                 color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
                 border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = currentUser.name.take(1).uppercase(),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = currentUser.name,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (currentUser.isVerified) {
-                                BlueTickBadge(size = 14.dp)
-                            }
-                        }
-                        val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "echotalker" }
-                        Text(
-                            text = "@$cleanHandle • ${if (isGoogleSignedIn) "Google Account" else "Password Account"}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForwardIos,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    SpecialAikoCoverBackdrop(
+                        veilTop = Color(0xD4FBF4F6),
+                        veilBottom = Color(0xC0F3E4EC),
+                        imageAlpha = 0.88f,
+                        shiftX = 9.dp,
+                        shiftY = 6.dp
                     )
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = currentUser.name.take(1).uppercase(),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = currentUser.name,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (currentUser.isVerified) {
+                                    BlueTickBadge(size = 14.dp)
+                                }
+                            }
+                            val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "echotalker" }
+                            Text(
+                                text = "@$cleanHandle • ${if (isGoogleSignedIn) "Google Account" else "Password Account"}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -1375,6 +1418,7 @@ private fun SettingsMainIngredientsPage(
                 title = "Appearance & Themes",
                 subtitle = "Controlled themes, semantic colors, fonts & chat styles",
                 badge = activeThemeName,
+                showAikoArtwork = true,
                 onClick = { onSelectCategory("appearance") }
             )
         }
@@ -1523,6 +1567,7 @@ private fun SettingsIngredientCard(
     title: String,
     subtitle: String,
     badge: String? = null,
+    showAikoArtwork: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -1535,66 +1580,77 @@ private fun SettingsIngredientCard(
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
         border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconContainerColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (showAikoArtwork) {
+                SpecialAikoCoverBackdrop(
+                    veilTop = Color(0xCCFBF4F6),
+                    veilBottom = Color(0xB8F3E4EC),
+                    imageAlpha = 0.88f,
+                    shiftX = 9.dp,
+                    shiftY = 5.dp
                 )
             }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(iconContainerColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
                     )
-                    if (badge != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                        ) {
-                            Text(
-                                text = badge,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (badge != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                            ) {
+                                Text(
+                                    text = badge,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForwardIos,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             }
-
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForwardIos,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-            )
         }
     }
 }

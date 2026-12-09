@@ -58,6 +58,8 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseMagenta
 import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
 import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.activeSpecialPalette
+import co.znxdnd.echotalk.ui.theme.navBrush
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import kotlinx.coroutines.launch
@@ -110,7 +112,10 @@ private fun NavTabItem(
     modifier: Modifier = Modifier
 ) {
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
-    val animatedPillBrush = if (isAuroraPulse && isSelected) {
+    val specialPalette = activeSpecialPalette()
+    val animatedPillBrush = if (specialPalette != null && isSelected) {
+        specialPalette.navBrush()
+    } else if (isAuroraPulse && isSelected) {
         Brush.horizontalGradient(
             listOf(
                 AuroraPulseCyan.copy(alpha = 0.28f),

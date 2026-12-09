@@ -42,6 +42,7 @@ import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1450,41 +1451,53 @@ fun DMsScreen(
                                     config = personalizationConfig
                                 )
                             }
-                            Column(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 18.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .clip(RoundedCornerShape(20.dp))
                             ) {
-                                if (convExp.sharedInterestLabel != null) {
-                                    Text(
-                                        text = convExp.sharedInterestLabel,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Text(
-                                    text = "Say hello to ${activePartner.name}",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                SpecialAikoCoverBackdrop(
+                                    veilTop = Color(0xD8FBF4F6),
+                                    veilBottom = Color(0xC2F3E4EC),
+                                    imageAlpha = 0.88f
                                 )
-                                convExp.optionalStarters.forEach { starter ->
-                                    AssistChip(
-                                        onClick = {
-                                            messageText = starter
-                                            personalizationManager.saveDmDraft(activePartner.id, starter)
-                                        },
-                                        label = {
-                                            Text(
-                                                text = starter,
-                                                fontSize = 11.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (convExp.sharedInterestLabel != null) {
+                                        Text(
+                                            text = convExp.sharedInterestLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = "Say hello to ${activePartner.name}",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    convExp.optionalStarters.forEach { starter ->
+                                        AssistChip(
+                                            onClick = {
+                                                messageText = starter
+                                                personalizationManager.saveDmDraft(activePartner.id, starter)
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = starter,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2882,9 +2895,16 @@ fun DMsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(200.dp),
+                                    .height(200.dp)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .clip(RoundedCornerShape(20.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
+                                SpecialAikoCoverBackdrop(
+                                    veilTop = Color(0xD8FBF4F6),
+                                    veilBottom = Color(0xC2F3E4EC),
+                                    imageAlpha = 0.88f
+                                )
                                 Text(
                                     text = when (selectedFolderTab) {
                                         "unread" -> "No unread messages"
@@ -3374,11 +3394,16 @@ fun DMsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .echoScreenBackground()
-                            .padding(32.dp)
                             .testTag("dm_two_pane_empty_state"),
                         contentAlignment = Alignment.Center
                     ) {
+                        SpecialAikoCoverBackdrop(
+                            veilTop = Color(0xDDFBF4F6),
+                            veilBottom = Color(0xC8F3E4EC),
+                            imageAlpha = 0.88f
+                        )
                         Column(
+                            modifier = Modifier.padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {

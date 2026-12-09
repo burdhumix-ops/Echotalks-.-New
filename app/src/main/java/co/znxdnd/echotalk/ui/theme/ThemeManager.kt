@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.personalization.CustomTheme
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.AppTheme
@@ -52,7 +53,10 @@ data class ThemeCustomColors(
     val unreadBadgeColor: Color,
     val borderStroke: Color,
     val isDark: Boolean,
-    val isAuroraPulse: Boolean = false
+    val isAuroraPulse: Boolean = false,
+    val artworkResId: Int? = null,
+    val artworkVeilTop: Color = Color.Transparent,
+    val artworkVeilBottom: Color = Color.Transparent
 )
 
 /**
@@ -153,7 +157,8 @@ object ThemeManager {
             theme != AppTheme.WARM_SAND &&
             theme != AppTheme.PINK_BLUSH &&
             theme != AppTheme.AURORA_BLOOM &&
-            theme != AppTheme.AURORA_PULSE
+            theme != AppTheme.AURORA_PULSE &&
+            theme != AppTheme.SPECIAL_AIKO
     }
 
     /**
@@ -402,6 +407,38 @@ object ThemeManager {
                 unreadBadgeColor = AuroraLightPrimary,
                 borderStroke = AuroraLightBorder,
                 isDark = false
+            )
+            AppTheme.SPECIAL_AIKO -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = Color(0xFFD9607F),
+                secondaryAccent = Color(0xFF8E8CC9),
+                gradientBrush = Brush.horizontalGradient(listOf(Color(0xFFF4A7BC), Color(0xFFD9607F))),
+                bgGradient = Brush.verticalGradient(listOf(Color(0xFFFBF4F6), Color(0xFFF3E4EC))),
+                cardBackground = Color(0xFFFFFFFF),
+                surfaceTranslucent = Color(0xF2FFFFFF),
+                ambientGlowColor = Color(0x33D9607F),
+                unreadBadgeColor = Color(0xFFD9607F),
+                borderStroke = Color(0xFFE7C6D2),
+                isDark = false,
+                artworkResId = R.drawable.theme_special_aiko,
+                artworkVeilTop = Color(0xD9FBF4F6),
+                artworkVeilBottom = Color(0xC7FBF4F6)
+            )
+            AppTheme.SPECIAL_WEB -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = Color(0xFFC9A7EB),
+                secondaryAccent = Color(0xFFB58AD9),
+                gradientBrush = Brush.horizontalGradient(listOf(Color(0xFFC9A7EB), Color(0xFFE88AC0))),
+                bgGradient = Brush.verticalGradient(listOf(Color(0xFF0E0814), Color(0xFF1A1024))),
+                cardBackground = Color(0xFF1A1024),
+                surfaceTranslucent = Color(0xD91A1024),
+                ambientGlowColor = Color(0x33C9A7EB),
+                unreadBadgeColor = Color(0xFFE88AC0),
+                borderStroke = Color(0xFF4A3366),
+                isDark = true,
+                artworkResId = R.drawable.theme_special_web,
+                artworkVeilTop = Color(0x99080410),
+                artworkVeilBottom = Color(0xD9080410)
             )
             AppTheme.AURORA_PULSE -> ThemeCustomColors(
                 theme = theme,
