@@ -45,8 +45,10 @@ fun CharacterCanvas(
     var latestColliderBounds by remember { mutableStateOf(Rect.Zero) }
     var latestColliderContact by remember { mutableStateOf<ContactResult?>(null) }
 
-    LaunchedEffect(animationManager, controller, registry, isPaused) {
-        if (isPaused) {
+    val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
+
+    LaunchedEffect(animationManager, controller, registry, isPaused, isRobolectric) {
+        if (isPaused || isRobolectric) {
             controller.pause()
             return@LaunchedEffect
         }

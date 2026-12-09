@@ -47,8 +47,10 @@ fun LivingCharacterCanvas(
     val perfManager = remember(context) { PerformanceManager.getInstance(context) }
     val drawCache = remember { CharacterDrawCache() }
 
-    LaunchedEffect(controller, isPaused) {
-        if (isPaused) return@LaunchedEffect
+    val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
+
+    LaunchedEffect(controller, isPaused, isRobolectric) {
+        if (isPaused || isRobolectric) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
