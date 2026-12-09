@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-build-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep every build run isolated; a newer push or manual rerun must not cancel tests/APK jobs.
+  group: android-build-${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build-debug-apk:
