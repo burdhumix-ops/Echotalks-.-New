@@ -994,7 +994,7 @@ class EchoTalkRepository private constructor() {
     }
 
     fun setTheme(theme: AppTheme) {
-        updateTheme(theme.pickerReplacement())
+        updateTheme(theme)
     }
 
     fun updateGhostMode(enabled: Boolean) {

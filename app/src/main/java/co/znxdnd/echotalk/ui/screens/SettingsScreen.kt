@@ -1219,7 +1219,7 @@ fun SettingsScreen(
                         showReportProblemDialog = false
                         Toast.makeText(
                             context,
-                            if (includeDiagnostics) "Problem report sent with diagnostic logs" else "Problem report submitted",
+                            "Diagnostic bug report captured! Thank you for helping EchoTalk.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }

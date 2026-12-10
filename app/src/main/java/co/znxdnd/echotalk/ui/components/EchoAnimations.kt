@@ -32,6 +32,11 @@ object EchoAnimations {
     var reduceMotionGlobal: Boolean = false
     var liteModeGlobal: Boolean = false
 
+    @androidx.annotation.VisibleForTesting
+    fun testHookSetReduceMotion(enabled: Boolean) {
+        reduceMotionGlobal = enabled
+    }
+
     // Controlled personalization animation level (Off / Subtle / Normal)
     var animationLevelGlobal: AnimationLevel = AnimationLevel.NORMAL
 

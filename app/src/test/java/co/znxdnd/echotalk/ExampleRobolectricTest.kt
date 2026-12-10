@@ -850,7 +850,7 @@ class ExampleRobolectricTest {
     assertEquals(androidx.compose.ui.graphics.Color(0xFFE8A5C8), roseGoldScheme.primary)
 
     // Test Midnight Slate
-    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
+    repository.updateTheme(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
     assertEquals(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE, repository.theme.value)
     val slateColors = ThemeManager.getCustomColors(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
     assertEquals(androidx.compose.ui.graphics.Color(0xFF38BDF8), slateColors.primaryAccent)
@@ -859,7 +859,10 @@ class ExampleRobolectricTest {
     val slateScheme = ThemeManager.getColorScheme(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
     assertEquals(androidx.compose.ui.graphics.Color(0xFF38BDF8), slateScheme.primary)
     assertEquals(androidx.compose.ui.graphics.Color(0xFF0A0F18), slateScheme.background)
-    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+
+    // Hidden Midnight Slate maps to IOS_GLASS when selected via ThemeManager / pickerReplacement
+    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
+    assertEquals(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS, repository.theme.value)
   }
 
   @Test

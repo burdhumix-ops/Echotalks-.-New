@@ -501,76 +501,64 @@ fun AuthScreen(
         }
     }
 
-    // Forgot Password Dialog (accepts username or email; never enumerates accounts)
     if (showForgotPasswordDialog) {
         AlertDialog(
-            onDismissRequest = {
-                if (!uiState.isLoading) showForgotPasswordDialog = false
-            },
+            onDismissRequest = { showForgotPasswordDialog = false },
             title = { Text("Reset Password", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Enter your username or email and we will send password reset instructions if an account matches.",
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Enter your username or email and we will send reset instructions if an account matches.",
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     OutlinedTextField(
                         value = forgotPasswordIdentifier,
-                        onValueChange = {
-                            forgotPasswordIdentifier = it
-                            authViewModel.clearForgotPasswordStatus()
-                        },
-                        label = { Text("Username or email") },
+                        onValueChange = { forgotPasswordIdentifier = it },
+                        label = { Text("Username or Email") },
                         singleLine = true,
-                        enabled = !uiState.isLoading,
-                        shape = fieldShape,
-                        textStyle = fieldTextStyle,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 56.dp)
                             .testTag("forgot_password_identifier_input")
                     )
-                    uiState.forgotPasswordStatusMessage?.let { msg ->
+                    uiState.forgotPasswordStatusMessage?.let { statusMsg ->
                         Text(
-                            text = msg,
-                            fontSize = 14.sp,
+                            text = statusMsg,
                             color = if (uiState.forgotPasswordIsError) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.primary
                             },
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.testTag("forgot_password_status_text")
                         )
                     }
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = { authViewModel.requestPasswordReset(forgotPasswordIdentifier) },
-                    enabled = !uiState.isLoading,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("forgot_password_send_button")
-                ) {
-                    Text("Send Reset Link")
+                if (uiState.forgotPasswordStatusMessage != null && !uiState.forgotPasswordIsError) {
+                    Button(
+                        onClick = { showForgotPasswordDialog = false },
+                        modifier = Modifier.testTag("forgot_password_done_button")
+                    ) {
+                        Text("Done")
+                    }
+                } else {
+                    Button(
+                        onClick = { authViewModel.requestPasswordReset(forgotPasswordIdentifier) },
+                        enabled = !uiState.isLoading,
+                        modifier = Modifier.testTag("forgot_password_send_button")
+                    ) {
+                        Text(if (uiState.isLoading) "Sending..." else "Send Reset")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = { showForgotPasswordDialog = false },
-                    enabled = !uiState.isLoading,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("forgot_password_done_button")
-                ) {
+                TextButton(onClick = { showForgotPasswordDialog = false }) {
                     Text("Close")
                 }
             }
         )
     }
-
 }
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
