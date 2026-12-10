@@ -37,6 +37,13 @@ class ThreeScreensPolishUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.After
+    fun tearDown() {
+        EchoTalkRepository.getInstance().updateReduceAnimations(false)
+        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun dmConversationHeader_showsSingleLineTitleAndStatusAndOverflowAt360dpWithLargeFont() {
         val repo = EchoTalkRepository.getInstance()

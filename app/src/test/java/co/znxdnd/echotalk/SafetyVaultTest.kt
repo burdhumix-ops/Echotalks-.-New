@@ -47,7 +47,17 @@ class SafetyVaultTest {
 
     @Before
     fun setUp() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         EchoTalkRepository.getInstance().updateReduceAnimations(true)
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        EchoTalkRepository.getInstance().updateReduceAnimations(false)
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test

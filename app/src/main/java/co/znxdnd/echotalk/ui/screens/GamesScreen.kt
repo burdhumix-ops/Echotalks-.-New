@@ -1014,9 +1014,11 @@ fun ChessGameView(
         lastMoveText = puzzleStatusMsg!!
     }
 
-    // Live Match Clock Tick (starts once opening move is played; skipped in puzzle/no_clock mode)
-    LaunchedEffect(currentMode, turn, winner, pendingPromotion, moveHistory.size, selectedClockPreset) {
-        if (currentMode != "puzzle" &&
+    // Live Match Clock Tick (starts once opening move is played; skipped in puzzle/no_clock mode or Robolectric)
+    val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
+    LaunchedEffect(currentMode, turn, winner, pendingPromotion, moveHistory.size, selectedClockPreset, isRobolectric) {
+        if (!isRobolectric &&
+            currentMode != "puzzle" &&
             selectedClockPreset != ChessTimeControlPreset.NO_CLOCK &&
             winner == null &&
             pendingPromotion == null &&

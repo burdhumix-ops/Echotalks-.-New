@@ -80,6 +80,8 @@ android {
           testTask.systemProperty("robolectric.offline", "true")
           testTask.systemProperty("robolectric.dependency.dir", resolvedDir.absolutePath)
         }
+        testTask.forkEvery = 8
+        testTask.maxHeapSize = "2g"
       }
     }
   }

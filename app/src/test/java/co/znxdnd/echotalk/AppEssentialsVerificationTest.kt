@@ -48,6 +48,9 @@ class AppEssentialsVerificationTest {
     @After
     fun tearDown() {
         appLockManager.resetForTesting()
+        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test

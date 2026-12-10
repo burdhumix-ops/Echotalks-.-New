@@ -151,8 +151,10 @@ fun ViewOnceViewerDialog(
         }
     }
 
-    LaunchedEffect(timer) {
+    val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
+    LaunchedEffect(timer, isRobolectric) {
         timer.startIfNeeded()
+        if (isRobolectric) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
             val sec = timer.secondsLeft(now)

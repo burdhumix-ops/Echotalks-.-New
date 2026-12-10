@@ -50,6 +50,14 @@ class AuthOnboardingLifecycleTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.After
+    fun tearDown() {
+        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        FirebaseAuthManager.resetForTesting()
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun identifierParser_routesUsernameAndEmailProperly() {
         val leadingAt = AuthIdentifierParser.parse("  @Echo_User.1 ")

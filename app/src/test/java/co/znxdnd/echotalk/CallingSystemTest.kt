@@ -67,6 +67,14 @@ class CallingSystemTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.After
+    fun tearDown() {
+        runCatching { CallController.getInstance().stopIncomingCallListener() }
+        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     private class FakeCallSignalingGateway : CallSignalingGateway {
         var uid: String? = "11111111-1111-1111-1111-111111111111"
         var invitationResultStatus: String = "ringing"

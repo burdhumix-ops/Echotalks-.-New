@@ -45,6 +45,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ExampleRobolectricTest {
 
+  @org.junit.Before
+  fun setUpState() {
+    co.znxdnd.echotalk.utils.RateLimiter.resetForTesting()
+    EchoTalkRepository.getInstance().exitOwnerPreview()
+    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+  }
+
+  @org.junit.After
+  fun tearDownState() {
+    EchoTalkRepository.getInstance().clearSessionOnLogout()
+    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+    co.znxdnd.echotalk.utils.RateLimiter.resetForTesting()
+    co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+  }
+
   @Test
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()

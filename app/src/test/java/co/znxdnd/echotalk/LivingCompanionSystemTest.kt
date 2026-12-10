@@ -55,6 +55,12 @@ class LivingCompanionSystemTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.After
+    fun tearDown() {
+        SurfaceRegistry.instance.clear()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun `scene graph hierarchy propagates torso and head transforms while preserving facial geometry`() {
         val neutralPose = CharacterRigPose()

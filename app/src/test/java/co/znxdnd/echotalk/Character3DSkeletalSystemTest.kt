@@ -49,6 +49,7 @@ class Character3DSkeletalSystemTest {
     @After
     fun tearDown() {
         SurfaceRegistry.instance.clear()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test

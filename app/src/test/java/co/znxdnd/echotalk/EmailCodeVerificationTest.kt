@@ -38,6 +38,11 @@ class EmailCodeVerificationTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.After
+    fun tearDown() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun codeValidation_rejects5Digits_accepts6Digits_andStripsSpacesAndNonDigits() {
         assertFalse(EmailOtpValidator.isValidSixDigitCode(""))

@@ -994,7 +994,7 @@ class EchoTalkRepository private constructor() {
     }
 
     fun setTheme(theme: AppTheme) {
-        updateTheme(theme)
+        updateTheme(theme.pickerReplacement())
     }
 
     fun updateGhostMode(enabled: Boolean) {
@@ -1468,6 +1468,9 @@ class EchoTalkRepository private constructor() {
      * Test helper that loads demo fixtures inside an explicit isolated test session.
      */
     internal fun loadDemoFixturesForTesting(asOwnerUid: String? = null) {
+        _ownerPreviewSession.value = null
+        _previewReadOnlyNotice.value = null
+        _isOffline.value = false
         val base = DemoFixtures.initialUsers.first()
         if (!asOwnerUid.isNullOrBlank()) {
             activateAuthenticatedSession(asOwnerUid, base.copy(id = asOwnerUid))

@@ -32,40 +32,52 @@ fun TelegramTypingDots(
     dotSize: Dp = 3.5.dp,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "typingDotsAnimation")
+    val dot1Offset: Float
+    val dot2Offset: Float
+    val dot3Offset: Float
+    if (!EchoAnimations.isMotionReduced()) {
+        val infiniteTransition = rememberInfiniteTransition(label = "typingDotsAnimation")
 
-    val dot1Offset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = -3.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 380, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-            initialStartOffset = StartOffset(0)
-        ),
-        label = "dot1Offset"
-    )
+        val anim1 by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -3.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(0)
+            ),
+            label = "dot1Offset"
+        )
 
-    val dot2Offset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = -3.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 380, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-            initialStartOffset = StartOffset(125)
-        ),
-        label = "dot2Offset"
-    )
+        val anim2 by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -3.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(125)
+            ),
+            label = "dot2Offset"
+        )
 
-    val dot3Offset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = -3.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 380, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-            initialStartOffset = StartOffset(250)
-        ),
-        label = "dot3Offset"
-    )
+        val anim3 by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = -3.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+                initialStartOffset = StartOffset(250)
+            ),
+            label = "dot3Offset"
+        )
+        dot1Offset = anim1
+        dot2Offset = anim2
+        dot3Offset = anim3
+    } else {
+        dot1Offset = 0f
+        dot2Offset = -1.5f
+        dot3Offset = 0f
+    }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(2.5.dp),

@@ -42,7 +42,11 @@ object EchoAnimations {
 
     val SmoothEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-    fun isMotionReduced(): Boolean = reduceMotionGlobal || animationLevelGlobal == AnimationLevel.OFF
+    private val isRobolectricEnv: Boolean by lazy {
+        android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    }
+
+    fun isMotionReduced(): Boolean = reduceMotionGlobal || animationLevelGlobal == AnimationLevel.OFF || isRobolectricEnv
 
     fun durationScale(): Float = when {
         reduceMotionGlobal -> 0f

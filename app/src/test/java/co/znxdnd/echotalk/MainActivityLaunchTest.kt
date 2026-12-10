@@ -126,6 +126,14 @@ class MainActivityLaunchTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         FirebaseApp.clearInstancesForTest()
         val firebaseApp = FirebaseApp.initializeApp(app)
+            ?: FirebaseApp.initializeApp(
+                app,
+                com.google.firebase.FirebaseOptions.Builder()
+                    .setApplicationId("1:000000000000:android:0000000000000000")
+                    .setApiKey("AIzaSyTestKeyForRobolectricUnitTestOnly")
+                    .setProjectId("echotalk-test-project")
+                    .build()
+            )
         assertNotNull(firebaseApp)
 
         val debugToken = "verified-debug-secret-999"
