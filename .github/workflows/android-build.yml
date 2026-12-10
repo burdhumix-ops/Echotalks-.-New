@@ -91,13 +91,15 @@ jobs:
       - name: Run unit tests with continue
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest --continue
 
-      - name: Upload test results
+      - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-results
-          path: app/build/test-results/testDebugUnitTest/*.xml
-          if-no-files-found: ignore
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Clean up untracked .env
@@ -126,9 +128,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Ensure Gradle wrapper is executable
-        run: chmod +x ./gradlew
 
       - name: Write .env from secrets (fails if missing or invalid)
         env:
@@ -172,8 +171,59 @@ jobs:
           print("Wrote .env with validated Supabase secrets.")
           PY
 
+      - name: Add optional Google Drive key
+        env:
+          GOOGLE_DRIVE_API_KEY: ${{ secrets.GOOGLE_DRIVE_API_KEY }}
+        run: |
+          if [ -n "$GOOGLE_DRIVE_API_KEY" ]; then
+            echo "GOOGLE_DRIVE_API_KEY=$GOOGLE_DRIVE_API_KEY" >> .env
+          fi
+
+      - name: Create CI-only debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Assemble debug APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify generated BuildConfig client configuration
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import re
+          import sys
+
+          bc_path = "app/build/generated/source/buildConfig/debug/co/znxdnd/echotalk/BuildConfig.java"
+          if not os.path.isfile(bc_path):
+              print(f"::error::Missing generated BuildConfig at {bc_path}", file=sys.stderr)
+              sys.exit(1)
+          with open(bc_path, encoding="utf-8") as f:
+              content = f.read()
+          url = re.search(r'SUPABASE_URL = "([^"]*)";', content)
+          key = re.search(r'SUPABASE_PUBLISHABLE_KEY = "([^"]*)";', content)
+          if not url or not url.group(1).startswith("https://"):
+              print("::error::BuildConfig.SUPABASE_URL is missing or invalid.", file=sys.stderr)
+              sys.exit(1)
+          if not key or len(key.group(1)) < 20:
+              print("::error::BuildConfig.SUPABASE_PUBLISHABLE_KEY is missing or invalid.", file=sys.stderr)
+              sys.exit(1)
+          apks = glob.glob("app/build/outputs/apk/debug/*.apk")
+          if not apks:
+              print("::error::No debug APK produced.", file=sys.stderr)
+              sys.exit(1)
+          print(f"BuildConfig verified. {len(apks)} debug APK(s) found. Values are not printed.")
+          PY
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
