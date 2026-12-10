@@ -58,14 +58,14 @@ class EchoTalkUpgradeVerificationTest {
     @Before
     fun setUp() {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        EchoTalkRepository.getInstance().resetForTesting()
         ThemeManager.setTheme(AppTheme.IOS_GLASS)
         EchoAnimations.reduceMotionGlobal = true
     }
 
     @After
     fun tearDown() {
-        EchoTalkRepository.getInstance().clearSessionOnLogout()
-        ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        EchoTalkRepository.getInstance().resetForTesting()
         EchoAnimations.reduceMotionGlobal = false
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }

@@ -56,9 +56,10 @@ class MainActivityLaunchTest {
         LivingCompanionController.getInstance(app).onAppBackgrounded()
         AppLockManager.getInstance(app).onAppBackgrounded()
         SupabaseSocialRepository.getInstance().stopAllRealtimeAndReset()
-        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        EchoTalkRepository.getInstance().resetForTesting()
         DatabaseModule.resetForTesting()
         FirebaseAuthManager.resetForTesting()
+        FirebaseApp.clearInstancesForTest()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 

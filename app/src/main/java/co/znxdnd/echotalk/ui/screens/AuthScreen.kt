@@ -262,47 +262,116 @@ fun AuthScreen(
             if (uiState.mode == AuthScreenMode.SIGN_IN) {
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Branding Header
-                Box(
+                // Animated Companion Mascot Greeting Header
+                Row(
                     modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(logoBrush)
-                        .border(2.dp, primaryColor.copy(alpha = 0.4f), CircleShape)
-                        .then(
-                            Modifier.testTag("auth_logo_gateway_trigger")
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start
                 ) {
-                    Icon(
-                        Icons.Default.Forum,
-                        contentDescription = "EchoTalks",
-                        tint = primaryColor,
-                        modifier = Modifier.size(38.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(logoBrush)
+                            .border(2.dp, primaryColor.copy(alpha = 0.5f), CircleShape)
+                            .then(
+                                Modifier.testTag("auth_logo_gateway_trigger")
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Forum,
+                            contentDescription = "EchoTalks Mascot",
+                            tint = primaryColor,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Hey there!",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(text = "👋", fontSize = 20.sp)
+                        }
+                        Text(
+                            text = "Your secure local & cloud chat hub",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                // Unified Tabbed Switcher (Sign In vs Create Account)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 20.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val isSignIn = uiState.mode == AuthScreenMode.SIGN_IN
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    haptics.performPixelClick(view)
+                                    authManager.clearPendingEmailVerification()
+                                    authViewModel.switchMode(AuthScreenMode.SIGN_IN)
+                                },
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isSignIn) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Sign In",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = if (isSignIn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
-                Text(
-                    text = "EchoTalks",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    letterSpacing = 0.5.sp
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = "Sign in to continue to your chats & rooms",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(22.dp))
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    haptics.performPixelClick(view)
+                                    authViewModel.switchMode(AuthScreenMode.CREATE_ACCOUNT)
+                                },
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (!isSignIn) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Create Account",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = if (!isSignIn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
 
                 if (!SupabaseConfig.isConfigured) {
                     Surface(

@@ -26,6 +26,7 @@ import co.znxdnd.echotalk.BuildConfig
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -230,6 +231,10 @@ class EchoTalkRepository private constructor() {
         sessionJob + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoSessionIO")
     )
     private var settingsDataStore: SettingsDataStore? = null
+    @Volatile
+    private var settingsObserverJob: Job? = null
+    @Volatile
+    private var isLocalFixtureTestSession: Boolean = false
 
     private fun resetSessionScope() {
         sessionJob.cancel()
@@ -389,7 +394,8 @@ class EchoTalkRepository private constructor() {
         _sessionMode.value == SessionMode.AUTHENTICATED &&
             SupabaseConfig.isConfigured &&
             !_isPreSignInPreviewSession.value &&
-            !isOwnerPreviewActive()
+            !isOwnerPreviewActive() &&
+            !isLocalFixtureTestSession
 
     private fun filterActiveUnexpiredMessages(
         messages: List<ChatMessage>,
@@ -696,10 +702,11 @@ class EchoTalkRepository private constructor() {
     }
 
     fun initSettings(context: Context) {
-        if (settingsDataStore != null) return
+        if (settingsDataStore != null && settingsObserverJob?.isActive == true) return
         val ds = SettingsDataStore.getInstance(context)
         settingsDataStore = ds
-        repositoryScope.launch {
+        settingsObserverJob?.cancel()
+        settingsObserverJob = repositoryScope.launch {
             ds.settingsFlow.collect { newSettings ->
                 _settings.value = newSettings
                 _theme.value = newSettings.theme
@@ -1344,6 +1351,7 @@ class EchoTalkRepository private constructor() {
 
         _sessionMode.value = SessionMode.AUTHENTICATED
         _isPreSignInPreviewSession.value = false
+        isLocalFixtureTestSession = false
         _canonicalAccountId.value = cleanUid
         _firebaseAccountUid.value = firebaseUid?.takeIf { it.isNotBlank() }
         _isRoleGatewayUnlocked.value = false
@@ -1372,6 +1380,7 @@ class EchoTalkRepository private constructor() {
 
         _sessionMode.value = SessionMode.AUTHENTICATED
         _isPreSignInPreviewSession.value = false
+        isLocalFixtureTestSession = false
         _canonicalAccountId.value = cleanUid
         _firebaseAccountUid.value = firebaseUid?.takeIf { it.isNotBlank() }
         _isRoleGatewayUnlocked.value = false
@@ -1475,6 +1484,7 @@ class EchoTalkRepository private constructor() {
         if (!asOwnerUid.isNullOrBlank()) {
             activateAuthenticatedSession(asOwnerUid, base.copy(id = asOwnerUid))
         }
+        isLocalFixtureTestSession = true
         _users.value = DemoFixtures.initialUsers
         _rooms.value = DemoFixtures.buildInitialRooms()
         _dms.value = DemoFixtures.initialDms
@@ -1534,12 +1544,28 @@ class EchoTalkRepository private constructor() {
         _isRoleGatewayUnlocked.value = false
         _safetyReviewerRole.value = null
         _isPreSignInPreviewSession.value = false
+        isLocalFixtureTestSession = false
         _canonicalAccountId.value = null
         _firebaseAccountUid.value = null
         _ownerPreviewSession.value = null
         _previewReadOnlyNotice.value = null
         _sessionMode.value = SessionMode.SIGNED_OUT
         _currentUser.value = User(id = "", name = "EchoTalker", role = "member")
+    }
+
+    internal fun resetForTesting() {
+        settingsObserverJob?.cancel()
+        settingsObserverJob = null
+        settingsDataStore = null
+        clearSessionOnLogout()
+        roomDatabase = null
+        offlineQueueManager = null
+        _settings.value = EchoSettings()
+        _theme.value = AppTheme.IOS_GLASS
+        _chatBackground.value = ChatBackgroundPreset.DEFAULT
+        _lastDriveBackupStatus.value = "Not backed up to Google Drive yet"
+        _preferencesLastUpdatedIso = "2026-01-01T00:00:00.000Z"
+        RateLimiter.resetForTesting()
     }
 
     suspend fun loadOwnerPreviewUsers(): Result<List<User>> {
@@ -2212,7 +2238,7 @@ class EchoTalkRepository private constructor() {
         }
 
         // Offline queuing or live Supabase dispatch — strictly owner-verified
-        if (_isOffline.value && !ownerSnapshot.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED) {
+        if (!isLocalFixtureTestSession && _isOffline.value && !ownerSnapshot.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED) {
             val syncItem = PendingSyncItem(
                 type = "message",
                 payloadDesc = "DM to ${recipient.name}: ${text.take(20)}"

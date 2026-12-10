@@ -49,7 +49,7 @@ object EchoAnimations {
     fun isMotionReduced(): Boolean = reduceMotionGlobal || animationLevelGlobal == AnimationLevel.OFF || isRobolectricEnv
 
     fun durationScale(): Float = when {
-        reduceMotionGlobal -> 0f
+        isMotionReduced() -> 0f
         liteModeGlobal -> minOf(animationLevelGlobal.durationScale, 0.5f)
         else -> animationLevelGlobal.durationScale
     }

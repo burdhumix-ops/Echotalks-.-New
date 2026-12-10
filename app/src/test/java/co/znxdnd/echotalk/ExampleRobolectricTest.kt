@@ -47,17 +47,16 @@ class ExampleRobolectricTest {
 
   @org.junit.Before
   fun setUpState() {
-    co.znxdnd.echotalk.utils.RateLimiter.resetForTesting()
-    EchoTalkRepository.getInstance().exitOwnerPreview()
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    EchoTalkRepository.getInstance().resetForTesting()
     ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
   }
 
   @org.junit.After
   fun tearDownState() {
-    EchoTalkRepository.getInstance().clearSessionOnLogout()
-    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
-    co.znxdnd.echotalk.utils.RateLimiter.resetForTesting()
+    EchoTalkRepository.getInstance().resetForTesting()
     co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
   }
 
   @Test

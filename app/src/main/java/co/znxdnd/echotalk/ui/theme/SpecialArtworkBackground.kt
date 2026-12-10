@@ -96,7 +96,7 @@ fun rememberSpecialTiltAllowed(): Boolean {
     val personalization = remember(context) { PersonalizationManager.getInstance(context) }
     val config by personalization.config.collectAsState()
     return SpecialThemeMotion.tiltEnabled.value &&
-        !EchoAnimations.reduceMotionGlobal &&
+        !EchoAnimations.isMotionReduced() &&
         config.animationLevel != AnimationLevel.OFF &&
         config.performanceMode != PerformanceMode.BATTERY_SAVER
 }

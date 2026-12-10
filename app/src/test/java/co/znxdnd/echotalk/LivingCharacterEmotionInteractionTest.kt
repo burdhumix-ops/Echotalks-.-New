@@ -3,6 +3,9 @@ package co.znxdnd.echotalk
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -90,6 +93,8 @@ class LivingCharacterEmotionInteractionTest {
         InteractiveElementRegistry.instance.clear()
         ElasticInteractionController.instance.clear()
         InteractionPriorityManager.instance.clear()
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test
@@ -414,30 +419,33 @@ class LivingCharacterEmotionInteractionTest {
         val manager = CharacterAnimationManager()
         val controller = CharacterController()
 
+        var isCanvasActive by mutableStateOf(true)
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.setContent {
                 EchoTalkTheme {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        CharacterCanvas(
-                            animationManager = manager,
-                            controller = controller,
-                            onColliderContact = { rect, contact ->
-                                reportedBodyRect = rect
-                                reportedContact = contact
-                            }
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .size(width = 400.dp, height = 86.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BottomNavBar(
-                                activeTab = NavTab.DISCOVER,
-                                onTabSelected = {},
-                                currentUser = null
+                        if (isCanvasActive) {
+                            CharacterCanvas(
+                                animationManager = manager,
+                                controller = controller,
+                                onColliderContact = { rect, contact ->
+                                    reportedBodyRect = rect
+                                    reportedContact = contact
+                                }
                             )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .size(width = 400.dp, height = 86.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BottomNavBar(
+                                    activeTab = NavTab.DISCOVER,
+                                    onTabSelected = {},
+                                    currentUser = null
+                                )
+                            }
                         }
                     }
                 }
@@ -476,6 +484,8 @@ class LivingCharacterEmotionInteractionTest {
             assertFalse(InteractionPriorityManager.instance.isAutonomousInteractionAllowed(barId))
             assertFalse(ElasticInteractionController.instance.getState(barId).isHeldByCompanion)
         } finally {
+            isCanvasActive = false
+            composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.autoAdvance = true
         }
     }

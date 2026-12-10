@@ -438,7 +438,7 @@ fun MusicChatCard(
 
 @Composable
 private fun AnimatedEqualizerBars(animate: Boolean) {
-    val heights = if (animate) {
+    val heights = if (animate && !EchoAnimations.isMotionReduced()) {
         val transition = rememberInfiniteTransition(label = "MusicEq")
         val h1 by transition.animateFloat(
             initialValue = 0.35f,

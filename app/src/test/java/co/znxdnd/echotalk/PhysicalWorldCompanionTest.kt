@@ -68,13 +68,20 @@ class PhysicalWorldCompanionTest {
 
     @Before
     fun setUp() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         registry = SurfaceRegistry()
         SurfaceRegistry.instance.clear()
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
     }
 
     @After
     fun tearDown() {
         SurfaceRegistry.instance.clear()
+        co.znxdnd.echotalk.companion.interaction.InteractiveElementRegistry.instance.clear()
+        co.znxdnd.echotalk.companion.interaction.ElasticInteractionController.instance.clear()
+        co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager.instance.clear()
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test

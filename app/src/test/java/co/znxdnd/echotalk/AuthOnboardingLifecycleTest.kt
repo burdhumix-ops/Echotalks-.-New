@@ -52,7 +52,7 @@ class AuthOnboardingLifecycleTest {
 
     @org.junit.After
     fun tearDown() {
-        EchoTalkRepository.getInstance().clearSessionOnLogout()
+        EchoTalkRepository.getInstance().resetForTesting()
         FirebaseAuthManager.resetForTesting()
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

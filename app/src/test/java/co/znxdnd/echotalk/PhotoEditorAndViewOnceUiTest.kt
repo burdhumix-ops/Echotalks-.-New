@@ -32,13 +32,14 @@ class PhotoEditorAndViewOnceUiTest {
     @Before
     fun resetTheme() {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
         ThemeManager.setTheme(AppTheme.IOS_GLASS)
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
     }
 
     @org.junit.After
     fun tearDown() {
-        ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }

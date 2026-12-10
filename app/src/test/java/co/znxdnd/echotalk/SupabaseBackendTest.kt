@@ -92,13 +92,14 @@ class SupabaseBackendTest {
 
     @org.junit.Before
     fun setUp() {
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
         co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
     }
 
     @org.junit.After
     fun tearDown() {
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().clearSessionOnLogout()
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
         co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

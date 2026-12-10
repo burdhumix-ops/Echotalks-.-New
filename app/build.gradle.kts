@@ -80,7 +80,8 @@ android {
           testTask.systemProperty("robolectric.offline", "true")
           testTask.systemProperty("robolectric.dependency.dir", resolvedDir.absolutePath)
         }
-        testTask.forkEvery = 8
+        testTask.forkEvery = 1
+        testTask.maxParallelForks = if (System.getenv("CI") == "true") 2 else 1
         testTask.maxHeapSize = "2g"
       }
     }

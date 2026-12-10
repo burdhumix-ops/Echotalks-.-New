@@ -26,6 +26,18 @@ class ViewOnceTimerPersistenceTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    @org.junit.Before
+    fun setUp() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
+    }
+
+    @org.junit.After
+    fun tearDown() {
+        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun computeViewOnceRemainingMs_clampsToDeadlineWithoutResetting() {
         val start = 1_000_000L
