@@ -100,6 +100,14 @@ class SupabaseSocialRepository private constructor() {
 
         fun mapIdentitySaveErrorMessage(rawMessage: String?): String {
             val msg = rawMessage.orEmpty()
+            if (msg.contains("Bearer", ignoreCase = true) ||
+                msg.contains("Authorization", ignoreCase = true) ||
+                msg.contains("http", ignoreCase = true) ||
+                msg.contains("42501") ||
+                msg.contains("permission denied", ignoreCase = true)
+            ) {
+                return "Could not save profile changes. Please try again."
+            }
             return when {
                 msg.contains("AGE_CHANGE_LIMIT_REACHED", ignoreCase = true) ->
                     "You've used your 2 age changes. Contact support to correct it."
@@ -318,7 +326,18 @@ class SupabaseSocialRepository private constructor() {
             changedCountryCode = null
         )
         ResilienceGuardian.executeSupabaseCall("upsertProfile") {
-            client.postgrest.from("profiles").upsert(payload)
+            val updateJson = buildJsonObject {
+                payload.keys.filter { it != "id" }.forEach { key ->
+                    payload[key]?.let { put(key, it) }
+                }
+            }
+            try {
+                client.postgrest.from("profiles").update(updateJson) {
+                    filter { eq("id", uid) }
+                }
+            } catch (e: Exception) {
+                client.postgrest.from("profiles").insert(payload)
+            }
             Unit
         }
     }
@@ -354,12 +373,27 @@ class SupabaseSocialRepository private constructor() {
             changedCountryCode = normalizedCountryCode
         )
         val rawResult = ResilienceGuardian.executeSupabaseCall("saveProfileEdits", maxTransientRetries = 0) {
-            val savedDto = client.postgrest.from("profiles")
-                .upsert(payload) {
+            val updateJson = buildJsonObject {
+                payload.keys.filter { it != "id" }.forEach { key ->
+                    payload[key]?.let { put(key, it) }
+                }
+            }
+            val savedDto = try {
+                client.postgrest.from("profiles")
+                    .update(updateJson) {
+                        filter { eq("id", uid) }
+                        select()
+                    }
+                    .decodeSingleOrNull<ProfileDto>()
+            } catch (e: Exception) {
+                null
+            }
+            val finalDto = savedDto ?: client.postgrest.from("profiles")
+                .insert(payload) {
                     select()
                 }
                 .decodeSingleOrNull<ProfileDto>()
-            savedDto?.toDomain(isFriend = true, friendStatus = "accepted")
+            finalDto?.toDomain(isFriend = true, friendStatus = "accepted")
         }
         rawResult.fold(
             onSuccess = { Result.success(it) },
