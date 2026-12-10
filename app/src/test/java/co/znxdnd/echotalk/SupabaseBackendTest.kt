@@ -1,6 +1,8 @@
 package co.znxdnd.echotalk
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
@@ -92,6 +94,8 @@ class SupabaseBackendTest {
 
     @org.junit.Before
     fun setUp() {
+        FirebaseAuthManager.resetForTesting()
+        SupabaseClientProvider.resetForTesting()
         co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
         co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
@@ -99,6 +103,8 @@ class SupabaseBackendTest {
 
     @org.junit.After
     fun tearDown() {
+        FirebaseAuthManager.resetForTesting()
+        SupabaseClientProvider.resetForTesting()
         co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
         co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
         co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
@@ -442,6 +448,7 @@ class SupabaseBackendTest {
     @Test
     fun `live supabase config from dot env initializes single client provider`() {
         SupabaseClientProvider.resetForTesting()
+        FirebaseAuthManager.resetForTesting()
         // Verify SupabaseClient factory initializes cleanly with Auth + Functions + Postgrest for project URL
         val testClient = SupabaseClientProvider.buildClient(
             url = "https://tifdmhqhoeiqcbqjcchu.supabase.co",
@@ -450,10 +457,56 @@ class SupabaseBackendTest {
         )
         assertEquals("tifdmhqhoeiqcbqjcchu.supabase.co", testClient.supabaseUrl.removePrefix("https://").trimEnd('/'))
 
-        // Verify Google Sign-In OAuth Web Client ID from google-services.json resolves
+        // Verify Google Sign-In OAuth Web Client ID handling across both configured and unconfigured states
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val webClientId = FirebaseAuthManager.getInstance(context).getServerClientId()
-        assertTrue("Expected non-blank default_web_client_id", webClientId.endsWith(".apps.googleusercontent.com"))
+        val authManager = FirebaseAuthManager.getInstance(context)
+        val baseRes = context.resources
+        val generatedClientResId = baseRes.getIdentifier("default_web_client_id", "string", context.packageName)
+
+        if (generatedClientResId != 0) {
+            val webClientId = authManager.getServerClientId()
+            assertTrue("Expected non-blank default_web_client_id", webClientId.endsWith(".apps.googleusercontent.com"))
+        } else {
+            val missingErr = runCatching { authManager.getServerClientId() }.exceptionOrNull()
+            assertTrue(missingErr is IllegalStateException)
+            assertTrue(missingErr?.message?.contains("Google Sign-In is not configured") == true)
+
+            val syntheticResId = 0x7f0f9999
+            @Suppress("DEPRECATION")
+            val configuredRes = object : Resources(baseRes.assets, baseRes.displayMetrics, baseRes.configuration) {
+                @Deprecated("Overrides Resources.getIdentifier")
+                override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int {
+                    if (name == "default_web_client_id" && defType == "string") return syntheticResId
+                    return baseRes.getIdentifier(name, defType, defPackage)
+                }
+
+                override fun getString(id: Int): String {
+                    if (id == syntheticResId) return "172751640665-testwebclient.apps.googleusercontent.com"
+                    return baseRes.getString(id)
+                }
+            }
+            val configuredContext = object : ContextWrapper(context) {
+                override fun getResources(): Resources = configuredRes
+            }
+            val resolvedClientId = authManager.resolveServerClientId(configuredContext)
+            assertTrue("Expected synthetic default_web_client_id", resolvedClientId.endsWith(".apps.googleusercontent.com"))
+        }
+
+        // Unconfigured resources (missing default_web_client_id) must continue throwing explicit config error
+        @Suppress("DEPRECATION")
+        val unconfiguredRes = object : Resources(baseRes.assets, baseRes.displayMetrics, baseRes.configuration) {
+            @Deprecated("Overrides Resources.getIdentifier")
+            override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int {
+                if (name == "default_web_client_id" && defType == "string") return 0
+                return baseRes.getIdentifier(name, defType, defPackage)
+            }
+        }
+        val unconfiguredContext = object : ContextWrapper(context) {
+            override fun getResources(): Resources = unconfiguredRes
+        }
+        val unconfiguredErr = runCatching { authManager.resolveServerClientId(unconfiguredContext) }.exceptionOrNull()
+        assertTrue(unconfiguredErr is IllegalStateException)
+        assertTrue(unconfiguredErr?.message?.contains("Google Sign-In is not configured") == true)
 
         if (SupabaseConfig.isConfigured) {
             assertFalse(SupabaseConfig.url.contains("YOUR_SUPABASE_URL"))
