@@ -295,7 +295,7 @@ fun IosChatScreen(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(EchoQuickTask.entries) { task ->
+                items(EchoQuickTask.entries, key = { it.name }) { task ->
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))

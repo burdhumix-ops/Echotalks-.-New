@@ -26,8 +26,8 @@ class EchoTalkApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val isLowRam = am?.isLowRamDevice == true
-        val memoryFraction = if (isLowRam) 0.12 else 0.18
-        val diskCacheBytes = if (isLowRam) 25L * 1024L * 1024L else 50L * 1024L * 1024L
+        val memoryFraction = if (isLowRam) 0.12 else 0.20
+        val diskCacheBytes = if (isLowRam) 50L * 1024L * 1024L else 100L * 1024L * 1024L
 
         return ImageLoader.Builder(this)
             .memoryCache {

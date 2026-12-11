@@ -81,7 +81,8 @@ fun RoomAudioWaveVisualizer(
     val wavePhase1: Float
     val wavePhase2: Float
     val wavePhase3: Float
-    if (!EchoAnimations.isMotionReduced()) {
+    val allowAmbient = EchoAnimations.isAmbientAnimationAllowed()
+    if (allowAmbient && speakerState.isSpeaking) {
         val infiniteTransition = rememberInfiniteTransition(label = "RoomWaveInfiniteTransition")
 
         // Phase angle for primary fluid wave
@@ -654,7 +655,7 @@ fun SpeakerAvatarWaveHalo(
     val pulseAlpha1: Float
     val pulseScale2: Float
     val pulseAlpha2: Float
-    if (isSpeaking && !EchoAnimations.isMotionReduced()) {
+    if (isSpeaking && EchoAnimations.isAmbientAnimationAllowed()) {
         val infiniteTransition = rememberInfiniteTransition(label = "SpeakerHaloTransition")
 
         val s1 by infiniteTransition.animateFloat(

@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.data.remote
 
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.model.MusicTrackCodec
 import java.util.concurrent.TimeUnit
@@ -423,7 +424,9 @@ class YouTubeMusicService(
                 MusicSearchResult.Success(curatedForCategory, isFallback = true)
             }
         }.getOrElse { err ->
-            Log.d(TAG, "Trending fallback for ${category.id}: ${err.message}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Trending fallback for ${category.id}: ${err.message}")
+            }
             MusicSearchResult.Success(curatedForCategory, isFallback = true)
         }
     }

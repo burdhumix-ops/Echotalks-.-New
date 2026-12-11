@@ -80,7 +80,6 @@ fun AdaptiveNavigationRail(
 
     val showLabels = mode == AdaptiveNavigationMode.RAIL_PERMANENT_LABELED
     val isFlip = mode == AdaptiveNavigationMode.FLIP_SIDE_RAIL
-    val isFlipAiko = isFlip && isAikoActive()
 
     Surface(
         modifier = modifier
@@ -96,22 +95,15 @@ fun AdaptiveNavigationRail(
             tint = AuroraGlassTint.DIALOG,
             fallback = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         ),
-        border = if (isAuroraPulse) {
-            auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-        } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        }
+        border = specialBarBorder(
+            if (isAuroraPulse) {
+                auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            }
+        )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (isFlipAiko) {
-                SpecialAikoCoverBackdrop(
-                    veilTop = Color(0xC8FBF4F6),
-                    veilBottom = Color(0xB8F3E4EC),
-                    imageAlpha = 0.88f,
-                    shiftX = 8.dp,
-                    shiftY = 6.dp
-                )
-            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -182,7 +174,10 @@ fun AdaptiveNavigationRail(
                     ) {
                         if (tab == NavTab.PROFILE && currentUser.avatarUrl.isNotBlank()) {
                             AsyncImage(
-                                model = currentUser.avatarUrl,
+                                model = rememberBoundedImageRequest(
+                                    data = currentUser.avatarUrl,
+                                    width = 28.dp
+                                ),
                                 contentDescription = tab.label,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

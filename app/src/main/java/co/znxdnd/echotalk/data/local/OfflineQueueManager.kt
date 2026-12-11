@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.local.dao.PendingQueueDao
 import co.znxdnd.echotalk.data.local.entity.PendingQueueEntity
 import co.znxdnd.echotalk.data.model.ChatMessage
@@ -313,7 +314,7 @@ class OfflineQueueManager private constructor(
             status = PendingQueueEntity.STATUS_PENDING
         )
         dao.upsertNonProcessingTask(entity)
-        Log.d(TAG, "Enqueued pending DM in Room for owner=$resolvedOwner: ${entity.id}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Enqueued pending DM in Room for owner=$resolvedOwner: ${entity.id}")
 
         if (!isTestHarness && _isConnected.value && SupabaseConfig.isConfigured && !ResilienceGuardian.isSchemaCircuitOpen()) {
             scope.launch { flushQueue() }
@@ -373,7 +374,7 @@ class OfflineQueueManager private constructor(
             status = PendingQueueEntity.STATUS_PENDING
         )
         dao.upsertNonProcessingTask(entity)
-        Log.d(TAG, "Enqueued pending room message in Room for owner=$resolvedOwner: ${entity.id}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Enqueued pending room message in Room for owner=$resolvedOwner: ${entity.id}")
 
         if (!isTestHarness && _isConnected.value && SupabaseConfig.isConfigured && !ResilienceGuardian.isSchemaCircuitOpen()) {
             scope.launch { flushQueue() }
@@ -482,21 +483,21 @@ class OfflineQueueManager private constructor(
         onRoomMessageDelivered: ((String, ChatMessage) -> Unit)? = null
     ): Int {
         if (!isTestHarness && !_isConnected.value) {
-            Log.d(TAG, "Offline: keeping queued items pending until connectivity returns.")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Offline: keeping queued items pending until connectivity returns.")
             return 0
         }
         if (!isTestHarness && !SupabaseConfig.isConfigured) {
-            Log.d(TAG, "Supabase not configured: keeping queued items pending.")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Supabase not configured: keeping queued items pending.")
             return 0
         }
         if (!isTestHarness && ResilienceGuardian.isSchemaCircuitOpen()) {
-            Log.d(TAG, "Supabase schema cooldown active: keeping queued items pending.")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Supabase schema cooldown active: keeping queued items pending.")
             return 0
         }
 
         val initialOwner = resolveActiveOwnerId()
         if (!isValidAccountOwner(initialOwner)) {
-            Log.d(TAG, "No authenticated active owner: skipping offline queue flush.")
+            if (BuildConfig.DEBUG) Log.d(TAG, "No authenticated active owner: skipping offline queue flush.")
             return 0
         }
 
@@ -517,7 +518,7 @@ class OfflineQueueManager private constructor(
                     maxRetries = MAX_RETRY_ATTEMPTS,
                     limit = DEFAULT_CLAIM_BATCH_SIZE
                 )
-                Log.d(TAG, "Claimed ${claimedBatch.size} tasks for owner=$activeOwnerAtStart (token=${claimToken.take(8)})")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Claimed ${claimedBatch.size} tasks for owner=$activeOwnerAtStart (token=${claimToken.take(8)})")
 
                 for (task in claimedBatch) {
                     val currentOwner = resolveActiveOwnerId()
@@ -600,7 +601,7 @@ class OfflineQueueManager private constructor(
                                 if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
                                     onRoomMessageDelivered?.invoke(task.recipientId, deliveredMessage)
                                     dispatchedCount++
-                                    Log.d(TAG, "Synced and deleted queued room message: ${task.id}")
+                                    if (BuildConfig.DEBUG) Log.d(TAG, "Synced and deleted queued room message: ${task.id}")
                                 }
                             }
 
@@ -625,7 +626,7 @@ class OfflineQueueManager private constructor(
                                 if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
                                     onMessageDelivered?.invoke(task.recipientId, deliveredMessage)
                                     dispatchedCount++
-                                    Log.d(TAG, "Synced and deleted pending DM task: ${task.id}")
+                                    if (BuildConfig.DEBUG) Log.d(TAG, "Synced and deleted pending DM task: ${task.id}")
                                 }
                             }
                         }

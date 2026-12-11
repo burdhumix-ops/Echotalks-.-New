@@ -609,7 +609,7 @@ fun ChessOnlineArenaView(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Ranked Matchmaking", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(ChessTimeControlPreset.onlinePresets) { preset ->
+                            items(ChessTimeControlPreset.onlinePresets, key = { it.id }) { preset ->
                                 val active = selectedPreset == preset
                                 Surface(
                                     modifier = Modifier

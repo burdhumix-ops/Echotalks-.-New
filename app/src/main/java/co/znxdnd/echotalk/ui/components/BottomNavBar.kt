@@ -60,6 +60,9 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.activeSpecialPalette
 import co.znxdnd.echotalk.ui.theme.navBrush
+import co.znxdnd.echotalk.ui.theme.borderUnlessArtwork
+import co.znxdnd.echotalk.ui.theme.specialBarBorder
+import co.znxdnd.echotalk.ui.theme.specialBarBrush
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import kotlinx.coroutines.launch
@@ -166,13 +169,16 @@ private fun NavTabItem(
                         val avatarUrl = currentUser?.avatarUrl ?: ""
                         if (avatarUrl.isNotBlank()) {
                             AsyncImage(
-                                model = avatarUrl,
+                                model = rememberBoundedImageRequest(
+                                    data = avatarUrl,
+                                    width = 25.dp
+                                ),
                                 contentDescription = tab.label,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(25.dp)
                                     .clip(CircleShape)
-                                    .border(
+                                    .borderUnlessArtwork(
                                         width = if (isSelected) 1.5.dp else 0.5.dp,
                                         color = if (isSelected) activeColor else Color.White.copy(alpha = 0.45f),
                                         shape = CircleShape
@@ -190,7 +196,7 @@ private fun NavTabItem(
                                             else -> Color(0xFF475569)
                                         }
                                     )
-                                    .border(
+                                    .borderUnlessArtwork(
                                         width = if (isSelected) 1.5.dp else 0.5.dp,
                                         color = if (isSelected) activeColor else Color.White.copy(alpha = 0.65f),
                                         shape = CircleShape
@@ -268,12 +274,16 @@ fun BottomNavBar(
     val view = LocalView.current
     val density = LocalDensity.current
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val themeColors = ThemeManager.colors
+    val isAuroraPulse = themeColors.isAuroraPulse
+    val isMintGlowLive = themeColors.isMintGlowLive
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
-    // Smooth translucent frosted glass surface that lets scrolling items show softly underneath
+    // Smooth translucent frosted glass surface that lets scrolling items & live backgrounds show softly underneath
+    val specialBarPalette = activeSpecialPalette()
     val frostSurfaceBrush = when {
+        specialBarPalette != null -> specialBarBrush(specialBarPalette)
         isAuroraPulse -> Brush.horizontalGradient(
             listOf(
                 Color(0xCCE6FBFF),
@@ -281,22 +291,28 @@ fun BottomNavBar(
                 Color(0xC9F1E4FF)
             )
         )
+        isMintGlowLive -> Brush.verticalGradient(
+            listOf(
+                co.znxdnd.echotalk.ui.theme.MintGlowLiveSurface,
+                co.znxdnd.echotalk.ui.theme.MintGlowLiveCard
+            )
+        )
         isDarkTheme -> Brush.verticalGradient(
             listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.54f)
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
             )
         )
         else -> Brush.verticalGradient(
             listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f)
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f)
             )
         )
     }
 
-    val specularBorder = if (isAuroraPulse) {
-        BorderStroke(
+    val specularBorder = when {
+        isAuroraPulse -> BorderStroke(
             width = 1.dp,
             brush = Brush.horizontalGradient(
                 listOf(
@@ -307,14 +323,23 @@ fun BottomNavBar(
                 )
             )
         )
-    } else {
-        BorderStroke(
+        isMintGlowLive -> BorderStroke(
+            width = 1.dp,
+            brush = Brush.horizontalGradient(
+                listOf(
+                    co.znxdnd.echotalk.ui.theme.MintGlowPrimary.copy(alpha = 0.45f),
+                    co.znxdnd.echotalk.ui.theme.MintGlowSecondary.copy(alpha = 0.35f),
+                    co.znxdnd.echotalk.ui.theme.MintGlowBorder
+                )
+            )
+        )
+        else -> BorderStroke(
             width = 0.8.dp,
             brush = Brush.verticalGradient(
                 listOf(
                     if (isDarkTheme) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.85f),
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                    if (isDarkTheme) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                    if (isDarkTheme) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
                 )
             )
         )
@@ -424,7 +449,7 @@ fun BottomNavBar(
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = Color.Transparent,
-            border = specularBorder,
+            border = specialBarBorder(specularBorder),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             modifier = Modifier

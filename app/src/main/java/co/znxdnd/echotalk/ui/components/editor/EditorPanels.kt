@@ -934,7 +934,7 @@ fun DrawPanel(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(palette) { color ->
+                items(palette, key = { it.value.toLong() }) { color ->
                     Box(
                         modifier = Modifier
                             .size(EchoSpacing.minTouchTarget)

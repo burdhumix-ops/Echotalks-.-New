@@ -35,7 +35,7 @@ fun TelegramTypingDots(
     val dot1Offset: Float
     val dot2Offset: Float
     val dot3Offset: Float
-    if (!EchoAnimations.isMotionReduced()) {
+    if (EchoAnimations.isAmbientAnimationAllowed()) {
         val infiniteTransition = rememberInfiniteTransition(label = "typingDotsAnimation")
 
         val anim1 by infiniteTransition.animateFloat(

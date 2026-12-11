@@ -1137,14 +1137,14 @@ fun RoomsScreen(
                 }
             }
 
-            item {
-                val categories = listOf("All Spaces", "🎙️ Audio Rooms", "💬 Text Lounges", "👑 VIP Lounge")
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(categories) { cat ->
+                item(key = "rooms_categories_row", contentType = "filter_pills") {
+                    val categories = listOf("All Spaces", "🎙️ Audio Rooms", "💬 Text Lounges", "👑 VIP Lounge")
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(categories, key = { it }) { cat ->
                         InteractiveFilterPill(
                             label = cat,
                             isSelected = selectedCategory == cat,
@@ -1216,7 +1216,11 @@ fun RoomsScreen(
             }
 
             // Sleek room cards with theme-aware interaction styling
-            itemsIndexed(orderedRooms, key = { _, room -> room.id }) { index, room ->
+            itemsIndexed(
+                orderedRooms,
+                key = { _, room -> room.id },
+                contentType = { _, room -> room.type }
+            ) { index, room ->
                 val isVoice = room.type == "voice"
                 val cardTint = when (index % 4) {
                     0 -> AuroraGlassTint.CYAN

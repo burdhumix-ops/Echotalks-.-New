@@ -1264,7 +1264,10 @@ private fun CreateAccountFlow(
                             ) {
                                 if (uiState.selectedPhotoUri != null) {
                                     AsyncImage(
-                                        model = uiState.selectedPhotoUri,
+                                        model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                                            data = uiState.selectedPhotoUri,
+                                            width = 96.dp
+                                        ),
                                         contentDescription = "Selected profile photo",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()

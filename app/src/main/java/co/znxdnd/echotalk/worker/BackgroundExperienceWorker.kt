@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.experience.BackgroundRefreshResult
 import co.znxdnd.echotalk.data.experience.ExperienceCoordinator
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
@@ -70,12 +71,14 @@ class BackgroundExperienceWorker(
 
         return try {
             val summary = runMaintenancePass(applicationContext)
-            Log.d(
-                TAG,
-                "Background experience pass complete: cooldowns=${summary.cleanedCooldownCount}, " +
-                    "drafts=${summary.cleanedDraftCount}, flushed=${summary.offlineFlushedCount}, " +
-                    "fallback=${summary.usedFallback}"
-            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    TAG,
+                    "Background experience pass complete: cooldowns=${summary.cleanedCooldownCount}, " +
+                        "drafts=${summary.cleanedDraftCount}, flushed=${summary.offlineFlushedCount}, " +
+                        "fallback=${summary.usedFallback}"
+                )
+            }
             Result.success()
         } catch (e: Exception) {
             ResilienceGuardian.reportNonFatal(TAG, e)

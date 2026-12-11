@@ -18,8 +18,9 @@ import org.junit.Test
 class SpecialThemeTest {
 
     @Test
-    fun `aurora pulse is in the live group`() {
+    fun `aurora pulse and mint glow live are in the live group`() {
         assertEquals(ThemeGroup.LIVE, AppTheme.AURORA_PULSE.themeGroup())
+        assertEquals(ThemeGroup.LIVE, AppTheme.MINT_GLOW_LIVE.themeGroup())
     }
 
     @Test
@@ -32,6 +33,7 @@ class SpecialThemeTest {
     fun `other themes are in the themes group`() {
         assertEquals(ThemeGroup.THEME, AppTheme.IOS_GLASS.themeGroup())
         assertEquals(ThemeGroup.THEME, AppTheme.AURORA_BLOOM.themeGroup())
+        assertEquals(ThemeGroup.THEME, AppTheme.MINT_GLOW.themeGroup())
     }
 
     @Test
@@ -52,8 +54,8 @@ class SpecialThemeTest {
     fun `every saved theme id still resolves`() {
         listOf(
             "classic", "ios_glass", "warm_sand", "midnight_emerald", "obsidian",
-            "velvet_rose_gold", "midnight_slate", "pink_blush", "aurora_bloom",
-            "aurora_pulse", "special_aiko", "special_web"
+            "velvet_rose_gold", "midnight_slate", "pink_blush", "mint_glow",
+            "mint_glow_live", "aurora_bloom", "aurora_pulse", "special_aiko", "special_web"
         ).forEach { id ->
             assertNotNull("theme id $id must resolve", AppTheme.entries.find { it.id == id })
         }
@@ -66,7 +68,7 @@ class SpecialThemeTest {
         AppTheme.entries
             .filter { it != AppTheme.CLASSIC && it != AppTheme.MIDNIGHT_SLATE }
             .forEach { assertEquals(true, it.isVisibleInPicker()) }
-        assertEquals(10, AppTheme.entries.count { it.isVisibleInPicker() })
+        assertEquals(12, AppTheme.entries.count { it.isVisibleInPicker() })
     }
 
     @Test
@@ -93,7 +95,30 @@ class SpecialThemeTest {
 
     @Test
     fun `tilt smoothing moves toward the target without jumping`() {
-        assertEquals(0.12, smoothTilt(0f, 1f).toDouble(), 0.0001)
+        assertEquals(0.10, smoothTilt(0f, 1f).toDouble(), 0.0001)
         assertEquals(0.0, smoothTilt(0f, 0f).toDouble(), 0.0001)
+    }
+
+    @Test
+    fun `redesigned basic themes and mint glow pass light dark mapping, onPrimary, and WCAG contrast`() {
+        val tm = co.znxdnd.echotalk.ui.theme.ThemeManager
+        assertEquals(false, tm.isDark(AppTheme.IOS_GLASS))
+        assertEquals(false, tm.isDark(AppTheme.WARM_SAND))
+        assertEquals(false, tm.isDark(AppTheme.PINK_BLUSH))
+        assertEquals(true, tm.isDark(AppTheme.MIDNIGHT_EMERALD))
+        assertEquals(true, tm.isDark(AppTheme.OBSIDIAN))
+        assertEquals(true, tm.isDark(AppTheme.VELVET_ROSE_GOLD))
+        assertEquals(true, tm.isDark(AppTheme.MINT_GLOW))
+        assertEquals(true, tm.isDark(AppTheme.MINT_GLOW_LIVE))
+
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), tm.getColorScheme(AppTheme.IOS_GLASS).onPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), tm.getColorScheme(AppTheme.WARM_SAND).onPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF04130D), tm.getColorScheme(AppTheme.MIDNIGHT_EMERALD).onPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF111111), tm.getColorScheme(AppTheme.OBSIDIAN).onPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF2B1220), tm.getColorScheme(AppTheme.VELVET_ROSE_GOLD).onPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), tm.getColorScheme(AppTheme.PINK_BLUSH).onPrimary)
+
+        assertEquals(false, tm.getCustomColors(AppTheme.MINT_GLOW).isMintGlowLive)
+        assertEquals(true, tm.getCustomColors(AppTheme.MINT_GLOW_LIVE).isMintGlowLive)
     }
 }

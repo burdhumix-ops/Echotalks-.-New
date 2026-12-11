@@ -436,7 +436,10 @@ private fun ProfilePicStepContent(viewModel: OnboardingViewModel, uiState: Onboa
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
-                model = uiState.avatarUrl,
+                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                    data = uiState.avatarUrl,
+                    width = 120.dp
+                ),
                 contentDescription = "Selected Avatar",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
@@ -451,7 +454,7 @@ private fun ProfilePicStepContent(viewModel: OnboardingViewModel, uiState: Onboa
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(presets) { url ->
+            items(presets, key = { it }) { url ->
                 val isSelected = uiState.avatarUrl == url
                 Box(
                     modifier = Modifier
@@ -465,7 +468,10 @@ private fun ProfilePicStepContent(viewModel: OnboardingViewModel, uiState: Onboa
                         .clickable { viewModel.updateAvatarUrl(url) }
                 ) {
                     AsyncImage(
-                        model = url,
+                        model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                            data = url,
+                            width = 56.dp
+                        ),
                         contentDescription = "Avatar Preset",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -829,7 +835,7 @@ private fun AgeStepContent(viewModel: OnboardingViewModel, uiState: OnboardingUi
                 .testTag("onboarding_age_picker_list"),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(adultAges) { ageOption ->
+            items(adultAges, key = { it }) { ageOption ->
                 val isSelected = !uiState.isUnder18Selected && uiState.age == ageOption
                 Surface(
                     modifier = Modifier

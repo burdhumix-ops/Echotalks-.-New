@@ -225,7 +225,7 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
-      - name: Verify generated BuildConfig client configuration
+      - name: Verify generated BuildConfig and Google Services configuration
         run: |
           python3 - <<'PY'
           import glob
@@ -247,11 +247,23 @@ jobs:
           if not key or len(key.group(1)) < 20:
               print("::error::BuildConfig.SUPABASE_PUBLISHABLE_KEY is missing or invalid.", file=sys.stderr)
               sys.exit(1)
+          if not os.path.isfile("app/google-services.json"):
+              print("::error::app/google-services.json is required for Google Sign-In in the built APK.", file=sys.stderr)
+              sys.exit(1)
+          gs_values = "app/build/generated/res/processDebugGoogleServices/values/values.xml"
+          if not os.path.isfile(gs_values):
+              print(f"::error::Missing generated Google Services resources at {gs_values}", file=sys.stderr)
+              sys.exit(1)
+          with open(gs_values, encoding="utf-8") as f:
+              gs_content = f.read()
+          if "default_web_client_id" not in gs_content or ".apps.googleusercontent.com" not in gs_content:
+              print("::error::Generated resources are missing default_web_client_id Web OAuth client ID.", file=sys.stderr)
+              sys.exit(1)
           apks = glob.glob("app/build/outputs/apk/debug/*.apk")
           if not apks:
               print("::error::No debug APK produced.", file=sys.stderr)
               sys.exit(1)
-          print(f"BuildConfig verified. {len(apks)} debug APK(s) found. Values are not printed.")
+          print(f"BuildConfig and Google Services verified. {len(apks)} debug APK(s) found. Values are not printed.")
           PY
 
       - name: Upload debug APK

@@ -857,11 +857,11 @@ class ExampleRobolectricTest {
     ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.VELVET_ROSE_GOLD)
     assertEquals(co.znxdnd.echotalk.data.repository.AppTheme.VELVET_ROSE_GOLD, repository.theme.value)
     val roseGoldColors = ThemeManager.getCustomColors(co.znxdnd.echotalk.data.repository.AppTheme.VELVET_ROSE_GOLD)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFE8A5C8), roseGoldColors.primaryAccent)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFE9B3A3), roseGoldColors.primaryAccent)
     assertTrue(roseGoldColors.isDark)
     assertNotNull(roseGoldColors.gradientBrush)
     val roseGoldScheme = ThemeManager.getColorScheme(co.znxdnd.echotalk.data.repository.AppTheme.VELVET_ROSE_GOLD)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFE8A5C8), roseGoldScheme.primary)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFE9B3A3), roseGoldScheme.primary)
 
     // Test Midnight Slate
     repository.updateTheme(co.znxdnd.echotalk.data.repository.AppTheme.MIDNIGHT_SLATE)
@@ -1254,7 +1254,7 @@ class ExampleRobolectricTest {
   fun `verify semantic interaction colors communicate accurate action states`() {
     val pinkSemantic = ThemeManager.getSemanticColors(co.znxdnd.echotalk.data.repository.AppTheme.PINK_BLUSH)
     val classicSemantic = ThemeManager.getSemanticColors(co.znxdnd.echotalk.data.repository.AppTheme.CLASSIC)
-    val darkSemantic = ThemeManager.getSemanticColors(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+    val darkSemantic = ThemeManager.getSemanticColors(co.znxdnd.echotalk.data.repository.AppTheme.OBSIDIAN)
 
     // Confirm Blue for positive/accepted state
     assertEquals(androidx.compose.ui.graphics.Color(0xFF3478F6), pinkSemantic.blueConfirm)
@@ -1277,17 +1277,17 @@ class ExampleRobolectricTest {
 
   @Test
   fun `verify Pink Blush and Rose color palette adheres to exact hex specifications`() {
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF4F8), co.znxdnd.echotalk.ui.theme.PinkBlushBg)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFEAF2), co.znxdnd.echotalk.ui.theme.PinkBlushBgSecondary)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFECF4), co.znxdnd.echotalk.ui.theme.PinkBlushBg)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFE0EC), co.znxdnd.echotalk.ui.theme.PinkBlushBgSecondary)
     assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), co.znxdnd.echotalk.ui.theme.PinkBlushSurface)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF0F5), co.znxdnd.echotalk.ui.theme.PinkBlushCardSecondary)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFE85D9E), co.znxdnd.echotalk.ui.theme.PinkBlushPrimary)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFC83E7D), co.znxdnd.echotalk.ui.theme.PinkBlushDeepRose)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFF3A6C8), co.znxdnd.echotalk.ui.theme.PinkBlushSoftRose)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFF5C5D9), co.znxdnd.echotalk.ui.theme.PinkBlushBorder)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFFFCE0EC), co.znxdnd.echotalk.ui.theme.PinkBlushSelectedBg)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFF382331), co.znxdnd.echotalk.ui.theme.PinkBlushText)
-    assertEquals(androidx.compose.ui.graphics.Color(0xFF806777), co.znxdnd.echotalk.ui.theme.PinkBlushTextSecondary)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF5F9), co.znxdnd.echotalk.ui.theme.PinkBlushCardSecondary)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFD81B60), co.znxdnd.echotalk.ui.theme.PinkBlushPrimary)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFAD1457), co.znxdnd.echotalk.ui.theme.PinkBlushDeepRose)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFFF8FB1), co.znxdnd.echotalk.ui.theme.PinkBlushSoftRose)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFF8BBD0), co.znxdnd.echotalk.ui.theme.PinkBlushBorder)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFF8D7E6), co.znxdnd.echotalk.ui.theme.PinkBlushSelectedBg)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFF3B1F2E), co.znxdnd.echotalk.ui.theme.PinkBlushText)
+    assertEquals(androidx.compose.ui.graphics.Color(0xFF6B4A5A), co.znxdnd.echotalk.ui.theme.PinkBlushTextSecondary)
     assertEquals(androidx.compose.ui.graphics.Color(0xFFB8A5AF), co.znxdnd.echotalk.ui.theme.PinkBlushTextDisabled)
     assertEquals(androidx.compose.ui.graphics.Color(0xFFA78BFA), co.znxdnd.echotalk.ui.theme.PinkBlushLavender)
   }
@@ -1496,7 +1496,9 @@ class ExampleRobolectricTest {
     val allThemes = co.znxdnd.echotalk.data.repository.AppTheme.entries
     assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.AURORA_BLOOM))
     assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.AURORA_PULSE))
-    assertEquals(12, allThemes.size)
+    assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.MINT_GLOW))
+    assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.MINT_GLOW_LIVE))
+    assertEquals(14, allThemes.size)
 
     // Verify Aurora Bloom is configured as a bright light theme
     assertFalse(ThemeManager.isDark(co.znxdnd.echotalk.data.repository.AppTheme.AURORA_BLOOM))

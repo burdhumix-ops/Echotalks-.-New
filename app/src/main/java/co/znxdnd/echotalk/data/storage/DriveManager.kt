@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.model.ChatMessage
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -98,7 +99,9 @@ class DriveManager private constructor(private val context: Context) {
         val clean = token?.takeIf { it.isNotBlank() }
         _accessToken.value = clean
         accessTokenFetchedAtMs = if (clean != null) System.currentTimeMillis() else 0L
-        Log.d(TAG, if (clean != null) "DriveManager OAuth access token updated" else "DriveManager OAuth access token cleared")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, if (clean != null) "DriveManager OAuth access token updated" else "DriveManager OAuth access token cleared")
+        }
     }
 
     fun clearSessionToken() {

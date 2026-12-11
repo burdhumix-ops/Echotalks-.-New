@@ -64,8 +64,8 @@ import co.znxdnd.echotalk.ui.screens.vault.VaultCaseScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultQueueScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultViewModel
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
+import co.znxdnd.echotalk.ui.theme.MintGlowSmokeBackground
 import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
-import co.znxdnd.echotalk.ui.theme.resolveSpecialArtworkResId
 import co.znxdnd.echotalk.ui.theme.EchoTalkTheme
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
@@ -90,27 +90,18 @@ class MainActivity : ComponentActivity() {
         // STEP 2: Initialize Firestore client via DatabaseModule for real-time chat data storage
         DatabaseModule.provideFirestore(this)
 
-        // STEP 3: Initialize Room database for local chat message caching and offline queue
+        // STEP 3: Minimal synchronous setup needed for theme, Room/offline queue, and first frame
         val roomDb = co.znxdnd.echotalk.data.local.AppRoomDatabase.getInstance(this)
         repository.setRoomDatabase(roomDb)
         val queueMgr = co.znxdnd.echotalk.data.local.OfflineQueueManager.getInstance(this)
         repository.setOfflineQueueManager(queueMgr)
-        co.znxdnd.echotalk.utils.ResilienceGuardian.runStartupSelfRepair(this, repository, queueMgr)
         repository.initSettings(this)
-        co.znxdnd.echotalk.calling.CallController.initialize(this)
-        co.znxdnd.echotalk.fcm.FcmNotificationManager.initialize(this)
-        LivingCompanionController.getInstance(this)
-        co.znxdnd.echotalk.audio.SoundEffectManager.getInstance(this)
-        co.znxdnd.echotalk.audio.UiSoundManager.getInstance(this)
-        co.znxdnd.echotalk.utils.PerformanceManager.getInstance(this)
+        val performanceManager = co.znxdnd.echotalk.utils.PerformanceManager.getInstance(this)
         val hapticManager = co.znxdnd.echotalk.utils.EchoHapticManager.initialize(this)
         val personalizationManager = co.znxdnd.echotalk.data.personalization.PersonalizationManager.getInstance(this)
-        val soundEffectMgr = co.znxdnd.echotalk.audio.SoundEffectManager.getInstance(this)
-        val uiSoundMgr = co.znxdnd.echotalk.audio.UiSoundManager.getInstance(this)
-        val chessSoundMgr = co.znxdnd.echotalk.audio.ChessSoundManager.getInstance(this)
         val chessHaptics = co.znxdnd.echotalk.audio.ChessHaptics.getInstance(this)
 
-        co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(this)
+        val soundManagersReady = java.util.concurrent.atomic.AtomicBoolean(false)
 
         fun applyFeedbackSettings(
             repoSettings: co.znxdnd.echotalk.data.local.EchoSettings,
@@ -120,12 +111,14 @@ class MainActivity : ComponentActivity() {
             hapticManager.setIntensityLevel(
                 if (pConfig.hapticIntensity == co.znxdnd.echotalk.data.personalization.HapticIntensity.FIRM_EXPRESSIVE) 1.35f else 0.9f
             )
-            val muteAudio = !repoSettings.notificationSound || !pConfig.soundEffectsEnabled
-            soundEffectMgr.setMuted(muteAudio)
-            uiSoundMgr.setMuted(muteAudio)
-            chessSoundMgr.setMuted(!repoSettings.chessSoundsEnabled || muteAudio)
             chessHaptics.enabled = repoSettings.chessHapticsEnabled && repoSettings.notificationVibration
             chessHaptics.intensity = repoSettings.chessHapticsIntensity
+            if (soundManagersReady.get()) {
+                val muteAudio = !repoSettings.notificationSound || !pConfig.soundEffectsEnabled
+                co.znxdnd.echotalk.audio.SoundEffectManager.getInstance(applicationContext).setMuted(muteAudio)
+                co.znxdnd.echotalk.audio.UiSoundManager.getInstance(applicationContext).setMuted(muteAudio)
+                co.znxdnd.echotalk.audio.ChessSoundManager.getInstance(applicationContext).setMuted(!repoSettings.chessSoundsEnabled || muteAudio)
+            }
             co.znxdnd.echotalk.ui.interaction.MotionConfiguration.syncGlobalMotionState(
                 personalizationConfig = pConfig,
                 settings = repoSettings
@@ -143,7 +136,22 @@ class MainActivity : ComponentActivity() {
                 applyFeedbackSettings(repository.settings.value, cfg)
             }
         }
-        co.znxdnd.echotalk.data.local.SyncManager.getInstance(this)
+
+        // Defer non-first-frame audio SoundPool preloads, WorkManager schedules, FCM, CallController,
+        // ExperienceCoordinator, and startup self-repair off the synchronous onCreate critical path.
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            co.znxdnd.echotalk.utils.ResilienceGuardian.runStartupSelfRepair(applicationContext, repository, queueMgr)
+            co.znxdnd.echotalk.calling.CallController.initialize(applicationContext)
+            co.znxdnd.echotalk.fcm.FcmNotificationManager.initialize(applicationContext)
+            co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(applicationContext)
+            co.znxdnd.echotalk.data.local.SyncManager.getInstance(applicationContext)
+            co.znxdnd.echotalk.audio.SoundEffectManager.getInstance(applicationContext)
+            co.znxdnd.echotalk.audio.UiSoundManager.getInstance(applicationContext)
+            co.znxdnd.echotalk.audio.ChessSoundManager.getInstance(applicationContext)
+            soundManagersReady.set(true)
+            applyFeedbackSettings(repository.settings.value, personalizationManager.config.value)
+            performanceManager.refreshMetrics()
+        }
 
         enableEdgeToEdge()
 
@@ -434,12 +442,7 @@ class MainActivity : ComponentActivity() {
                     insetsController.isAppearanceLightNavigationBars = !themeColors.isDark
                 }
                 Box(modifier = Modifier.fillMaxSize()) {
-                    val resolvedArtworkRes = resolveSpecialArtworkResId(
-                        theme = themeColors.theme,
-                        defaultArtworkResId = themeColors.artworkResId,
-                        isFlipCoverScreen = adaptiveLayout.isShortAndNarrow
-                    )
-                    resolvedArtworkRes?.let { artworkRes ->
+                    themeColors.artworkResId?.let { artworkRes ->
                         SpecialArtworkBackground(
                             artworkResId = artworkRes,
                             veilTop = themeColors.artworkVeilTop,
@@ -449,6 +452,8 @@ class MainActivity : ComponentActivity() {
                     }
                     if (themeColors.isAuroraPulse) {
                         AuroraPulseLivingBackground(modifier = Modifier.fillMaxSize())
+                    } else if (themeColors.isMintGlowLive) {
+                        MintGlowSmokeBackground(modifier = Modifier.fillMaxSize())
                     }
                     if (onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
                         EmbeddedYouTubeAudioHost()

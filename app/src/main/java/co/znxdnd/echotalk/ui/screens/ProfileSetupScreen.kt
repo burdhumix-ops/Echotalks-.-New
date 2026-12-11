@@ -140,7 +140,10 @@ fun ProfileSetupScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(
-                        model = avatarUrl,
+                        model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                            data = avatarUrl,
+                            width = 110.dp
+                        ),
                         contentDescription = "Profile Picture",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -176,7 +179,7 @@ fun ProfileSetupScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(presets) { url ->
+                    items(presets, key = { it }) { url ->
                         val isSelected = avatarUrl == url
                         Box(
                             modifier = Modifier
@@ -190,7 +193,10 @@ fun ProfileSetupScreen(
                                 .clickable { avatarUrl = url }
                         ) {
                             AsyncImage(
-                                model = url,
+                                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                                    data = url,
+                                    width = 50.dp
+                                ),
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
@@ -288,7 +294,7 @@ fun ProfileSetupScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(countryOptions) { (countryName, code) ->
+                    items(countryOptions, key = { it.second }) { (countryName, code) ->
                         FilterChip(
                             selected = selectedCountry == countryName,
                             onClick = {

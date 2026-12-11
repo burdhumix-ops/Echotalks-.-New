@@ -8,6 +8,7 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.model.AdminVaultEntry
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,9 @@ class SecurityVaultScanWorker(
 
             try {
                 WorkManager.getInstance(context.applicationContext).enqueue(workRequest)
-                Log.d(TAG, "Enqueued security vault scan worker for: $entryId")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Enqueued security vault scan worker for: $entryId")
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "Security vault scan scheduling skipped cleanly: ${t.message}")
             }
@@ -150,7 +153,9 @@ class SecurityVaultScanWorker(
         val isViewOnce = inputData.getBoolean(KEY_IS_VIEW_ONCE, false)
         val isDoodle = inputData.getBoolean(KEY_IS_DOODLE, false)
 
-        Log.d(TAG, "Starting 'sys_sec_vault_queue' scan for entry: $entryId, media: $mediaUrl")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Starting 'sys_sec_vault_queue' scan for entry: $entryId, media: $mediaUrl")
+        }
 
         // Generate synthetic pixel sample based on media URL hash to test deterministic analysis
         val seed = mediaUrl.hashCode()

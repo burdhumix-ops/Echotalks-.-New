@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.ui.components.EchoAnimations
@@ -55,7 +58,10 @@ fun AuroraPulseLivingBackground(
     val context = LocalContext.current
     val personalizationManager = remember(context) { PersonalizationManager.getInstance(context) }
     val pConfig by personalizationManager.config.collectAsState()
-    val motionEnabled = !EchoAnimations.isMotionReduced() &&
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val motionEnabled = lifecycleState.isAtLeast(Lifecycle.State.STARTED) &&
+        !EchoAnimations.isMotionReduced() &&
         pConfig.animationLevel != AnimationLevel.OFF &&
         pConfig.performanceMode != co.znxdnd.echotalk.data.personalization.PerformanceMode.BATTERY_SAVER
 
@@ -257,7 +263,8 @@ fun auroraGlassBorder(
 fun Modifier.echoScreenBackground(
     fallback: Color? = null
 ): Modifier = composed {
-    if (ThemeManager.colors.isAuroraPulse) {
+    val colors = ThemeManager.colors
+    if (colors.isAuroraPulse || colors.isMintGlowLive || activeSpecialPalette() != null) {
         this
     } else {
         this.background(fallback ?: MaterialTheme.colorScheme.background)
@@ -265,23 +272,30 @@ fun Modifier.echoScreenBackground(
 }
 
 /**
- * Container color for Scaffolds so Aurora Pulse reveals the root living gradient continuously.
+ * Container color for Scaffolds so Aurora Pulse, Mint Glow Live, and artwork themes reveal the root background continuously.
  */
 @Composable
 fun echoScaffoldContainerColor(
     fallback: Color = MaterialTheme.colorScheme.background
 ): Color {
-    return if (ThemeManager.colors.isAuroraPulse) Color.Transparent else fallback
+    val colors = ThemeManager.colors
+    return if (colors.isAuroraPulse || colors.isMintGlowLive) Color.Transparent else specialScreenBackground(fallback)
 }
 
 /**
  * Card/Panel surface color helper that cycles harmonious cyan/blue/violet/pink glass tints
- * when Aurora Pulse is active, while keeping existing themes identical.
+ * when Aurora Pulse is active, uses translucent dark-mint glass in Mint Glow Live,
+ * uses frosted glass in artwork themes, and keeps existing themes identical.
  */
 @Composable
 fun echoAdaptiveSurfaceColor(
     tint: AuroraGlassTint = AuroraGlassTint.CYAN,
     fallback: Color = MaterialTheme.colorScheme.surface
 ): Color {
-    return if (ThemeManager.colors.isAuroraPulse) auroraGlassColor(tint) else fallback
+    val colors = ThemeManager.colors
+    return when {
+        colors.isAuroraPulse -> auroraGlassColor(tint)
+        colors.isMintGlowLive -> colors.surfaceTranslucent
+        else -> specialBarColor(fallback)
+    }
 }

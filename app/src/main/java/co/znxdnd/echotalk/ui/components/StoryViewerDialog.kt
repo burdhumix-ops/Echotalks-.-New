@@ -510,7 +510,10 @@ fun StoryViewerDialog(
                     ) {
                         if (currentGroup.owner.avatarUrl.isNotBlank()) {
                             AsyncImage(
-                                model = currentGroup.owner.avatarUrl,
+                                model = rememberBoundedImageRequest(
+                                    data = currentGroup.owner.avatarUrl,
+                                    width = 36.dp
+                                ),
                                 contentDescription = currentGroup.owner.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -844,7 +847,10 @@ fun StoryViewerDialog(
                             ) {
                                 if (viewer.avatarUrl.isNotBlank()) {
                                     AsyncImage(
-                                        model = viewer.avatarUrl,
+                                        model = rememberBoundedImageRequest(
+                                            data = viewer.avatarUrl,
+                                            width = 40.dp
+                                        ),
                                         contentDescription = viewer.name,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier

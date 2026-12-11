@@ -408,7 +408,7 @@ fun DoodleCanvasDialog(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(DOODLE_COLORS) { color ->
+                        items(DOODLE_COLORS, key = { it.value.toLong() }) { color ->
                             val selected = activeBrush != DoodleBrushStyle.ERASER && selectedColor == color
                             Box(
                                 modifier = Modifier

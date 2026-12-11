@@ -29,51 +29,51 @@ val DarkTextMuted = Color(0xFFA8B0C2)
 val DarkBorder = Color(0xFF343D4D)
 
 // iOS Glassmorphism (Deep frosted midnight slate with subtle indigo glow)
-val IosGlassBg = Color(0xFF0A0F18)
-val IosGlassSurface = Color(0xEB121B2B)
-val IosGlassCard = Color(0x331E2D47)
-val IosGlassText = Color(0xFFF8FAFC)
-val IosGlassTextMuted = Color(0xFF9BB1D6)
-val IosGlassAccent = Color(0xFF6366F1)
-val IosGlassBorder = Color(0x3338BDF8)
+val IosGlassBg = Color(0xFFE4EEFA)
+val IosGlassSurface = Color(0xFFFFFFFF)
+val IosGlassCard = Color(0xCCFFFFFF)
+val IosGlassText = Color(0xFF0B1220)
+val IosGlassTextMuted = Color(0xFF4F6077)
+val IosGlassAccent = Color(0xFF0066DD)
+val IosGlassBorder = Color(0x1F0B1220)
 
 // 3. Warm Sand & Cream
-val WarmSandBg = Color(0xFFFDFBF7)
-val WarmSandSurface = Color(0xFFF5EBE0)
-val WarmSandCard = Color(0xFFF5EBE0)
-val WarmSandText = Color(0xFF3D2C2E)
-val WarmSandTextMuted = Color(0xFF785954)
-val WarmSandAccent = Color(0xFFC86448)
-val WarmSandBorder = Color(0x26C86448)
+val WarmSandBg = Color(0xFFF9EEDD)
+val WarmSandSurface = Color(0xFFFFFBF3)
+val WarmSandCard = Color(0xFFFFFBF3)
+val WarmSandText = Color(0xFF3A2A1F)
+val WarmSandTextMuted = Color(0xFF7A6250)
+val WarmSandAccent = Color(0xFFA4482A)
+val WarmSandBorder = Color(0x24A4482A)
 
 // 4. Midnight Emerald
-val EmeraldBg = Color(0xFF0D1B1E)
-val EmeraldSurface = Color(0xFF162A2D)
-val EmeraldCard = Color(0xFF162A2D)
+val EmeraldBg = Color(0xFF06160F)
+val EmeraldSurface = Color(0xFF0E2A22)
+val EmeraldCard = Color(0xFF143A2F)
 val EmeraldText = Color(0xFFECFDF5)
-val EmeraldTextMuted = Color(0xFF86EFAC)
-val EmeraldAccent = Color(0xFF10B981)
-val EmeraldBorder = Color(0x2610B981)
+val EmeraldTextMuted = Color(0xFF9BD9B8)
+val EmeraldAccent = Color(0xFF34D399)
+val EmeraldBorder = Color(0x2634D399)
 
 // 5. Obsidian OLED Black
-val ObsidianBg = Color(0xFF000000)
-val ObsidianSurface = Color(0xFF121212)
-val ObsidianCard = Color(0xFF121212)
-val ObsidianText = Color(0xFFFFFFFF)
-val ObsidianTextMuted = Color(0xFFA1A1AA)
-val ObsidianAccent = Color(0xFF8B5CF6)
-val ObsidianBorder = Color(0x268B5CF6)
+val ObsidianBg = Color(0xFF1C1C20)
+val ObsidianSurface = Color(0xFF26262B)
+val ObsidianCard = Color(0xFF2E2E34)
+val ObsidianText = Color(0xFFF5F5F5)
+val ObsidianTextMuted = Color(0xFFB0B0BA)
+val ObsidianAccent = Color(0xFFFF7A3D)
+val ObsidianBorder = Color(0x26FF7A3D)
 
 // 6. Velvet Rose Gold
-val VelvetMidnightSlateBg = Color(0xFF0F0E17)
-val VelvetCharcoalSurface = Color(0xFF1A1822)
-val VelvetCharcoalCard = Color(0xFF221F2C)
-val VelvetRoseGoldPrimary = Color(0xFFE8A5C8)
-val VelvetRoseGoldSecondary = Color(0xFFE287B2)
-val VelvetGoldAccent = Color(0xFFD4AF37)
-val VelvetChampagneText = Color(0xFFFFFFF0)
-val VelvetBlushTextMuted = Color(0xFFC4A1B3)
-val VelvetBorder = Color(0x33E8A5C8)
+val VelvetMidnightSlateBg = Color(0xFF1C0A12)
+val VelvetCharcoalSurface = Color(0xFF2B1220)
+val VelvetCharcoalCard = Color(0xFF3A1A2C)
+val VelvetRoseGoldPrimary = Color(0xFFE9B3A3)
+val VelvetRoseGoldSecondary = Color(0xFFC98A7C)
+val VelvetGoldAccent = Color(0xFFD9A866)
+val VelvetChampagneText = Color(0xFFFFF4EE)
+val VelvetBlushTextMuted = Color(0xFFD3B0A6)
+val VelvetBorder = Color(0x33E9B3A3)
 
 // 7. Midnight Slate (Deep frosted midnight slate with subtle indigo glow)
 val MidnightSlateBg = Color(0xFF0A0F18)
@@ -89,29 +89,29 @@ val MidnightSlateBorder = Color(0x3D38BDF8)
 // -------------------------------------------------------------
 // 8. EXACT PINK BLUSH & ROSE COLOUR PALETTE (Section 4)
 // -------------------------------------------------------------
-val PinkBlushBg = Color(0xFFFFF4F8)                 // Main background
-val PinkBlushBgSecondary = Color(0xFFFFEAF2)        // Secondary background
+val PinkBlushBg = Color(0xFFFFECF4)                 // Main background
+val PinkBlushBgSecondary = Color(0xFFFFE0EC)        // Secondary background
 val PinkBlushSurface = Color(0xFFFFFFFF)            // Main card surface
-val PinkBlushCardSecondary = Color(0xFFFFF0F5)      // Secondary card surface
+val PinkBlushCardSecondary = Color(0xFFFFF5F9)      // Secondary card surface
 val PinkBlushCard = Color(0xFFFFFFFF)               // Default card surface
-val PinkBlushPrimary = Color(0xFFE85D9E)            // Primary pink
-val PinkBlushDeepRose = Color(0xFFC83E7D)           // Deep rose
-val PinkBlushSoftRose = Color(0xFFF3A6C8)           // Soft rose
-val PinkBlushBorder = Color(0xFFF5C5D9)             // Light pink border
-val PinkBlushSelectedBg = Color(0xFFFCE0EC)         // Selected background
-val PinkBlushText = Color(0xFF382331)               // Main text
-val PinkBlushTextSecondary = Color(0xFF806777)      // Secondary text
-val PinkBlushTextMuted = Color(0xFF806777)          // Secondary labels
+val PinkBlushPrimary = Color(0xFFD81B60)            // Primary pink
+val PinkBlushDeepRose = Color(0xFFAD1457)           // Deep rose
+val PinkBlushSoftRose = Color(0xFFFF8FB1)           // Soft rose
+val PinkBlushBorder = Color(0xFFF8BBD0)             // Light pink border
+val PinkBlushSelectedBg = Color(0xFFF8D7E6)         // Selected background
+val PinkBlushText = Color(0xFF3B1F2E)               // Main text
+val PinkBlushTextSecondary = Color(0xFF6B4A5A)      // Secondary text
+val PinkBlushTextMuted = Color(0xFF6B4A5A)          // Secondary labels
 val PinkBlushTextDisabled = Color(0xFFB8A5AF)       // Disabled text
 val PinkBlushTextWhite = Color(0xFFFFFFFF)          // White text
 val PinkBlushLavender = Color(0xFFA78BFA)           // Lavender accent
 
 // Exact Gradients
 val PinkBlushMainGradient = Brush.horizontalGradient(
-    listOf(Color(0xFFE85D9E), Color(0xFFC83E7D))
+    listOf(Color(0xFFD81B60), Color(0xFFAD1457))
 )
 val PinkBlushSoftBgGradient = Brush.verticalGradient(
-    listOf(Color(0xFFFFF4F8), Color(0xFFFFEAF2))
+    listOf(Color(0xFFFFECF4), Color(0xFFFFE0EC))
 )
 
 // Legacy alias helpers for backward compatibility

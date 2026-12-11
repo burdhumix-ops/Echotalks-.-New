@@ -24,10 +24,11 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             outline = ClassicBorder,
             outlineVariant = Color(0x1AE2E6F0)
         )
-        AppTheme.IOS_GLASS -> darkColorScheme(
+        AppTheme.IOS_GLASS -> lightColorScheme(
             primary = IosGlassAccent,
-            onPrimary = Color.White,
-            secondary = Color(0xFF38BDF8),
+            onPrimary = Color(0xFFFFFFFF),
+            secondary = IosGlassAccent,
+            onSecondary = Color(0xFFFFFFFF),
             background = IosGlassBg,
             surface = IosGlassSurface,
             surfaceVariant = IosGlassCard,
@@ -35,25 +36,27 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             onSurface = IosGlassText,
             onSurfaceVariant = IosGlassTextMuted,
             outline = IosGlassBorder,
-            outlineVariant = Color(0x0DFFFFFF)
+            outlineVariant = IosGlassBorder
         )
         AppTheme.WARM_SAND -> lightColorScheme(
             primary = WarmSandAccent,
-            onPrimary = Color.White,
-            secondary = Color(0xFFD97706),
+            onPrimary = Color(0xFFFFFFFF),
+            secondary = WarmSandAccent,
+            onSecondary = Color(0xFFFFFFFF),
             background = WarmSandBg,
             surface = WarmSandSurface,
-            surfaceVariant = Color(0xFFEFE3D5),
+            surfaceVariant = WarmSandCard,
             onBackground = WarmSandText,
             onSurface = WarmSandText,
             onSurfaceVariant = WarmSandTextMuted,
             outline = WarmSandBorder,
-            outlineVariant = Color(0x14C86448)
+            outlineVariant = WarmSandBorder
         )
         AppTheme.MIDNIGHT_EMERALD -> darkColorScheme(
             primary = EmeraldAccent,
-            onPrimary = Color.Black,
-            secondary = Color(0xFF34D399),
+            onPrimary = Color(0xFF04130D),
+            secondary = EmeraldAccent,
+            onSecondary = Color(0xFF04130D),
             background = EmeraldBg,
             surface = EmeraldSurface,
             surfaceVariant = EmeraldCard,
@@ -61,12 +64,13 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             onSurface = EmeraldText,
             onSurfaceVariant = EmeraldTextMuted,
             outline = EmeraldBorder,
-            outlineVariant = Color(0x1A10B981)
+            outlineVariant = EmeraldBorder
         )
         AppTheme.OBSIDIAN -> darkColorScheme(
             primary = ObsidianAccent,
-            onPrimary = Color.White,
-            secondary = Color(0xFFA78BFA),
+            onPrimary = Color(0xFF111111),
+            secondary = ObsidianAccent,
+            onSecondary = Color(0xFF111111),
             background = ObsidianBg,
             surface = ObsidianSurface,
             surfaceVariant = ObsidianCard,
@@ -74,13 +78,15 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             onSurface = ObsidianText,
             onSurfaceVariant = ObsidianTextMuted,
             outline = ObsidianBorder,
-            outlineVariant = Color(0x1F8B5CF6)
+            outlineVariant = ObsidianBorder
         )
         AppTheme.VELVET_ROSE_GOLD -> darkColorScheme(
             primary = VelvetRoseGoldPrimary,
-            onPrimary = VelvetMidnightSlateBg,
+            onPrimary = Color(0xFF2B1220),
             secondary = VelvetRoseGoldSecondary,
+            onSecondary = Color(0xFF2B1220),
             tertiary = VelvetGoldAccent,
+            onTertiary = Color(0xFF2B1220),
             background = VelvetMidnightSlateBg,
             surface = VelvetCharcoalSurface,
             surfaceVariant = VelvetCharcoalCard,
@@ -88,7 +94,7 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             onSurface = VelvetChampagneText,
             onSurfaceVariant = VelvetBlushTextMuted,
             outline = VelvetBorder,
-            outlineVariant = Color(0x26E8A5C8)
+            outlineVariant = VelvetBorder
         )
         AppTheme.MIDNIGHT_SLATE -> darkColorScheme(
             primary = MidnightSlatePrimary,
@@ -106,19 +112,51 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
         )
         AppTheme.PINK_BLUSH -> lightColorScheme(
             primary = PinkBlushPrimary,
-            onPrimary = Color.White,
+            onPrimary = Color(0xFFFFFFFF),
             secondary = PinkBlushDeepRose,
-            onSecondary = Color.White,
-            tertiary = PinkBlushLavender,
-            onTertiary = Color.White,
+            onSecondary = Color(0xFFFFFFFF),
+            tertiary = PinkBlushSoftRose,
+            onTertiary = PinkBlushText,
             background = PinkBlushBg,
             surface = PinkBlushSurface,
-            surfaceVariant = PinkBlushCardSecondary,
+            surfaceVariant = PinkBlushCard,
             onBackground = PinkBlushText,
             onSurface = PinkBlushText,
-            onSurfaceVariant = PinkBlushTextSecondary,
+            onSurfaceVariant = PinkBlushTextMuted,
             outline = PinkBlushBorder,
             outlineVariant = PinkBlushSelectedBg
+        )
+        AppTheme.MINT_GLOW -> darkColorScheme(
+            primary = MintGlowPrimary,
+            onPrimary = MintGlowOnPrimary,
+            secondary = MintGlowSecondary,
+            onSecondary = MintGlowOnPrimary,
+            tertiary = MintGlowSmokeBright,
+            onTertiary = MintGlowOnPrimary,
+            background = MintGlowBg,
+            surface = MintGlowSurface,
+            surfaceVariant = MintGlowCard,
+            onBackground = MintGlowText,
+            onSurface = MintGlowText,
+            onSurfaceVariant = MintGlowTextMuted,
+            outline = MintGlowBorder,
+            outlineVariant = MintGlowBorder
+        )
+        AppTheme.MINT_GLOW_LIVE -> darkColorScheme(
+            primary = MintGlowPrimary,
+            onPrimary = MintGlowOnPrimary,
+            secondary = MintGlowSecondary,
+            onSecondary = MintGlowOnPrimary,
+            tertiary = MintGlowSmokeBright,
+            onTertiary = MintGlowOnPrimary,
+            background = MintGlowBg,
+            surface = MintGlowLiveSurface,
+            surfaceVariant = MintGlowLiveCard,
+            onBackground = MintGlowText,
+            onSurface = MintGlowText,
+            onSurfaceVariant = MintGlowTextMuted,
+            outline = MintGlowBorder,
+            outlineVariant = MintGlowBorder
         )
         AppTheme.AURORA_BLOOM -> lightColorScheme(
             primary = AuroraLightPrimary,

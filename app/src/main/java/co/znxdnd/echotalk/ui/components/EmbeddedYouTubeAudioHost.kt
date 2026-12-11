@@ -9,6 +9,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,8 @@ import co.znxdnd.echotalk.media.MusicPlaybackManager
 import co.znxdnd.echotalk.media.PlayerHostCommand
 
 private const val TAG = "EmbeddedYouTubeAudioHost"
+private const val CHROME_MOBILE_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
 private const val YOUTUBE_IFRAME_PLAYER_HTML = """
 <!DOCTYPE html>
@@ -217,8 +220,10 @@ fun EmbeddedYouTubeAudioHost(
                 WebView(context).apply {
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                     setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     settings.apply {
                         javaScriptEnabled = true
+                        userAgentString = CHROME_MOBILE_USER_AGENT
                         domStorageEnabled = true
                         mediaPlaybackRequiresUserGesture = false
                         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE

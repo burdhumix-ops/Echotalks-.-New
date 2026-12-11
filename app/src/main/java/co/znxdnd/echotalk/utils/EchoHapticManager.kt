@@ -8,6 +8,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.annotation.RequiresApi
@@ -281,7 +282,9 @@ class EchoHapticManager private constructor(context: Context? = null) {
                     return true
                 }
             } catch (e: Throwable) {
-                Log.d(TAG, "Pixel primitive execution fallback: ${e.message}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Pixel primitive execution fallback: ${e.message}")
+                }
             }
         }
         return false
@@ -309,7 +312,9 @@ class EchoHapticManager private constructor(context: Context? = null) {
                     return true
                 }
             } catch (e: Throwable) {
-                Log.d(TAG, "Pixel primitives composition fallback: ${e.message}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Pixel primitives composition fallback: ${e.message}")
+                }
             }
         }
         return false
@@ -333,7 +338,9 @@ class EchoHapticManager private constructor(context: Context? = null) {
             }
             vibratePattern(fallbackTimings, fallbackAmps)
         } catch (e: Throwable) {
-            Log.d(TAG, "Predefined vibration fallback: ${e.message}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Predefined vibration fallback: ${e.message}")
+            }
         }
     }
 
@@ -367,7 +374,9 @@ class EchoHapticManager private constructor(context: Context? = null) {
                 vib.vibrate(timings, -1)
             }
         } catch (e: Throwable) {
-            Log.d(TAG, "Vibration pattern execution fallback: ${e.message}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Vibration pattern execution fallback: ${e.message}")
+            }
         }
     }
 

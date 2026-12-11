@@ -284,7 +284,10 @@ fun TelegramStickerDrawer(
                                     ) {
                                         if (sticker.mediaUrl.startsWith("http")) {
                                             AsyncImage(
-                                                model = sticker.mediaUrl,
+                                                model = rememberBoundedImageRequest(
+                                                    data = sticker.mediaUrl,
+                                                    width = 56.dp
+                                                ),
                                                 contentDescription = sticker.label,
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier.size(56.dp)
@@ -311,7 +314,7 @@ fun TelegramStickerDrawer(
                             .fillMaxWidth()
                             .padding(bottom = 8.dp)
                     ) {
-                        items(gifCategories) { category ->
+                        items(gifCategories, key = { it }) { category ->
                             val isSelected = selectedGifCategory == category
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -354,7 +357,11 @@ fun TelegramStickerDrawer(
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     AsyncImage(
-                                        model = gif.mediaUrl,
+                                        model = rememberBoundedImageRequest(
+                                            data = gif.mediaUrl,
+                                            width = 160.dp,
+                                            height = 110.dp
+                                        ),
                                         contentDescription = gif.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -415,7 +422,7 @@ fun TelegramStickerDrawer(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(emojiList) { emoji ->
+                    items(emojiList, key = { it }) { emoji ->
                         Box(
                             modifier = Modifier
                                 .size(44.dp)

@@ -54,10 +54,9 @@ import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
 import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
 import co.znxdnd.echotalk.companion.physics.SurfaceShape
 import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
-import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
-import co.znxdnd.echotalk.ui.theme.isAikoActive
+import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
 import co.znxdnd.echotalk.ui.theme.specialCardTint
 import co.znxdnd.echotalk.data.experience.ExperienceCoordinator
 import co.znxdnd.echotalk.data.experience.InterestGraphRepository
@@ -242,92 +241,65 @@ fun DiscoverScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Single-line compact header with aligned online badge and reset action
-            val aikoHeaderActive = isAikoActive()
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (aikoHeaderActive) {
-                            Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                    RoundedCornerShape(14.dp)
-                                )
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .heightIn(min = 36.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                SpecialAikoCoverBackdrop(
-                    veilTop = Color(0xDCFBF4F6),
-                    veilBottom = Color(0xC4F3E4EC),
-                    imageAlpha = 0.86f,
-                    shiftX = 9.dp,
-                    shiftY = 5.dp
-                )
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .then(if (aikoHeaderActive) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Text(
+                        text = "Discover",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF10B981).copy(alpha = 0.16f)
                     ) {
-                        Text(
-                            text = "Discover",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF10B981).copy(alpha = 0.16f)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
-                                )
-                                Text(
-                                    text = "${filteredUsers.count { it.online }} Online",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF10B981),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF10B981))
+                            )
+                            Text(
+                                text = "${filteredUsers.count { it.online }} Online",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF10B981),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
+                }
 
-                    if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
-                        TextButton(
-                            onClick = {
-                                selectedGender = "All"
-                                selectedCountry = "All"
-                                minAge = 18f
-                                maxAge = 35f
-                                searchQuery = ""
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
-                        ) {
-                            Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            selectedGender = "All"
+                            selectedCountry = "All"
+                            minAge = 18f
+                            maxAge = 35f
+                            searchQuery = ""
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                    ) {
+                        Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -340,13 +312,15 @@ fun DiscoverScreen(
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
                 },
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isSearchFocused) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                    } else {
-                        Color.Transparent
-                    }
+                border = specialBorderOrNull(
+                    BorderStroke(
+                        width = 1.dp,
+                        color = if (isSearchFocused) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        } else {
+                            Color.Transparent
+                        }
+                    )
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -448,7 +422,7 @@ fun DiscoverScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(personalizationConfig.recentDiscoverSearches) { recentTerm ->
+                    items(personalizationConfig.recentDiscoverSearches, key = { it }) { recentTerm ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -517,9 +491,11 @@ fun DiscoverScreen(
                                 .clickable { selectedGender = gender },
                             shape = RoundedCornerShape(18.dp),
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            border = specialBorderOrNull(
+                                BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                )
                             )
                         ) {
                             Box(
@@ -562,9 +538,11 @@ fun DiscoverScreen(
                             ),
                         shape = RoundedCornerShape(18.dp),
                         color = if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        border = specialBorderOrNull(
+                            BorderStroke(
+                                1.dp,
+                                if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            )
                         )
                     ) {
                         Row(
@@ -594,9 +572,11 @@ fun DiscoverScreen(
                                 .clickable { showTopicsDrawer = !showTopicsDrawer },
                             shape = RoundedCornerShape(18.dp),
                             color = if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            border = specialBorderOrNull(
+                                BorderStroke(
+                                    1.dp,
+                                    if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                )
                             )
                         ) {
                             Row(
@@ -653,7 +633,7 @@ fun DiscoverScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                items(InterestGraphRepository.CURATED_TOPICS) { topic ->
+                                items(InterestGraphRepository.CURATED_TOPICS, key = { it }) { topic ->
                                     val active = personalizationConfig.selectedInterests.any { it.equals(topic, ignoreCase = true) }
                                     FilterChip(
                                         selected = active,
@@ -754,7 +734,7 @@ fun DiscoverScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(availableCountries) { country ->
+                    items(availableCountries, key = { it }) { country ->
                         val isSelected = selectedCountry == country
                         val flag = if (country == "All") {
                             "\uD83C\uDF10"
@@ -770,9 +750,11 @@ fun DiscoverScreen(
                                 .clickable { selectedCountry = country },
                             shape = RoundedCornerShape(18.dp),
                             color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            border = specialBorderOrNull(
+                                BorderStroke(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                )
                             )
                         ) {
                             Row(
@@ -811,7 +793,7 @@ fun DiscoverScreen(
                     .testTag("discover_complete_identity_card"),
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                border = specialBorderOrNull(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
             ) {
                 Row(
                     modifier = Modifier
@@ -860,12 +842,8 @@ fun DiscoverScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
+                        .background(specialCardTint())
                 ) {
-                    SpecialAikoCoverBackdrop(
-                        veilTop = Color(0xD8FBF4F6),
-                        veilBottom = Color(0xC2F3E4EC),
-                        imageAlpha = 0.9f
-                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -900,7 +878,11 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                itemsIndexed(filteredUsers, key = { _, user -> user.id }) { index, user ->
+                itemsIndexed(
+                    filteredUsers,
+                    key = { _, user -> user.id },
+                    contentType = { _, _ -> "discover_profile_card" }
+                ) { index, user ->
                     Box(
                         modifier = Modifier
                             .animateItem()
@@ -1071,7 +1053,11 @@ fun DiscoverProfileCard(
         // Full-Bleed Media Thumbnail with smooth ContentScale.Crop
         if (photoUrl.isNotBlank()) {
             AsyncImage(
-                model = photoUrl,
+                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                    data = photoUrl,
+                    width = 240.dp,
+                    height = 300.dp
+                ),
                 contentDescription = "${user.name}'s profile photo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

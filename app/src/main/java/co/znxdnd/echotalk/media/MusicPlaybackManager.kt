@@ -148,6 +148,9 @@ class MusicPlaybackManager private constructor() {
     private var audioFocusRequest: AudioFocusRequest? = null
     private var tickerJob: Job? = null
     private var pendingCommandAfterReady: PlayerHostCommand? = null
+    private var hostRetryCount = 0
+    private var hostAliveForCurrentTrack = false
+    private var watchdogJob: Job? = null
     private var localUserIdProvider: () -> String = { "" }
     private var localUserNameProvider: () -> String = { "You" }
     private var externalSyncBroadcaster: ((MusicSyncEvent) -> Unit)? = null
@@ -199,7 +202,7 @@ class MusicPlaybackManager private constructor() {
     ) {
         val current = _playbackState.value
         val sameSource = isTrackActive(track.videoId, messageId, previewOnly = isPreviewMode)
-        if (sameSource) {
+        if (sameSource && current.errorMessage == null) {
             if (current.isPlaying) {
                 pause()
             } else {
@@ -224,6 +227,7 @@ class MusicPlaybackManager private constructor() {
         startPositionSeconds: Float = 0f,
         fromSync: Boolean = false
     ) {
+        hostRetryCount = 0
         requestAudioFocus()
         val prevState = _playbackState.value
         val sameVideo = prevState.activeTrack?.videoId == track.videoId
@@ -343,6 +347,7 @@ class MusicPlaybackManager private constructor() {
     // =========================================================================
 
     fun onHostPlayerReady() {
+        hostAliveForCurrentTrack = true
         _playbackState.update { it.copy(isPlayerReady = true) }
         val pending = pendingCommandAfterReady
         pendingCommandAfterReady = null
@@ -352,9 +357,13 @@ class MusicPlaybackManager private constructor() {
     }
 
     fun onHostStateChanged(ytPlayerState: Int) {
+        hostAliveForCurrentTrack = true
         // YouTube IFrame Player states: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued
         when (ytPlayerState) {
-            1 -> _playbackState.update { it.copy(isPlaying = true, isBuffering = false, errorMessage = null) }
+            1 -> {
+                hostRetryCount = 0
+                _playbackState.update { it.copy(isPlaying = true, isBuffering = false, errorMessage = null) }
+            }
             2 -> _playbackState.update { it.copy(isPlaying = false, isBuffering = false) }
             3 -> _playbackState.update { it.copy(isBuffering = true) }
             0 -> _playbackState.update { it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f) }
@@ -374,15 +383,42 @@ class MusicPlaybackManager private constructor() {
         }
     }
 
-    fun onHostError(errorCode: Int) {
-        val msg = when (errorCode) {
-            2 -> "Invalid YouTube track ID"
-            5 -> "Player audio stream unsupported on device"
-            100 -> "Track is unavailable or removed"
-            101, 150 -> "Track playback blocked by uploader"
-            else -> "Playback error ($errorCode)"
+    private fun startPlaybackWatchdog(videoId: String) {
+        hostAliveForCurrentTrack = false
+        watchdogJob?.cancel()
+        watchdogJob = scope.launch {
+            delay(10_000L)
+            val current = _playbackState.value
+            if (!hostAliveForCurrentTrack && current.activeTrack?.videoId == videoId && current.errorMessage == null) {
+                onHostError(-1)
+            }
         }
-        Log.w(TAG, "YouTube host error $errorCode: $msg")
+    }
+
+    fun onHostError(errorCode: Int) {
+        Log.w(TAG, "YouTube host error $errorCode")
+        val track = _playbackState.value.activeTrack
+        val retryable = errorCode == 5 || errorCode == 152 || errorCode == 153
+        if (retryable && track != null && hostRetryCount < 1) {
+            hostRetryCount += 1
+            _playbackState.update { it.copy(isBuffering = true, errorMessage = null) }
+            scope.launch {
+                delay(900L)
+                val current = _playbackState.value
+                if (current.activeTrack?.videoId == track.videoId) {
+                    dispatchHostCommand(PlayerHostCommand.LoadAndPlay(track.videoId, current.currentPositionSeconds))
+                }
+            }
+            return
+        }
+        val msg = when (errorCode) {
+            -1 -> "The player didn't start. Check your internet, then tap play."
+            2 -> "This song link is invalid"
+            5, 152, 153 -> "This device couldn't start the player. Tap play to try again."
+            100 -> "This song was removed from YouTube"
+            101, 150 -> "This song can't play inside EchoTalk because its owner blocked embedding"
+            else -> "Couldn't play this song. Tap play to try again."
+        }
         _playbackState.update {
             it.copy(
                 isPlaying = false,
@@ -606,6 +642,7 @@ class MusicPlaybackManager private constructor() {
     }
 
     private fun dispatchHostCommand(command: PlayerHostCommand) {
+        if (command is PlayerHostCommand.LoadAndPlay) startPlaybackWatchdog(command.videoId)
         if (!_playbackState.value.isPlayerReady && command !is PlayerHostCommand.Stop) {
             pendingCommandAfterReady = command
         }

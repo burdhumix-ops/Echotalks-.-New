@@ -20,6 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,11 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.R
+import co.znxdnd.echotalk.data.personalization.AnimationLevel
+import co.znxdnd.echotalk.data.personalization.PerformanceMode
+import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.SPECIAL_ARTWORK_CREDIT
 import co.znxdnd.echotalk.data.repository.ThemeGroup
 import co.znxdnd.echotalk.ui.theme.SpecialThemeMotion
-import co.znxdnd.echotalk.ui.theme.rememberSpecialTiltAllowed
 import co.znxdnd.echotalk.ui.theme.rememberTiltOffset
 
 /** One heading of the theme picker: title, subtitle, count, and for Special Themes the artwork tiles. */
@@ -135,7 +140,14 @@ private fun SpecialArtworkTile(
         theme == AppTheme.SPECIAL_AIKO -> R.drawable.theme_special_aiko
         else -> R.drawable.theme_special_web
     }
-    val tiltAllowed = useAikoTiltCover && rememberSpecialTiltAllowed()
+    val context = LocalContext.current
+    val personalization = remember(context) { PersonalizationManager.getInstance(context) }
+    val config by personalization.config.collectAsState()
+    val tiltAllowed = useAikoTiltCover &&
+        SpecialThemeMotion.tiltEnabled.value &&
+        !EchoAnimations.isMotionReduced() &&
+        config.animationLevel != AnimationLevel.OFF &&
+        config.performanceMode != PerformanceMode.BATTERY_SAVER
     val tilt = rememberTiltOffset(enabled = tiltAllowed)
     val density = LocalDensity.current
     val maxShiftX = with(density) { 8.dp.toPx() }

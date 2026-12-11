@@ -48,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -324,7 +323,11 @@ fun VaultCaseScreenContent(
                                                 ) {
                                                     if (revealed != null && !mediaModel.isNullOrBlank()) {
                                                         AsyncImage(
-                                                            model = mediaModel,
+                                                            model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                                                                data = mediaModel,
+                                                                width = 360.dp,
+                                                                height = 220.dp
+                                                            ),
                                                             contentDescription = "Revealed flagged image",
                                                             contentScale = ContentScale.Fit,
                                                             modifier = Modifier
@@ -332,11 +335,10 @@ fun VaultCaseScreenContent(
                                                                 .testTag("vault_revealed_image")
                                                         )
                                                     } else {
-                                                        // Blurred shield behind "Tap to review" button calling vault_reveal_item
+                                                        // Opaque shield behind "Tap to review" button calling vault_reveal_item
                                                         Box(
                                                             modifier = Modifier
                                                                 .fillMaxSize()
-                                                                .blur(20.dp)
                                                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                                         )
                                                         Column(

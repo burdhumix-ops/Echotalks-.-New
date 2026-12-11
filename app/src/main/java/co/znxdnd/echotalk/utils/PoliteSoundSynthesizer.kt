@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -315,7 +316,9 @@ object PoliteSoundSynthesizer {
                     onCompletion()
                 }
             } catch (e: Throwable) {
-                Log.d(TAG, "Voice simulation note: ${e.message}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Voice simulation note: ${e.message}")
+                }
             } finally {
                 try {
                     activeTrack?.stop()
@@ -371,7 +374,9 @@ object PoliteSoundSynthesizer {
                     audioTrack.release()
                 } catch (_: Exception) {}
             } catch (e: Throwable) {
-                Log.d(TAG, "AudioTrack synthesis note: ${e.message}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "AudioTrack synthesis note: ${e.message}")
+                }
             }
         }
     }

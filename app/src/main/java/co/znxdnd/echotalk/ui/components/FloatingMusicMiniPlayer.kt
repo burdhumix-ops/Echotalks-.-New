@@ -131,7 +131,10 @@ fun FloatingMusicMiniPlayer(
                             contentAlignment = Alignment.Center
                         ) {
                             AsyncImage(
-                                model = track.thumbnailUrl,
+                                model = rememberBoundedImageRequest(
+                                    data = track.thumbnailUrl,
+                                    width = 38.dp
+                                ),
                                 contentDescription = track.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()

@@ -12,7 +12,7 @@ enum class ThemeGroup(val title: String, val subtitle: String) {
 
 /** The picker section a theme belongs to. Every AppTheme belongs to exactly one section. */
 fun AppTheme.themeGroup(): ThemeGroup = when (this) {
-    AppTheme.AURORA_PULSE -> ThemeGroup.LIVE
+    AppTheme.AURORA_PULSE, AppTheme.MINT_GLOW_LIVE -> ThemeGroup.LIVE
     AppTheme.SPECIAL_AIKO, AppTheme.SPECIAL_WEB -> ThemeGroup.SPECIAL
     else -> ThemeGroup.THEME
 }

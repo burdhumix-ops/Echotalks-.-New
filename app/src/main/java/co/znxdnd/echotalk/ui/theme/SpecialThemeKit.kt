@@ -1,51 +1,76 @@
 package co.znxdnd.echotalk.ui.theme
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.repository.AppTheme
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-/** Colours and artwork that decorate one artwork theme. */
+/** Colours and artwork for one artwork theme. */
 data class SpecialPalette(
     val theme: AppTheme,
     val accent: Color,
     val accentEnd: Color,
-    val border: Color,
     val onAccent: Color,
+    val card: Color,
+    val glassTop: Color,
+    val glassBottom: Color,
+    val glow: Color,
     val faceRes: Int,
     val textureRes: Int,
     val spiderRes: Int?,
     val isDark: Boolean
 )
 
-/** Palette for a theme, or null for every normal theme. Pure function, so it can be unit tested. */
+/** Palette for a theme, or null for every normal theme. Pure function, so unit tests can call it. */
 fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
     AppTheme.SPECIAL_AIKO -> SpecialPalette(
         theme = theme,
-        accent = Color(0xFFD9607F),
-        accentEnd = Color(0xFFF4A7BC),
-        border = Color(0xFFE7C6D2),
+        accent = Color(0xFFE0687F),
+        accentEnd = Color(0xFFF6B8C8),
         onAccent = Color(0xFF2B0F1A),
+        card = Color(0xB8FFF4F7),
+        glassTop = Color(0xD6FFF6F9),
+        glassBottom = Color(0xA8FFF0F5),
+        glow = Color(0x59E0687F),
         faceRes = R.drawable.special_aiko_face,
         textureRes = R.drawable.special_aiko_paper,
         spiderRes = null,
@@ -55,8 +80,11 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
         theme = theme,
         accent = Color(0xFFC9A7EB),
         accentEnd = Color(0xFFE88AC0),
-        border = Color(0xFF4A3366),
         onAccent = Color(0xFF1A0F26),
+        card = Color(0xB81A1024),
+        glassTop = Color(0xD6261836),
+        glassBottom = Color(0xA8140B20),
+        glow = Color(0x66C9A7EB),
         faceRes = R.drawable.special_ichiro_face,
         textureRes = R.drawable.special_ichiro_web,
         spiderRes = R.drawable.special_ichiro_spider,
@@ -65,91 +93,122 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
     else -> null
 }
 
-/** Palette of the theme that is active right now. Null when a normal theme is active. */
+/** Palette of the theme active right now. Null for normal themes. */
 @Composable
 fun activeSpecialPalette(): SpecialPalette? = specialPaletteFor(ThemeManager.colors.theme)
 
-/** True only when the active theme is Aiko. Pure helper for unit tests and UI gating. */
-fun isAikoThemeActive(theme: AppTheme): Boolean = theme == AppTheme.SPECIAL_AIKO
-
-/** True only while the Aiko theme is the currently active theme. */
-@Composable
-fun isAikoActive(): Boolean = isAikoThemeActive(ThemeManager.colors.theme)
-
-/**
- * Wide Aiko cover artwork with tilt parallax and pastel readability veil.
- * Renders nothing unless the Aiko theme is active.
- */
-@Composable
-fun BoxScope.SpecialAikoCoverBackdrop(
-    veilTop: Color = Color(0xD1FBF4F6),
-    veilBottom: Color = Color(0xBDF3E4EC),
-    imageAlpha: Float = 0.92f,
-    shiftX: Dp = 10.dp,
-    shiftY: Dp = 7.dp
-) {
-    if (!isAikoActive()) return
-    val tiltAllowed = rememberSpecialTiltAllowed()
-    val tilt = rememberTiltOffset(enabled = tiltAllowed)
-    val density = LocalDensity.current
-    val maxShiftX = with(density) { shiftX.toPx() }
-    val maxShiftY = with(density) { shiftY.toPx() }
-
-    Box(
-        modifier = Modifier
-            .matchParentSize()
-            .clipToBounds()
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.special_aiko_cover),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(imageAlpha)
-                .graphicsLayer {
-                    scaleX = 1.12f
-                    scaleY = 1.12f
-                    translationX = -tilt.value.x * maxShiftX
-                    translationY = -tilt.value.y * maxShiftY
-                }
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(veilTop, veilBottom)))
-        )
-    }
+/** Motion tokens. Every spring is damped, so nothing overshoots far. */
+object SpringTokens {
+    val press: SpringSpec<Float> = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+    val release: SpringSpec<Float> = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+    val offset: SpringSpec<Offset> = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow)
 }
 
-/** Selected-tab gradient for the bottom bar. Translucent, so the icon and label stay readable. */
+/** Selected-tab gradient for the bottom bar. Translucent, so the label stays readable. */
 fun SpecialPalette.navBrush(): Brush = Brush.horizontalGradient(
-    listOf(accentEnd.copy(alpha = 0.32f), accent.copy(alpha = 0.32f))
+    listOf(accentEnd.copy(alpha = 0.34f), accent.copy(alpha = 0.34f))
 )
 
-/** Background tint for Discover cards. Normal themes keep their current tint. */
+/** Glass gradient for bars and cards. */
+fun specialBarBrush(palette: SpecialPalette): Brush =
+    Brush.verticalGradient(listOf(palette.glassTop, palette.glassBottom))
+
+/** Card background tint. Normal themes keep their existing tint. */
 @Composable
-fun specialCardTint(): Color {
-    val palette = activeSpecialPalette() ?: return Color(0x14FFFFFF)
-    return if (palette.isDark) Color(0x2AC9A7EB) else Color(0x33F4A7BC)
+fun specialCardTint(): Color = activeSpecialPalette()?.card ?: Color(0x14FFFFFF)
+
+/** Solid glass colour for a single-colour surface, such as the composer pill. */
+@Composable
+fun specialBarColor(default: Color): Color = activeSpecialPalette()?.card ?: default
+
+/** Composer pill border. Artwork themes have no border, so this returns a transparent colour. */
+@Composable
+fun specialPillBorderColor(default: Color): Color =
+    if (activeSpecialPalette() != null) Color.Transparent else default
+
+/** Chat bubble border. Artwork themes have none, so this returns null. */
+fun specialBubbleBorder(isMine: Boolean): BorderStroke? = null
+
+/** Removes a BorderStroke for artwork themes. Normal themes keep it. */
+@Composable
+fun specialBarBorder(default: BorderStroke?): BorderStroke? =
+    if (activeSpecialPalette() != null) null else default
+
+/** Same as specialBarBorder, for cards. */
+@Composable
+fun specialBorderOrNull(border: BorderStroke?): BorderStroke? = specialBarBorder(border)
+
+/** Removes a Modifier.border for artwork themes. Normal themes keep it. */
+fun Modifier.borderUnlessArtwork(width: Dp, color: Color, shape: Shape): Modifier = composed {
+    if (activeSpecialPalette() != null) this else this.border(width, color, shape)
 }
 
-/** Border colour for the composer pill. Normal themes keep their current colour. */
+/** Full-screen background for screens in artwork themes, so the artwork shows through. Normal themes keep their colour. */
 @Composable
-fun specialPillBorderColor(default: Color): Color {
-    val palette = activeSpecialPalette() ?: return default
-    return palette.accent.copy(alpha = 0.75f)
+fun specialScreenBackground(default: Color): Color =
+    if (activeSpecialPalette() != null) Color.Transparent else default
+
+/** Presses a view with a springy shrink. Does not consume touches, so clicks still work. */
+fun Modifier.springPress(pressedScale: Float = 0.97f): Modifier = composed {
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    this
+        .graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                scope.launch { scale.animateTo(pressedScale, SpringTokens.press) }
+                waitForUpOrCancellation()
+                scope.launch { scale.animateTo(1f, SpringTokens.release) }
+            }
+        }
 }
 
-/** Thin border for chat bubbles. Null for normal themes, so their bubbles stay exactly as they are. */
-@Composable
-fun specialBubbleBorder(isMine: Boolean): BorderStroke? {
-    val palette = activeSpecialPalette() ?: return null
-    val color = if (isMine) palette.accentEnd.copy(alpha = 0.9f) else palette.border.copy(alpha = 0.9f)
-    return BorderStroke(1.dp, color)
+/** Lets a decorative element move a little under a drag, then spring back. Do NOT use it on lists or scrollable content. */
+fun Modifier.springDragClamped(maxDp: Float = 14f): Modifier = composed {
+    val maxPx = with(LocalDensity.current) { maxDp.dp.toPx() }
+    val offsetState = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    this
+        .offset { IntOffset(offsetState.value.x.roundToInt(), offsetState.value.y.roundToInt()) }
+        .pointerInput(Unit) {
+            detectDragGestures(
+                onDragEnd = { scope.launch { offsetState.animateTo(Offset.Zero, SpringTokens.offset) } },
+                onDragCancel = { scope.launch { offsetState.animateTo(Offset.Zero, SpringTokens.offset) } },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    val next = offsetState.value + dragAmount * 0.5f
+                    val clamped = Offset(
+                        next.x.coerceIn(-maxPx, maxPx),
+                        next.y.coerceIn(-maxPx, maxPx)
+                    )
+                    scope.launch { offsetState.snapTo(clamped) }
+                }
+            )
+        }
 }
 
-/** Full-size paper or web texture, drawn inside a Box. Use it as the first child of a card. */
+/** Frosted glass card for artwork themes. No border. Use it for any new card. */
+@Composable
+fun SpecialCard(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val palette = activeSpecialPalette()
+    val shape = RoundedCornerShape(24.dp)
+    val glow = palette?.glow ?: Color.Transparent
+    val fill = if (palette != null) specialBarBrush(palette) else Brush.verticalGradient(listOf(Color.White, Color.White))
+    Box(
+        modifier = modifier
+            .shadow(elevation = 12.dp, shape = shape, ambientColor = glow, spotColor = glow)
+            .clip(shape)
+            .background(fill)
+            .springPress(),
+        content = content
+    )
+}
+
+/** Full-size texture. Use it as the first child of a Box. */
 @Composable
 fun BoxScope.SpecialTextureLayer(palette: SpecialPalette, alpha: Float = 0.22f) {
     Image(
@@ -160,18 +219,18 @@ fun BoxScope.SpecialTextureLayer(palette: SpecialPalette, alpha: Float = 0.22f) 
     )
 }
 
-/** Small spider drawing for Ichiro. Draws nothing for other themes. */
+/** Spider drawing for Ichiro. Draws nothing for other themes. */
 @Composable
 fun BoxScope.SpecialSpiderSticker(palette: SpecialPalette, modifier: Modifier = Modifier) {
     val spider = palette.spiderRes ?: return
     Image(
         painter = painterResource(id = spider),
         contentDescription = null,
-        modifier = modifier.alpha(0.85f)
+        modifier = modifier.alpha(0.88f)
     )
 }
 
-/** Circular face portrait with a thin accent ring. Use it as a theme badge or a decorative frame. */
+/** Circular face with a soft glow. No border. */
 @Composable
 fun SpecialFaceBadge(palette: SpecialPalette, diameterDp: Int = 40, modifier: Modifier = Modifier) {
     Image(
@@ -180,7 +239,7 @@ fun SpecialFaceBadge(palette: SpecialPalette, diameterDp: Int = 40, modifier: Mo
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(diameterDp.dp)
+            .shadow(elevation = 6.dp, shape = CircleShape, ambientColor = palette.glow, spotColor = palette.glow)
             .clip(CircleShape)
-            .border(1.5.dp, palette.accent, CircleShape)
     )
 }

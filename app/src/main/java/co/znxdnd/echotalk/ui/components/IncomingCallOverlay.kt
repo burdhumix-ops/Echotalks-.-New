@@ -142,7 +142,10 @@ fun IncomingCallOverlay(
                     ) {
                         if (caller.avatarUrl.isNotBlank()) {
                             SubcomposeAsyncImage(
-                                model = caller.avatarUrl,
+                                model = rememberBoundedImageRequest(
+                                    data = caller.avatarUrl,
+                                    width = 128.dp
+                                ),
                                 contentDescription = caller.name,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),

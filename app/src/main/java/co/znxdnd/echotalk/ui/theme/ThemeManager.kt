@@ -54,6 +54,7 @@ data class ThemeCustomColors(
     val borderStroke: Color,
     val isDark: Boolean,
     val isAuroraPulse: Boolean = false,
+    val isMintGlowLive: Boolean = false,
     val artworkResId: Int? = null,
     val artworkVeilTop: Color = Color.Transparent,
     val artworkVeilBottom: Color = Color.Transparent
@@ -150,10 +151,11 @@ object ThemeManager {
 
     /**
      * Returns whether the given theme is a dark theme.
-     * Note: PINK_BLUSH, CLASSIC, WARM_SAND, AURORA_BLOOM, and AURORA_PULSE are bright/light themes.
+     * Note: IOS_GLASS, PINK_BLUSH, CLASSIC, WARM_SAND, AURORA_BLOOM, AURORA_PULSE, and SPECIAL_AIKO are light themes.
      */
     fun isDark(theme: AppTheme = currentTheme.value): Boolean {
         return theme != AppTheme.CLASSIC &&
+            theme != AppTheme.IOS_GLASS &&
             theme != AppTheme.WARM_SAND &&
             theme != AppTheme.PINK_BLUSH &&
             theme != AppTheme.AURORA_BLOOM &&
@@ -215,35 +217,79 @@ object ThemeManager {
                 pinkHighlight = when (theme) {
                     AppTheme.AURORA_PULSE -> AuroraPulseViolet
                     AppTheme.AURORA_BLOOM -> AuroraLightPrimary
-                    AppTheme.PINK_BLUSH -> Color(0xFFE85D9E)
+                    AppTheme.IOS_GLASS -> IosGlassAccent
+                    AppTheme.WARM_SAND -> WarmSandAccent
+                    AppTheme.PINK_BLUSH -> PinkBlushPrimary
                     else -> Color(0xFF4568E8)
                 },
                 pinkHighlightContainer = when (theme) {
                     AppTheme.AURORA_PULSE -> Color(0x3D8245F5)
                     AppTheme.AURORA_BLOOM -> AuroraLightSelectedSurface
-                    AppTheme.PINK_BLUSH -> Color(0xFFFCE0EC)
+                    AppTheme.IOS_GLASS -> IosGlassAccent.copy(alpha = 0.14f)
+                    AppTheme.WARM_SAND -> WarmSandAccent.copy(alpha = 0.14f)
+                    AppTheme.PINK_BLUSH -> PinkBlushSelectedBg
                     else -> Color(0xFFE9EDFF)
                 },
                 onPinkHighlight = Color.White,
 
-                neutralInactive = if (theme == AppTheme.AURORA_PULSE) Color(0xFF7B8FD1) else Color(0xFFB8A5AF),
+                neutralInactive = when (theme) {
+                    AppTheme.AURORA_PULSE -> Color(0xFF7B8FD1)
+                    AppTheme.IOS_GLASS -> IosGlassTextMuted
+                    AppTheme.WARM_SAND -> WarmSandTextMuted
+                    AppTheme.PINK_BLUSH -> PinkBlushTextDisabled
+                    else -> Color(0xFFB8A5AF)
+                },
                 neutralInactiveContainer = if (theme == AppTheme.AURORA_PULSE) Color(0xC2DCE8FF) else Color(0xFFF3F4F6),
-                onNeutralInactive = if (theme == AppTheme.AURORA_PULSE) AuroraPulseInkPrimary else Color(0xFF382331),
+                onNeutralInactive = when (theme) {
+                    AppTheme.AURORA_PULSE -> AuroraPulseInkPrimary
+                    AppTheme.IOS_GLASS -> IosGlassText
+                    AppTheme.WARM_SAND -> WarmSandText
+                    AppTheme.PINK_BLUSH -> PinkBlushText
+                    else -> ClassicText
+                },
 
                 selectedBorder = when (theme) {
                     AppTheme.AURORA_PULSE -> AuroraPulseCyan
                     AppTheme.AURORA_BLOOM -> AuroraLightBorder
-                    AppTheme.PINK_BLUSH -> Color(0xFFF5C5D9)
+                    AppTheme.IOS_GLASS -> IosGlassBorder
+                    AppTheme.WARM_SAND -> WarmSandBorder
+                    AppTheme.PINK_BLUSH -> PinkBlushBorder
                     else -> Color(0xFFE2E6F0)
                 },
                 selectedGlow = when (theme) {
                     AppTheme.AURORA_PULSE -> Color(0x4D8245F5)
                     AppTheme.AURORA_BLOOM -> Color(0x337867D8)
-                    else -> Color(0x33E85D9E)
+                    AppTheme.IOS_GLASS -> IosGlassAccent.copy(alpha = 0.22f)
+                    AppTheme.WARM_SAND -> WarmSandAccent.copy(alpha = 0.22f)
+                    AppTheme.PINK_BLUSH -> PinkBlushPrimary.copy(alpha = 0.20f)
+                    else -> Color(0x334568E8)
                 }
             )
         } else {
             // Dark Theme Semantic Palette (Section 5)
+            val darkHighlight = when (theme) {
+                AppTheme.MIDNIGHT_EMERALD -> EmeraldAccent
+                AppTheme.OBSIDIAN -> ObsidianAccent
+                AppTheme.VELVET_ROSE_GOLD -> VelvetRoseGoldPrimary
+                AppTheme.MINT_GLOW, AppTheme.MINT_GLOW_LIVE -> MintGlowPrimary
+                AppTheme.MIDNIGHT_SLATE -> MidnightSlatePrimary
+                else -> Color(0xFFE85D9E)
+            }
+            val darkBorder = when (theme) {
+                AppTheme.MIDNIGHT_EMERALD -> EmeraldBorder
+                AppTheme.OBSIDIAN -> ObsidianBorder
+                AppTheme.VELVET_ROSE_GOLD -> VelvetBorder
+                AppTheme.MINT_GLOW, AppTheme.MINT_GLOW_LIVE -> MintGlowBorder
+                AppTheme.MIDNIGHT_SLATE -> MidnightSlateBorder
+                else -> Color(0x66E85D9E)
+            }
+            val onDarkHighlight = when (theme) {
+                AppTheme.MIDNIGHT_EMERALD -> Color(0xFF04130D)
+                AppTheme.OBSIDIAN -> Color(0xFF111111)
+                AppTheme.VELVET_ROSE_GOLD -> Color(0xFF2B1220)
+                AppTheme.MINT_GLOW, AppTheme.MINT_GLOW_LIVE -> MintGlowOnPrimary
+                else -> Color.White
+            }
             SemanticInteractionColors(
                 blueConfirm = Color(0xFF75A7FF),            // Accepted / Confirmed (Dark)
                 blueConfirmContainer = Color(0xFF1E3A8A),
@@ -265,16 +311,16 @@ object ThemeManager {
 
                 info = Color(0xFF75A7FF),                   // Information (Dark)
 
-                pinkHighlight = Color(0xFFE85D9E),
-                pinkHighlightContainer = Color(0x33E85D9E),
-                onPinkHighlight = Color.White,
+                pinkHighlight = darkHighlight,
+                pinkHighlightContainer = darkHighlight.copy(alpha = 0.20f),
+                onPinkHighlight = onDarkHighlight,
 
                 neutralInactive = Color(0xFFA8B0C2),
                 neutralInactiveContainer = Color(0xFF1E293B),
                 onNeutralInactive = Color(0xFFF2F4FA),
 
-                selectedBorder = Color(0x66E85D9E),
-                selectedGlow = Color(0x40E85D9E)
+                selectedBorder = darkBorder,
+                selectedGlow = darkHighlight.copy(alpha = 0.25f)
             )
         }
     }
@@ -286,15 +332,15 @@ object ThemeManager {
         return when (theme) {
             AppTheme.PINK_BLUSH -> ThemeCustomColors(
                 theme = theme,
-                primaryAccent = PinkBlushPrimary, // #E85D9E
-                secondaryAccent = PinkBlushDeepRose, // #C83E7D
-                gradientBrush = PinkBlushMainGradient, // #E85D9E -> #C83E7D
-                bgGradient = PinkBlushSoftBgGradient, // #FFF4F8 -> #FFEAF2
-                cardBackground = PinkBlushSurface, // #FFFFFF
+                primaryAccent = PinkBlushPrimary,
+                secondaryAccent = PinkBlushDeepRose,
+                gradientBrush = PinkBlushMainGradient,
+                bgGradient = PinkBlushSoftBgGradient,
+                cardBackground = PinkBlushCard,
                 surfaceTranslucent = PinkBlushSurface.copy(alpha = 0.95f),
-                ambientGlowColor = Color(0x33E85D9E),
+                ambientGlowColor = PinkBlushPrimary.copy(alpha = 0.20f),
                 unreadBadgeColor = PinkBlushPrimary,
-                borderStroke = PinkBlushBorder, // #F5C5D9
+                borderStroke = PinkBlushBorder,
                 isDark = false
             )
             AppTheme.VELVET_ROSE_GOLD -> ThemeCustomColors(
@@ -304,9 +350,10 @@ object ThemeManager {
                 gradientBrush = Brush.horizontalGradient(
                     listOf(VelvetRoseGoldPrimary, VelvetRoseGoldSecondary, VelvetGoldAccent)
                 ),
+                bgGradient = Brush.verticalGradient(listOf(VelvetMidnightSlateBg, VelvetCharcoalSurface)),
                 cardBackground = VelvetCharcoalCard,
-                surfaceTranslucent = VelvetCharcoalSurface.copy(alpha = 0.85f),
-                ambientGlowColor = Color(0x33E8A5C8),
+                surfaceTranslucent = VelvetCharcoalSurface.copy(alpha = 0.90f),
+                ambientGlowColor = VelvetRoseGoldPrimary.copy(alpha = 0.20f),
                 unreadBadgeColor = VelvetRoseGoldPrimary,
                 borderStroke = VelvetBorder,
                 isDark = true
@@ -328,16 +375,17 @@ object ThemeManager {
             AppTheme.IOS_GLASS -> ThemeCustomColors(
                 theme = theme,
                 primaryAccent = IosGlassAccent,
-                secondaryAccent = Color(0xFF38BDF8),
+                secondaryAccent = IosGlassAccent,
                 gradientBrush = Brush.horizontalGradient(
-                    listOf(Color(0xFF6366F1), Color(0xFF38BDF8))
+                    listOf(IosGlassAccent, IosGlassAccent.copy(alpha = 0.85f))
                 ),
+                bgGradient = Brush.verticalGradient(listOf(IosGlassBg, IosGlassSurface)),
                 cardBackground = IosGlassCard,
-                surfaceTranslucent = IosGlassSurface.copy(alpha = 0.85f),
-                ambientGlowColor = Color(0x266366F1),
-                unreadBadgeColor = Color(0xFFE8A5C8),
+                surfaceTranslucent = IosGlassSurface.copy(alpha = 0.88f),
+                ambientGlowColor = IosGlassAccent.copy(alpha = 0.16f),
+                unreadBadgeColor = IosGlassAccent,
                 borderStroke = IosGlassBorder,
-                isDark = true
+                isDark = false
             )
             AppTheme.CLASSIC -> ThemeCustomColors(
                 theme = theme,
@@ -356,13 +404,14 @@ object ThemeManager {
             AppTheme.WARM_SAND -> ThemeCustomColors(
                 theme = theme,
                 primaryAccent = WarmSandAccent,
-                secondaryAccent = Color(0xFFD97706),
+                secondaryAccent = WarmSandAccent,
                 gradientBrush = Brush.horizontalGradient(
-                    listOf(WarmSandAccent, Color(0xFFF59E0B))
+                    listOf(WarmSandAccent, WarmSandTextMuted)
                 ),
+                bgGradient = Brush.verticalGradient(listOf(WarmSandBg, WarmSandSurface)),
                 cardBackground = WarmSandCard,
                 surfaceTranslucent = WarmSandSurface.copy(alpha = 0.95f),
-                ambientGlowColor = Color(0x26C86448),
+                ambientGlowColor = WarmSandAccent.copy(alpha = 0.16f),
                 unreadBadgeColor = WarmSandAccent,
                 borderStroke = WarmSandBorder,
                 isDark = false
@@ -370,13 +419,14 @@ object ThemeManager {
             AppTheme.MIDNIGHT_EMERALD -> ThemeCustomColors(
                 theme = theme,
                 primaryAccent = EmeraldAccent,
-                secondaryAccent = Color(0xFF34D399),
+                secondaryAccent = EmeraldAccent,
                 gradientBrush = Brush.horizontalGradient(
-                    listOf(EmeraldAccent, Color(0xFF059669))
+                    listOf(EmeraldAccent, EmeraldCard)
                 ),
+                bgGradient = Brush.verticalGradient(listOf(EmeraldBg, EmeraldSurface)),
                 cardBackground = EmeraldCard,
-                surfaceTranslucent = EmeraldSurface.copy(alpha = 0.85f),
-                ambientGlowColor = Color(0x3310B981),
+                surfaceTranslucent = EmeraldSurface.copy(alpha = 0.90f),
+                ambientGlowColor = EmeraldAccent.copy(alpha = 0.20f),
                 unreadBadgeColor = EmeraldAccent,
                 borderStroke = EmeraldBorder,
                 isDark = true
@@ -384,16 +434,44 @@ object ThemeManager {
             AppTheme.OBSIDIAN -> ThemeCustomColors(
                 theme = theme,
                 primaryAccent = ObsidianAccent,
-                secondaryAccent = Color(0xFFA78BFA),
+                secondaryAccent = ObsidianAccent,
                 gradientBrush = Brush.horizontalGradient(
-                    listOf(ObsidianAccent, Color(0xFFC084FC))
+                    listOf(ObsidianAccent, ObsidianAccent.copy(alpha = 0.80f))
                 ),
+                bgGradient = Brush.verticalGradient(listOf(ObsidianBg, ObsidianSurface)),
                 cardBackground = ObsidianCard,
-                surfaceTranslucent = ObsidianSurface.copy(alpha = 0.85f),
-                ambientGlowColor = Color(0x338B5CF6),
+                surfaceTranslucent = ObsidianSurface.copy(alpha = 0.90f),
+                ambientGlowColor = ObsidianAccent.copy(alpha = 0.20f),
                 unreadBadgeColor = ObsidianAccent,
                 borderStroke = ObsidianBorder,
                 isDark = true
+            )
+            AppTheme.MINT_GLOW -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = MintGlowPrimary,
+                secondaryAccent = MintGlowSecondary,
+                gradientBrush = MintGlowMainGradient,
+                bgGradient = MintGlowBgGradient,
+                cardBackground = MintGlowCard,
+                surfaceTranslucent = MintGlowSurface.copy(alpha = 0.90f),
+                ambientGlowColor = MintGlowPrimary.copy(alpha = 0.24f),
+                unreadBadgeColor = MintGlowPrimary,
+                borderStroke = MintGlowBorder,
+                isDark = true
+            )
+            AppTheme.MINT_GLOW_LIVE -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = MintGlowPrimary,
+                secondaryAccent = MintGlowSecondary,
+                gradientBrush = MintGlowMainGradient,
+                bgGradient = MintGlowLiveGradient,
+                cardBackground = MintGlowLiveCard,
+                surfaceTranslucent = MintGlowLiveSurface,
+                ambientGlowColor = MintGlowPrimary.copy(alpha = 0.30f),
+                unreadBadgeColor = MintGlowPrimary,
+                borderStroke = MintGlowBorder,
+                isDark = true,
+                isMintGlowLive = true
             )
             AppTheme.AURORA_BLOOM -> ThemeCustomColors(
                 theme = theme,
@@ -553,7 +631,7 @@ object ThemeManager {
      * Resolves SemanticInteractionColors for a user-created Custom Theme.
      */
     fun getSemanticColorsForCustomTheme(customTheme: CustomTheme): SemanticInteractionColors {
-        val base = getSemanticColors(if (customTheme.isDark) AppTheme.IOS_GLASS else AppTheme.CLASSIC)
+        val base = getSemanticColors(if (customTheme.isDark) AppTheme.OBSIDIAN else AppTheme.CLASSIC)
         return base.copy(
             pinkHighlight = customTheme.colors.selectionHighlight,
             pinkHighlightContainer = customTheme.colors.selectionHighlight.copy(alpha = 0.2f),

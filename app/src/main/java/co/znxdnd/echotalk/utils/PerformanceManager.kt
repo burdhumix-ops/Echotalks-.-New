@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.PowerManager
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.ui.components.EchoAnimations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,9 @@ class PerformanceManager private constructor(private val context: Context) {
         EchoAnimations.reduceMotionGlobal = (resolvedProfile == PerformanceProfile.LITE)
 
         _metrics.value = computeMetrics(resolvedProfile)
-        Log.d(TAG, "Applied performance profile: $profile (Resolved: $resolvedProfile)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Applied performance profile: $profile (Resolved: $resolvedProfile)")
+        }
     }
 
     private fun resolveAutomaticProfile(): PerformanceProfile {

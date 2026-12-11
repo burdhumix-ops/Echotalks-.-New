@@ -17,10 +17,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -178,23 +178,25 @@ fun TelegramChatBubble(
         }
     )
 
-    // Base background colors
+    // Base background colors: sent uses primary (or custom tint), received uses theme card
+    val themeCard = ThemeManager.colors.cardBackground
     val finalBubbleColor = if (isMe) {
         bubbleColor
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f)
+        themeCard.copy(alpha = 0.96f)
     }
 
-    val textColor = if (isMe) {
-        Color.White
-    } else {
-        MaterialTheme.colorScheme.onSurface
+    val isBrightSentBubble = isMe && bubbleColor.luminance() > 0.44f
+    val textColor = when {
+        isBrightSentBubble -> Color(0xFF0A1412)
+        isMe -> Color.White
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
-    val metaColor = if (isMe) {
-        Color.White.copy(alpha = 0.78f)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+    val metaColor = when {
+        isBrightSentBubble -> Color(0xFF0A1412).copy(alpha = 0.78f)
+        isMe -> Color.White.copy(alpha = 0.78f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
     }
 
     BoxWithConstraints(
@@ -300,7 +302,10 @@ fun TelegramChatBubble(
                 ) {
                     if (!message.mediaUrl.isNullOrBlank() && (message.mediaUrl.startsWith("http://") || message.mediaUrl.startsWith("https://"))) {
                         AsyncImage(
-                            model = message.mediaUrl,
+                            model = rememberBoundedImageRequest(
+                                data = message.mediaUrl,
+                                width = 140.dp
+                            ),
                             contentDescription = message.text,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
@@ -417,7 +422,11 @@ fun TelegramChatBubble(
                         ) {
                             if (!message.mediaUrl.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = message.mediaUrl,
+                                    model = rememberBoundedImageRequest(
+                                        data = message.mediaUrl,
+                                        width = 220.dp,
+                                        height = 150.dp
+                                    ),
                                     contentDescription = message.text,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -693,33 +702,40 @@ fun TelegramChatBubble(
                                             .background(Color.Black.copy(alpha = 0.25f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (hasRealDoodle) {
+                                        if (hasRealDoodle && !shouldBlurDoodle) {
+                                            val doodleModel = if (doodleUrl!!.startsWith("/")) java.io.File(doodleUrl) else doodleUrl
                                             AsyncImage(
-                                                model = if (doodleUrl!!.startsWith("/")) java.io.File(doodleUrl) else doodleUrl,
+                                                model = rememberBoundedImageRequest(
+                                                    data = doodleModel,
+                                                    width = 210.dp,
+                                                    height = 140.dp
+                                                ),
                                                 contentDescription = message.text,
                                                 contentScale = ContentScale.Crop,
-                                                modifier = if (shouldBlurDoodle) {
-                                                    Modifier.fillMaxSize().blur(22.dp)
-                                                } else {
-                                                    Modifier.fillMaxSize()
-                                                }
+                                                modifier = Modifier.fillMaxSize()
                                             )
+                                        } else if (shouldBlurDoodle) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = 0.78f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Button(
+                                                    onClick = { recipientRevealedDoodle = true },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("bubble_safety_view_button")
+                                                ) {
+                                                    Text("View")
+                                                }
+                                            }
                                         } else {
                                             Text(
                                                 text = "🖌️ Custom Drawing",
                                                 color = Color.White.copy(alpha = 0.8f),
                                                 fontSize = 11.sp
                                             )
-                                        }
-                                        if (shouldBlurDoodle) {
-                                            Button(
-                                                onClick = { recipientRevealedDoodle = true },
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("bubble_safety_view_button")
-                                            ) {
-                                                Text("View")
-                                            }
                                         }
                                     }
                                 }
@@ -907,15 +923,17 @@ fun TelegramChatBubble(
                                             .clip(RoundedCornerShape(12.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        SubcomposeAsyncImage(
-                                            model = if (photoUrl!!.startsWith("/")) java.io.File(photoUrl) else photoUrl,
-                                            contentDescription = message.text,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = if (shouldBlurPhoto) {
-                                                Modifier.fillMaxSize().blur(24.dp)
-                                            } else {
-                                                Modifier.fillMaxSize()
-                                            },
+                                        if (!shouldBlurPhoto) {
+                                            val chatPhotoModel = if (photoUrl!!.startsWith("/")) java.io.File(photoUrl) else photoUrl
+                                            SubcomposeAsyncImage(
+                                                model = rememberBoundedImageRequest(
+                                                    data = chatPhotoModel,
+                                                    width = 240.dp,
+                                                    height = 170.dp
+                                                ),
+                                                contentDescription = message.text,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
                                             loading = {
                                                 Box(
                                                     modifier = Modifier
@@ -944,15 +962,22 @@ fun TelegramChatBubble(
                                                     )
                                                 }
                                             }
-                                        )
-                                        if (shouldBlurPhoto) {
-                                            Button(
-                                                onClick = { recipientRevealedPhoto = true },
+                                            )
+                                        } else {
+                                            Box(
                                                 modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("bubble_safety_view_button")
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = 0.82f)),
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                Text("View")
+                                                Button(
+                                                    onClick = { recipientRevealedPhoto = true },
+                                                    modifier = Modifier
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("bubble_safety_view_button")
+                                                ) {
+                                                    Text("View")
+                                                }
                                             }
                                         }
                                     }

@@ -431,7 +431,10 @@ fun ChatScreen(
                                 ) {
                                     if (recipientAvatar.isNotBlank()) {
                                         SubcomposeAsyncImage(
-                                            model = recipientAvatar,
+                                            model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                                                data = recipientAvatar,
+                                                width = 48.dp
+                                            ),
                                             contentDescription = recipientName,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),

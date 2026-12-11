@@ -29,7 +29,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -429,28 +428,38 @@ fun PublicGroupChatMessageItem(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 120.dp, max = 180.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF141821)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                AsyncImage(
-                                    model = if (message.mediaUrl.startsWith("/")) java.io.File(message.mediaUrl) else message.mediaUrl,
-                                    contentDescription = message.text.ifBlank { "Shared room media" },
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    modifier = if (shouldBlurRoomMedia) {
-                                        Modifier.fillMaxSize().blur(24.dp)
-                                    } else {
-                                        Modifier.fillMaxSize()
-                                    }
-                                )
+                                val roomMediaModel = if (message.mediaUrl.startsWith("/")) java.io.File(message.mediaUrl) else message.mediaUrl
                                 if (shouldBlurRoomMedia) {
-                                    Button(
-                                        onClick = { recipientRevealedRoomMedia = true },
+                                    Box(
                                         modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("room_safety_view_button")
+                                            .fillMaxSize()
+                                            .background(Color(0xE610141D)),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text("View")
+                                        Button(
+                                            onClick = { recipientRevealedRoomMedia = true },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("room_safety_view_button")
+                                        ) {
+                                            Text("View")
+                                        }
                                     }
+                                } else {
+                                    AsyncImage(
+                                        model = rememberBoundedImageRequest(
+                                            data = roomMediaModel,
+                                            width = 280.dp,
+                                            height = 180.dp
+                                        ),
+                                        contentDescription = message.text.ifBlank { "Shared room media" },
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))

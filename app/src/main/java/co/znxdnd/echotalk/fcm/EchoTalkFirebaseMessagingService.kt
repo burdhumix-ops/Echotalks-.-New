@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.MainActivity
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
@@ -60,7 +61,9 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
 
                 notificationManager.createNotificationChannel(msgChannel)
                 notificationManager.createNotificationChannel(callsChannel)
-                Log.d(TAG, "Notification channels created: $CHANNEL_ID, $CHANNEL_CALLS_ID")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Notification channels created: $CHANNEL_ID, $CHANNEL_CALLS_ID")
+                }
             }
         }
 
@@ -112,7 +115,9 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
             val notificationId = (System.currentTimeMillis() % 100000).toInt()
             try {
                 notificationManager?.notify(notificationId, builder.build())
-                Log.d(TAG, "Notification posted (id=$notificationId)")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Notification posted (id=$notificationId)")
+                }
             } catch (e: SecurityException) {
                 Log.w(TAG, "Notification skipped (POST_NOTIFICATIONS permission not granted): ${e.message}")
             } catch (e: Exception) {
@@ -193,7 +198,9 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
-        Log.d(TAG, "FCM Message received")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "FCM Message received")
+        }
 
         val prefs = EchoTalkRepository.getInstance().settings.value
         val notificationType = remoteMessage.data["notification_type"] ?: ""
@@ -315,7 +322,9 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
             quietHours = quietHours
         )
         if (!decision.shouldDeliver) {
-            Log.d(TAG, "Notification suppressed: ${decision.suppressionReason}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Notification suppressed: ${decision.suppressionReason}")
+            }
             return
         }
 

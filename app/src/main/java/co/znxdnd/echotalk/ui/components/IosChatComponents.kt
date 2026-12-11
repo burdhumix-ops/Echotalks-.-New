@@ -358,7 +358,11 @@ fun IosChatBubble(
                                 .clickable { onOpenMedia(message) }
                         ) {
                             SubcomposeAsyncImage(
-                                model = model,
+                                model = rememberBoundedImageRequest(
+                                    data = model,
+                                    width = 280.dp,
+                                    height = 180.dp
+                                ),
                                 contentDescription = if (message.isDoodle) "Sketch attachment" else "Photo attachment",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -656,7 +660,10 @@ fun IosMessageInputDock(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 SubcomposeAsyncImage(
-                                    model = pendingAttachmentUri,
+                                    model = rememberBoundedImageRequest(
+                                        data = pendingAttachmentUri,
+                                        width = 48.dp
+                                    ),
                                     contentDescription = "Selected photo attachment",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier

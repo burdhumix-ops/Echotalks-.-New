@@ -290,6 +290,7 @@ data class PersonalizationConfig(
     val animationLevel: AnimationLevel = AnimationLevel.NORMAL,
     val chatAppearancePreset: ChatAppearancePreset = ChatAppearancePreset.MODERN_MINIMAL,
     val personalDmBubbleColor: Color = Color(0xFF6366F1),
+    val hasCustomDmBubbleColor: Boolean = false,
     val soundEffectsEnabled: Boolean = true,
     val soundProfile: SoundProfile = SoundProfile.POLITE_DIGITAL,
     val hapticFeedbackEnabled: Boolean = true,

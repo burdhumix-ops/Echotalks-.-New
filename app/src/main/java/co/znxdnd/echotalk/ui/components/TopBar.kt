@@ -164,6 +164,7 @@ fun TopBar(
                         .background(pillColor),
                     contentAlignment = Alignment.Center
                 ) {
+                    val primaryLogoColor = MaterialTheme.colorScheme.primary
                     Canvas(modifier = Modifier.size(16.dp)) {
                         val barWidth = 2.dp.toPx()
                         val spacing = 2.dp.toPx()
@@ -180,7 +181,7 @@ fun TopBar(
                             val x = startX + i * (barWidth + spacing)
                             val y = (size.height - h) / 2f
                             drawRoundRect(
-                                color = if (isAuroraPulse) auroraBars[i % auroraBars.size] else Color(0xFFE8A5C8),
+                                color = if (isAuroraPulse) auroraBars[i % auroraBars.size] else primaryLogoColor,
                                 topLeft = Offset(x, y),
                                 size = Size(barWidth, h),
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)

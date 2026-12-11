@@ -172,7 +172,11 @@ fun FullBleedProfileDialog(
                             val currentPhoto = photoList.getOrElse(page) { "" }
                             if (currentPhoto.isNotBlank()) {
                                 AsyncImage(
-                                    model = currentPhoto,
+                                    model = rememberBoundedImageRequest(
+                                        data = currentPhoto,
+                                        width = 400.dp,
+                                        height = 390.dp
+                                    ),
                                     contentDescription = "${user.name} photo $page",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -839,7 +843,11 @@ fun FullBleedProfileDialog(
                                         .clip(RoundedCornerShape(14.dp))
                                 ) {
                                     AsyncImage(
-                                        model = user.bannerUrl,
+                                        model = rememberBoundedImageRequest(
+                                            data = user.bannerUrl,
+                                            width = 360.dp,
+                                            height = 130.dp
+                                        ),
                                         contentDescription = "User Banner",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -891,7 +899,7 @@ fun FullBleedProfileDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(VIRTUAL_GIFTS) { gift ->
+                                items(VIRTUAL_GIFTS, key = { it.name }) { gift ->
                                     Surface(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(14.dp))

@@ -441,8 +441,8 @@ fun TournamentChessBoard(
         }
     }
 
-    // Gentle check pulse (only active when king is in check and motion is allowed)
-    val checkPulse = if (boardState.isCheck && !boardState.isCheckmate && !motionReduced) {
+    // Gentle check pulse (only active when king is in check and ambient motion is allowed)
+    val checkPulse = if (boardState.isCheck && !boardState.isCheckmate && !motionReduced && EchoAnimations.isAmbientAnimationAllowed()) {
         val transition = rememberInfiniteTransition(label = "checkKingPulse")
         val p by transition.animateFloat(
             initialValue = 0.72f,
@@ -885,7 +885,7 @@ fun ChessMoveHistoryStrip(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    itemsIndexed(pairedMoves) { idx, pair ->
+                    itemsIndexed(pairedMoves, key = { idx, _ -> "strip_pair_$idx" }) { idx, pair ->
                         val whitePlyIndex = idx * 2
                         val blackPlyIndex = idx * 2 + 1
                         val isPairHighlighted = highlightedPly == whitePlyIndex || highlightedPly == blackPlyIndex
@@ -1161,7 +1161,7 @@ fun ChessFullMoveLogDialog(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        itemsIndexed(pairedMoves) { idx, pair ->
+                        itemsIndexed(pairedMoves, key = { idx, _ -> "full_pair_$idx" }) { idx, pair ->
                             val whitePlyIdx = idx * 2
                             val blackPlyIdx = idx * 2 + 1
                             val whiteMove = pair.getOrNull(0).orEmpty()
@@ -1873,7 +1873,7 @@ fun ChessChallengeComposerDialog(
 
                 Text("Time Control", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(presets) { _, preset ->
+                    itemsIndexed(presets, key = { _, preset -> preset.id }) { _, preset ->
                         val active = selectedPreset == preset
                         Surface(
                             modifier = Modifier

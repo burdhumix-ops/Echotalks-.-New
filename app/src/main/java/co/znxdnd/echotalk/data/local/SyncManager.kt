@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import co.znxdnd.echotalk.worker.SyncWorker
 import kotlinx.coroutines.CoroutineScope
@@ -113,7 +114,9 @@ class SyncManager private constructor(private val context: Context) {
                     _lastSyncTimestamp.value = now
                     prefs.edit().putLong(KEY_LAST_SYNC_TIME, now).apply()
                     _syncState.value = SyncState.SUCCESS
-                    Log.d(TAG, "Sync finished: $count operations processed at $now")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "Sync finished: $count operations processed at $now")
+                    }
                 } else {
                     _lastError.value = "$remaining queued item(s) still waiting to sync"
                     _syncState.value = SyncState.ERROR

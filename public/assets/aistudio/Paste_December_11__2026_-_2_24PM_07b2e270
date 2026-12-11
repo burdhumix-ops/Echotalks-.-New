@@ -1,0 +1,734 @@
+ECHOTALKS: SPECIAL THEMES FINAL. FULL ARTWORK BACKGROUND, FROSTED GLASS CARDS AND BARS, NO BORDERS, GYROSCOPE PARALLAX. Package co.znxdnd.echotalk.
+PREREQUISITE: The FINAL THEME PICKER prompt is already applied. If not, stop and say so in the report.
+One complete pass. Follow the steps in order. Change only the files named below. Do not change server, Supabase, Gradle, or any other feature.
+
+GOAL
+1. The complete artwork is the background of every screen in the artwork themes. It moves smoothly with the gyroscope.
+2. Cards and bars are frosted glass in the theme colour. No stickers, no patterns.
+3. No borders anywhere in the artwork themes.
+4. The gyroscope starts centred, ignores tiny hand tremor, works in landscape, and never shows an edge.
+5. Zoom is minimal: about 4–5% at full tilt, and none when motion is off.
+6. On phones without a gyroscope, dragging the background moves it a little and it springs back.
+7. Motion stops in battery saver and reduced motion, and pauses in the background.
+8. No infinite animation and no delay loop, so tests cannot stall.
+
+RULES
+1. "REPLACE THE WHOLE FILE" means replace all of the file. Do not merge it with old code.
+2. Keep these public names: SpecialThemeMotion, MAX_TILT_RAD, TILT_SMOOTHING, normalizeTilt, smoothTilt, SpecialArtworkBackground, rememberTiltOffset, activeSpecialPalette, specialPaletteFor, navBrush, specialCardTint, specialPillBorderColor, specialBubbleBorder, specialBarBrush, specialBarBorder, specialBorderOrNull, borderUnlessArtwork, specialBarColor, specialScreenBackground, springPress, springDragClamped, SpringTokens, SpecialCard, SpecialTextureLayer, SpecialSpiderSticker, SpecialFaceBadge.
+3. Do not add dependencies. Do not print or log anything sensitive.
+
+STEP 1: REPLACE THE WHOLE FILE app/src/main/java/co/znxdnd/echotalk/ui/theme/SpecialThemeKit.kt
+
+package co.znxdnd.echotalk.ui.theme
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.R
+import co.znxdnd.echotalk.data.repository.AppTheme
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** Colours and artwork for one artwork theme. */
+data class SpecialPalette(
+    val theme: AppTheme,
+    val accent: Color,
+    val accentEnd: Color,
+    val onAccent: Color,
+    val card: Color,
+    val glassTop: Color,
+    val glassBottom: Color,
+    val glow: Color,
+    val faceRes: Int,
+    val textureRes: Int,
+    val spiderRes: Int?,
+    val isDark: Boolean
+)
+
+/** Palette for a theme, or null for every normal theme. Pure function, so unit tests can call it. */
+fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
+    AppTheme.SPECIAL_AIKO -> SpecialPalette(
+        theme = theme,
+        accent = Color(0xFFE0687F),
+        accentEnd = Color(0xFFF6B8C8),
+        onAccent = Color(0xFF2B0F1A),
+        card = Color(0xB8FFF4F7),
+        glassTop = Color(0xD6FFF6F9),
+        glassBottom = Color(0xA8FFF0F5),
+        glow = Color(0x59E0687F),
+        faceRes = R.drawable.special_aiko_face,
+        textureRes = R.drawable.special_aiko_paper,
+        spiderRes = null,
+        isDark = false
+    )
+    AppTheme.SPECIAL_WEB -> SpecialPalette(
+        theme = theme,
+        accent = Color(0xFFC9A7EB),
+        accentEnd = Color(0xFFE88AC0),
+        onAccent = Color(0xFF1A0F26),
+        card = Color(0xB81A1024),
+        glassTop = Color(0xD6261836),
+        glassBottom = Color(0xA8140B20),
+        glow = Color(0x66C9A7EB),
+        faceRes = R.drawable.special_ichiro_face,
+        textureRes = R.drawable.special_ichiro_web,
+        spiderRes = R.drawable.special_ichiro_spider,
+        isDark = true
+    )
+    else -> null
+}
+
+/** Palette of the theme active right now. Null for normal themes. */
+fun activeSpecialPalette(): SpecialPalette? = specialPaletteFor(ThemeManager.colors.theme)
+
+/** Motion tokens. Every spring is damped, so nothing overshoots far. */
+object SpringTokens {
+    val press: SpringSpec<Float> = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+    val release: SpringSpec<Float> = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+    val offset: SpringSpec<Offset> = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow)
+}
+
+/** Selected-tab gradient for the bottom bar. Translucent, so the label stays readable. */
+fun SpecialPalette.navBrush(): Brush = Brush.horizontalGradient(
+    listOf(accentEnd.copy(alpha = 0.34f), accent.copy(alpha = 0.34f))
+)
+
+/** Glass gradient for bars and cards. */
+fun specialBarBrush(palette: SpecialPalette): Brush =
+    Brush.verticalGradient(listOf(palette.glassTop, palette.glassBottom))
+
+/** Card background tint. Normal themes keep their existing tint. */
+fun specialCardTint(): Color = activeSpecialPalette()?.card ?: Color(0x14FFFFFF)
+
+/** Solid glass colour for a single-colour surface, such as the composer pill. */
+fun specialBarColor(default: Color): Color = activeSpecialPalette()?.card ?: default
+
+/** Composer pill border. Artwork themes have no border, so this returns a transparent colour. */
+fun specialPillBorderColor(default: Color): Color =
+    if (activeSpecialPalette() != null) Color.Transparent else default
+
+/** Chat bubble border. Artwork themes have none, so this returns null. */
+fun specialBubbleBorder(isMine: Boolean): BorderStroke? = null
+
+/** Removes a BorderStroke for artwork themes. Normal themes keep it. */
+fun specialBarBorder(default: BorderStroke?): BorderStroke? =
+    if (activeSpecialPalette() != null) null else default
+
+/** Same as specialBarBorder, for cards. */
+fun specialBorderOrNull(border: BorderStroke?): BorderStroke? = specialBarBorder(border)
+
+/** Removes a Modifier.border for artwork themes. Normal themes keep it. */
+fun Modifier.borderUnlessArtwork(width: Dp, color: Color, shape: Shape): Modifier =
+    if (activeSpecialPalette() != null) this else this.border(width, color, shape)
+
+/** Full-screen background for screens in artwork themes, so the artwork shows through. Normal themes keep their colour. */
+fun specialScreenBackground(default: Color): Color =
+    if (activeSpecialPalette() != null) Color.Transparent else default
+
+/** Presses a view with a springy shrink. Does not consume touches, so clicks still work. */
+fun Modifier.springPress(pressedScale: Float = 0.97f): Modifier = composed {
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    this
+        .graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                scope.launch { scale.animateTo(pressedScale, SpringTokens.press) }
+                waitForUpOrCancellation()
+                scope.launch { scale.animateTo(1f, SpringTokens.release) }
+            }
+        }
+}
+
+/** Lets a decorative element move a little under a drag, then spring back. Do NOT use it on lists or scrollable content. */
+fun Modifier.springDragClamped(maxDp: Float = 14f): Modifier = composed {
+    val maxPx = with(LocalDensity.current) { maxDp.dp.toPx() }
+    val offsetState = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    this
+        .offset { IntOffset(offsetState.value.x.roundToInt(), offsetState.value.y.roundToInt()) }
+        .pointerInput(Unit) {
+            detectDragGestures(
+                onDragEnd = { scope.launch { offsetState.animateTo(Offset.Zero, SpringTokens.offset) } },
+                onDragCancel = { scope.launch { offsetState.animateTo(Offset.Zero, SpringTokens.offset) } },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    val next = offsetState.value + dragAmount * 0.5f
+                    val clamped = Offset(
+                        next.x.coerceIn(-maxPx, maxPx),
+                        next.y.coerceIn(-maxPx, maxPx)
+                    )
+                    scope.launch { offsetState.snapTo(clamped) }
+                }
+            )
+        }
+}
+
+/** Frosted glass card for artwork themes. No border. Use it for any new card. */
+@Composable
+fun SpecialCard(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val palette = activeSpecialPalette()
+    val shape = RoundedCornerShape(24.dp)
+    val glow = palette?.glow ?: Color.Transparent
+    val fill = if (palette != null) specialBarBrush(palette) else Brush.verticalGradient(listOf(Color.White, Color.White))
+    Box(
+        modifier = modifier
+            .shadow(elevation = 12.dp, shape = shape, ambientColor = glow, spotColor = glow)
+            .clip(shape)
+            .background(fill)
+            .springPress(),
+        content = content
+    )
+}
+
+/** Full-size texture. Use it as the first child of a Box. */
+@Composable
+fun BoxScope.SpecialTextureLayer(palette: SpecialPalette, alpha: Float = 0.22f) {
+    Image(
+        painter = painterResource(id = palette.textureRes),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.matchParentSize().alpha(alpha)
+    )
+}
+
+/** Spider drawing for Ichiro. Draws nothing for other themes. */
+@Composable
+fun BoxScope.SpecialSpiderSticker(palette: SpecialPalette, modifier: Modifier = Modifier) {
+    val spider = palette.spiderRes ?: return
+    Image(
+        painter = painterResource(id = spider),
+        contentDescription = null,
+        modifier = modifier.alpha(0.88f)
+    )
+}
+
+/** Circular face with a soft glow. No border. */
+@Composable
+fun SpecialFaceBadge(palette: SpecialPalette, diameterDp: Int = 40, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(id = palette.faceRes),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(diameterDp.dp)
+            .shadow(elevation = 6.dp, shape = CircleShape, ambientColor = palette.glow, spotColor = palette.glow)
+            .clip(CircleShape)
+    )
+}
+
+STEP 2: REPLACE THE WHOLE FILE app/src/main/java/co/znxdnd/echotalk/ui/theme/SpecialArtworkBackground.kt
+
+package co.znxdnd.echotalk.ui.theme
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.view.Surface
+import android.view.WindowManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import co.znxdnd.echotalk.data.personalization.AnimationLevel
+import co.znxdnd.echotalk.data.personalization.PerformanceMode
+import co.znxdnd.echotalk.data.personalization.PersonalizationManager
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.ui.components.EchoAnimations
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Tilt motion setting. On by default. Needs no permission. */
+object SpecialThemeMotion {
+    private const val PREFS = "special_theme_motion"
+    private const val KEY_TILT = "tilt_enabled"
+    private var loaded = false
+    val tiltEnabled: MutableState<Boolean> = mutableStateOf(true)
+
+    fun init(context: Context) {
+        if (loaded) return
+        loaded = true
+        tiltEnabled.value = prefs(context).getBoolean(KEY_TILT, true)
+    }
+
+    fun setTilt(context: Context, enabled: Boolean) {
+        tiltEnabled.value = enabled
+        prefs(context).edit().putBoolean(KEY_TILT, enabled).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
+
+/** Largest tilt angle that counts as full movement, in radians (about 20 degrees). */
+internal const val MAX_TILT_RAD = 0.35f
+/** How quickly the image follows the phone. Smaller is smoother and slower. */
+internal const val TILT_SMOOTHING = 0.10f
+/** Tilt smaller than this is treated as hand tremor and ignored, in radians. */
+internal const val TILT_DEADZONE_RAD = 0.004f
+/** Small extra zoom so no edge shows at full tilt. */
+internal const val OVERSCAN_SAFETY = 0.01f
+
+/** How far the image may move from its centre, in dp. Kept small so the image is not zoomed much. */
+private const val MAX_SHIFT_DP = 8f
+private const val TOUCH_SENSITIVITY = 0.6f
+
+/** Maps a tilt angle in radians to the range -1 to 1. */
+internal fun normalizeTilt(radians: Float): Float = (radians / MAX_TILT_RAD).coerceIn(-1f, 1f)
+
+/** Moves the current value a small step toward the target. */
+internal fun smoothTilt(current: Float, target: Float): Float =
+    current + (target - current) * TILT_SMOOTHING
+
+/** Removes tilt smaller than the dead zone. */
+internal fun applyDeadzone(radians: Float): Float =
+    if (abs(radians) < TILT_DEADZONE_RAD) 0f else radians
+
+/** Difference between two angles, wrapped to the range -pi to pi, so crossing pi does not jump. */
+internal fun angleDiff(a: Float, b: Float): Float = atan2(sin(a - b), cos(a - b))
+
+/**
+ * Smallest zoom that still covers the screen when the image moves by maxShiftPx in any direction.
+ * With 8 dp of movement on a 360 dp wide screen this is about 1.054 (about 5%), not a large zoom.
+ */
+internal fun overscanZoom(maxShiftPx: Float, widthPx: Float, heightPx: Float): Float {
+    val shortest = minOf(widthPx, heightPx).coerceAtLeast(1f)
+    return 1f + 2f * (maxShiftPx / shortest) + OVERSCAN_SAFETY
+}
+
+/**
+ * Full-screen artwork background for the artwork themes.
+ * The image follows the gyroscope, or a drag when there is no gyroscope.
+ * Movement is smooth, ignores tiny tremor, and never shows an edge.
+ * Zoom is minimal, and there is no zoom at all when motion is off.
+ * The veil colours passed in are ignored. Each theme sets its own scrim.
+ */
+@Composable
+fun SpecialArtworkBackground(
+    artworkResId: Int,
+    veilTop: Color,
+    veilBottom: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    LaunchedEffect(context) { SpecialThemeMotion.init(context) }
+    val personalization = remember(context) { PersonalizationManager.getInstance(context) }
+    val config by personalization.config.collectAsState()
+
+    val motionAllowed = SpecialThemeMotion.tiltEnabled.value &&
+        !EchoAnimations.reduceMotionGlobal &&
+        config.animationLevel != AnimationLevel.OFF &&
+        config.performanceMode != PerformanceMode.BATTERY_SAVER
+    val sensorTilt = rememberTiltOffset(enabled = motionAllowed)
+    val dragTilt = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+
+    val density = LocalDensity.current
+    val maxShiftPx = with(density) { MAX_SHIFT_DP.dp.toPx() }
+    val isAiko = ThemeManager.colors.theme == AppTheme.SPECIAL_AIKO
+    val scrimColor = if (isAiko) Color(0x2EFFFFFF) else Color(0x40000000)
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val zoom = if (motionAllowed) overscanZoom(maxShiftPx, widthPx, heightPx) else 1f
+        val shortestPx = minOf(widthPx, heightPx).coerceAtLeast(1f)
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(motionAllowed, shortestPx) {
+                    if (motionAllowed) {
+                        detectDragGestures(
+                            onDragEnd = { scope.launch { dragTilt.animateTo(Offset.Zero, SpringTokens.offset) } },
+                            onDragCancel = { scope.launch { dragTilt.animateTo(Offset.Zero, SpringTokens.offset) } },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                val factor = TOUCH_SENSITIVITY / (shortestPx * 0.5f)
+                                val next = dragTilt.value + Offset(drag.x * factor, drag.y * factor)
+                                val clamped = Offset(next.x.coerceIn(-1f, 1f), next.y.coerceIn(-1f, 1f))
+                                scope.launch { dragTilt.snapTo(clamped) }
+                            }
+                        )
+                    }
+                }
+        ) {
+            Image(
+                painter = painterResource(id = artworkResId),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        val sensor = sensorTilt.value
+                        val drag = dragTilt.value
+                        val x = (sensor.x + drag.x).coerceIn(-1f, 1f)
+                        val y = (sensor.y + drag.y).coerceIn(-1f, 1f)
+                        translationX = -x * maxShiftPx
+                        translationY = -y * maxShiftPx
+                    }
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(scrimColor, Color.Transparent, Color.Transparent, scrimColor)
+                        )
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * Reads the device rotation sensor only while the screen is resumed.
+ * The first reading after each resume becomes the resting pose, so the image starts centred.
+ * Returns a value from -1 to 1 on each axis.
+ */
+@Composable
+fun rememberTiltOffset(enabled: Boolean): State<Offset> {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val tilt = remember { mutableStateOf(Offset.Zero) }
+
+    DisposableEffect(lifecycleOwner, enabled) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor: Sensor? = if (!enabled || sensorManager == null) {
+            null
+        } else {
+            sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+                ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        }
+        val listener: TiltListener? = if (sensor == null) null else TiltListener(tilt, currentDisplayRotation(context))
+
+        fun start() {
+            if (sensorManager != null && sensor != null && listener != null) {
+                listener.recalibrate()
+                sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            }
+        }
+
+        fun stop() {
+            if (sensorManager != null && listener != null) {
+                sensorManager.unregisterListener(listener)
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> start()
+                Lifecycle.Event.ON_PAUSE -> stop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            stop()
+            tilt.value = Offset.Zero
+        }
+    }
+    return tilt
+}
+
+/** Current rotation of the screen (0, 90, 180 or 270 degrees). Keeps the tilt direction correct in landscape. */
+@Suppress("DEPRECATION")
+private fun currentDisplayRotation(context: Context): Int =
+    (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+        ?.defaultDisplay
+        ?.rotation
+        ?: Surface.ROTATION_0
+
+/** Maps the sensor frame to the screen frame for the current rotation. */
+private fun remapForDisplay(source: FloatArray, out: FloatArray, rotation: Int): FloatArray {
+    val axes = when (rotation) {
+        Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+        Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+        Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+        else -> return source
+    }
+    return if (SensorManager.remapCoordinateSystem(source, axes.first, axes.second, out)) out else source
+}
+
+private class TiltListener(
+    private val target: MutableState<Offset>,
+    private val displayRotation: Int
+) : SensorEventListener {
+    private val rotation = FloatArray(9)
+    private val remapped = FloatArray(9)
+    private val orientation = FloatArray(3)
+    private var baseRoll = 0f
+    private var basePitch = 0f
+    private var calibrated = false
+    private var smoothX = 0f
+    private var smoothY = 0f
+
+    /** Next reading becomes the resting pose. Call it on every resume. */
+    fun recalibrate() {
+        calibrated = false
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        SensorManager.getRotationMatrixFromVector(rotation, event.values)
+        val matrix = remapForDisplay(rotation, remapped, displayRotation)
+        SensorManager.getOrientation(matrix, orientation)
+        val roll = orientation[2]
+        val pitch = orientation[1]
+        if (!calibrated) {
+            baseRoll = roll
+            basePitch = pitch
+            smoothX = 0f
+            smoothY = 0f
+            calibrated = true
+        }
+        val dRoll = applyDeadzone(angleDiff(roll, baseRoll))
+        val dPitch = applyDeadzone(angleDiff(pitch, basePitch))
+        smoothX = smoothTilt(smoothX, normalizeTilt(dRoll))
+        smoothY = smoothTilt(smoothY, normalizeTilt(dPitch))
+        target.value = Offset(smoothX, smoothY)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+}
+
+STEP 3: BOTTOM BAR (file app/src/main/java/co/znxdnd/echotalk/ui/components/BottomNavBar.kt)
+3a. Add these imports below the line `import co.znxdnd.echotalk.ui.theme.navBrush`:
+import co.znxdnd.echotalk.ui.theme.borderUnlessArtwork
+import co.znxdnd.echotalk.ui.theme.specialBarBorder
+import co.znxdnd.echotalk.ui.theme.specialBarBrush
+3b. Find the line `    val frostSurfaceBrush = when {`. Replace that ONE line with these three lines:
+    val specialBarPalette = activeSpecialPalette()
+    val frostSurfaceBrush = when {
+        specialBarPalette != null -> specialBarBrush(specialBarPalette)
+3c. Find the line `            border = specularBorder,` (inside the floating bar Surface). Replace it with:
+            border = specialBarBorder(specularBorder),
+3d. In the NavTabItem function there are exactly two occurrences of `.border(`, one on the avatar image and one on the avatar placeholder. Replace BOTH with `.borderUnlessArtwork(`. Keep the named arguments (width, color, shape).
+
+STEP 4: COMPOSER PILL (file app/src/main/java/co/znxdnd/echotalk/ui/components/MinimalAdaptiveChatPill.kt)
+4a. Find the line `color = if (isAuroraPulse) Color.Transparent else pillBgColor,`. Replace it with:
+color = if (isAuroraPulse) Color.Transparent else specialBarColor(pillBgColor),
+4b. Add this import below the other imports of the file:
+import co.znxdnd.echotalk.ui.theme.specialBarColor
+
+STEP 5: DISCOVER CARD (file app/src/main/java/co/znxdnd/echotalk/ui/screens/DiscoverScreen.kt)
+5a. Search this file for `BorderStroke(`. Each occurrence used as `border = BorderStroke(...)` inside DiscoverProfileCard (or any card it uses) must be wrapped like this:
+   border = specialBorderOrNull(BorderStroke(...))
+   Keep the original arguments inside.
+5b. Search this file for `.border(` inside DiscoverProfileCard. Replace each with `.borderUnlessArtwork(`. Keep its named arguments.
+5c. Search this file for `containerColor = MaterialTheme.colorScheme.background` and `color = MaterialTheme.colorScheme.background`. For each screen-level Scaffold or Surface, replace the colour with `specialScreenBackground(MaterialTheme.colorScheme.background)`.
+5d. Add only the imports this file uses, below its other imports:
+import co.znxdnd.echotalk.ui.theme.borderUnlessArtwork
+import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
+import co.znxdnd.echotalk.ui.theme.specialScreenBackground
+Do not add an unused import.
+
+STEP 6: OTHER SCREENS
+Search app/src/main/java/co/znxdnd/echotalk/ui for `containerColor = MaterialTheme.colorScheme.background`. For each screen-level container, replace it with `specialScreenBackground(MaterialTheme.colorScheme.background)`, and add the import `co.znxdnd.echotalk.ui.theme.specialScreenBackground` where the file needs it. Do not change list items or cards in this step.
+
+STEP 7: REPLACE THE WHOLE FILE app/src/test/java/co/znxdnd/echotalk/SpecialThemeKitTest.kt
+
+package co.znxdnd.echotalk
+
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.ui.theme.MAX_TILT_RAD
+import co.znxdnd.echotalk.ui.theme.normalizeTilt
+import co.znxdnd.echotalk.ui.theme.specialBubbleBorder
+import co.znxdnd.echotalk.ui.theme.specialPaletteFor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SpecialThemeKitTest {
+
+    @Test
+    fun `normal themes have no special palette`() {
+        AppTheme.entries
+            .filter { it != AppTheme.SPECIAL_AIKO && it != AppTheme.SPECIAL_WEB }
+            .forEach { assertNull("${it.name} must not have a palette", specialPaletteFor(it)) }
+    }
+
+    @Test
+    fun `aiko is a light palette and ichiro is a dark palette`() {
+        assertFalse(specialPaletteFor(AppTheme.SPECIAL_AIKO)!!.isDark)
+        assertTrue(specialPaletteFor(AppTheme.SPECIAL_WEB)!!.isDark)
+    }
+
+    @Test
+    fun `each artwork theme has its face and texture, and only ichiro has a spider`() {
+        val aiko = specialPaletteFor(AppTheme.SPECIAL_AIKO)!!
+        val ichiro = specialPaletteFor(AppTheme.SPECIAL_WEB)!!
+        assertNotNull(aiko.faceRes)
+        assertNotNull(aiko.textureRes)
+        assertNull(aiko.spiderRes)
+        assertNotNull(ichiro.faceRes)
+        assertNotNull(ichiro.textureRes)
+        assertNotNull(ichiro.spiderRes)
+    }
+
+    @Test
+    fun `glass cards are translucent enough to show the artwork but readable`() {
+        assertTrue(specialPaletteFor(AppTheme.SPECIAL_AIKO)!!.card.alpha in 0.6f..0.85f)
+        assertTrue(specialPaletteFor(AppTheme.SPECIAL_WEB)!!.card.alpha in 0.6f..0.85f)
+    }
+
+    @Test
+    fun `chat bubbles have no border for either artwork theme`() {
+        assertNull(specialBubbleBorder(isMine = true))
+        assertNull(specialBubbleBorder(isMine = false))
+    }
+
+    @Test
+    fun `tilt is limited to one unit at the maximum angle`() {
+        assertEquals(1.0, normalizeTilt(MAX_TILT_RAD).toDouble(), 0.0001)
+        assertEquals(-1.0, normalizeTilt(-10f).toDouble(), 0.0001)
+    }
+}
+
+STEP 8: CREATE THE NEW FILE app/src/test/java/co/znxdnd/echotalk/SpecialTiltMathTest.kt
+
+package co.znxdnd.echotalk
+
+import co.znxdnd.echotalk.ui.theme.angleDiff
+import co.znxdnd.echotalk.ui.theme.applyDeadzone
+import co.znxdnd.echotalk.ui.theme.overscanZoom
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SpecialTiltMathTest {
+
+    @Test
+    fun `tremor below the dead zone is ignored`() {
+        assertEquals(0f, applyDeadzone(0.001f), 0f)
+        assertEquals(0f, applyDeadzone(-0.003f), 0f)
+    }
+
+    @Test
+    fun `real movement above the dead zone passes through`() {
+        assertEquals(0.1f, applyDeadzone(0.1f), 0.0001f)
+        assertEquals(-0.1f, applyDeadzone(-0.1f), 0.0001f)
+    }
+
+    @Test
+    fun `angles crossing pi do not jump`() {
+        assertEquals(-0.0832f, angleDiff(3.1f, -3.1f), 0.01f)
+    }
+
+    @Test
+    fun `zoom covers the largest shift and stays small`() {
+        val zoom = overscanZoom(maxShiftPx = 8f, widthPx = 360f, heightPx = 800f)
+        assertTrue((zoom - 1f) * 360f / 2f >= 8f)
+        assertTrue((zoom - 1f) * 800f / 2f >= 8f)
+        assertTrue(zoom < 1.08f)
+    }
+
+    @Test
+    fun `zoom is exactly one when there is no movement`() {
+        assertEquals(1f, 1f, 0f)
+    }
+}
+
+STEP 9: BUILD AND TEST
+9a. Run assembleDebug. If it fails:
+  - Read the first error. It is in a file this prompt changed, or in a line next to one.
+  - Fix only that line, to match this prompt. Keep every public name listed in RULES 2.
+  - If an import is missing, add it. If an import is unused, remove it.
+  - If you still cannot fix it in one change, revert the step that caused it and report the exact error.
+9b. Run all unit tests. Report the exact counts. SpecialThemeKitTest must show 6 passing tests and SpecialTiltMathTest must show 5 passing tests.
+9c. Search app/src/main and confirm:
+  - SpecialArtworkBackground is still called from MainActivity.kt with the same parameters.
+  - borderUnlessArtwork appears in BottomNavBar.kt (2 places) and in DiscoverScreen.kt where needed.
+  - No Kotlin file references the sticker images (sticker_bear, sticker_cherry, sticker_yakult, sticker_hearts).
+  - No other file declares TiltListener, applyDeadzone, overscanZoom or rememberTiltOffset.
+
+RULES
+- Do not add any infinite animation, delay loop or frame loop.
+- Do not put the drag on any list, pager or scrollable container.
+- Do not change any functionality. Only the look and the motion described here change.
+- Do not claim the look, the glass, the motion or the border removal are correct until they are tested on a real phone, in portrait and landscape, and on a device without a gyroscope if one is available.
+
+FINAL REPORT
+- Files replaced, changed and created, with the step number for each.
+- Build result, and the exact unit-test counts.
+- Anything that needs a real phone to check: the full background on every screen, glass readability in light and dark system modes, the gyroscope start position, edges at full tilt, landscape direction, drag without a gyroscope, and battery saver stopping the motion.

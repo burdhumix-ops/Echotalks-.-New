@@ -327,7 +327,10 @@ fun CallModalDialog(
                                     ) {
                                         if (partner.avatarUrl.isNotBlank()) {
                                             SubcomposeAsyncImage(
-                                                model = partner.avatarUrl,
+                                                model = rememberBoundedImageRequest(
+                                                    data = partner.avatarUrl,
+                                                    width = 124.dp
+                                                ),
                                                 contentDescription = partner.name,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),

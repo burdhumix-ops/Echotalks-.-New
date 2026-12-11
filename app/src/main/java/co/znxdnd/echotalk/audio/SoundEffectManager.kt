@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.R
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -101,7 +102,7 @@ class SoundEffectManager private constructor(context: Context? = null) {
             soundPool?.setOnLoadCompleteListener { _, sampleId, status ->
                 if (status == 0) {
                     loadedSoundIds.add(sampleId)
-                    Log.d(TAG, "Loaded sound clip sampleId=$sampleId")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Loaded sound clip sampleId=$sampleId")
                 } else {
                     Log.w(TAG, "Failed loading sound sampleId=$sampleId status=$status")
                 }
@@ -176,7 +177,7 @@ class SoundEffectManager private constructor(context: Context? = null) {
             }
             streamId
         } catch (e: Throwable) {
-            Log.d(TAG, "Playback fallback for ${effect.name}: ${e.message}")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Playback fallback for ${effect.name}: ${e.message}")
             playSynthesizerFallback(effect)
             0
         }

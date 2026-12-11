@@ -76,15 +76,14 @@ import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
 import co.znxdnd.echotalk.ui.theme.SemanticColorTokens
 import co.znxdnd.echotalk.ui.theme.SemanticInteractionColors
-import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
-import co.znxdnd.echotalk.ui.theme.isAikoActive
-import co.znxdnd.echotalk.ui.theme.resolveSpecialArtworkResId
+import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
+import co.znxdnd.echotalk.ui.theme.specialScreenBackground
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PerformanceManager
 import co.znxdnd.echotalk.utils.PerformanceProfile
@@ -235,15 +234,9 @@ fun SettingsScreen(
     val themeColors = ThemeManager.colors
     val isAuroraPulse = themeColors.isAuroraPulse
     val adaptiveLayout = rememberAdaptiveLayoutState()
-    val aikoHeaderActive = isAikoActive()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        val resolvedArtworkRes = resolveSpecialArtworkResId(
-            theme = themeColors.theme,
-            defaultArtworkResId = themeColors.artworkResId,
-            isFlipCoverScreen = adaptiveLayout.isShortAndNarrow
-        )
-        resolvedArtworkRes?.let { artworkRes ->
+        themeColors.artworkResId?.let { artworkRes ->
             SpecialArtworkBackground(
                 artworkResId = artworkRes,
                 veilTop = themeColors.artworkVeilTop,
@@ -260,13 +253,6 @@ fun SettingsScreen(
             containerColor = echoScaffoldContainerColor(),
             topBar = {
             Box(modifier = Modifier.fillMaxWidth()) {
-                SpecialAikoCoverBackdrop(
-                    veilTop = Color(0xD8FBF4F6),
-                    veilBottom = Color(0xC6F3E4EC),
-                    imageAlpha = 0.88f,
-                    shiftX = 9.dp,
-                    shiftY = 5.dp
-                )
                 TopAppBar(
                 title = {
                     Column {
@@ -353,10 +339,10 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = when {
-                        aikoHeaderActive -> Color.Transparent
-                        isAuroraPulse -> auroraGlassColor(AuroraGlassTint.CYAN)
-                        else -> MaterialTheme.colorScheme.background
+                    containerColor = if (isAuroraPulse) {
+                        auroraGlassColor(AuroraGlassTint.CYAN)
+                    } else {
+                        specialScreenBackground(MaterialTheme.colorScheme.background)
                     }
                 )
             )
@@ -971,7 +957,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.heightIn(max = 240.dp)
                     ) {
-                        items(blocked.toList()) { blockedId ->
+                        items(blocked.toList(), key = { it }) { blockedId ->
                             val user = users.find { it.id == blockedId }
                             Row(
                                 modifier = Modifier
@@ -1345,16 +1331,11 @@ private fun SettingsMainIngredientsPage(
                     .clickable { onSelectCategory("account") },
                 shape = RoundedCornerShape(20.dp),
                 color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                border = specialBorderOrNull(
+                    if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                )
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    SpecialAikoCoverBackdrop(
-                        veilTop = Color(0xD4FBF4F6),
-                        veilBottom = Color(0xC0F3E4EC),
-                        imageAlpha = 0.88f,
-                        shiftX = 9.dp,
-                        shiftY = 6.dp
-                    )
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1578,18 +1559,11 @@ private fun SettingsIngredientCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        border = specialBorderOrNull(
+            if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        )
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (showAikoArtwork) {
-                SpecialAikoCoverBackdrop(
-                    veilTop = Color(0xCCFBF4F6),
-                    veilBottom = Color(0xB8F3E4EC),
-                    imageAlpha = 0.88f,
-                    shiftX = 9.dp,
-                    shiftY = 5.dp
-                )
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1819,6 +1793,11 @@ private fun SettingsPrivacyPage(
     onOpenReportUser: () -> Unit
 ) {
     val view = LocalView.current
+    val compContext = LocalContext.current
+    val companionCtrl = remember(compContext) {
+        co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance(compContext)
+    }
+    val companionState by companionCtrl.uiState.collectAsState()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Surface(
@@ -2772,6 +2751,8 @@ private fun SettingsPerformancePage(
     onToggleReduceMotion: (Boolean) -> Unit
 ) {
     val view = LocalView.current
+    val companionCtrl = remember { co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance() }
+    val companionState by companionCtrl.uiState.collectAsState()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         item {
             Surface(
@@ -2905,12 +2886,7 @@ private fun SettingsPerformancePage(
                 onCheckedChange = onToggleReduceMotion
             )
         }
-        item {
-            val compContext = LocalContext.current
-            val companionCtrl = remember(compContext) {
-                co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance(compContext)
-            }
-            val companionState by companionCtrl.uiState.collectAsState()
+        item(key = "settings_companion_power_card", contentType = "switch_card") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -3422,7 +3398,7 @@ private fun SettingsOwnerPage(
                 Text("User Verification Manager", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text("Toggle verified blue tick badge instantly for members:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(users.filter { it.id != currentUser.id }) { member ->
+            items(users.filter { it.id != currentUser.id }, key = { it.id }, contentType = { "verification_member" }) { member ->
                 val isProtectedOwnerRow = (member.isOfficialOwner || member.role == "owner") && !currentUser.isOfficialOwner
                 Surface(
                     modifier = Modifier.fillMaxWidth(),

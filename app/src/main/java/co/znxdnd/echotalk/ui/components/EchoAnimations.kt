@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import kotlinx.coroutines.delay
 
@@ -29,8 +32,8 @@ import kotlinx.coroutines.delay
 object EchoAnimations {
 
     // Global toggle for accessibility (Reduce Motion) or Lite Performance Profile
-    var reduceMotionGlobal: Boolean = false
-    var liteModeGlobal: Boolean = false
+    var reduceMotionGlobal: Boolean by mutableStateOf(false)
+    var liteModeGlobal: Boolean by mutableStateOf(false)
 
     @androidx.annotation.VisibleForTesting
     fun testHookSetReduceMotion(enabled: Boolean) {
@@ -38,7 +41,7 @@ object EchoAnimations {
     }
 
     // Controlled personalization animation level (Off / Subtle / Normal)
-    var animationLevelGlobal: AnimationLevel = AnimationLevel.NORMAL
+    var animationLevelGlobal: AnimationLevel by mutableStateOf(AnimationLevel.NORMAL)
 
     val SmoothEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -47,6 +50,15 @@ object EchoAnimations {
     }
 
     fun isMotionReduced(): Boolean = reduceMotionGlobal || animationLevelGlobal == AnimationLevel.OFF || isRobolectricEnv
+
+    @Composable
+    fun isAmbientAnimationAllowed(): Boolean {
+        val lifecycleOwner = LocalLifecycleOwner.current
+        val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+        return lifecycleState.isAtLeast(Lifecycle.State.STARTED) &&
+            !isMotionReduced() &&
+            !liteModeGlobal
+    }
 
     fun durationScale(): Float = when {
         isMotionReduced() -> 0f

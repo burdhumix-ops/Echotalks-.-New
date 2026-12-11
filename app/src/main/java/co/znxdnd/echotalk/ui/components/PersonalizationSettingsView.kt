@@ -41,7 +41,6 @@ import co.znxdnd.echotalk.data.repository.ThemeGroup
 import co.znxdnd.echotalk.data.repository.isVisibleInPicker
 import co.znxdnd.echotalk.data.repository.themeCredit
 import co.znxdnd.echotalk.data.repository.themeGroup
-import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
@@ -422,15 +421,6 @@ private fun ThemesAndColorsSection(
                 border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    if (theme == AppTheme.SPECIAL_AIKO && isSelected) {
-                        SpecialAikoCoverBackdrop(
-                            veilTop = Color(0xCCFBF4F6),
-                            veilBottom = Color(0xB5F3E4EC),
-                            imageAlpha = 0.88f,
-                            shiftX = 9.dp,
-                            shiftY = 6.dp
-                        )
-                    }
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -519,7 +509,7 @@ private fun ThemesAndColorsSection(
         }
 
         // Custom Themes List
-        items(config.customThemes) { customTheme ->
+        items(config.customThemes, key = { it.id }, contentType = { "custom_theme_card" }) { customTheme ->
             val isSelected = isCustomActive && config.activeCustomThemeId == customTheme.id
             Surface(
                 modifier = Modifier
@@ -627,7 +617,7 @@ private fun TypographySection(
         }
 
         // 8 Curated Fonts Grid
-        items(CuratedFont.entries.toList()) { font ->
+        items(CuratedFont.entries.toList(), key = { it.name }, contentType = { "curated_font_row" }) { font ->
             val isSelected = config.activeCuratedFont == font
             Surface(
                 modifier = Modifier
@@ -970,7 +960,7 @@ private fun ChatAppearanceSection(
             Text("Chat Appearance Presets (5)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
 
-        items(ChatAppearancePreset.entries.toList()) { preset ->
+        items(ChatAppearancePreset.entries.toList(), key = { it.name }, contentType = { "chat_preset_row" }) { preset ->
             val isSelected = config.chatAppearancePreset == preset
             Surface(
                 modifier = Modifier
@@ -1092,7 +1082,7 @@ private fun AudioAndHapticsSection(
             Text("Sound Profile (4)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
 
-        items(SoundProfile.entries.toList()) { profile ->
+        items(SoundProfile.entries.toList(), key = { it.name }, contentType = { "sound_profile_row" }) { profile ->
             val isSelected = config.soundProfile == profile
             Surface(
                 modifier = Modifier
@@ -1223,7 +1213,7 @@ private fun PerformanceSection(
             )
         }
 
-        items(PerformanceMode.entries.toList()) { mode ->
+        items(PerformanceMode.entries.toList(), key = { it.name }, contentType = { "perf_mode_row" }) { mode ->
             val isSelected = config.performanceMode == mode
             Surface(
                 modifier = Modifier

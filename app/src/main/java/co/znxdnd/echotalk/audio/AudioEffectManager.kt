@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.ToneGenerator
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -349,7 +350,7 @@ class AudioEffectManager private constructor(private val context: Context? = nul
                 delay(durationMs.toLong() + 30L)
                 toneGen.release()
             } catch (e: Throwable) {
-                Log.d(TAG, "ToneGenerator fallback to AudioTrack note: ${e.message}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "ToneGenerator fallback to AudioTrack note: ${e.message}")
                 // Fallback to sine wave AudioTrack
                 playNotificationSound()
             }
@@ -389,7 +390,7 @@ class AudioEffectManager private constructor(private val context: Context? = nul
                     audioTrack.release()
                 } catch (_: Exception) {}
             } catch (e: Throwable) {
-                Log.d(TAG, "AudioTrack synthesis note: ${e.message}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "AudioTrack synthesis note: ${e.message}")
             }
         }
     }

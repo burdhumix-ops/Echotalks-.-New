@@ -103,6 +103,7 @@ class PersonalizationManager private constructor(context: Context) {
 
         val dmBubbleHex = safeGetString("personal_dm_bubble_color", "#FF6366F1") ?: "#FF6366F1"
         val dmBubbleColor = SemanticColorRoles.fromHex(dmBubbleHex, Color(0xFF6366F1))
+        val hasCustomDmBubbleColor = safeGetBoolean("has_custom_dm_bubble_color", false)
 
         val soundEnabled = safeGetBoolean("sound_effects_enabled", true)
         val soundProfileId = safeGetString("sound_profile_id", SoundProfile.POLITE_DIGITAL.id)
@@ -146,6 +147,7 @@ class PersonalizationManager private constructor(context: Context) {
             animationLevel = animationLevel,
             chatAppearancePreset = chatPreset,
             personalDmBubbleColor = dmBubbleColor,
+            hasCustomDmBubbleColor = hasCustomDmBubbleColor,
             soundEffectsEnabled = soundEnabled,
             soundProfile = soundProfile,
             hapticFeedbackEnabled = hapticEnabled,
@@ -509,17 +511,25 @@ class PersonalizationManager private constructor(context: Context) {
         prefs.edit()
             .putString("chat_preset_id", preset.id)
             .putString("personal_dm_bubble_color", hex)
+            .putBoolean("has_custom_dm_bubble_color", true)
             .apply()
         _config.value = _config.value.copy(
             chatAppearancePreset = preset,
-            personalDmBubbleColor = preset.dmBubbleColor
+            personalDmBubbleColor = preset.dmBubbleColor,
+            hasCustomDmBubbleColor = true
         )
     }
 
     fun setPersonalDmBubbleColor(color: Color) {
         val hex = with(SemanticColorRoles) { color.toHex() }
-        prefs.edit().putString("personal_dm_bubble_color", hex).apply()
-        _config.value = _config.value.copy(personalDmBubbleColor = color)
+        prefs.edit()
+            .putString("personal_dm_bubble_color", hex)
+            .putBoolean("has_custom_dm_bubble_color", true)
+            .apply()
+        _config.value = _config.value.copy(
+            personalDmBubbleColor = color,
+            hasCustomDmBubbleColor = true
+        )
     }
 
     // =========================================================================

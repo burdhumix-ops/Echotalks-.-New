@@ -10,7 +10,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -59,10 +58,10 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -106,7 +105,6 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseElectricBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkSecondary
 import co.znxdnd.echotalk.ui.theme.ThemeManager
-import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.delay
@@ -275,17 +273,13 @@ fun MusicPickerSheet(
                     }
                     .testTag("music_picker_sheet"),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG, MaterialTheme.colorScheme.surface),
-                border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG) else BorderStroke(
-                    0.5.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                )
+                color = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG, MaterialTheme.colorScheme.surface)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Drag handle + header (supports intentional vertical drag to expand/collapse/dismiss)
                     Column(
@@ -342,8 +336,8 @@ fun MusicPickerSheet(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(13.dp))
                                         .background(
                                             Brush.linearGradient(
                                                 listOf(
@@ -364,7 +358,7 @@ fun MusicPickerSheet(
                                 Column {
                                     Text(
                                         text = "YouTube Music",
-                                        fontSize = 16.sp,
+                                        fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = inkPrimary,
                                         maxLines = 1,
@@ -426,7 +420,7 @@ fun MusicPickerSheet(
                     }
 
                     // Search Bar
-                    OutlinedTextField(
+                    TextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = {
@@ -461,13 +455,18 @@ fun MusicPickerSheet(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        shape = RoundedCornerShape(24.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                            cursorColor = MaterialTheme.colorScheme.primary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 52.dp)
                             .testTag("music_search_input")
                     )
 
@@ -483,25 +482,22 @@ fun MusicPickerSheet(
                                 Surface(
                                     modifier = Modifier
                                         .heightIn(min = 36.dp)
-                                        .clip(RoundedCornerShape(18.dp))
+                                        .clip(RoundedCornerShape(50))
                                         .clickable {
                                             selectedCategoryId = cat.id
                                             hapticManager.performPixelClick(view)
                                         }
                                         .testTag("music_category_${cat.id}"),
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(50),
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-                                    },
-                                    border = if (!selected) {
-                                        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                    } else null
+                                    }
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     ) {
                                         Text(
                                             text = cat.label,
@@ -528,16 +524,12 @@ fun MusicPickerSheet(
                     ) {
                         if (previewTrack != null) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = if (isAuroraPulse) {
                                     AuroraPulseElectricBlue.copy(alpha = 0.16f)
                                 } else {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                                 },
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("music_preview_bar")
@@ -589,8 +581,8 @@ fun MusicPickerSheet(
                                                 onDismiss()
                                             },
                                             shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.heightIn(min = 40.dp)
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                            modifier = Modifier.heightIn(min = 44.dp)
                                         ) {
                                             Text("Send", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
@@ -727,7 +719,7 @@ fun MusicPickerSheet(
                             else -> {
                                 LazyColumn(
                                     state = listState,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(bottom = 8.dp),
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -741,7 +733,7 @@ fun MusicPickerSheet(
                                         Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .clip(RoundedCornerShape(18.dp))
                                                 .clickable {
                                                     hapticManager.performPixelClick(view)
                                                     playbackManager.toggleTrackPlayback(
@@ -750,31 +742,31 @@ fun MusicPickerSheet(
                                                     )
                                                 }
                                                 .testTag("music_track_item_${track.videoId}"),
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = RoundedCornerShape(18.dp),
                                             color = if (isPreviewingThis) {
                                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                                             } else {
                                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
-                                            },
-                                            border = if (isPreviewingThis) {
-                                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-                                            } else null
+                                            }
                                         ) {
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(50.dp)
-                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .size(56.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
                                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                                 ) {
                                                     AsyncImage(
-                                                        model = track.thumbnailUrl,
+                                                        model = rememberBoundedImageRequest(
+                                                            data = track.thumbnailUrl,
+                                                            width = 56.dp
+                                                        ),
                                                         contentDescription = "${track.title} artwork",
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier.fillMaxSize()
@@ -799,7 +791,7 @@ fun MusicPickerSheet(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = track.title,
-                                                        fontSize = 13.5.sp,
+                                                        fontSize = 15.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = inkPrimary,
                                                         maxLines = 1,
@@ -816,7 +808,7 @@ fun MusicPickerSheet(
                                                     }
                                                     Text(
                                                         text = subtitle,
-                                                        fontSize = 11.5.sp,
+                                                        fontSize = 12.5.sp,
                                                         color = inkSecondary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
@@ -906,8 +898,8 @@ private fun SkeletonTrackRow() {
         ) {
             Box(
                 modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f))
             )
             Column(

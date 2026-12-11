@@ -42,7 +42,6 @@ import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
-import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -187,8 +186,12 @@ fun DMsScreen(
     // Standalone Cloud Firestore Chat View toggle
     var showFirestoreChatScreen by remember { mutableStateOf(false) }
 
-    // Custom Chat Bubble Accent synced with PersonalizationManager
-    val activeBubbleColor = personalizationConfig.personalDmBubbleColor
+    // Custom Chat Bubble Accent synced with PersonalizationManager (defaults to active theme primary)
+    val activeBubbleColor = if (personalizationConfig.hasCustomDmBubbleColor) {
+        personalizationConfig.personalDmBubbleColor
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
     var showAccentPicker by remember { mutableStateOf(false) }
 
     // Message selection context menu & dissolve animation
@@ -663,7 +666,10 @@ fun DMsScreen(
                         ) {
                             if (activePartner.avatarUrl.isNotBlank()) {
                                 AsyncImage(
-                                    model = activePartner.avatarUrl,
+                                    model = rememberBoundedImageRequest(
+                                        data = activePartner.avatarUrl,
+                                        width = 40.dp
+                                    ),
                                     contentDescription = activePartner.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(CircleShape)
@@ -1245,7 +1251,7 @@ fun DMsScreen(
                         }
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(co.znxdnd.echotalk.data.remote.ChessTimeControlPreset.onlinePresets) { preset ->
+                            items(co.znxdnd.echotalk.data.remote.ChessTimeControlPreset.onlinePresets, key = { it.id }) { preset ->
                                 val active = selectedPreset == preset
                                 Surface(
                                     modifier = Modifier
@@ -1365,7 +1371,11 @@ fun DMsScreen(
                     )
                 } else if (chatBackground.imageUrl != null) {
                     AsyncImage(
-                        model = chatBackground.imageUrl,
+                        model = rememberBoundedImageRequest(
+                            data = chatBackground.imageUrl,
+                            width = 480.dp,
+                            height = 720.dp
+                        ),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -1412,7 +1422,7 @@ fun DMsScreen(
                     verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     if (hasMoreOlderDms) {
-                        item {
+                        item(key = "load_older_dms", contentType = "load_more") {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1457,11 +1467,6 @@ fun DMsScreen(
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .clip(RoundedCornerShape(20.dp))
                             ) {
-                                SpecialAikoCoverBackdrop(
-                                    veilTop = Color(0xD8FBF4F6),
-                                    veilBottom = Color(0xC2F3E4EC),
-                                    imageAlpha = 0.88f
-                                )
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1503,7 +1508,18 @@ fun DMsScreen(
                         }
                     }
 
-                    itemsIndexed(timelineItems, key = { _, item -> item.message.id }) { index, item ->
+                    itemsIndexed(
+                        timelineItems,
+                        key = { _, item -> item.message.id },
+                        contentType = { _, item ->
+                            when {
+                                item.message.isMusic -> "dm_music"
+                                item.message.isChallenge -> "dm_challenge"
+                                !item.message.mediaUrl.isNullOrBlank() -> "dm_media"
+                                else -> "dm_text"
+                            }
+                        }
+                    ) { index, item ->
                         val msg = item.message
                         val showUnreadHere = index == newMessagesDividerIndex && dmChatSearchQuery.isBlank()
                         val isMe = msg.sender == currentUser.name
@@ -2694,7 +2710,7 @@ fun DMsScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(folderTabs) { (id, title) ->
+                    items(folderTabs, key = { it.first }) { (id, title) ->
                         val isSelected = selectedFolderTab == id
                         val count = when (id) {
                             "unread" -> unreadPartners.count { !archivedPartnerIds.contains(it.id) }
@@ -2832,7 +2848,7 @@ fun DMsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(personalizationConfig.recentDmSearches) { recent ->
+                        items(personalizationConfig.recentDmSearches, key = { it }) { recent ->
                             Surface(
                                 onClick = { searchQuery = recent },
                                 shape = RoundedCornerShape(10.dp),
@@ -2891,7 +2907,7 @@ fun DMsScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (filteredPartners.isEmpty()) {
-                        item {
+                        item(key = "dm_empty_folder", contentType = "empty_state") {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2900,11 +2916,6 @@ fun DMsScreen(
                                     .clip(RoundedCornerShape(20.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                SpecialAikoCoverBackdrop(
-                                    veilTop = Color(0xD8FBF4F6),
-                                    veilBottom = Color(0xC2F3E4EC),
-                                    imageAlpha = 0.88f
-                                )
                                 Text(
                                     text = when (selectedFolderTab) {
                                         "unread" -> "No unread messages"
@@ -2920,7 +2931,11 @@ fun DMsScreen(
                             }
                         }
                     } else {
-                        itemsIndexed(filteredPartners, key = { _, partner -> partner.id }) { index, partner ->
+                        itemsIndexed(
+                            filteredPartners,
+                            key = { _, partner -> partner.id },
+                            contentType = { _, _ -> "dm_partner_row" }
+                        ) { index, partner ->
                             val thread = dms[partner.id] ?: emptyList()
                             val lastMsg = thread.lastOrNull()
                             val isRequest = !partner.isFriend
@@ -3134,7 +3149,10 @@ fun DMsScreen(
                                             ) {
                                                 if (partner.avatarUrl.isNotBlank()) {
                                                     AsyncImage(
-                                                        model = partner.avatarUrl,
+                                                        model = rememberBoundedImageRequest(
+                                                            data = partner.avatarUrl,
+                                                            width = 52.dp
+                                                        ),
                                                         contentDescription = partner.name,
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier
@@ -3397,11 +3415,6 @@ fun DMsScreen(
                             .testTag("dm_two_pane_empty_state"),
                         contentAlignment = Alignment.Center
                     ) {
-                        SpecialAikoCoverBackdrop(
-                            veilTop = Color(0xDDFBF4F6),
-                            veilBottom = Color(0xC8F3E4EC),
-                            imageAlpha = 0.88f
-                        )
                         Column(
                             modifier = Modifier.padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3546,7 +3559,10 @@ fun DMsScreen(
                         Box(modifier = Modifier.size(46.dp)) {
                             if (targetPartner.avatarUrl.isNotBlank()) {
                                 AsyncImage(
-                                    model = targetPartner.avatarUrl,
+                                    model = rememberBoundedImageRequest(
+                                        data = targetPartner.avatarUrl,
+                                        width = 46.dp
+                                    ),
                                     contentDescription = targetPartner.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(CircleShape)
@@ -3966,7 +3982,10 @@ fun ChatBackgroundDialog(
                                         )
                                     } else if (preset.imageUrl != null) {
                                         AsyncImage(
-                                            model = preset.imageUrl,
+                                            model = rememberBoundedImageRequest(
+                                                data = preset.imageUrl,
+                                                width = 42.dp
+                                            ),
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()

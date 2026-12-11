@@ -181,6 +181,20 @@ fun GamesScreen(
 
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val arcadeContext = androidx.compose.ui.platform.LocalContext.current
+    val expCoordinator = remember(arcadeContext) {
+        co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(arcadeContext)
+    }
+    val rooms by repository.rooms.collectAsState()
+    val pConfig by expCoordinator.personalizationManager.config.collectAsState()
+    val cooldowns by expCoordinator.personalizationRepository.cooldowns.collectAsState()
+    val optionalActivities = remember(rooms, pConfig, cooldowns) {
+        expCoordinator.activityDiscoveryManager.getOptionalActivities(
+            rooms = rooms,
+            config = pConfig,
+            cooldownUntilMap = cooldowns
+        ).filter { it.actionType == co.znxdnd.echotalk.data.experience.SocialActivityAction.OPEN_GAME }
+    }
 
     if (activeGame != null) {
         BackHandler(enabled = true) {
@@ -276,7 +290,7 @@ fun GamesScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = floatingBottomClearance + 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
+            item(key = "arcade_hub_header", contentType = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -398,25 +412,10 @@ fun GamesScreen(
                         Text("Online", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
-                // Optional low-pressure activity suggestions
-                val arcadeContext = androidx.compose.ui.platform.LocalContext.current
-                val expCoordinator = remember(arcadeContext) {
-                    co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(arcadeContext)
-                }
-                val rooms by repository.rooms.collectAsState()
-                val pConfig by expCoordinator.personalizationManager.config.collectAsState()
-                val cooldowns by expCoordinator.personalizationRepository.cooldowns.collectAsState()
-                val optionalActivities = remember(rooms, pConfig, cooldowns) {
-                    expCoordinator.activityDiscoveryManager.getOptionalActivities(
-                        rooms = rooms,
-                        config = pConfig,
-                        cooldownUntilMap = cooldowns
-                    ).filter { it.actionType == co.znxdnd.echotalk.data.experience.SocialActivityAction.OPEN_GAME }
-                }
                 if (optionalActivities.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(optionalActivities.size) { idx ->
+                        items(optionalActivities.size, key = { idx -> optionalActivities[idx].targetId }) { idx ->
                             val prompt = optionalActivities[idx]
                             AssistChip(
                                 onClick = { activeGame = prompt.targetId },
@@ -428,7 +427,7 @@ fun GamesScreen(
             }
 
             // Detailed Catalog Cards
-            item(key = "arcade_catalog_header") {
+            item(key = "arcade_catalog_header", contentType = "section_header") {
                 Text(
                     text = "FEATURED BOARD GAMES",
                     fontSize = 11.sp,
@@ -439,7 +438,11 @@ fun GamesScreen(
                 )
             }
 
-            items(gameCatalog.size, key = { gameCatalog[it].id }) { index ->
+            items(
+                count = gameCatalog.size,
+                key = { gameCatalog[it].id },
+                contentType = { "game_catalog_card" }
+            ) { index ->
                 val game = gameCatalog[index]
                 Box(modifier = Modifier.viewportFadeIn(staggerIndex = index + 1, key = game.id)) {
                     GameCatalogCard(
@@ -453,7 +456,7 @@ fun GamesScreen(
                 }
             }
 
-            item {
+            item(key = "arcade_bottom_spacer", contentType = "spacer") {
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -2065,7 +2068,7 @@ fun ChessGameView(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Time Control", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(ChessTimeControlPreset.entries) { preset ->
+                        items(ChessTimeControlPreset.entries, key = { it.id }) { preset ->
                             val active = selectedClockPreset == preset
                             FilterChip(
                                 selected = active,
@@ -2081,7 +2084,7 @@ fun ChessGameView(
 
                     Text("EchoBot Personality", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(ChessAiPersonality.entries) { p ->
+                        items(ChessAiPersonality.entries, key = { it.name }) { p ->
                             FilterChip(
                                 selected = selectedPersonality == p,
                                 onClick = {

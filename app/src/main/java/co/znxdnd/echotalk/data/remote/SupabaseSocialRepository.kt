@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.data.remote
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.local.EchoSettings
 import co.znxdnd.echotalk.data.model.ArcadeGameState
 import co.znxdnd.echotalk.data.model.ChatMessage
@@ -100,14 +101,6 @@ class SupabaseSocialRepository private constructor() {
 
         fun mapIdentitySaveErrorMessage(rawMessage: String?): String {
             val msg = rawMessage.orEmpty()
-            if (msg.contains("Bearer", ignoreCase = true) ||
-                msg.contains("Authorization", ignoreCase = true) ||
-                msg.contains("http", ignoreCase = true) ||
-                msg.contains("42501") ||
-                msg.contains("permission denied", ignoreCase = true)
-            ) {
-                return "Could not save profile changes. Please try again."
-            }
             return when {
                 msg.contains("AGE_CHANGE_LIMIT_REACHED", ignoreCase = true) ->
                     "You've used your 2 age changes. Contact support to correct it."
@@ -117,6 +110,23 @@ class SupabaseSocialRepository private constructor() {
                     "You must be 18 or older to use EchoTalks."
                 msg.contains("Country code must be two letters", ignoreCase = true) ->
                     "Pick a country from the list."
+                msg.contains("idx_profiles_username_lower", ignoreCase = true) ||
+                    msg.contains("duplicate key", ignoreCase = true) ||
+                    msg.contains("23505") ->
+                    "That username is already taken. Please pick another."
+                msg.contains("profiles_username_format", ignoreCase = true) ->
+                    "Username must be 3-20 lowercase letters, numbers, dots, or underscores."
+                msg.contains("Bearer", ignoreCase = true) ||
+                    msg.contains("Authorization", ignoreCase = true) ||
+                    msg.contains("Headers:", ignoreCase = true) ||
+                    msg.contains("URL:", ignoreCase = true) ||
+                    msg.contains("http://", ignoreCase = true) ||
+                    msg.contains("https://", ignoreCase = true) ||
+                    msg.contains("Code:", ignoreCase = true) ||
+                    msg.contains("Hint:", ignoreCase = true) ||
+                    msg.contains("42501") ||
+                    msg.contains("permission denied", ignoreCase = true) ->
+                    "Could not save profile changes. Please try again."
                 msg.isNotBlank() -> msg
                 else -> "Could not save profile changes. Please try again."
             }
@@ -127,7 +137,8 @@ class SupabaseSocialRepository private constructor() {
             user: User,
             settings: EchoSettings? = null,
             changedAge: Int? = null,
-            changedCountryCode: String? = null
+            changedCountryCode: String? = null,
+            includeId: Boolean = true
         ): JsonObject {
             val cleanUsername = user.handle.removePrefix("@").trim().lowercase()
                 .replace(Regex("[^a-z0-9._]"), "")
@@ -137,7 +148,9 @@ class SupabaseSocialRepository private constructor() {
                 if (user.avatarUrl.isNotBlank()) listOf(user.avatarUrl) else emptyList()
             }
             return buildJsonObject {
-                put("id", uid)
+                if (includeId) {
+                    put("id", uid)
+                }
                 if (cleanUsername != null) {
                     put("username", cleanUsername)
                 }
@@ -318,25 +331,31 @@ class SupabaseSocialRepository private constructor() {
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
-        val payload = buildProfileSavePayload(
+        val updateJson = buildProfileSavePayload(
             uid = uid,
             user = user,
             settings = settings,
             changedAge = null,
-            changedCountryCode = null
+            changedCountryCode = null,
+            includeId = false
+        )
+        val insertJson = buildProfileSavePayload(
+            uid = uid,
+            user = user,
+            settings = settings,
+            changedAge = null,
+            changedCountryCode = null,
+            includeId = true
         )
         ResilienceGuardian.executeSupabaseCall("upsertProfile") {
-            val updateJson = buildJsonObject {
-                payload.keys.filter { it != "id" }.forEach { key ->
-                    payload[key]?.let { put(key, it) }
-                }
-            }
-            try {
-                client.postgrest.from("profiles").update(updateJson) {
+            val updatedDto = client.postgrest.from("profiles")
+                .update(updateJson) {
                     filter { eq("id", uid) }
+                    select()
                 }
-            } catch (e: Exception) {
-                client.postgrest.from("profiles").insert(payload)
+                .decodeSingleOrNull<ProfileDto>()
+            if (updatedDto == null) {
+                client.postgrest.from("profiles").insert(insertJson)
             }
             Unit
         }
@@ -365,31 +384,31 @@ class SupabaseSocialRepository private constructor() {
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
-        val payload = buildProfileSavePayload(
+        val updateJson = buildProfileSavePayload(
             uid = uid,
             user = user,
             settings = settings,
             changedAge = changedAge,
-            changedCountryCode = normalizedCountryCode
+            changedCountryCode = normalizedCountryCode,
+            includeId = false
+        )
+        val insertJson = buildProfileSavePayload(
+            uid = uid,
+            user = user,
+            settings = settings,
+            changedAge = changedAge,
+            changedCountryCode = normalizedCountryCode,
+            includeId = true
         )
         val rawResult = ResilienceGuardian.executeSupabaseCall("saveProfileEdits", maxTransientRetries = 0) {
-            val updateJson = buildJsonObject {
-                payload.keys.filter { it != "id" }.forEach { key ->
-                    payload[key]?.let { put(key, it) }
+            val updatedDto = client.postgrest.from("profiles")
+                .update(updateJson) {
+                    filter { eq("id", uid) }
+                    select()
                 }
-            }
-            val savedDto = try {
-                client.postgrest.from("profiles")
-                    .update(updateJson) {
-                        filter { eq("id", uid) }
-                        select()
-                    }
-                    .decodeSingleOrNull<ProfileDto>()
-            } catch (e: Exception) {
-                null
-            }
-            val finalDto = savedDto ?: client.postgrest.from("profiles")
-                .insert(payload) {
+                .decodeSingleOrNull<ProfileDto>()
+            val finalDto = updatedDto ?: client.postgrest.from("profiles")
+                .insert(insertJson) {
                     select()
                 }
                 .decodeSingleOrNull<ProfileDto>()
@@ -1619,7 +1638,9 @@ class SupabaseSocialRepository private constructor() {
             ).jsonObject
             ch.broadcast(event = "music_sync", message = jsonObj)
         }.onFailure { err ->
-            Log.d(TAG, "Music sync broadcast skipped: ${err.message}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Music sync broadcast skipped: ${err.message}")
+            }
         }
     }
 

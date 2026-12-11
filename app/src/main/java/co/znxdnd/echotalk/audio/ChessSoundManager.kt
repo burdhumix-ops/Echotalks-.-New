@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -330,7 +331,7 @@ class ChessSoundManager private constructor(private val context: Context? = null
                     audioTrack.release()
                 } catch (_: Exception) {}
             } catch (e: Throwable) {
-                Log.d(TAG, "ChessSoundManager playback note: ${e.message}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "ChessSoundManager playback note: ${e.message}")
             }
         }
     }

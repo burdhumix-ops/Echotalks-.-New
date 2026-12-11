@@ -521,7 +521,7 @@ fun EditProfileDialog(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        itemsIndexed(photos) { index, photoUrl ->
+                                        itemsIndexed(photos, key = { index, photoUrl -> "${index}_$photoUrl" }) { index, photoUrl ->
                                             Box(
                                                 modifier = Modifier
                                                     .size(90.dp, 120.dp)
@@ -529,7 +529,11 @@ fun EditProfileDialog(
                                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                             ) {
                                                 AsyncImage(
-                                                    model = photoUrl,
+                                                    model = rememberBoundedImageRequest(
+                                                        data = photoUrl,
+                                                        width = 90.dp,
+                                                        height = 120.dp
+                                                    ),
                                                     contentDescription = "Photo $index",
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()
@@ -648,7 +652,11 @@ fun EditProfileDialog(
                                                 .clip(RoundedCornerShape(14.dp))
                                         ) {
                                             AsyncImage(
-                                                model = bannerUrl,
+                                                model = rememberBoundedImageRequest(
+                                                    data = bannerUrl,
+                                                    width = 320.dp,
+                                                    height = 110.dp
+                                                ),
                                                 contentDescription = "Active Banner",
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize()
@@ -657,7 +665,7 @@ fun EditProfileDialog(
                                     }
 
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(PRESET_BANNERS) { banner ->
+                                        items(PRESET_BANNERS, key = { it }) { banner ->
                                             Box(
                                                 modifier = Modifier
                                                     .size(80.dp, 50.dp)
@@ -666,7 +674,11 @@ fun EditProfileDialog(
                                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                             ) {
                                                 AsyncImage(
-                                                    model = banner,
+                                                    model = rememberBoundedImageRequest(
+                                                        data = banner,
+                                                        width = 80.dp,
+                                                        height = 50.dp
+                                                    ),
                                                     contentDescription = "Preset banner",
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()
@@ -694,7 +706,7 @@ fun EditProfileDialog(
                                     )
 
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(AUDIO_PRESET_SNIPPETS) { snippet ->
+                                        items(AUDIO_PRESET_SNIPPETS, key = { it }) { snippet ->
                                             val isSelected = audioPreviewTitle == snippet
                                             Surface(
                                                 modifier = Modifier
@@ -1058,7 +1070,7 @@ private fun AgePickerDialog(
                     .testTag("age_picker_list"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(ages) { option ->
+                items(ages, key = { it }) { option ->
                     val isSelected = option == currentSelection
                     Surface(
                         modifier = Modifier

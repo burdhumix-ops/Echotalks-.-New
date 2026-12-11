@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.data.storage
 
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.model.ChatMessage
 
 /**
@@ -81,7 +82,9 @@ object ConflictResolutionEngine {
         drivePrefs: UserPreferencesBackup
     ): UserPreferencesBackup {
         val isDriveNewer = drivePrefs.lastUpdatedIso.compareTo(localPrefs.lastUpdatedIso) > 0
-        Log.d(TAG, "Preferences compare: local=${localPrefs.lastUpdatedIso}, drive=${drivePrefs.lastUpdatedIso}, driveIsNewer=$isDriveNewer")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Preferences compare: local=${localPrefs.lastUpdatedIso}, drive=${drivePrefs.lastUpdatedIso}, driveIsNewer=$isDriveNewer")
+        }
         return if (isDriveNewer) drivePrefs else localPrefs
     }
 

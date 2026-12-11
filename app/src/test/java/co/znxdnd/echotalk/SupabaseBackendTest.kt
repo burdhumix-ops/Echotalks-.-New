@@ -1263,4 +1263,63 @@ class SupabaseBackendTest {
         soundMgr.setMuted(false)
         assertFalse(soundMgr.isMuted())
     }
+
+    @Test
+    fun `profile update payload omits id while insert payload includes id and error mapper strips raw jwt headers`() {
+        val sampleUser = User(
+            id = "user-uuid-123",
+            name = "Zavier",
+            handle = "@zavier_test",
+            bio = "Hello world",
+            gender = "Male",
+            online = true,
+            profileCompleted = true,
+            onboardingCompleted = true
+        )
+        val updatePayload = SupabaseSocialRepository.buildProfileSavePayload(
+            uid = "user-uuid-123",
+            user = sampleUser,
+            settings = co.znxdnd.echotalk.data.local.EchoSettings(),
+            includeId = false
+        )
+        assertFalse("Update payload must omit id to satisfy column-level grant update", updatePayload.containsKey("id"))
+        assertEquals("\"zavier_test\"", updatePayload["username"]?.toString())
+        assertEquals("true", updatePayload["onboarding_completed"]?.toString())
+        SupabaseSocialRepository.FORBIDDEN_CLIENT_PROFILE_FIELDS.forEach { forbidden ->
+            assertFalse("Forbidden field $forbidden leaked into update payload", updatePayload.containsKey(forbidden))
+        }
+
+        val insertPayload = SupabaseSocialRepository.buildProfileSavePayload(
+            uid = "user-uuid-123",
+            user = sampleUser,
+            settings = co.znxdnd.echotalk.data.local.EchoSettings(),
+            includeId = true
+        )
+        assertEquals("\"user-uuid-123\"", insertPayload["id"]?.toString())
+
+        val rawPostgrestError = """
+            permission denied for table profiles
+            Code: 42501
+            Hint: Grant the required privileges to the current role with: GRANT UPDATE ON public.profiles TO authenticated;
+            URL: https://tifdmhqhoeiqcbqjcchu.supabase.co/rest/v1/profiles?columns=id
+            Headers: [Authorization=[Bearer secret.jwt.token], Prefer=[return=representation]]
+        """.trimIndent()
+        val sanitized = SupabaseSocialRepository.mapIdentitySaveErrorMessage(rawPostgrestError)
+        assertFalse(sanitized.contains("Bearer", ignoreCase = true))
+        assertFalse(sanitized.contains("https://", ignoreCase = true))
+        assertFalse(sanitized.contains("42501"))
+        assertEquals("Could not save profile changes. Please try again.", sanitized)
+
+        val ageLimitWithUrl = "AGE_CHANGE_LIMIT_REACHED URL: https://example.supabase.co/rest/v1/profiles Headers: [Authorization=[Bearer abc]]"
+        assertEquals(
+            "You've used your 2 age changes. Contact support to correct it.",
+            SupabaseSocialRepository.mapIdentitySaveErrorMessage(ageLimitWithUrl)
+        )
+
+        val devErrorMsg = FirebaseAuthManager.mapGoogleCredentialErrorMessage(
+            IllegalStateException("Caller not whitelisted / DEVELOPER_ERROR [10] SHA-1 mismatch")
+        )
+        assertTrue(devErrorMsg.contains("google-services.json"))
+        assertFalse(devErrorMsg.contains("DEVELOPER_ERROR"))
+    }
 }

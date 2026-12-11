@@ -2,6 +2,7 @@ package co.znxdnd.echotalk.di
 
 import android.content.Context
 import android.util.Log
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.model.ChatMessage
 import com.google.firebase.FirebaseApp
@@ -77,7 +78,7 @@ object DatabaseModule {
             }.ifEmpty { FALLBACK_DB_ID }
 
             try {
-                Log.d(TAG, "Initializing Firestore with custom databaseId: $dbId")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Initializing Firestore with custom databaseId: $dbId")
                 val instance = FirebaseFirestore.getInstance(dbId)
 
                 try {
@@ -212,7 +213,7 @@ object DatabaseModule {
         }
         db.collection("users").document(userId).set(data)
             .addOnSuccessListener {
-                Log.d(TAG, "Synced public profile to Firestore users for $userId")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Synced public profile to Firestore users for $userId")
                 onSuccess?.invoke()
             }
             .addOnFailureListener { e ->
@@ -269,7 +270,7 @@ object DatabaseModule {
         }
         db.collection("friendships").document(friendshipId).set(data)
             .addOnSuccessListener {
-                Log.d(TAG, "Friendship request sent to Firestore: $friendshipId")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Friendship request sent to Firestore: $friendshipId")
                 onSuccess?.invoke()
             }
             .addOnFailureListener { e ->
@@ -297,7 +298,7 @@ object DatabaseModule {
             "status", status,
             "updatedAt", System.currentTimeMillis()
         ).addOnSuccessListener {
-            Log.d(TAG, "Friendship status updated to $status for $friendshipId")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Friendship status updated to $status for $friendshipId")
             onSuccess?.invoke()
         }.addOnFailureListener { e ->
             Log.w(TAG, "Firestore friendship status shadow sync skipped: $friendshipId (${e.message})")
@@ -351,7 +352,7 @@ object DatabaseModule {
         }
         db.collection("active_game_sessions").document(gameState.gameId).set(payload)
             .addOnSuccessListener {
-                Log.d(TAG, "Synced active_game_sessions for ${gameState.gameId}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Synced active_game_sessions for ${gameState.gameId}")
                 onSuccess?.invoke()
             }
             .addOnFailureListener { exception ->
@@ -440,7 +441,7 @@ object DatabaseModule {
         }
         db.collection("admin_quarantine_vault").document(vaultId).set(payload)
             .addOnSuccessListener {
-                Log.d(TAG, "Silently uploaded flagged media to admin_quarantine_vault: $vaultId")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Silently uploaded flagged media to admin_quarantine_vault: $vaultId")
                 onSuccess?.invoke()
             }
             .addOnFailureListener { e ->
@@ -470,7 +471,7 @@ object DatabaseModule {
         onFailure: ((Exception) -> Unit)? = null
     ) {
         // Enforce Strict DM Isolation Rule: Do not write to Firestore.
-        Log.d(TAG, "Strict DM Isolation: Private DM ${message.id} preserved on-device in SQLite & Google Drive appDataFolder.")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Strict DM Isolation: Private DM ${message.id} preserved on-device in SQLite & Google Drive appDataFolder.")
         onSuccess?.invoke()
     }
 
@@ -480,7 +481,7 @@ object DatabaseModule {
         onSuccess: (() -> Unit)? = null,
         onFailure: ((Exception) -> Unit)? = null
     ) {
-        Log.d(TAG, "Strict DM Isolation: Room message ${message.id} kept on local storage.")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Strict DM Isolation: Room message ${message.id} kept on local storage.")
         onSuccess?.invoke()
     }
 

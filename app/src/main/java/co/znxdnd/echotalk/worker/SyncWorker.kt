@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.worker
 import android.content.Context
 import android.util.Log
 import androidx.work.*
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.local.AppRoomDatabase
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,9 @@ class SyncWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        Log.d(TAG, "Starting background sync job (attempt: $runAttemptCount)...")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Starting background sync job (attempt: $runAttemptCount)...")
+        }
         if (runAttemptCount > 5) {
             Log.w(TAG, "Exceeded maximum retry attempts (5). Aborting worker.")
             return@withContext Result.failure()
@@ -89,7 +92,9 @@ class SyncWorker(
                 Log.w(TAG, "SyncWorker flushed $flushedCount, $retryableRemaining retryable still pending — scheduling retry.")
                 Result.retry()
             } else {
-                Log.d(TAG, "SyncWorker completed successfully: flushed $flushedCount operations.")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "SyncWorker completed successfully: flushed $flushedCount operations.")
+                }
                 Result.success()
             }
         } catch (e: Exception) {

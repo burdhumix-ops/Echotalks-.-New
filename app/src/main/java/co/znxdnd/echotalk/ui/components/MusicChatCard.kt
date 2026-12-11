@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,8 +28,9 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -64,7 +64,6 @@ import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkSecondary
 import co.znxdnd.echotalk.ui.theme.ThemeManager
-import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
 
@@ -141,16 +140,7 @@ fun MusicChatCard(
             AuroraGlassTint.BLUE,
             if (isMe) MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
             else MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = if (isAuroraPulse) {
-            auroraGlassBorder(0.85f, AuroraGlassTint.BLUE)
-        } else {
-            BorderStroke(
-                0.75.dp,
-                if (isThisCardActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            )
-        }
+        )
     ) {
         Column(
             modifier = Modifier.padding(11.dp),
@@ -164,12 +154,15 @@ fun MusicChatCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     AsyncImage(
-                        model = track.thumbnailUrl,
+                        model = rememberBoundedImageRequest(
+                            data = track.thumbnailUrl,
+                            width = 60.dp
+                        ),
                         contentDescription = "${track.title} album art",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -206,7 +199,7 @@ fun MusicChatCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        fontSize = 13.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = inkPrimary,
                         maxLines = 1,
@@ -214,7 +207,7 @@ fun MusicChatCard(
                     )
                     Text(
                         text = track.artist,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = inkSecondary,
                         maxLines = 1,
@@ -260,9 +253,8 @@ fun MusicChatCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("music_floating_audio_bar_${track.videoId}"),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
             ) {
                 Column(
                     modifier = Modifier
@@ -274,7 +266,7 @@ fun MusicChatCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        IconButton(
+                        FilledIconButton(
                             onClick = {
                                 hapticManager.performPixelClick(view)
                                 playbackManager.toggleTrackPlayback(
@@ -284,6 +276,10 @@ fun MusicChatCard(
                                     isPreviewMode = false
                                 )
                             },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("music_play_pause_button")
@@ -292,13 +288,13 @@ fun MusicChatCard(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             } else {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (isPlaying) "Pause ${track.title}" else "Play ${track.title}",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -334,7 +330,7 @@ fun MusicChatCard(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(28.dp)
+                                    .height(22.dp)
                                     .testTag("music_seek_slider_${track.videoId}")
                             )
                             Row(
@@ -345,12 +341,12 @@ fun MusicChatCard(
                             ) {
                                 Text(
                                     text = MusicTrackCodec.formatSeconds(displayedSeconds.toInt()),
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     color = inkSecondary
                                 )
                                 Text(
                                     text = MusicTrackCodec.formatSeconds(totalDurationSec),
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     color = inkSecondary
                                 )
                             }
@@ -369,7 +365,7 @@ fun MusicChatCard(
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                                 .heightIn(min = 40.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     hapticManager.performPixelClick(view)
                                     if (onListenTogetherToggle != null) {
@@ -389,7 +385,7 @@ fun MusicChatCard(
                                     }
                                 }
                                 .testTag("music_listen_together_button_${track.videoId}"),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = when {
                                 isSyncedHere -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                 partnerHasJoinableSync -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
@@ -438,7 +434,7 @@ fun MusicChatCard(
 
 @Composable
 private fun AnimatedEqualizerBars(animate: Boolean) {
-    val heights = if (animate && !EchoAnimations.isMotionReduced()) {
+    val heights = if (animate && EchoAnimations.isAmbientAnimationAllowed()) {
         val transition = rememberInfiniteTransition(label = "MusicEq")
         val h1 by transition.animateFloat(
             initialValue = 0.35f,

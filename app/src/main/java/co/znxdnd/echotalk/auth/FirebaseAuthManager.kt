@@ -74,6 +74,29 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 instance = null
             }
         }
+
+        internal fun mapGoogleCredentialErrorMessage(throwable: Throwable): String {
+            val raw = throwable.message.orEmpty()
+            return when {
+                throwable is NoCredentialException ||
+                    raw.contains("NoCredentialException", ignoreCase = true) ||
+                    raw.contains("Cannot find a matching credential", ignoreCase = true) ||
+                    raw.contains("No credentials available", ignoreCase = true) ->
+                    "No Google account credential available on this device. Please sign in with username or email."
+                raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+                    raw.contains("28444") ||
+                    raw.contains("[10]") ||
+                    raw.contains("statusCode=10", ignoreCase = true) ||
+                    raw.contains("default_web_client_id", ignoreCase = true) ||
+                    raw.contains("google-services.json", ignoreCase = true) ||
+                    raw.contains("SHA-1", ignoreCase = true) ||
+                    raw.contains("SHA1", ignoreCase = true) ||
+                    raw.contains("configuration", ignoreCase = true) ->
+                    "Google Sign-In is misconfigured for this build. Verify google-services.json and the signing SHA-1 fingerprint."
+                else ->
+                    "Google Sign-In could not be completed. Please try again or use username and email."
+            }
+        }
     }
 
     private val supabaseAuth: SupabaseAuthService = SupabaseAuthService.getInstance(context)
@@ -260,10 +283,28 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                         .also { _authError.value = it.message }
                 )
 
-            val result: GetCredentialResponse = credManager.getCredential(
-                request = request,
-                context = activityContext
-            )
+            val result: GetCredentialResponse = try {
+                credManager.getCredential(
+                    request = request,
+                    context = activityContext
+                )
+            } catch (primaryErr: GetCredentialException) {
+                if (primaryErr is GetCredentialCancellationException || primaryErr is NoCredentialException) {
+                    throw primaryErr
+                }
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(serverClientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credManager.getCredential(
+                    request = fallbackRequest,
+                    context = activityContext
+                )
+            }
 
             val credential = result.credential
             if (credential is CustomCredential &&
@@ -346,20 +387,20 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             _authError.value = null
             Result.failure(e)
         } catch (e: NoCredentialException) {
-            val msg = "No Google account credential available on this device. Please sign in with username or email."
+            val msg = mapGoogleCredentialErrorMessage(e)
             Log.w(TAG, msg)
             _authError.value = msg
             Result.failure(e)
         } catch (e: GetCredentialException) {
-            val msg = "Google Sign-In failed: ${e.message}"
-            Log.e(TAG, msg)
+            val msg = mapGoogleCredentialErrorMessage(e)
+            Log.e(TAG, "Google Sign-In failed: ${e.message}", e)
             _authError.value = msg
-            Result.failure(e)
+            Result.failure(IllegalStateException(msg, e))
         } catch (e: Exception) {
-            val msg = "Google Sign-In error: ${e.message}"
-            Log.e(TAG, msg)
+            val msg = mapGoogleCredentialErrorMessage(e)
+            Log.e(TAG, "Google Sign-In error: ${e.message}", e)
             _authError.value = msg
-            Result.failure(e)
+            Result.failure(IllegalStateException(msg, e))
         } finally {
             _isLoading.value = false
         }
@@ -620,7 +661,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                     val msg = if (rawMsg.contains("duplicate", ignoreCase = true) || rawMsg.contains("23505")) {
                         "That username was just claimed. Please choose another."
                     } else {
-                        rawMsg.ifBlank { "Could not save your username right now. Please try again." }
+                        SupabaseSocialRepository.mapIdentitySaveErrorMessage(rawMsg)
                     }
                     _authError.value = msg
                     return@withContext Result.failure(IllegalStateException(msg))
@@ -1239,7 +1280,22 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 .build()
             val credManager = credentialManager
                 ?: return Result.failure(IllegalStateException("Google verification is unavailable on this device."))
-            val response = credManager.getCredential(request = request, context = activity)
+            val response = try {
+                credManager.getCredential(request = request, context = activity)
+            } catch (primaryErr: GetCredentialException) {
+                if (primaryErr is GetCredentialCancellationException || primaryErr is NoCredentialException) {
+                    throw primaryErr
+                }
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(true)
+                    .setServerClientId(serverClientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credManager.getCredential(request = fallbackRequest, context = activity)
+            }
             val credential = response.credential
             if (credential is CustomCredential &&
                 credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -1251,7 +1307,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         } catch (e: GetCredentialCancellationException) {
             Result.failure(IllegalStateException("Google verification cancelled. Account was not deleted.", e))
         } catch (e: Exception) {
-            Result.failure(IllegalStateException("Google verification failed: ${e.message}", e))
+            Result.failure(IllegalStateException(mapGoogleCredentialErrorMessage(e), e))
         }
     }
 

@@ -1,12 +1,9 @@
 package co.znxdnd.echotalk
 
-import androidx.compose.ui.unit.dp
-import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.repository.AppTheme
-import co.znxdnd.echotalk.ui.layout.AdaptiveNavigationMode
-import co.znxdnd.echotalk.ui.layout.computeAdaptiveLayoutState
-import co.znxdnd.echotalk.ui.theme.isAikoThemeActive
-import co.znxdnd.echotalk.ui.theme.resolveSpecialArtworkResId
+import co.znxdnd.echotalk.ui.theme.MAX_TILT_RAD
+import co.znxdnd.echotalk.ui.theme.normalizeTilt
+import co.znxdnd.echotalk.ui.theme.specialBubbleBorder
 import co.znxdnd.echotalk.ui.theme.specialPaletteFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,67 +22,38 @@ class SpecialThemeKitTest {
     }
 
     @Test
-    fun `aiko is a light palette with a face and a paper texture and no spider`() {
-        val palette = specialPaletteFor(AppTheme.SPECIAL_AIKO)
-        assertNotNull(palette)
-        assertFalse(palette!!.isDark)
-        assertNotNull(palette.textureRes)
-        assertNull(palette.spiderRes)
-        assertEquals(AppTheme.SPECIAL_AIKO, palette.theme)
+    fun `aiko is a light palette and ichiro is a dark palette`() {
+        assertFalse(specialPaletteFor(AppTheme.SPECIAL_AIKO)!!.isDark)
+        assertTrue(specialPaletteFor(AppTheme.SPECIAL_WEB)!!.isDark)
     }
 
     @Test
-    fun `ichiro is a dark palette with a face, a web texture and a spider`() {
-        val palette = specialPaletteFor(AppTheme.SPECIAL_WEB)
-        assertNotNull(palette)
-        assertTrue(palette!!.isDark)
-        assertNotNull(palette.spiderRes)
-        assertEquals(AppTheme.SPECIAL_WEB, palette.theme)
+    fun `each artwork theme has its face and texture, and only ichiro has a spider`() {
+        val aiko = specialPaletteFor(AppTheme.SPECIAL_AIKO)!!
+        val ichiro = specialPaletteFor(AppTheme.SPECIAL_WEB)!!
+        assertNotNull(aiko.faceRes)
+        assertNotNull(aiko.textureRes)
+        assertNull(aiko.spiderRes)
+        assertNotNull(ichiro.faceRes)
+        assertNotNull(ichiro.textureRes)
+        assertNotNull(ichiro.spiderRes)
     }
 
     @Test
-    fun `flip cover switches aiko background to wide cover artwork only on flip cover screens`() {
-        val flipState = computeAdaptiveLayoutState(widthDp = 280.dp, heightDp = 320.dp)
-        val phoneState = computeAdaptiveLayoutState(widthDp = 390.dp, heightDp = 844.dp)
-        val tabletState = computeAdaptiveLayoutState(widthDp = 900.dp, heightDp = 1200.dp)
-
-        assertTrue(flipState.isShortAndNarrow)
-        assertEquals(AdaptiveNavigationMode.FLIP_SIDE_RAIL, flipState.navigationMode)
-
-        assertEquals(
-            R.drawable.special_aiko_cover,
-            resolveSpecialArtworkResId(AppTheme.SPECIAL_AIKO, R.drawable.theme_special_aiko, flipState.isShortAndNarrow)
-        )
-        assertEquals(
-            R.drawable.theme_special_aiko,
-            resolveSpecialArtworkResId(AppTheme.SPECIAL_AIKO, R.drawable.theme_special_aiko, phoneState.isShortAndNarrow)
-        )
-        assertEquals(
-            R.drawable.theme_special_aiko,
-            resolveSpecialArtworkResId(AppTheme.SPECIAL_AIKO, R.drawable.theme_special_aiko, tabletState.isShortAndNarrow)
-        )
+    fun `glass cards are translucent enough to show the artwork but readable`() {
+        assertTrue(specialPaletteFor(AppTheme.SPECIAL_AIKO)!!.card.alpha in 0.6f..0.85f)
+        assertTrue(specialPaletteFor(AppTheme.SPECIAL_WEB)!!.card.alpha in 0.6f..0.85f)
     }
 
     @Test
-    fun `flip cover artwork never applies to ichiro or normal themes`() {
-        assertEquals(
-            R.drawable.theme_special_web,
-            resolveSpecialArtworkResId(AppTheme.SPECIAL_WEB, R.drawable.theme_special_web, isFlipCoverScreen = true)
-        )
-        AppTheme.entries
-            .filter { it != AppTheme.SPECIAL_AIKO && it != AppTheme.SPECIAL_WEB }
-            .forEach { theme ->
-                assertNull(resolveSpecialArtworkResId(theme, null, isFlipCoverScreen = true))
-            }
+    fun `chat bubbles have no border for either artwork theme`() {
+        assertNull(specialBubbleBorder(isMine = true))
+        assertNull(specialBubbleBorder(isMine = false))
     }
 
     @Test
-    fun `aiko surface gating activates exclusively for SPECIAL_AIKO`() {
-        assertTrue(isAikoThemeActive(AppTheme.SPECIAL_AIKO))
-        AppTheme.entries
-            .filter { it != AppTheme.SPECIAL_AIKO }
-            .forEach { theme ->
-                assertFalse("${theme.name} must not activate Aiko surfaces", isAikoThemeActive(theme))
-            }
+    fun `tilt is limited to one unit at the maximum angle`() {
+        assertEquals(1.0, normalizeTilt(MAX_TILT_RAD).toDouble(), 0.0001)
+        assertEquals(-1.0, normalizeTilt(-10f).toDouble(), 0.0001)
     }
 }

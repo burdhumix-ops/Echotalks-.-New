@@ -68,10 +68,10 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseMagenta
 import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseTurquoise
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
-import co.znxdnd.echotalk.ui.theme.SpecialAikoCoverBackdrop
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.getCountryFlag
 import co.znxdnd.echotalk.utils.getGenderIcon
@@ -107,6 +107,10 @@ fun ProfileScreen(
     val isUserAdminOrOwner = isRoleGatewayUnlocked && (currentUser.role == "owner" || currentUser.role == "admin")
 
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val expCoordinator = remember(context) {
+        co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(context)
+    }
+    val savedMoments by expCoordinator.personalMomentsManager.savedMoments.collectAsState()
 
     LazyColumn(
         modifier = Modifier
@@ -115,7 +119,7 @@ fun ProfileScreen(
         contentPadding = PaddingValues(top = 6.dp, bottom = floatingBottomClearance + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        item(key = "profile_screen_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -189,17 +193,12 @@ fun ProfileScreen(
                     .clip(RoundedCornerShape(26.dp)),
                 shape = RoundedCornerShape(26.dp),
                 color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = specialBorderOrNull(
+                    if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ),
                 tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 3.dp
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    SpecialAikoCoverBackdrop(
-                        veilTop = Color(0xD4FBF4F6),
-                        veilBottom = Color(0xC0F3E4EC),
-                        imageAlpha = 0.90f,
-                        shiftX = 10.dp,
-                        shiftY = 7.dp
-                    )
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -216,7 +215,10 @@ fun ProfileScreen(
                         ) {
                             if (currentUser.avatarUrl.isNotBlank()) {
                                 AsyncImage(
-                                    model = currentUser.avatarUrl,
+                                    model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                                        data = currentUser.avatarUrl,
+                                        width = 64.dp
+                                    ),
                                     contentDescription = currentUser.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(CircleShape)
@@ -526,11 +528,7 @@ fun ProfileScreen(
         }
 
         // 1D. Saved Moments & Reflections
-        item(key = "profile_saved_moments_card") {
-            val expCoordinator = remember(context) {
-                co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(context)
-            }
-            val savedMoments by expCoordinator.personalMomentsManager.savedMoments.collectAsState()
+        item(key = "profile_saved_moments_card", contentType = "saved_moments") {
             var showAddNoteDialog by remember { mutableStateOf(false) }
             var noteDraftTitle by remember { mutableStateOf("") }
             var noteDraftBody by remember { mutableStateOf("") }
@@ -760,13 +758,15 @@ fun ProfileScreen(
                             val swatchColors = when (t) {
                                 AppTheme.AURORA_PULSE -> listOf(AuroraPulseTurquoise, AuroraPulseCyan, AuroraPulseElectricBlue, AuroraPulseViolet, AuroraPulseMagenta)
                                 AppTheme.AURORA_BLOOM -> listOf(Color(0xFF7BE4D5), Color(0xFF7FA3FF), Color(0xFFF39CC3))
-                                AppTheme.PINK_BLUSH -> listOf(Color(0xFFFF80AB), Color(0xFFFFD1DC), Color(0xFFC084FC))
+                                AppTheme.MINT_GLOW -> listOf(co.znxdnd.echotalk.ui.theme.MintGlowPrimary, co.znxdnd.echotalk.ui.theme.MintGlowBg, co.znxdnd.echotalk.ui.theme.MintGlowCard)
+                                AppTheme.MINT_GLOW_LIVE -> listOf(co.znxdnd.echotalk.ui.theme.MintGlowSmokeBright, co.znxdnd.echotalk.ui.theme.MintGlowSmokeMist, co.znxdnd.echotalk.ui.theme.MintGlowBg)
+                                AppTheme.PINK_BLUSH -> listOf(co.znxdnd.echotalk.ui.theme.PinkBlushPrimary, co.znxdnd.echotalk.ui.theme.PinkBlushSoftRose, co.znxdnd.echotalk.ui.theme.PinkBlushBg)
                                 AppTheme.CLASSIC -> listOf(Color(0xFF2563EB), Color(0xFF60A5FA), Color(0xFFF1F5F9))
-                                AppTheme.IOS_GLASS -> listOf(Color(0xFF0A84FF), Color(0xFF1E293B), Color(0xFF38BDF8))
-                                AppTheme.WARM_SAND -> listOf(Color(0xFFD97706), Color(0xFFF59E0B), Color(0xFFFEF3C7))
-                                AppTheme.MIDNIGHT_EMERALD -> listOf(Color(0xFF10B981), Color(0xFF064E3B), Color(0xFF34D399))
-                                AppTheme.OBSIDIAN -> listOf(Color(0xFF8B5CF6), Color(0xFF1E1B4B), Color(0xFFA78BFA))
-                                AppTheme.VELVET_ROSE_GOLD -> listOf(Color(0xFFE8A5C8), Color(0xFF4C1D95), Color(0xFFFBBF24))
+                                AppTheme.IOS_GLASS -> listOf(co.znxdnd.echotalk.ui.theme.IosGlassAccent, co.znxdnd.echotalk.ui.theme.IosGlassBg, co.znxdnd.echotalk.ui.theme.IosGlassSurface)
+                                AppTheme.WARM_SAND -> listOf(co.znxdnd.echotalk.ui.theme.WarmSandAccent, co.znxdnd.echotalk.ui.theme.WarmSandBg, co.znxdnd.echotalk.ui.theme.WarmSandSurface)
+                                AppTheme.MIDNIGHT_EMERALD -> listOf(co.znxdnd.echotalk.ui.theme.EmeraldAccent, co.znxdnd.echotalk.ui.theme.EmeraldBg, co.znxdnd.echotalk.ui.theme.EmeraldCard)
+                                AppTheme.OBSIDIAN -> listOf(co.znxdnd.echotalk.ui.theme.ObsidianAccent, co.znxdnd.echotalk.ui.theme.ObsidianBg, co.znxdnd.echotalk.ui.theme.ObsidianCard)
+                                AppTheme.VELVET_ROSE_GOLD -> listOf(co.znxdnd.echotalk.ui.theme.VelvetRoseGoldPrimary, co.znxdnd.echotalk.ui.theme.VelvetMidnightSlateBg, co.znxdnd.echotalk.ui.theme.VelvetGoldAccent)
                                 AppTheme.MIDNIGHT_SLATE -> listOf(Color(0xFF38BDF8), Color(0xFF0F172A), Color(0xFF818CF8))
                                 AppTheme.SPECIAL_AIKO -> listOf(Color(0xFFD9607F), Color(0xFFF4A7BC), Color(0xFF8E8CC9))
                                 AppTheme.SPECIAL_WEB -> listOf(Color(0xFFC9A7EB), Color(0xFF0E0814), Color(0xFFE88AC0))
@@ -778,18 +778,9 @@ fun ProfileScreen(
                                     .clickable { repository.setTheme(t) },
                                 shape = RoundedCornerShape(14.dp),
                                 color = animatedBg,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, animatedBorder)
+                                border = specialBorderOrNull(androidx.compose.foundation.BorderStroke(1.dp, animatedBorder))
                             ) {
                                 Box(modifier = Modifier.fillMaxWidth()) {
-                                    if (t == AppTheme.SPECIAL_AIKO && isSelected) {
-                                        SpecialAikoCoverBackdrop(
-                                            veilTop = Color(0xCCFBF4F6),
-                                            veilBottom = Color(0xB8F3E4EC),
-                                            imageAlpha = 0.88f,
-                                            shiftX = 8.dp,
-                                            shiftY = 5.dp
-                                        )
-                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -984,7 +975,11 @@ fun ProfileScreen(
                     ) {
                         if (verificationPhotoDraft.isNotBlank()) {
                             AsyncImage(
-                                model = verificationPhotoDraft,
+                                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
+                                    data = verificationPhotoDraft,
+                                    width = 320.dp,
+                                    height = 180.dp
+                                ),
                                 contentDescription = "Verification Preview",
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop

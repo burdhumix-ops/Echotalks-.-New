@@ -301,7 +301,10 @@ private fun StoryAvatarCircle(
     )
     if (avatarUrl.isNotBlank()) {
         AsyncImage(
-            model = avatarUrl,
+            model = rememberBoundedImageRequest(
+                data = avatarUrl,
+                width = 64.dp
+            ),
             contentDescription = "$name story avatar",
             contentScale = ContentScale.Crop,
             modifier = modifier.clip(CircleShape)
