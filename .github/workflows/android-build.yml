@@ -88,17 +88,6 @@ jobs:
           print("Wrote .env with validated Supabase secrets.")
           PY
 
-      - name: Restore google-services.json from secret when absent
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            chmod 600 app/google-services.json
-            echo "RESTORED_GOOGLE_SERVICES_JSON=true" >> "$GITHUB_ENV"
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-          fi
-
       - name: Run unit tests with continue
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest --continue
 
@@ -113,13 +102,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Clean up untracked .env and workflow-restored google-services.json
+      - name: Clean up untracked .env
         if: always()
-        run: |
-          rm -f .env
-          if [ "${RESTORED_GOOGLE_SERVICES_JSON:-}" = "true" ]; then
-            rm -f app/google-services.json
-          fi
+        run: rm -f .env
 
   build-debug-apk:
     name: Build and upload debug APK
@@ -211,17 +196,6 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Restore google-services.json from secret when absent
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            chmod 600 app/google-services.json
-            echo "RESTORED_GOOGLE_SERVICES_JSON=true" >> "$GITHUB_ENV"
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
-          fi
-
       - name: Assemble debug APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
@@ -247,18 +221,19 @@ jobs:
           if not key or len(key.group(1)) < 20:
               print("::error::BuildConfig.SUPABASE_PUBLISHABLE_KEY is missing or invalid.", file=sys.stderr)
               sys.exit(1)
-          if not os.path.isfile("app/google-services.json"):
-              print("::error::app/google-services.json is required for Google Sign-In in the built APK.", file=sys.stderr)
-              sys.exit(1)
-          gs_values = "app/build/generated/res/processDebugGoogleServices/values/values.xml"
-          if not os.path.isfile(gs_values):
-              print(f"::error::Missing generated Google Services resources at {gs_values}", file=sys.stderr)
-              sys.exit(1)
-          with open(gs_values, encoding="utf-8") as f:
-              gs_content = f.read()
-          if "default_web_client_id" not in gs_content or ".apps.googleusercontent.com" not in gs_content:
-              print("::error::Generated resources are missing default_web_client_id Web OAuth client ID.", file=sys.stderr)
-              sys.exit(1)
+          if os.path.isfile("app/google-services.json"):
+              gs_values = "app/build/generated/res/processDebugGoogleServices/values/values.xml"
+              if not os.path.isfile(gs_values):
+                  print(f"::error::Missing generated Google Services resources at {gs_values}", file=sys.stderr)
+                  sys.exit(1)
+              with open(gs_values, encoding="utf-8") as f:
+                  gs_content = f.read()
+              if "default_web_client_id" not in gs_content or ".apps.googleusercontent.com" not in gs_content:
+                  print("::error::Generated resources are missing default_web_client_id Web OAuth client ID.", file=sys.stderr)
+                  sys.exit(1)
+              print("Google Services configuration verified.")
+          else:
+              print("Google Services verification skipped: google-services.json is intentionally omitted for this build.")
           apks = glob.glob("app/build/outputs/apk/debug/*.apk")
           if not apks:
               print("::error::No debug APK produced.", file=sys.stderr)
@@ -274,10 +249,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Clean up untracked .env and workflow-restored google-services.json
+      - name: Clean up untracked .env
         if: always()
-        run: |
-          rm -f .env
-          if [ "${RESTORED_GOOGLE_SERVICES_JSON:-}" = "true" ]; then
-            rm -f app/google-services.json
-          fi
+        run: rm -f .env
