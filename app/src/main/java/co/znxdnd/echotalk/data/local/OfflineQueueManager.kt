@@ -62,7 +62,9 @@ data class QueuedMessageMetadata(
     val forwardedFrom: String? = null,
     val replyToId: String? = null,
     val replyToSender: String? = null,
-    val replyToText: String? = null
+    val replyToText: String? = null,
+    val safetyCaseId: String? = null,
+    val safetyBlurred: Boolean = false
 )
 
 /**
@@ -90,6 +92,7 @@ class OfflineQueueManager private constructor(
         const val TASK_ROOM_MESSAGE = "ROOM_MESSAGE"
         const val TASK_PROFILE_UPSERT = "PROFILE_UPSERT"
         const val TASK_PREFERENCES_SYNC = "PREFERENCES_SYNC"
+        const val TASK_FRIENDSHIP_RESPONSE = "FRIENDSHIP_RESPONSE"
 
         @Volatile
         private var instance: OfflineQueueManager? = null
@@ -146,7 +149,9 @@ class OfflineQueueManager private constructor(
                 forwardedFrom = message.forwardedFrom,
                 replyToId = message.replyToId,
                 replyToSender = message.replyToSender,
-                replyToText = message.replyToText
+                replyToText = message.replyToText,
+                safetyCaseId = message.safetyCaseId,
+                safetyBlurred = message.safetyBlurred
             )
             return runCatching {
                 SupabaseClientProvider.json.encodeToString(QueuedMessageMetadata.serializer(), payload)
@@ -363,6 +368,9 @@ class OfflineQueueManager private constructor(
             senderName = senderName,
             text = message.text,
             timestamp = nowProvider(),
+            isViewOnce = message.isViewOnce,
+            isDoodle = message.isDoodle,
+            mediaUrl = message.mediaUrl,
             isAudio = message.isAudio,
             audioDuration = message.audioDuration,
             payloadJson = encodeMessageMetadata(message),
@@ -426,6 +434,49 @@ class OfflineQueueManager private constructor(
         }
     }
 
+    suspend fun enqueueFriendshipResponse(
+        partnerId: String,
+        accept: Boolean,
+        ownerAccountId: String? = null
+    ): PendingQueueEntity {
+        val resolvedOwner = (ownerAccountId ?: resolveActiveOwnerId())
+            ?.takeIf { isValidAccountOwner(it) }
+            ?: throw IllegalStateException("Cannot enqueue offline friendship response without an authenticated account owner.")
+
+        val taskId = "offline-friendship-${resolvedOwner}-$partnerId"
+        val entity = PendingQueueEntity(
+            id = taskId,
+            ownerAccountId = resolvedOwner,
+            idempotencyKey = taskId,
+            taskType = TASK_FRIENDSHIP_RESPONSE,
+            recipientId = partnerId,
+            senderName = "",
+            text = if (accept) "accepted" else "declined",
+            timestamp = nowProvider(),
+            retryCount = 0,
+            nextRetryAtMs = 0L,
+            lastError = null,
+            claimToken = null,
+            claimedAtMs = 0L,
+            status = PendingQueueEntity.STATUS_PENDING
+        )
+        dao.upsertNonProcessingTask(entity)
+        if (!isTestHarness && _isConnected.value && SupabaseConfig.isConfigured && !ResilienceGuardian.isSchemaCircuitOpen()) {
+            scope.launch { flushQueue() }
+        }
+        return entity
+    }
+
+    suspend fun getPendingFriendshipResponses(ownerAccountId: String): Map<String, Boolean> {
+        return try {
+            dao.getPendingForOwnerList(ownerAccountId)
+                .filter { it.taskType == TASK_FRIENDSHIP_RESPONSE }
+                .associate { it.recipientId to (it.text == "accepted") }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
     internal fun buildDraftMessage(task: PendingQueueEntity): ChatMessage {
         val meta = decodeMessageMetadata(task.payloadJson)
         val challenge = if (meta != null && meta.isChallenge && !meta.challengeGameId.isNullOrBlank()) {
@@ -466,8 +517,11 @@ class OfflineQueueManager private constructor(
             replyToId = meta?.replyToId,
             replyToSender = meta?.replyToSender,
             replyToText = meta?.replyToText,
+            safetyCaseId = meta?.safetyCaseId,
+            safetyBlurred = meta?.safetyBlurred ?: false,
             isMusic = decodedMusic != null,
-            musicTrack = decodedMusic
+            musicTrack = decodedMusic,
+            clientMsgId = task.idempotencyKey.ifBlank { task.id }
         )
     }
 
@@ -575,6 +629,19 @@ class OfflineQueueManager private constructor(
                                 }
                             }
 
+                            TASK_FRIENDSHIP_RESPONSE -> {
+                                if (testDispatcher != null) {
+                                    testDispatcher.invoke(task).getOrElse { err -> throw err }
+                                } else {
+                                    SupabaseSocialRepository.getInstance()
+                                        .respondToFriendship(task.recipientId, task.text == "accepted")
+                                        .getOrElse { err -> throw err }
+                                }
+                                if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
+                                    dispatchedCount++
+                                }
+                            }
+
                             TASK_ROOM_MESSAGE -> {
                                 val draftMessage = buildDraftMessage(task)
                                 val deliveredMessage = when {
@@ -592,6 +659,8 @@ class OfflineQueueManager private constructor(
                                             text = draftMessage.text,
                                             isAudio = draftMessage.isAudio,
                                             duration = draftMessage.audioDuration,
+                                            isDoodle = draftMessage.isDoodle,
+                                            mediaUrl = draftMessage.mediaUrl,
                                             replyToId = draftMessage.replyToId,
                                             replyToSender = draftMessage.replyToSender,
                                             replyToText = draftMessage.replyToText

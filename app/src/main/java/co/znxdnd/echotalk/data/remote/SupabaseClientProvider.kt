@@ -1,5 +1,6 @@
 package co.znxdnd.echotalk.data.remote
 
+import android.content.Context
 import android.util.Log
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -11,6 +12,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.github.jan.supabase.storage.Storage
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
 import kotlinx.serialization.json.Json
 
@@ -42,6 +44,16 @@ object SupabaseClientProvider {
     var lastInitError: String? = null
         private set
 
+    @Volatile
+    var httpEngineFactoryForTesting: (() -> HttpClientEngine)? = null
+
+    @Volatile
+    var appContext: Context? = null
+
+    fun initContext(context: Context) {
+        appContext = context.applicationContext
+    }
+
     internal fun buildClient(
         url: String,
         key: String,
@@ -52,7 +64,7 @@ object SupabaseClientProvider {
             supabaseKey = key
         ) {
             defaultSerializer = KotlinXSerializer(json)
-            httpEngine = CIO.create()
+            httpEngine = httpEngineFactoryForTesting?.invoke() ?: CIO.create()
             install(Auth) {
                 if (useInMemoryAuthStorage) {
                     sessionManager = MemorySessionManager()
@@ -67,7 +79,7 @@ object SupabaseClientProvider {
     }
 
     fun getClientOrNull(): SupabaseClient? {
-        if (!SupabaseConfig.isConfigured) {
+        if (!SupabaseConfig.isConfigured && httpEngineFactoryForTesting == null) {
             return null
         }
         val url = SupabaseConfig.url
@@ -112,12 +124,15 @@ object SupabaseClientProvider {
             ?: throw IllegalStateException("Supabase is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in AI Studio Secrets or .env.")
     }
 
-    fun resetForTesting() {
+    fun resetForTesting(clearPersistedSession: Boolean = true) {
         synchronized(this) {
             cachedClient = null
             cachedUrl = ""
             cachedKey = ""
             lastInitError = null
+            if (clearPersistedSession) {
+                httpEngineFactoryForTesting = null
+            }
         }
     }
 }

@@ -17,10 +17,35 @@ import co.znxdnd.echotalk.utils.PerformanceManager
  */
 class EchoTalkApplication : Application(), ImageLoaderFactory {
 
+    companion object {
+        private var resumedActivityRef: java.lang.ref.WeakReference<android.app.Activity>? = null
+        val currentActivity: android.app.Activity? get() = resumedActivityRef?.get()
+    }
+
     override fun onCreate() {
         super.onCreate()
         co.znxdnd.echotalk.utils.ResilienceGuardian.installCrashShield(this)
         PerformanceManager.getInstance(this)
+
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) {
+                resumedActivityRef = java.lang.ref.WeakReference(activity)
+                co.znxdnd.echotalk.data.stories.StoryUploader.onActivityResumed()
+            }
+            override fun onActivityPaused(activity: android.app.Activity) {
+                if (resumedActivityRef?.get() === activity) {
+                    resumedActivityRef = null
+                }
+            }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
+
+        co.znxdnd.echotalk.data.stories.StoryUploader.init(this)
+        co.znxdnd.echotalk.data.verification.SelfieFiles.cleanupExpiredFiles(this)
     }
 
     override fun newImageLoader(): ImageLoader {

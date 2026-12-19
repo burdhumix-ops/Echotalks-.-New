@@ -52,6 +52,10 @@ fun PasscodeDialog(
     isCurrentlyUnlocked: Boolean = false,
     serverRole: String = "member"
 ) {
+    if (!co.znxdnd.echotalk.BuildConfig.DEBUG) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
     val view = LocalView.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()

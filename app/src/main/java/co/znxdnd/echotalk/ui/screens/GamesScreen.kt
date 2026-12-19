@@ -88,6 +88,7 @@ import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.PawnPromotionDialog
 import co.znxdnd.echotalk.ui.components.TournamentChessBoard
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
+import co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseElectricBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
@@ -206,22 +207,35 @@ fun GamesScreen(
                 .echoScreenBackground()
                 .padding(bottom = floatingBottomClearance)
         ) {
+            val adaptiveLayout = LocalAdaptiveLayout.current
+            val isShort = adaptiveLayout.isShortAndNarrow
             // Slim borderless top bar
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(
+                            horizontal = if (isShort) 4.dp else 8.dp,
+                            vertical = if (isShort) 2.dp else 4.dp
+                        ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { activeGame = null }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Hub", tint = MaterialTheme.colorScheme.onSurface)
+                    IconButton(
+                        onClick = { activeGame = null },
+                        modifier = Modifier.size(if (isShort) 30.dp else 38.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Hub",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(if (isShort) 18.dp else 24.dp)
+                        )
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isShort) 4.dp else 8.dp)
                     ) {
                         Text(
                             text = when (activeGame) {
@@ -229,7 +243,7 @@ fun GamesScreen(
                                 "mafia" -> "Mafia Roundtable"
                                 else -> "Arcade Match"
                             },
-                            fontSize = 15.sp,
+                            fontSize = if (isShort) 13.sp else 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )

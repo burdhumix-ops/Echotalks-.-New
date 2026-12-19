@@ -1,0 +1,281 @@
+ECHOTALKS: RELEASE GATE, BLUE TICK VERIFICATION, NO AUTOMATIC VERIFICATION, AND NOTIFICATION CENTER. Package co.znxdnd.echotalk.
+Complete in one pass. The steps below are the fixed plan: follow them in order, do not skip, reorder or add steps, and do not add features beyond the ones named. Do not change the server or the database (they are ready). Do not stop to ask questions. If something cannot be found by its exact name, search for the same element by its unique text, continue, and record it in the final report.
+
+ALLOWED FILES
+- app/src/main/java/co/znxdnd/echotalk/** — only the files a step names, or an existing file where a search finds the exact text a step describes.
+- app/src/test/java/co/znxdnd/echotalk/** — new test files only, plus an existing test only where it uses a test identity that step 1 removes.
+- app/build.gradle.kts, gradle/libs.versions.toml, app/proguard-rules.pro.
+- app/src/main/AndroidManifest.xml — the camera permission and the notification permission only.
+- docs/delete-account.html — a new file at the repository root.
+No other file may change.
+
+RULES
+1. Keep every existing feature that no step names.
+2. Never print or log a token, a key, a picture address, an email address, the text of a message, or a person's name.
+3. The only new dependencies are the four CameraX libraries in step 6. Do not add any other dependency.
+4. Every test file must pass before the pass ends. Report exact counts.
+5. The server is ready. Use the names below exactly. Never change the server.
+6. The blue tick is the only verification mark in the app.
+7. No notification may be sent to keep someone engaged. There are no reminders to open the app, no inactivity messages and no promotions.
+
+SERVER NAMES YOU MAY USE
+Verification:
+- profiles.is_verified (boolean), profiles.verified_at (time), profiles.verification_status ('none', 'pending', 'verified' or 'rejected').
+- The private bucket verification-selfies (images only, at most 1,000,000 bytes, jpeg or webp).
+- verification_status() returns state, is_verified, verified_at, reason and last_decided_at.
+- verification_submit(p_selfie_path) returns the request id. The path must start with the signed-in person's user id and a slash. One pending request at a time. After a rejection, 24 hours must pass. At most three requests in 7 days.
+- verification_queue() (reviewers only) returns request_id, user_id, display_name, selfie_path, submitted_at and expires_at for pending requests.
+- verification_decide(p_request, p_approve, p_reason) (reviewers only). A rejection needs a reason of up to 300 characters.
+- verification_expire_old() (reviewers only). Marks pending requests past their expiry as expired.
+- verification_pending_deletions() (reviewers only) returns request_id and selfie_path for decided or expired requests whose picture is not yet deleted.
+- verification_mark_selfie_deleted(p_request) (reviewers only). Works only for requests that are no longer pending.
+- vault_current_reviewer_role() returns the reviewer role, or null for everyone else.
+
+Notifications (signed-in person only):
+- notifications_list(p_limit, p_before) returns notification rows, newest first, excluding archived ones. Columns: id, recipient_id, category, actor_id, actor_name, target_type, target_id, group_key, unread_count, priority, created_at, updated_at, read_at, archived_at.
+- notifications_unread_total() returns the total of unread items, counting grouped items.
+- notifications_mark_read(p_id), notifications_mark_all_read(p_category) (a null category means all), notifications_archive(p_id).
+- notification_preferences_get() returns the person's preference row (it is created if missing). Columns: categories (an object of booleans), quiet_enabled, quiet_start and quiet_end (minutes after midnight, 0 to 1439), previews_enabled, sound_profile ('soft', 'classic' or 'silent'), vibration_profile ('off', 'short' or 'long'), mute_until, digest_enabled, digest_time (minutes), updated_at.
+- notification_preferences_save(p_categories, p_quiet_enabled, p_quiet_start, p_quiet_end, p_previews, p_sound, p_vibration, p_digest, p_digest_time) returns the saved row.
+- notification_mute_for(p_minutes). 0 turns focus mode off. Otherwise up to 10080 minutes. Returns the time focus mode ends.
+- Category keys: message, message_request, call, friend, verification, forum, letter, community, system.
+- Target types: conversation, call, friend, verification, forum_topic, letter_thread, event, system.
+- The server creates notifications from these events: direct messages (message, or message_request when the sender is not a friend, grouped per conversation), incoming and missed calls (call), friend requests and acceptances (friend), verification results (verification), replies on followed forum topics (forum, grouped per topic), letters (letter, grouped per thread) and community events (community). A notification never stores message text.
+- The existing push preferences in user_preferences (notify_direct_messages, notify_message_requests, notify_connection_requests, notify_incoming_calls, notify_missed_calls) still control push. The existing push function is unchanged.
+
+WHAT PUSH DOES AND DOES NOT DO IN THIS PASS
+- Push, when the app is closed, keeps working for messages, message requests, friend requests and calls through the existing push function, exactly as now.
+- Verification results, letters, forum replies and community events appear in the notification center and as an in-app banner while the app is open. They are not pushed while the app is closed in this pass. Do not add a push call for them. Say this in the final report.
+
+STEP 1: REMOVE TEST IDENTITIES FROM RELEASE CODE
+1a. Search app/src/main for: zavier, testuser, u-zavier, DemoFixtures, and any hard-coded email address.
+1b. For each match: if a release user could reach it as a real account or a test value, remove it. Demo data may stay only when BuildConfig.DEBUG is true, and its use must be gated. Keep the file DemoFixtures.kt and gate its use. Do not delete it.
+1c. If a test uses a test identity, change that test to a neutral value. Never delete a test to make the build pass.
+
+STEP 2: DEBUG-ONLY GATES
+2a. TopBar.kt: handleLogoTap returns early when BuildConfig.DEBUG is false.
+2b. MainActivity.kt: every onTriggerBackdoor lambda checks BuildConfig.DEBUG before it opens the passcode dialog.
+2c. Search for any other way to open the passcode dialog, or any preview mode that shows staff-only screens. Gate each one with BuildConfig.DEBUG.
+
+STEP 3: REPORT AND BLOCK (the Google Play rule for content people can see)
+3a. For each surface below, find the report control and the block control, and record the file and the button label: profiles, direct messages, voice rooms, stories and the story viewer, forum topics and replies, letters, and community posts.
+3b. If a surface does not exist in this copy of the app, record "Not built" for it. Do not build it in this pass.
+3c. If a surface exists but has no report control or no block control, add the control using the existing function for that surface: the forum report sheet, the letter report sheet, the story viewer report, or the existing report sheet for profiles and direct messages. Do not build a second report system.
+3d. Every report must offer exactly these nine reasons: Harassment, Hate speech, Threats or violence, Sexual content, Graphic violence, Self-harm, Scam or impersonation, Spam or abuse, Child sexual abuse material. Do not add "Something else".
+
+STEP 4: ACCOUNT DELETION (in the app and on the web)
+4a. Find the delete-account control in Settings and its call to the delete-account function. Record the file and the exact button label.
+4b. Create docs/delete-account.html at the repository root. It is a short page with only true text:
+- the title "Delete your EchoTalks account";
+- the steps to delete the account in the app, using the exact label from step 4a;
+- one sentence saying that a person who cannot open the app can ask for deletion by writing to the support address shown on the store listing.
+Do not write an email address into the page. If the sentence would need one, leave it out and record that the email route is missing.
+4c. In PrivacySafetyScreen.kt, keep ACCOUNT_DELETION_WEB_URL as an empty string. Do not guess a web address. The release stays blocked until the page is published and its full https address is set. Record this as a release blocker.
+
+STEP 5: AGE GATE
+5a. Find where the app asks for age or date of birth: onboarding, profile setup or sign-up.
+5b. Confirm that a person under 18 cannot finish sign-up. Record the file and the line.
+5c. The server already refuses ages below 18 and above 120. If the app's gate exists only in a screen, record that the server is the backstop.
+
+STEP 6: CAMERA, NOTIFICATION PERMISSION AND DEPENDENCIES
+6a. In gradle/libs.versions.toml, add under [versions] camerax = "1.4.2", and under [libraries] add androidx-camera-core, androidx-camera-camera2, androidx-camera-lifecycle and androidx-camera-view. All four use group androidx.camera and version.ref camerax. Skip any that already exist.
+6b. In app/build.gradle.kts, add those four libraries to dependencies. Skip any already there.
+6c. In AndroidManifest.xml, add <uses-permission android:name="android.permission.CAMERA" /> if it is missing. Add <uses-permission android:name="android.permission.POST_NOTIFICATIONS" /> if it is missing.
+
+STEP 7: BLUE TICK VERIFICATION
+7a. Privacy text. Use this exact wording on the first screen of the flow, and do not change it:
+"We'll verify your picture. You'll be notified shortly.
+Your picture isn't shown on your profile or posted anywhere, and it's deleted after verification, whether it's approved or not."
+7b. CREATE app/src/main/java/co/znxdnd/echotalk/ui/screens/verification/BlueTickVerificationScreen.kt
+- Shows the text from step 7a. Under it, three short lines: "Take a picture with the camera", "We check that it is you", "The picture is deleted".
+- A "Start" button. It asks for camera permission. If the permission is refused, show the reason and a button that opens the app's settings. Never offer a gallery, a file picker or a share sheet in this flow.
+- If the phone has no front camera, show: "This phone has no front camera. Verification needs one."
+- The status line comes from verification_status():
+  - state "none": "Not verified yet";
+  - state "pending": "Your picture is being checked. You'll be notified shortly.";
+  - state "verified": "Verified on <date>";
+  - state "rejected": "Not approved: <reason>", then "You can try again 24 hours after the last attempt."
+- Any other or missing value shows "Not verified yet".
+7c. CREATE app/src/main/java/co/znxdnd/echotalk/ui/screens/verification/SelfieCameraScreen.kt
+- A live preview built with CameraX, inside the app. The front camera is the default. A switch button (48 dp) changes the camera when the phone has a second one.
+- An oval guide over the preview, with the line "Look at the camera. Keep your face inside the oval."
+- A "Take picture" button (56 dp). After the capture, show the picture with two buttons only: "Use this picture" and "Take again".
+- When the screen closes for any reason, delete the captured file from the cache folder.
+7d. CREATE app/src/main/java/co/znxdnd/echotalk/data/verification/SelfieFiles.kt
+- Crop the picture to a centred square, resize it to 720 px on each side, and encode WebP at quality 85. Re-encoding removes every EXIF tag, including location.
+- The result must be at most 1,000,000 bytes. If it is larger, lower the quality in steps of 10 until it fits, down to 40. If it still does not fit, return the message "Couldn't prepare this picture. Try again."
+- Write files only to the app's private cache folder, inside a folder named verification.
+- After a successful upload, after a cancel, and when the app starts, delete the files in that folder older than one hour.
+7e. CREATE app/src/main/java/co/znxdnd/echotalk/data/verification/VerificationRepository.kt
+- submit(file): build the path "<signed-in user id>/<random uuid>.webp". Upload to verification-selfies with content type image/webp and upsert off. Then call verification_submit with that path. If the upload succeeds and verification_submit fails, delete the uploaded file. If that delete fails, try once more after five seconds, and show a message.
+- status(): calls verification_status().
+- Reviewer functions: queue(), decide(requestId, approve, reason), expireOld(), pendingDeletions(), markSelfieDeleted(requestId), and signedUrl(path), which creates a link that lasts 60 seconds.
+- Never throw to the screen. Show the server's messages; they are already plain English.
+7f. CREATE app/src/main/java/co/znxdnd/echotalk/ui/screens/verification/VerificationReviewScreen.kt
+- The entry point appears only when vault_current_reviewer_role() returns a value that is not null. The server checks the same rule for every call.
+- Set FLAG_SECURE on the window while this screen is open, so screenshots are blocked.
+- On open: call expireOld(). Then, for each item from pendingDeletions(), delete the file from verification-selfies and call markSelfieDeleted. Show how many were deleted. If a delete fails, keep the item and show "The picture could not be deleted. Try again."
+- The queue lists pending requests. Opening one shows the picture through signedUrl. The picture is shown on screen only. It is never saved, shared, copied or logged.
+- "Approve" calls decide(requestId, true, null). "Not approved" opens a field for a reason (required, up to 300 characters) and calls decide(requestId, false, reason).
+- After a decision succeeds, delete the file from the bucket, then call markSelfieDeleted(requestId). If the file delete fails, keep the decided item on this screen with a "Try delete again" button. Remove it from the screen only after the file is gone and markSelfieDeleted succeeds.
+7g. Entry points
+- Add "Get the blue tick" to Settings, under the account section. It opens BlueTickVerificationScreen.
+- Add the review entry to the existing safety area only, and only when vault_current_reviewer_role() is not null.
+7h. Profile badge
+- The blue tick badge (BlueTickBadge) appears only when the profile's is_verified value is true. Find every place that shows it, and make sure each one reads is_verified.
+- No profile shows a selfie or a verification picture.
+
+STEP 8: NO AUTOMATIC VERIFICATION (this step overrides everything else in this pass)
+8a. Search app/src/main for these words: ipVerified, isVerified, is_verified, verified, verifiedAt, verified_at, verificationStatus, verification_status, BlueTick, blue tick.
+8b. Only two places may SET a verified value: the result of verification_status() in VerificationRepository, and the result of verification_decide() shown in the review screen. Every other place may only READ the value.
+8c. Remove every hard-coded true, every default true, and every fallback that shows the blue tick when the value is missing. This includes ipVerified = true in SupabaseModels.kt, sample or demo profiles that set verified to true, and any test flag. A missing value means not verified.
+8d. The profile model's verified field must default to false. If it has no default, add false.
+8e. The blue tick must never come from an IP check, a country check, a sign-in, onboarding, a timer or a test flag. If an IP or country label exists, show it with its own text, never with the blue tick icon.
+8f. CREATE app/src/test/java/co/znxdnd/echotalk/NoAutoVerificationTest.kt with one test. It builds a new profile model with its default values and asserts that its verified value is false.
+
+STEP 9: NOTIFICATION CENTER
+
+9a. DESIGN BRIEF (follow it for every notification screen and card)
+- Calm, modern and a little playful. Cards are tonal surfaces: the surface colour from the current theme, slightly lifted. No borders. Corners of 20 dp. Inner padding of 16 dp.
+- Each category has its own icon in a small circle at the corner of the avatar: a chat bubble for messages; a person with a question mark for message requests; a phone for calls; two people for friends; a shield with a check for verification (a shield, never the blue tick); speech bubbles for forums; an envelope for letters; a calendar for community events; a megaphone for announcements.
+- High-priority items get a thin gradient strip on the left edge, from the theme's primary colour to its tertiary colour. Other items get no strip.
+- The unread count is a small pill. A new item arrives with a 180 ms fade and slide. Press uses the existing spring press. No looping animation anywhere.
+- Colours come only from MaterialTheme and the artwork theme helpers the app already has (specialCardTint, specialScreenBackground, specialPaletteFor). Do not hard-code colours. When the theme changes, these screens recompose with the new colours.
+- Every action has a 48 dp touch area and a clear label.
+
+9b. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationModels.kt
+- Enum NotificationCategory with a stored key and a label for each: message "Messages", message_request "Message requests", call "Calls", friend "Friends", verification "Verification", forum "Forums", letter "Letters", community "Communities", system "Announcements".
+- Serializable NotificationRow with @SerialName for every column, in the same style as SupabaseModels.kt.
+- Serializable NotificationPreferencesRow for the preference row.
+- Data class LocalCategorySettings with banner, sound and showOnLockScreen (all Boolean).
+
+9c. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationRules.kt (pure; no Android imports)
+- groupTitle(category, actorName, count): for messages, "New message from {name}" when count is 1, and "{count} messages from {name}" otherwise. For other categories, a fixed sentence: "{name} sent you a friend request", "You're now friends with {name}", "Verification approved", "Verification not approved", "New reply in a discussion you follow", "New letter from {name}", "New event in a community you joined", "Announcement". A blank name becomes "Someone".
+- relativeTime(nowMillis, thenMillis): "Just now" under one minute, "5 min ago" under an hour, "3 h ago" under a day, "Yesterday" for 24 to 47 hours, then a date such as "Mar 4", with the year added when it is a different year. Use java.util.Calendar and java.util.Locale only.
+- lockScreenText(category, previewsEnabled, title): when previews are off, return "New message" for messages, "Message request" for requests, "Incoming call" for calls, "Friend request" for friends, "Verification update" for verification, and "New activity" for the rest. When previews are on, return the title.
+- channelFor(category): message → echotalk_messages_channel; call → echotalk_calls_channel; verification → echotalk_verification_channel; friend, forum, letter and community → echotalk_social_channel; system → echotalk_system_channel.
+- pushTypeFor(category): message → "dm"; message_request → "msg_req"; friend → "conn_req"; call → "incoming_call"; the others return null.
+- preferenceKeysFor(category): message → notify_direct_messages; message_request → notify_message_requests; friend → notify_connection_requests; call → notify_incoming_calls and notify_missed_calls; the others return an empty list.
+- enum SoundKind { NONE, SOFT, CLASSIC, CALL }. soundFor(category, profile, quietNow, focusActive, localSoundOn):
+  - call returns CALL. Calls ring through quiet hours and focus mode.
+  - message, message_request and verification return SOFT or CLASSIC from the profile, or NONE when the profile is silent, quiet hours or focus are active, or the local sound setting is off.
+  - friend, forum, letter, community and system always return NONE.
+- vibrationFor(profile, quietNow, focusActive): off gives no pulses; short gives one pulse of 40 ms; long gives two pulses of 40 ms with a 120 ms gap. Quiet hours or focus give no pulses, except calls.
+- class BannerThrottle(globalGapMs = 30_000, perGroupGapMs = 120_000, maxPerHour = 6). allow(category, groupKey, nowMillis) returns false when a banner was shown less than 30 seconds ago, when the same group was shown less than 2 minutes ago, or when six banners were shown in the last hour. Calls are never limited. record(...) stores the time shown.
+- snoozed(conversationId, snoozeUntilMillis, nowMillis): true while the snooze is in the future.
+
+9d. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationChannels.kt
+- Create five channels once at app start: echotalk_messages_channel (default importance, the default message sound), echotalk_calls_channel (high importance, the same ringing sound the app already uses for calls), echotalk_verification_channel (default importance, no sound), echotalk_social_channel (low importance, no sound) and echotalk_system_channel (low importance, no sound).
+- The message and call channel IDs must stay exactly as they are, because the push function uses them. Never delete an existing channel.
+
+9e. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationLocalSettings.kt
+- SharedPreferences storage for: LocalCategorySettings for each category, with these defaults. Banner: on for message, message_request, call, friend and verification; off for the others. Sound: on for message, message_request, call and verification; off for the others. Show on lock screen: off for everything. Also the snoozed conversations (conversation id to snooze-until time), and the last date and count of the permission request.
+
+9f. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationRepository.kt
+- Suspend functions that return a Result and never throw to the screen: list(limit, before), unreadTotal(), markRead(id), markAllRead(category), archive(id), getPreferences(), savePreferences(...), muteFor(minutes), and syncPushPreferences(categories).
+- syncPushPreferences writes only the user_preferences keys listed by preferenceKeysFor, using the same update call the existing notification toggles use (search the repository for notify_direct_messages). A category with no push keys is not written.
+
+9g. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationRealtime.kt
+- Listen for INSERT and UPDATE events on notifications, where recipient_id equals the signed-in person's id. Use the realtime pattern the app already uses for direct messages (search for "realtime" or "channel"). If there is no such pattern, poll unreadTotal every 60 seconds, and only while the app is in the foreground. Use a lifecycle-aware coroutine that stops when the app stops.
+- Start after sign-in. Stop on sign-out.
+- On each event: wait 500 ms (debounce), then refresh the unread total and the list. For a new item whose category has the banner setting on, offer it to the banner host, which applies the throttle, quiet hours, focus mode and snoozes.
+- Realtime never creates a system notification. Push handles those, for the categories in step 9c only.
+
+9h. CREATE app/src/main/java/co/znxdnd/echotalk/data/notifications/NotificationPermission.kt
+- On Android 13 (API 33) and newer, notifications need POST_NOTIFICATIONS. Ask only after the person sends their first message, or when they open the notification center for the first time. Show a short explanation first.
+- Ask at most twice in total. After two refusals, never ask again. Show a calm card in the notification center with a button that opens the system notification settings.
+- Never block the app while the question is open.
+
+9i. CREATE app/src/main/java/co/znxdnd/echotalk/ui/screens/notifications/NotificationCenterScreen.kt
+- Top bar: back, the title "Notifications", the unread pill, a "Mark all read" action (48 dp), and a focus button (48 dp) that opens the focus sheet.
+- Filter chips: All, Messages, Calls, Requests, Verification, Activity. Activity covers forums, letters, communities and announcements.
+- The list is grouped under "Today", "Yesterday" and "Earlier". Each item is a NotificationCard.
+- Swipe left to archive, swipe right to mark read. Archiving shows an Undo snackbar using showUndo from ui/components/UndoSnackbar.kt.
+- Pull to refresh, or a refresh button (48 dp).
+- Empty state: "Nothing new right now. Messages, calls and updates will appear here." No button and no pressure.
+- Error state with a Retry button.
+- An item is marked read only when the person opens it. Showing it on screen does not mark it read.
+
+9j. CREATE app/src/main/java/co/znxdnd/echotalk/ui/components/notifications/NotificationCard.kt
+- One composable with a layout for each category:
+  - message: avatar, the title from groupTitle, and "Open to read". There is no message preview, because the server stores none. "Open" opens the conversation.
+  - message_request: avatar, "{name} wants to message you", with "Accept" and "Decline". They call the existing message-request functions (search near the message request code). If a function has a different name, use the existing screen's logic, and record it.
+  - call: avatar, "Missed voice call" or "Incoming video call" (use the status words the call code already uses), with "Call back" and "Dismiss". Call back uses the existing call start function.
+  - friend: avatar, "{name} sent you a friend request", with "Accept" and "Decline" (the existing friend functions). An acceptance shows "You're now friends", with "Say hello", which opens the conversation.
+  - verification: a shield icon, the title "Verification approved" or "Verification not approved", a reason line when it was rejected, and "View", which opens the blue tick status screen. It never shows a picture.
+  - forum: a speech bubble icon, "New reply in a discussion you follow", and "Open", which opens the topic by its target id.
+  - letter: an envelope icon, "New letter from {name}", and "Open", which opens the thread.
+  - community: a calendar icon, "New event in a community you joined", and "View".
+  - system: a megaphone icon, and the title from the server row, or "Announcement".
+- Unread items have a small dot and a bolder title. Each card shows its relative time from relativeTime.
+- TalkBack text for each card reads like "New message from Sara, 3 messages".
+
+9k. CREATE app/src/main/java/co/znxdnd/echotalk/ui/components/notifications/InAppBanner.kt
+- A slim banner at the top of the screen. It slides in over the current screen in 180 ms. It shows the avatar, the title and "Tap to open". Tapping it opens the target. Swiping it up dismisses it. It leaves by itself after four seconds.
+- It appears only when all of these are true: BannerThrottle allows it; the category's local banner setting is on; the person is not in focus mode or quiet hours (calls excepted); the conversation is not snoozed; and the person is not already looking at that conversation.
+- It never appears for forum, letter, community or system items.
+
+9l. CREATE app/src/main/java/co/znxdnd/echotalk/ui/screens/notifications/NotificationSettingsScreen.kt
+- Top section, a live preview card: a sample message card drawn with the current theme and the current settings. It updates as the settings change.
+- "Categories": one row per category, with its label, a short line of description, and a switch. Turning a switch saves notification_preferences_save and then syncPushPreferences. Each row expands to show the local settings: banner, sound and "Show on lock screen".
+- "Sound and vibration": a sound chooser (Soft, Classic, Silent) with a preview that plays through the app's existing sound manager; and a vibration chooser (Off, Short, Long) with a preview that uses the existing haptic manager.
+- "Previews": a switch for "Show message previews". The helper line reads: "When this is off, notifications only say that there is something new."
+- "Quiet hours": a switch, and start and end times with -30 min and +30 min buttons (the same pattern the preferences screen uses).
+- "Focus": chips for 1 hour, 8 hours, "Until tomorrow morning" and "Off". They call notification_mute_for. Calls still ring during focus.
+- "Daily summary": a switch and a time (the same stepper). When it is on, one local notification a day, at that time, summarises the unread counts, and only when there are unread items. Use WorkManager, which the project already has. Never schedule more than one a day.
+- "Snoozed conversations": the conversations snoozed on this device, each with a button to remove the snooze.
+- "Open system notification settings": a button that opens the app's notification settings page.
+
+9m. ENTRY POINTS
+- Bottom navigation: show the unread total as a small badge on the messages tab. Hide the badge when the total is zero.
+- Top bar: add a bell icon (48 dp) that opens the notification center, with the unread total as a small badge. Add it next to the existing buttons in TopBar.kt without removing any of them.
+- Settings: add a "Notifications" row in the account area that opens the settings screen.
+- MainActivity: create the channels once at start, start the realtime listener after sign-in and stop it on sign-out, and host the InAppBanner above the current screen.
+
+9n. NON-ANNOYING RULES (these are behaviour rules)
+- At most one banner every 30 seconds in total, and at most one banner per conversation every 2 minutes. At most six banners in any hour. Calls are never limited by these rules.
+- Sounds are only for messages, message requests, calls and verification results. Forum, letter, community and announcement items are silent.
+- Quiet hours and focus mode silence sounds, vibration and banners. Calls ring as usual. Items still appear in the notification center.
+- A snoozed conversation stops its banners and sounds for the chosen time. Its items still appear in the notification center.
+- The daily summary is off by default, and it never sends more than one a day.
+- No notification may remind someone to open the app, announce activity they did not ask for, or promote anything.
+
+9o. TESTS
+- Create app/src/test/java/co/znxdnd/echotalk/NotificationRulesTest.kt with these checks:
+  - groupTitle: a count of 1 gives "New message from Sara"; a count of 3 gives "3 messages from Sara"; a blank name gives "Someone".
+  - relativeTime: 30 seconds ago gives "Just now"; 5 minutes ago gives "5 min ago"; 3 hours ago gives "3 h ago"; 30 hours ago gives "Yesterday".
+  - lockScreenText: with previews off, a message gives "New message" and the name does not appear; with previews on, the title appears.
+  - channelFor: message gives echotalk_messages_channel; call gives echotalk_calls_channel; forum gives echotalk_social_channel; verification gives echotalk_verification_channel.
+  - pushTypeFor: message gives "dm"; call gives "incoming_call"; verification gives null.
+  - preferenceKeysFor: call gives the two call keys; verification gives an empty list.
+  - soundFor: a message with the soft profile and no quiet hours gives SOFT; a forum item always gives NONE; a message during quiet hours gives NONE; a call during quiet hours still gives CALL.
+  - BannerThrottle: a second banner 10 seconds later is refused; a banner for another conversation 40 seconds after the first is allowed; a seventh banner within one hour is refused.
+  - vibrationFor: off gives no pulses; long gives two pulses.
+- Create app/src/test/java/co/znxdnd/echotalk/SelfieRulesTest.kt with three checks: a path that does not start with the user id is rejected and one that does is accepted; 1,000,000 bytes is allowed and 1,000,001 is not; a rejection reason of 300 characters is allowed and 301 is not.
+- Run ./gradlew --no-daemon --stacktrace testDebugUnitTest --continue and report the exact counts.
+
+STEP 10: BUILD AND MINIFY
+10a. Run ./gradlew --no-daemon --stacktrace :app:minifyReleaseWithR8.
+10b. If minify is off in app/build.gradle.kts, turn it on: isMinifyEnabled = true and isShrinkResources = true. Then run the task again.
+10c. If the build reports missing classes, add keep rules only for the classes the error names. For data classes used with serialization, keep the classes annotated with kotlinx.serialization.Serializable. Do not add broad keep rules. Record each rule.
+10d. Run ./gradlew --no-daemon --stacktrace assembleRelease only if the release keystore is available to the build. If it is not, record that the step was skipped.
+
+STEP 11: TESTS AND CONTINUOUS INTEGRATION
+11a. Run ./gradlew --no-daemon --stacktrace testDebugUnitTest --continue. Report the exact counts. Zero failures and zero errors are required.
+11b. Open the workflow file under .github/workflows. Confirm it has a job named "Run unit tests" and a job named "Build and upload debug APK". The live result of the run is checked by the team on the continuous integration page, because this pass cannot read that page. Record that.
+
+STEP 12: LOGS AND SECRETS
+12a. Search app/src/main for Log.d and println. Remove them, or guard each one with BuildConfig.DEBUG.
+12b. Confirm that no service-role key appears in BuildConfig, strings.xml, gradle.properties or any committed file. The publishable key and the Drive key may stay in the app. Record which keys you found and where, without printing their values.
+12c. Confirm that no notification code logs a message text, a name or an id.
+
+FINAL REPORT
+- A table with one row for each step, 1 to 12: Done, Blocked or Not applicable. Give the file and the reason for each Blocked row.
+- Every report and block control found, with its file and button label, and every surface marked "Not built".
+- The delete-account control's file and label, and the status of docs/delete-account.html and ACCOUNT_DELETION_WEB_URL.
+- Every change to the blue tick badge.
+- Every search hit for the words in step 8a that was left alone, with the reason.
+- Every notification category and where it appears: inbox, banner, sound, and push (push only for messages, message requests, friend requests and calls).
+- The minify rules added, if any, and whether assembleRelease ran.
+- Exact test counts and build results.
+- What needs a real phone check: the release build starts and signs in; the camera flow with permission refused and granted; the picture is gone after approval, after rejection, and after a failed delete that was retried; the review screen blocks screenshots; a new account shows no blue tick; a new message shows a banner and an inbox item, with the right sound; quiet hours and focus mode silence banners but not calls; turning previews off hides the name in the banner; the cards change colour when the theme changes; the daily summary appears only once a day.

@@ -24,6 +24,9 @@ data class StoryItem(
     val caption: String?,
     val createdAtMillis: Long,
     val expiresAtMillis: Long,
+    val quality: String = "original",
+    val visibility: String = "friends",
+    val sizeBytes: Long? = null,
     val hasViewed: Boolean = false,
     val viewCount: Int = 0
 ) {
@@ -43,7 +46,7 @@ data class StoryViewerInfo(
     val name: String,
     val handle: String,
     val avatarUrl: String,
-    val isVerified: Boolean,
+    val isVerified: Boolean = false,
     val viewedAtMillis: Long
 )
 

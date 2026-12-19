@@ -5,14 +5,16 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.util.Log
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
-import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
@@ -31,41 +34,49 @@ import co.znxdnd.echotalk.media.MusicPlaybackManager
 import co.znxdnd.echotalk.media.PlayerHostCommand
 
 private const val TAG = "EmbeddedYouTubeAudioHost"
+private const val EMBED_ORIGIN = "https://co.znxdnd.echotalk"
+private const val EMBED_BASE_URL = "https://co.znxdnd.echotalk/"
 private const val CHROME_MOBILE_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private const val YOUTUBE_IFRAME_PLAYER_HTML = """
 <!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <style>
   html, body, #player { margin: 0; padding: 0; width: 100%; height: 100%; background: #000000; overflow: hidden; }
 </style>
 </head>
 <body>
 <div id="player"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
 <script>
   var player = null;
   var playerReady = false;
   var pendingVideoId = null;
   var pendingStartSec = 0;
+  var shouldBePlaying = false;
   var progressTimer = null;
+
+  function onIframeApiScriptError() {
+    if (window.EchoMusicBridge) { window.EchoMusicBridge.onError(-1); }
+  }
 
   function onYouTubeIframeAPIReady() {
     player = new YT.Player('player', {
       height: '100%',
       width: '100%',
       playerVars: {
+        'autoplay': 1,
         'playsinline': 1,
         'controls': 0,
         'disablekb': 1,
         'fs': 0,
         'rel': 0,
-        'modestbranding': 1,
         'enablejsapi': 1,
-        'origin': 'https://www.youtube.com'
+        'origin': '$EMBED_ORIGIN',
+        'widget_referrer': '$EMBED_BASE_URL'
       },
       events: {
         'onReady': function() {
@@ -76,13 +87,20 @@ private const val YOUTUBE_IFRAME_PLAYER_HTML = """
             var start = pendingStartSec || 0;
             pendingVideoId = null;
             player.loadVideoById({ videoId: vid, startSeconds: start });
+            if (shouldBePlaying && typeof player.playVideo === 'function') {
+              player.playVideo();
+            }
           }
           startProgressLoop();
         },
         'onStateChange': function(event) {
+          if (event.data === 5 && shouldBePlaying && player && typeof player.playVideo === 'function') {
+            player.playVideo();
+          }
           if (window.EchoMusicBridge) { window.EchoMusicBridge.onStateChange(event.data); }
         },
         'onError': function(event) {
+          shouldBePlaying = false;
           if (window.EchoMusicBridge) { window.EchoMusicBridge.onError(event.data); }
         }
       }
@@ -108,19 +126,30 @@ private const val YOUTUBE_IFRAME_PLAYER_HTML = """
   }
 
   window.echoLoadTrack = function(videoId, startSeconds) {
+    shouldBePlaying = true;
     if (!player || !playerReady) {
       pendingVideoId = videoId;
       pendingStartSec = startSeconds || 0;
       return;
     }
+    try {
+      player.unMute();
+      player.setVolume(100);
+    } catch (e) {}
     player.loadVideoById({ videoId: videoId, startSeconds: startSeconds || 0 });
+    player.playVideo();
   };
 
   window.echoPlay = function() {
-    if (player && playerReady) player.playVideo();
+    shouldBePlaying = true;
+    if (player && playerReady) {
+      try { player.unMute(); } catch (e) {}
+      player.playVideo();
+    }
   };
 
   window.echoPause = function() {
+    shouldBePlaying = false;
     if (player && playerReady) player.pauseVideo();
   };
 
@@ -129,10 +158,12 @@ private const val YOUTUBE_IFRAME_PLAYER_HTML = """
   };
 
   window.echoStop = function() {
+    shouldBePlaying = false;
     pendingVideoId = null;
     if (player && playerReady) player.stopVideo();
   };
 </script>
+<script src="https://www.youtube.com/iframe_api" onerror="onIframeApiScriptError()"></script>
 </body>
 </html>
 """
@@ -160,9 +191,11 @@ private class YouTubeBridge(private val manager: MusicPlaybackManager) {
 }
 
 /**
- * Single root-mounted hardware-accelerated 1dp YouTube IFrame Player host.
- * Persists across tab switches and chat transitions so playback and the Floating Mini-Player
- * stay uninterrupted without opening external apps.
+ * Single root-mounted hardware-accelerated YouTube IFrame Player host (used automatically
+ * as a failover/companion to Media3 direct stream playback).
+ * Uses a valid package HTTPS origin, strict-origin referrer policy, post-page-load command
+ * gating, and an uncollapsed 240x136dp viewport inside a 1dp clipped invisible box so Android
+ * WebView media decoding and YouTube embed verification succeed reliably.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -178,13 +211,15 @@ fun EmbeddedYouTubeAudioHost(
 
     val context = LocalContext.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var pageScriptsLoaded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(playbackManager, webViewRef) {
+    LaunchedEffect(playbackManager, webViewRef, pageScriptsLoaded) {
         val wv = webViewRef ?: return@LaunchedEffect
+        if (!pageScriptsLoaded) return@LaunchedEffect
         playbackManager.playerCommands.collect { command ->
             val script = when (command) {
                 is PlayerHostCommand.LoadAndPlay -> {
-                    val safeId = command.videoId.replace("'", "")
+                    val safeId = command.videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
                     "window.echoLoadTrack('$safeId', ${command.startSeconds});"
                 }
                 PlayerHostCommand.Play -> "window.echoPlay();"
@@ -208,48 +243,77 @@ fun EmbeddedYouTubeAudioHost(
                 }
             }
             webViewRef = null
+            pageScriptsLoaded = false
         }
     }
 
-    AndroidView(
+    Box(
         modifier = Modifier
             .size(1.dp)
-            .alpha(0.01f),
-        factory = {
-            runCatching {
-                WebView(context).apply {
-                    setBackgroundColor(AndroidColor.TRANSPARENT)
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    settings.apply {
-                        javaScriptEnabled = true
-                        userAgentString = CHROME_MOBILE_USER_AGENT
-                        domStorageEnabled = true
-                        mediaPlaybackRequiresUserGesture = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        cacheMode = WebSettings.LOAD_DEFAULT
-                    }
-                    webChromeClient = WebChromeClient()
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            // Keep embedded playback strictly inside our player host; never launch external browser
-                            return true
+            .clipToBounds()
+            .alpha(0.01f)
+    ) {
+        AndroidView(
+            modifier = Modifier.requiredSize(240.dp, 136.dp),
+            factory = {
+                runCatching {
+                    WebView(context).apply {
+                        setBackgroundColor(AndroidColor.TRANSPARENT)
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        settings.apply {
+                            javaScriptEnabled = true
+                            userAgentString = CHROME_MOBILE_USER_AGENT
+                            domStorageEnabled = true
+                            mediaPlaybackRequiresUserGesture = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            cacheMode = WebSettings.LOAD_DEFAULT
                         }
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                pageScriptsLoaded = true
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?
+                            ) {
+                                super.onReceivedError(view, request, error)
+                                if (request?.isForMainFrame == true) {
+                                    playbackManager.onHostError(-1)
+                                }
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                // Block external browser navigation on main frame only; allow player subframes
+                                return request?.isForMainFrame == true
+                            }
+                        }
+                        addJavascriptInterface(YouTubeBridge(playbackManager), "EchoMusicBridge")
+                        loadDataWithBaseURL(
+                            EMBED_BASE_URL,
+                            YOUTUBE_IFRAME_PLAYER_HTML,
+                            "text/html",
+                            "UTF-8",
+                            null
+                        )
+                        webViewRef = this
                     }
-                    addJavascriptInterface(YouTubeBridge(playbackManager), "EchoMusicBridge")
-                    loadDataWithBaseURL(
-                        "https://www.youtube.com",
-                        YOUTUBE_IFRAME_PLAYER_HTML,
-                        "text/html",
-                        "UTF-8",
-                        null
-                    )
-                    webViewRef = this
+                }.getOrElse { err ->
+                    Log.w(TAG, "WebView unavailable on this device: ${err.message}")
+                    playbackManager.onHostUnavailable()
+                    View(context)
                 }
-            }.getOrElse { err ->
-                Log.w(TAG, "WebView unavailable on this device: ${err.message}")
-                View(context)
             }
-        }
-    )
+        )
+    }
 }

@@ -968,10 +968,28 @@ private fun CreateAccountFlow(
     var passHadFocus by remember { mutableStateOf(false) }
     var usernameHadFocus by remember { mutableStateOf(false) }
 
+    var showAvatarEditor by remember { mutableStateOf(false) }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         onPhotoPicked(uri)
+    }
+
+    if (showAvatarEditor && uiState.selectedPhotoUri != null) {
+        co.znxdnd.echotalk.ui.components.PhotoEditorDialog(
+            initialImageUri = uiState.selectedPhotoUri,
+            primaryActionLabel = "Use Photo",
+            allowViewOnceToggle = false,
+            onSend = { _ -> showAvatarEditor = false },
+            onSendRendered = { _, renderedPath ->
+                showAvatarEditor = false
+                if (!renderedPath.isNullOrBlank()) {
+                    onPhotoPicked(android.net.Uri.fromFile(java.io.File(renderedPath)))
+                }
+            },
+            onDismiss = { showAvatarEditor = false }
+        )
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1306,6 +1324,13 @@ private fun CreateAccountFlow(
                                         )
                                     }
                                     if (uiState.selectedPhotoUri != null) {
+                                        TextButton(
+                                            onClick = { showAvatarEditor = true },
+                                            enabled = !uiState.isLoading,
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                        ) {
+                                            Text("Edit", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        }
                                         TextButton(
                                             onClick = onClearPhoto,
                                             enabled = !uiState.isLoading,

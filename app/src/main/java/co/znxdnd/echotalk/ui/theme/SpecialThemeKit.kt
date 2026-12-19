@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.repository.AppTheme
 import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Colours and artwork for one artwork theme. */
@@ -57,7 +62,10 @@ data class SpecialPalette(
     val faceRes: Int,
     val textureRes: Int,
     val spiderRes: Int?,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textOnAccent: Color
 )
 
 /** Palette for a theme, or null for every normal theme. Pure function, so unit tests can call it. */
@@ -66,7 +74,7 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
         theme = theme,
         accent = Color(0xFFE0687F),
         accentEnd = Color(0xFFF6B8C8),
-        onAccent = Color(0xFF2B0F1A),
+        onAccent = Color(0xFF210811),
         card = Color(0xB8FFF4F7),
         glassTop = Color(0xD6FFF6F9),
         glassBottom = Color(0xA8FFF0F5),
@@ -74,13 +82,16 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
         faceRes = R.drawable.special_aiko_face,
         textureRes = R.drawable.special_aiko_paper,
         spiderRes = null,
-        isDark = false
+        isDark = false,
+        textPrimary = Color(0xFF3A1320),   // deep rose-brown (>= 7:1 on Aiko glass)
+        textSecondary = Color(0xFF6B3242), // muted rose-brown (>= 4.5:1 on Aiko glass)
+        textOnAccent = Color(0xFF210811)   // very dark plum (>= 4.5:1 on pink accent)
     )
     AppTheme.SPECIAL_WEB -> SpecialPalette(
         theme = theme,
         accent = Color(0xFFC9A7EB),
         accentEnd = Color(0xFFE88AC0),
-        onAccent = Color(0xFF1A0F26),
+        onAccent = Color(0xFF160B22),
         card = Color(0xB81A1024),
         glassTop = Color(0xD6261836),
         glassBottom = Color(0xA8140B20),
@@ -88,14 +99,84 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
         faceRes = R.drawable.special_ichiro_face,
         textureRes = R.drawable.special_ichiro_web,
         spiderRes = R.drawable.special_ichiro_spider,
-        isDark = true
+        isDark = true,
+        textPrimary = Color(0xFFF6F0FF),   // near-white lavender (>= 7:1 on Ichiro glass)
+        textSecondary = Color(0xFFCBB6E2), // soft lavender (>= 4.5:1 on Ichiro glass)
+        textOnAccent = Color(0xFF160B22)   // very dark violet (>= 4.5:1 on lavender accent)
     )
     else -> null
+}
+
+/** WCAG 2.1 relative luminance for a colour (alpha ignored; flatten translucent surfaces first). */
+fun relativeLuminance(color: Color): Float {
+    fun linearize(channel: Float): Float =
+        if (channel <= 0.03928f) channel / 12.92f else ((channel + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+    val r = linearize(color.red)
+    val g = linearize(color.green)
+    val b = linearize(color.blue)
+    return 0.2126f * r + 0.7152f * g + 0.0722f * b
+}
+
+/** Composites a translucent foreground over an opaque backdrop. */
+fun compositeOver(foreground: Color, backdrop: Color): Color {
+    val a = foreground.alpha.coerceIn(0f, 1f)
+    val inv = 1f - a
+    return Color(
+        red = foreground.red * a + backdrop.red * inv,
+        green = foreground.green * a + backdrop.green * inv,
+        blue = foreground.blue * a + backdrop.blue * inv,
+        alpha = 1f
+    )
+}
+
+/** Standard WCAG contrast ratio between two colours (1f to 21f). */
+fun contrastRatio(foreground: Color, background: Color): Float {
+    val bgOpaque = if (background.alpha < 1f) compositeOver(background, Color(0xFF808080)) else background
+    val fgOpaque = if (foreground.alpha < 1f) compositeOver(foreground, bgOpaque) else foreground
+    val l1 = relativeLuminance(fgOpaque)
+    val l2 = relativeLuminance(bgOpaque)
+    val lighter = max(l1, l2)
+    val darker = min(l1, l2)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/**
+ * Pure contrast selector.
+ * Returns [preferred] when its contrast against [background] is at least 4.5:1.
+ * Otherwise picks whichever candidate colour has the highest contrast against [background].
+ */
+fun readableTextOn(
+    background: Color,
+    preferred: Color,
+    palette: SpecialPalette? = null
+): Color {
+    if (contrastRatio(preferred, background) >= 4.5f) return preferred
+    val candidates = buildList {
+        if (palette != null) {
+            add(palette.textPrimary)
+            add(palette.textSecondary)
+            add(palette.textOnAccent)
+        }
+        add(Color(0xFF1A0B14)) // near-black plum
+        add(Color(0xFFFFFFFF)) // pure white
+        add(Color(0xFF000000)) // pure black
+    }
+    return candidates.maxByOrNull { contrastRatio(it, background) } ?: preferred
 }
 
 /** Palette of the theme active right now. Null for normal themes. */
 @Composable
 fun activeSpecialPalette(): SpecialPalette? = specialPaletteFor(ThemeManager.colors.theme)
+
+/** Primary readable text colour for the active special theme, or M3 onSurface for normal themes. */
+@Composable
+fun activeSpecialTextPrimary(): Color =
+    activeSpecialPalette()?.textPrimary ?: MaterialTheme.colorScheme.onSurface
+
+/** Secondary readable text colour for the active special theme, or M3 onSurfaceVariant for normal themes. */
+@Composable
+fun activeSpecialTextSecondary(): Color =
+    activeSpecialPalette()?.textSecondary ?: MaterialTheme.colorScheme.onSurfaceVariant
 
 /** Motion tokens. Every spring is damped, so nothing overshoots far. */
 object SpringTokens {
@@ -149,7 +230,7 @@ fun specialScreenBackground(default: Color): Color =
     if (activeSpecialPalette() != null) Color.Transparent else default
 
 /** Presses a view with a springy shrink. Does not consume touches, so clicks still work. */
-fun Modifier.springPress(pressedScale: Float = 0.97f): Modifier = composed {
+fun Modifier.springPress(pressedScale: Float = 0.985f): Modifier = composed {
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     this
@@ -167,7 +248,7 @@ fun Modifier.springPress(pressedScale: Float = 0.97f): Modifier = composed {
         }
 }
 
-/** Lets a decorative element move a little under a drag, then spring back. Do NOT use it on lists or scrollable content. */
+/** Lets a decorative header sticker move a little under a drag, then spring back. Do NOT use on lists, cards, or text fields. */
 fun Modifier.springDragClamped(maxDp: Float = 14f): Modifier = composed {
     val maxPx = with(LocalDensity.current) { maxDp.dp.toPx() }
     val offsetState = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -191,19 +272,38 @@ fun Modifier.springDragClamped(maxDp: Float = 14f): Modifier = composed {
         }
 }
 
-/** Frosted glass card for artwork themes. No border. Use it for any new card. */
+/**
+ * Frosted glass card for artwork themes. No border.
+ * Press scale (0.985) applies ONLY when [onClick] is non-null.
+ * Display-only cards do not scale when touched.
+ */
 @Composable
-fun SpecialCard(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun SpecialCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
     val palette = activeSpecialPalette()
     val shape = RoundedCornerShape(24.dp)
     val glow = palette?.glow ?: Color.Transparent
-    val fill = if (palette != null) specialBarBrush(palette) else Brush.verticalGradient(listOf(Color.White, Color.White))
+    val fill = if (palette != null) {
+        specialBarBrush(palette)
+    } else {
+        Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant))
+    }
+    val interactiveModifier = if (onClick != null) {
+        Modifier
+            .springPress(pressedScale = 0.985f)
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
-            .shadow(elevation = 12.dp, shape = shape, ambientColor = glow, spotColor = glow)
+            .shadow(elevation = 10.dp, shape = shape, ambientColor = glow, spotColor = glow)
             .clip(shape)
             .background(fill)
-            .springPress(),
+            .then(interactiveModifier),
         content = content
     )
 }

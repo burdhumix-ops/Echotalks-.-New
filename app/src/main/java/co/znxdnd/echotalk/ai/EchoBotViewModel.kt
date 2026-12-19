@@ -219,7 +219,7 @@ class EchoBotViewModel(
 
     fun sendMessage(userText: String) {
         val trimmed = userText.trim()
-        if (trimmed.isEmpty() || _uiState.value is EchoBotUiState.Loading) return
+        if (trimmed.isEmpty() || _uiState.value is EchoBotUiState.Loading || _uiState.value is EchoBotUiState.Streaming) return
 
         val userMessage = EchoBotMessage(
             id = "u-${System.currentTimeMillis()}",

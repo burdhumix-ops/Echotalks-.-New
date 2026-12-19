@@ -30,14 +30,19 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.SubcomposeAsyncImage
 import co.znxdnd.echotalk.R
+import co.znxdnd.echotalk.data.media.MediaImportFormatting
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.image.ProImageEngine
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
@@ -90,6 +95,7 @@ fun MediaLightboxDialog(
     val mediaUrl = message.mediaUrl
     val hasDisplayableUrl = !mediaUrl.isNullOrBlank() &&
         (mediaUrl.startsWith("/") || mediaUrl.startsWith("http") || mediaUrl.startsWith("content://") || mediaUrl.startsWith("file://"))
+    val isVideo = remember(mediaUrl) { MediaImportFormatting.isVideoReference(mediaUrl) }
 
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
     Dialog(
@@ -104,27 +110,34 @@ fun MediaLightboxDialog(
                 if (isAuroraPulse) {
                     AuroraPulseLivingBackground(modifier = Modifier.matchParentSize())
                 }
-                // Zoomable Media Viewport
+                // Zoomable Media Viewport (or interactive VideoView for videos)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(vertical = 76.dp, horizontal = 12.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .onSizeChanged { viewportSize = it }
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    haptic.performPixelClick(view)
-                                    if (scale > 1.2f) {
-                                        scale = 1f
-                                        offset = Offset.Zero
-                                    } else {
-                                        scale = 2.2f
+                        .then(
+                            if (!isVideo) {
+                                Modifier
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onDoubleTap = {
+                                                haptic.performPixelClick(view)
+                                                if (scale > 1.2f) {
+                                                    scale = 1f
+                                                    offset = Offset.Zero
+                                                } else {
+                                                    scale = 2.2f
+                                                }
+                                            }
+                                        )
                                     }
-                                }
-                            )
-                        }
-                        .transformable(state = transformState),
+                                    .transformable(state = transformState)
+                            } else {
+                                Modifier
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     val mediaModifier = Modifier
@@ -135,7 +148,45 @@ fun MediaLightboxDialog(
                             translationX = offset.x,
                             translationY = offset.y
                         )
-                    if (hasDisplayableUrl) {
+                    if (hasDisplayableUrl && isVideo) {
+                        var videoReady by remember(mediaUrl) { mutableStateOf(false) }
+                        var videoFailed by remember(mediaUrl) { mutableStateOf(false) }
+                        val resolvedUri = remember(mediaUrl) {
+                            if (mediaUrl!!.startsWith("/")) Uri.fromFile(File(mediaUrl)) else Uri.parse(mediaUrl)
+                        }
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        val mc = MediaController(ctx)
+                                        mc.setAnchorView(this)
+                                        setMediaController(mc)
+                                        setVideoURI(resolvedUri)
+                                        setOnPreparedListener { mp ->
+                                            videoReady = true
+                                            mp.isLooping = true
+                                            start()
+                                        }
+                                        setOnErrorListener { _, _, _ ->
+                                            videoFailed = true
+                                            true
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (!videoReady && !videoFailed) {
+                                CircularProgressIndicator(color = Color(0xFF38BDF8))
+                            }
+                            if (videoFailed) {
+                                Text(
+                                    text = "Unable to play video",
+                                    color = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    } else if (hasDisplayableUrl) {
                         SubcomposeAsyncImage(
                             model = if (mediaUrl!!.startsWith("/")) File(mediaUrl) else mediaUrl,
                             contentDescription = message.text,
@@ -193,7 +244,8 @@ fun MediaLightboxDialog(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${message.timestamp} • Pinch or double-tap to zoom (${String.format(Locale.US, "%.1fx", scale)})",
+                                text = if (isVideo) "${message.timestamp} • Video Playback"
+                                else "${message.timestamp} • Pinch or double-tap to zoom (${String.format(Locale.US, "%.1fx", scale)})",
                                 color = if (isAuroraPulse) AuroraPulseInkSecondary else Color.White.copy(alpha = 0.65f),
                                 fontSize = 11.sp
                             )
@@ -238,24 +290,26 @@ fun MediaLightboxDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performPixelTick(view)
-                                    scale = if (scale > 1.2f) 1f else 2f
-                                    if (scale == 1f) offset = Offset.Zero
-                                },
-                                border = BorderStroke(1.dp, dockOutlineColor),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (scale > 1.2f) Icons.Default.ZoomOutMap else Icons.Default.ZoomIn,
-                                    contentDescription = null,
-                                    tint = dockTextColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (scale > 1.2f) "Reset" else "2x Zoom", color = dockTextColor, fontSize = 11.sp)
+                            if (!isVideo) {
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performPixelTick(view)
+                                        scale = if (scale > 1.2f) 1f else 2f
+                                        if (scale == 1f) offset = Offset.Zero
+                                    },
+                                    border = BorderStroke(1.dp, dockOutlineColor),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (scale > 1.2f) Icons.Default.ZoomOutMap else Icons.Default.ZoomIn,
+                                        contentDescription = null,
+                                        tint = dockTextColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (scale > 1.2f) "Reset" else "2x Zoom", color = dockTextColor, fontSize = 11.sp)
+                                }
                             }
                         }
 
@@ -268,9 +322,9 @@ fun MediaLightboxDialog(
                                         scope.launch {
                                             val res = ProImageEngine.saveMediaUrlToGallery(context, mediaUrl!!)
                                             isSaving = false
-                                            res.onSuccess {
+                                            res.onSuccess { savedLabel ->
                                                 haptic.performPixelConfirm(view)
-                                                Toast.makeText(context, "Saved to Pictures/EchoTalk!", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "Saved to $savedLabel!", Toast.LENGTH_SHORT).show()
                                             }.onFailure { err ->
                                                 Toast.makeText(context, err.message ?: "Save failed", Toast.LENGTH_SHORT).show()
                                             }
@@ -297,7 +351,7 @@ fun MediaLightboxDialog(
                                 }
                             }
 
-                            if (hasDisplayableUrl && onEditInStudio != null) {
+                            if (hasDisplayableUrl && !isVideo && onEditInStudio != null) {
                                 Button(
                                     onClick = {
                                         haptic.performPixelClick(view)

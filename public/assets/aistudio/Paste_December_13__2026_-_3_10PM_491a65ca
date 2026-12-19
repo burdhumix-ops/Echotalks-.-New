@@ -1,0 +1,713 @@
+ECHOTALKS: POST STORIES TO THE POSTER'S GOOGLE DRIVE, WITH ORIGINAL, HD AND SD QUALITY, VISIBILITY, AND 90-SECOND VIDEOS. Package co.znxdnd.echotalk.
+Complete in one pass. Change only the files named here. Do not change the server or the database (they are ready). Add only the libraries listed in step 1.
+
+RULES
+1. Keep every existing feature not named here.
+2. If an anchor cannot be found exactly, find the element by its unique text or test tag, make the same change, and report it.
+3. Never print or log a Drive address, a token or a key.
+4. Stories are the only moving content. There is no short-video feed and no reels.
+5. Uploads run in an app-wide scope (step 6), never inside a screen, so rotating the phone does not cancel them.
+
+WHAT IS ALREADY READY
+- The stories table has: the poster's user id (use the same field name the existing Story model uses), drive_file_id (5 to 200 characters), media_type ('image' or 'video'), mime_type, width, height, duration_ms (up to 90000), caption (up to 200), quality ('original', 'hd' or 'sd'), visibility ('friends', 'public' or 'only_me'), size_bytes, and expires_at (24 hours after creation). The server allows 30 live stories per user.
+- vault_submit_report accepts the item kinds 'text', 'image' and 'video'.
+- The Drive key that the existing stories code already uses. Do not add a new key.
+
+WHAT THIS ADDS
+- Each story is uploaded to the signed-in user's own Google Drive, in a folder called EchoTalks Stories.
+- Quality: Original (default), HD, SD. Visibility: Friends (default), Public, Only me.
+- Videos up to 90 seconds. Photos up to 50 MB.
+- Location is removed by default from photos and videos. The user can turn this off.
+- Compression never makes a file bigger, never re-encodes a file that is already within the chosen limits, and never changes rotation, frame rate, or HDR colours.
+- Uploads resume after a dropped connection. Expired stories that are not saved to a profile have their Drive file removed.
+
+STEP 1: LIBRARIES
+- In gradle/libs.versions.toml, under [versions], add:
+  media3 = "1.4.1"
+  exifinterface = "1.3.7"
+- Under [libraries], add:
+  androidx-media3-transformer = { group = "androidx.media3", name = "media3-transformer", version.ref = "media3" }
+  androidx-media3-effect = { group = "androidx.media3", name = "media3-effect", version.ref = "media3" }
+  androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
+  androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
+- In app/build.gradle.kts, inside dependencies, add:
+  implementation(libs.androidx.media3.transformer)
+  implementation(libs.androidx.media3.effect)
+  implementation(libs.androidx.media3.common)
+  implementation(libs.androidx.exifinterface)
+- Check that OkHttp and play-services-auth are already in the build. If either is missing, add it using the same version style as the existing libraries, and list it in the final report.
+- Build once to confirm everything resolves.
+
+STEP 2: CREATE app/src/main/java/co/znxdnd/echotalk/data/stories/DriveService.kt with exactly this content. The same file is used by the other stories prompts.
+
+package co.znxdnd.echotalk.data.stories
+
+import android.app.Activity
+import android.content.Context
+import android.content.IntentSender
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+enum class DriveError { NO_CONSENT, STORAGE_FULL, DOWNLOAD_LIMIT, NOT_AUTHORIZED_TO_FILE, NOT_FOUND, NETWORK, UNKNOWN }
+
+sealed interface DriveResult<out T> {
+    data class Ok<T>(val value: T) : DriveResult<T>
+    data class Err(val error: DriveError) : DriveResult<Nothing>
+}
+
+data class DriveFile(val id: String, val name: String, val sizeBytes: Long, val createdTime: String)
+
+object DriveService {
+    const val FOLDER_NAME = "EchoTalks Stories"
+    const val SCOPE = "https://www.googleapis.com/auth/drive.file"
+    /** Must be a multiple of 256 KiB, as Google requires for resumable uploads. */
+    const val CHUNK_BYTES = 8 * 1024 * 1024
+
+    private const val API = "https://www.googleapis.com/drive/v3"
+    private const val UPLOAD_START = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id"
+    private const val PREFS = "drive_settings"
+    private val JSON_TYPE = "application/json; charset=UTF-8".toMediaType()
+
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .build()
+
+    // Local flags on this device
+    fun isConnected(context: Context): Boolean = prefs(context).getBoolean("connected", false)
+
+    fun setConnected(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("connected", value).apply()
+    }
+
+    fun hasSeenConsent(context: Context): Boolean = prefs(context).getBoolean("consent_seen", false)
+
+    fun setConsentSeen(context: Context) {
+        prefs(context).edit().putBoolean("consent_seen", true).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Address for viewing a file that is shared by link. */
+    fun viewAddress(fileId: String, key: String): String = "$API/files/$fileId?alt=media&key=$key"
+
+    // Consent. Call this only from a screen the user is looking at.
+    sealed interface Auth {
+        data class Token(val value: String) : Auth
+        data class NeedsConsent(val intent: IntentSender) : Auth
+        data object Failed : Auth
+    }
+
+    suspend fun authorize(activity: Activity): Auth = suspendCancellableCoroutine { cont ->
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(SCOPE)))
+            .build()
+        Identity.getAuthorizationClient(activity).authorize(request)
+            .addOnSuccessListener { result ->
+                val intent = result.pendingIntent?.intentSender
+                val token = result.accessToken
+                when {
+                    result.hasResolution() && intent != null -> cont.resume(Auth.NeedsConsent(intent))
+                    token != null -> cont.resume(Auth.Token(token))
+                    else -> cont.resume(Auth.Failed)
+                }
+            }
+            .addOnFailureListener { cont.resume(Auth.Failed) }
+    }
+
+    // HTTP with retries
+    private data class Reply(val code: Int, val body: String, val range: String?, val location: String?)
+
+    /** One request. Retries network errors, 429 and 5xx responses. Other errors are returned at once. */
+    private fun send(build: () -> Request): DriveResult<Reply> {
+        var waitMs = 1_000L
+        for (attempt in 1..5) {
+            try {
+                http.newCall(build()).execute().use { r ->
+                    val reply = Reply(r.code, r.body?.string().orEmpty(), r.header("Range"), r.header("Location"))
+                    if (reply.code != 429 && reply.code < 500) {
+                        return when {
+                            reply.code in 200..299 || reply.code == 308 -> DriveResult.Ok(reply)
+                            reply.code == 404 -> DriveResult.Err(DriveError.NOT_FOUND)
+                            else -> DriveResult.Err(mapError(reply.code, reply.body))
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                // Network problem. Try again below.
+            }
+            if (attempt == 5) return DriveResult.Err(DriveError.NETWORK)
+            Thread.sleep(waitMs)
+            waitMs *= 2
+        }
+        return DriveResult.Err(DriveError.NETWORK)
+    }
+
+    private fun mapError(code: Int, body: String): DriveError {
+        val reason = Regex("\"reason\"\\s*:\\s*\"([A-Za-z]+)\"").find(body)?.groupValues?.get(1).orEmpty()
+        return when {
+            code == 401 -> DriveError.NO_CONSENT
+            reason == "storageQuotaExceeded" -> DriveError.STORAGE_FULL
+            reason == "downloadQuotaExceeded" -> DriveError.DOWNLOAD_LIMIT
+            reason == "appNotAuthorizedToFile" || reason == "insufficientFilePermissions" -> DriveError.NOT_AUTHORIZED_TO_FILE
+            else -> DriveError.UNKNOWN
+        }
+    }
+
+    private fun idFrom(body: String): DriveResult<String> {
+        val id = runCatching { JSONObject(body).getString("id") }.getOrNull()
+        return if (id != null) DriveResult.Ok(id) else DriveResult.Err(DriveError.UNKNOWN)
+    }
+
+    /** The last byte Drive has stored, plus one. Zero when Drive has stored nothing. */
+    private fun committedEnd(range: String?): Long =
+        range?.substringAfter("-")?.toLongOrNull()?.plus(1) ?: 0L
+
+    /** Finds the EchoTalks Stories folder, or creates it. */
+    fun ensureFolder(token: String): DriveResult<String> {
+        val q = URLEncoder.encode(
+            "name = '$FOLDER_NAME' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+            "UTF-8"
+        )
+        val found = send {
+            Request.Builder().url("$API/files?q=$q&fields=files(id)")
+                .header("Authorization", "Bearer $token")
+                .get()
+                .build()
+        }
+        if (found is DriveResult.Err) return DriveResult.Err(found.error)
+        val files = JSONObject((found as DriveResult.Ok).value.body).optJSONArray("files")
+        if (files != null && files.length() > 0) {
+            return DriveResult.Ok(files.getJSONObject(0).getString("id"))
+        }
+        val created = send {
+            Request.Builder().url("$API/files?fields=id")
+                .header("Authorization", "Bearer $token")
+                .post("""{"name":"$FOLDER_NAME","mimeType":"application/vnd.google-apps.folder"}""".toRequestBody(JSON_TYPE))
+                .build()
+        }
+        return when (created) {
+            is DriveResult.Err -> DriveResult.Err(created.error)
+            is DriveResult.Ok -> idFrom(created.value.body)
+        }
+    }
+
+    /** Starts a resumable upload. The file name must not contain quotes. Returns the session address. */
+    fun startSession(token: String, folderId: String, fileName: String, mimeType: String, sizeBytes: Long): DriveResult<String> {
+        val metadata = """{"name":"$fileName","mimeType":"$mimeType","parents":["$folderId"]}"""
+        val reply = send {
+            Request.Builder().url(UPLOAD_START)
+                .header("Authorization", "Bearer $token")
+                .header("X-Upload-Content-Type", mimeType)
+                .header("X-Upload-Content-Length", sizeBytes.toString())
+                .post(metadata.toRequestBody(JSON_TYPE))
+                .build()
+        }
+        return when (reply) {
+            is DriveResult.Err -> DriveResult.Err(reply.error)
+            is DriveResult.Ok -> {
+                val location = reply.value.location
+                if (location != null) DriveResult.Ok(location) else DriveResult.Err(DriveError.UNKNOWN)
+            }
+        }
+    }
+
+    /**
+     * Sends the file from [startAt] to the end, in chunks. Calls [onProgress] with the stored byte count.
+     * Returns the Drive file id once Drive has stored every byte. Gives up after five chunks in a row with no progress.
+     */
+    fun uploadFrom(sessionUrl: String, file: File, startAt: Long, onProgress: (Long) -> Unit): DriveResult<String> {
+        val total = file.length()
+        var offset = startAt
+        var stalls = 0
+        RandomAccessFile(file, "r").use { raf ->
+            while (offset < total) {
+                val size = minOf(CHUNK_BYTES.toLong(), total - offset).toInt()
+                val bytes = ByteArray(size)
+                raf.seek(offset)
+                raf.readFully(bytes)
+                val end = offset + size - 1
+                val reply = send {
+                    Request.Builder().url(sessionUrl)
+                        .header("Content-Range", "bytes $offset-$end/$total")
+                        .put(bytes.toRequestBody(null))
+                        .build()
+                }
+                if (reply is DriveResult.Err) return DriveResult.Err(reply.error)
+                val r = (reply as DriveResult.Ok).value
+                if (r.code != 308) return idFrom(r.body)
+                val stored = committedEnd(r.range)
+                stalls = if (stored <= offset) stalls + 1 else 0
+                if (stalls >= 5) return DriveResult.Err(DriveError.NETWORK)
+                offset = stored
+                onProgress(offset)
+            }
+        }
+        val status = send {
+            Request.Builder().url(sessionUrl)
+                .header("Content-Range", "bytes */$total")
+                .put(ByteArray(0).toRequestBody(null))
+                .build()
+        }
+        return when (status) {
+            is DriveResult.Err -> DriveResult.Err(status.error)
+            is DriveResult.Ok -> idFrom(status.value.body)
+        }
+    }
+
+    /** How many bytes a session already has. Returns NOT_FOUND when the session has expired. */
+    fun sessionOffset(sessionUrl: String, total: Long): DriveResult<Long> {
+        val reply = send {
+            Request.Builder().url(sessionUrl)
+                .header("Content-Range", "bytes */$total")
+                .put(ByteArray(0).toRequestBody(null))
+                .build()
+        }
+        return when (reply) {
+            is DriveResult.Err -> DriveResult.Err(reply.error)
+            is DriveResult.Ok -> {
+                if (reply.value.code == 308) DriveResult.Ok(committedEnd(reply.value.range))
+                else DriveResult.Err(DriveError.UNKNOWN)
+            }
+        }
+    }
+
+    /** Anyone-with-the-link access on (true) or off (false). Only-me files must be off. */
+    fun setLinkSharing(token: String, fileId: String, enabled: Boolean): DriveResult<Unit> {
+        val list = send {
+            Request.Builder().url("$API/files/$fileId/permissions?fields=permissions(id,type,role)")
+                .header("Authorization", "Bearer $token")
+                .get()
+                .build()
+        }
+        if (list is DriveResult.Err) return DriveResult.Err(list.error)
+        val permissions = JSONObject((list as DriveResult.Ok).value.body).optJSONArray("permissions")
+        var found: String? = null
+        if (permissions != null) {
+            for (i in 0 until permissions.length()) {
+                val p = permissions.getJSONObject(i)
+                if (p.optString("type") == "anyone") found = p.getString("id")
+            }
+        }
+        val existing = found
+        return when {
+            enabled && existing == null -> {
+                val created = send {
+                    Request.Builder().url("$API/files/$fileId/permissions")
+                        .header("Authorization", "Bearer $token")
+                        .post("""{"type":"anyone","role":"reader"}""".toRequestBody(JSON_TYPE))
+                        .build()
+                }
+                if (created is DriveResult.Err) DriveResult.Err(created.error) else DriveResult.Ok(Unit)
+            }
+            !enabled && existing != null -> {
+                val removed = send {
+                    Request.Builder().url("$API/files/$fileId/permissions/$existing")
+                        .header("Authorization", "Bearer $token")
+                        .delete()
+                        .build()
+                }
+                if (removed is DriveResult.Err && removed.error != DriveError.NOT_FOUND) {
+                    DriveResult.Err(removed.error)
+                } else {
+                    DriveResult.Ok(Unit)
+                }
+            }
+            else -> DriveResult.Ok(Unit)
+        }
+    }
+
+    /** Deletes a file. A file that is already gone counts as deleted. */
+    fun deleteFile(token: String, fileId: String): DriveResult<Unit> {
+        val r = send {
+            Request.Builder().url("$API/files/$fileId")
+                .header("Authorization", "Bearer $token")
+                .delete()
+                .build()
+        }
+        return when (r) {
+            is DriveResult.Err ->
+                if (r.error == DriveError.NOT_FOUND) DriveResult.Ok(Unit) else DriveResult.Err(r.error)
+            is DriveResult.Ok -> DriveResult.Ok(Unit)
+        }
+    }
+
+    /** Lists every file in the EchoTalks Stories folder, following pages. */
+    fun listFiles(token: String, folderId: String): DriveResult<List<DriveFile>> {
+        val out = mutableListOf<DriveFile>()
+        var pageToken: String? = null
+        do {
+            val query = URLEncoder.encode("'$folderId' in parents and trashed = false", "UTF-8")
+            val page = pageToken?.let { "&pageToken=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            val r = send {
+                Request.Builder()
+                    .url("$API/files?q=$query&fields=nextPageToken,files(id,name,size,createdTime)&pageSize=200$page")
+                    .header("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+            }
+            if (r is DriveResult.Err) return DriveResult.Err(r.error)
+            val json = JSONObject((r as DriveResult.Ok).value.body)
+            val files = json.optJSONArray("files")
+            if (files != null) {
+                for (i in 0 until files.length()) {
+                    val f = files.getJSONObject(i)
+                    out += DriveFile(
+                        id = f.getString("id"),
+                        name = f.optString("name"),
+                        sizeBytes = f.optString("size").toLongOrNull() ?: 0L,
+                        createdTime = f.optString("createdTime")
+                    )
+                }
+            }
+            pageToken = json.optString("nextPageToken").takeIf { it.isNotBlank() }
+        } while (pageToken != null)
+        return DriveResult.Ok(out)
+    }
+
+    /** Downloads a file the signed-in user owns. Used for only-me videos, which have no link. */
+    fun downloadToFile(token: String, fileId: String, target: File): DriveResult<Unit> {
+        val request = Request.Builder().url("$API/files/$fileId?alt=media")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        return try {
+            http.newCall(request).execute().use { r ->
+                if (!r.isSuccessful) {
+                    return DriveResult.Err(mapError(r.code, r.body?.string().orEmpty()))
+                }
+                target.outputStream().use { out -> r.body?.byteStream()?.copyTo(out) }
+                DriveResult.Ok(Unit)
+            }
+        } catch (e: IOException) {
+            DriveResult.Err(DriveError.NETWORK)
+        }
+    }
+
+    /** Revokes the app's access to the user's Drive. Call this when the user disconnects. */
+    fun revokeAccess(token: String): DriveResult<Unit> {
+        val r = send {
+            Request.Builder().url("https://oauth2.googleapis.com/revoke")
+                .post(FormBody.Builder().add("token", token).build())
+                .build()
+        }
+        return when (r) {
+            is DriveResult.Err -> DriveResult.Err(r.error)
+            is DriveResult.Ok -> DriveResult.Ok(Unit)
+        }
+    }
+}
+
+STEP 3: CREATE app/src/main/java/co/znxdnd/echotalk/data/stories/StoryRules.kt with exactly this content. The same file is used by the other stories prompts.
+
+package co.znxdnd.echotalk.data.stories
+
+enum class StoryVisibility(val stored: String, val label: String) {
+    FRIENDS("friends", "Friends"),
+    PUBLIC("public", "Public"),
+    ONLY_ME("only_me", "Only me")
+}
+
+enum class StoryQuality(val stored: String, val label: String) {
+    ORIGINAL("original", "Original"),
+    HD("hd", "HD"),
+    SD("sd", "SD")
+}
+
+object StoryRules {
+    const val MAX_VIDEO_MS = 90_000L
+    const val MAX_ORIGINAL_VIDEO_BYTES = 400L * 1024 * 1024
+    const val MAX_PHOTO_BYTES = 50L * 1024 * 1024
+    const val MAX_SAVED = 30
+    const val UNAVAILABLE_TEXT = "This story is no longer available."
+
+    fun visibilityFrom(stored: String?): StoryVisibility =
+        StoryVisibility.entries.firstOrNull { it.stored == stored } ?: StoryVisibility.FRIENDS
+
+    fun qualityFrom(stored: String?): StoryQuality =
+        StoryQuality.entries.firstOrNull { it.stored == stored } ?: StoryQuality.ORIGINAL
+
+    /** Friends and public stories open through a link. Only-me stories never get one. */
+    fun needsLink(v: StoryVisibility): Boolean = v != StoryVisibility.ONLY_ME
+
+    fun isVideoLengthOk(ms: Long): Boolean = ms in 1..MAX_VIDEO_MS
+
+    /** Shorter side of the picture in pixels. Null means keep the original size. */
+    fun videoMaxShortSide(q: StoryQuality): Int? = when (q) {
+        StoryQuality.ORIGINAL -> null
+        StoryQuality.HD -> 1080
+        StoryQuality.SD -> 720
+    }
+
+    /** Bits per second. Null means keep the original bitrate. */
+    fun videoMaxBitrate(q: StoryQuality): Int? = when (q) {
+        StoryQuality.ORIGINAL -> null
+        StoryQuality.HD -> 8_000_000
+        StoryQuality.SD -> 3_000_000
+    }
+
+    /** Longest side of a photo in pixels. Null means keep the original size. */
+    fun photoMaxLongSide(q: StoryQuality): Int? = when (q) {
+        StoryQuality.ORIGINAL -> null
+        StoryQuality.HD -> 2560
+        StoryQuality.SD -> 1280
+    }
+
+    /** JPEG quality for photos that are re-encoded. Null for original photos. */
+    fun photoJpegQuality(q: StoryQuality): Int? = when (q) {
+        StoryQuality.ORIGINAL -> null
+        StoryQuality.HD -> 92
+        StoryQuality.SD -> 82
+    }
+}
+
+STEP 4: CREATE app/src/main/java/co/znxdnd/echotalk/data/stories/VideoPlanner.kt
+
+package co.znxdnd.echotalk.data.stories
+
+/** Facts about a video read from the file before anything is changed. */
+data class VideoInfo(
+    val durationMs: Long,
+    val width: Int,
+    val height: Int,
+    val rotationDegrees: Int,
+    val bitrate: Int,
+    val frameRate: Float?,
+    val isHdr: Boolean,
+    val hasLocation: Boolean,
+    val sizeBytes: Long
+) {
+    /** The shorter side of the picture as the viewer sees it. */
+    val shortSide: Int get() = minOf(width, height)
+}
+
+sealed interface VideoPlan {
+    data class KeepOriginal(val note: String = "") : VideoPlan
+    data class Transcode(val targetShortSide: Int?, val bitrate: Int) : VideoPlan
+    data class Reject(val message: String) : VideoPlan
+}
+
+object VideoPlanner {
+    private const val UNKNOWN_BITRATE_FALLBACK = 12_000_000
+
+    fun plan(info: VideoInfo, quality: StoryQuality, removeLocation: Boolean): VideoPlan {
+        if (!StoryRules.isVideoLengthOk(info.durationMs)) {
+            return VideoPlan.Reject("Videos can be up to 90 seconds.")
+        }
+        val locationToRemove = removeLocation && info.hasLocation
+        val sourceBitrate = if (info.bitrate > 0) info.bitrate else UNKNOWN_BITRATE_FALLBACK
+        val maxShort = StoryRules.videoMaxShortSide(quality)
+        val maxBitrate = StoryRules.videoMaxBitrate(quality)
+
+        if (maxShort == null || maxBitrate == null) {
+            if (info.sizeBytes > StoryRules.MAX_ORIGINAL_VIDEO_BYTES) {
+                return VideoPlan.Reject("This video is too large to keep as original. Choose HD or SD.")
+            }
+            if (!locationToRemove) return VideoPlan.KeepOriginal()
+            if (info.isHdr) {
+                return VideoPlan.Reject("HDR videos can't have their location removed yet. Choose another video.")
+            }
+            return VideoPlan.Transcode(targetShortSide = null, bitrate = sourceBitrate)
+        }
+
+        if (info.isHdr && locationToRemove) {
+            return VideoPlan.Reject("HDR videos can't have their location removed yet. Choose another video.")
+        }
+        if (info.isHdr) {
+            return VideoPlan.KeepOriginal("HDR videos stay at original quality.")
+        }
+        val needsScale = info.shortSide > maxShort
+        val needsBitrateCut = sourceBitrate > maxBitrate
+        if (!needsScale && !needsBitrateCut && !locationToRemove) {
+            return VideoPlan.KeepOriginal("This video is already within the ${quality.label} limits, so it was not re-encoded.")
+        }
+        return VideoPlan.Transcode(
+            targetShortSide = if (needsScale) maxShort else null,
+            bitrate = minOf(sourceBitrate, maxBitrate)
+        )
+    }
+}
+
+STEP 5: CREATE app/src/main/java/co/znxdnd/echotalk/data/stories/StoryMediaPipeline.kt
+
+Photos:
+- Apply the EXIF rotation so the stored photo is upright.
+- Original quality: JPEG → clear the GPS tags with ExifInterface (set latitude, longitude, altitude and their reference tags to null, then call saveAttributes) and keep the pixels exactly as they are. PNG and WebP → copy the bytes unchanged. HEIC or HEIF → on Android 9 (API 28) and newer, decode with ImageDecoder and encode JPEG at quality 95. On older phones, show "This photo format isn't supported on this phone. Choose another photo."
+- HD or SD: if the longest side is already within StoryRules.photoMaxLongSide, the file is JPEG and it has no location, keep the bytes and set the note "This photo is already within HD limits." (or SD). Otherwise decode with BitmapFactory using inSampleSize so no bitmap is larger than needed, apply the rotation, scale so the longest side equals the limit, and encode JPEG at StoryRules.photoJpegQuality. Re-encoding drops all EXIF data, so the location goes too.
+- A photo over StoryRules.MAX_PHOTO_BYTES is rejected before anything else happens.
+
+Videos:
+- Read facts with MediaMetadataRetriever: METADATA_KEY_DURATION, METADATA_KEY_VIDEO_WIDTH, METADATA_KEY_VIDEO_HEIGHT, METADATA_KEY_VIDEO_ROTATION, METADATA_KEY_BITRATE, METADATA_KEY_CAPTURE_FRAMERATE (null means unknown), METADATA_KEY_LOCATION (present means the file has a location), METADATA_KEY_MIMETYPE.
+- Read HDR with MediaExtractor: on the first video track, read MediaFormat.KEY_COLOR_TRANSFER. HDR is true when it equals MediaFormat.COLOR_TRANSFER_HLG or MediaFormat.COLOR_TRANSFER_ST2084.
+- Build a VideoInfo, then call VideoPlanner.plan(info, quality, removeLocation).
+- KeepOriginal: copy the file unchanged into the cache folder and upload that copy.
+- Transcode: run the transcode function below, write the output into the cache folder, then check it with verifyTranscode below.
+  - If the check fails and removeLocation is on: return "Couldn't remove the location from this video. Try another video."
+  - If the check fails and removeLocation is off: use the original file when it is within StoryRules.MAX_ORIGINAL_VIDEO_BYTES, with the note "The compressed copy didn't pass the quality checks, so the original was used." Otherwise return "Couldn't prepare this video. Try a shorter one."
+- Reject: return its message.
+- The transcode function is wrapped with withContext(Dispatchers.Main) below. Every other step runs on Dispatchers.IO.
+
+Transcode code (add @OptIn(UnstableApi::class) on the function, import androidx.media3.common.util.UnstableApi):
+
+@OptIn(UnstableApi::class)
+suspend fun transcodeVideo(context: Context, input: Uri, output: File, plan: VideoPlan.Transcode): Boolean =
+    withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { cont ->
+            val videoEffects = plan.targetShortSide?.let { listOf(Presentation.createForShortSide(it)) } ?: emptyList()
+            val effects = Effects(emptyList(), videoEffects)
+            val encoderFactory = DefaultEncoderFactory.Builder(context)
+                .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(plan.bitrate).build())
+                .build()
+            val transformer = Transformer.Builder(context)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setEncoderFactory(encoderFactory)
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                        if (cont.isActive) cont.resume(true)
+                    }
+                    override fun onError(
+                        composition: Composition,
+                        exportResult: ExportResult,
+                        exportException: ExportException
+                    ) {
+                        if (cont.isActive) cont.resume(false)
+                    }
+                })
+                .build()
+            cont.invokeOnCancellation { transformer.cancel() }
+            transformer.start(
+                EditedMediaItem.Builder(MediaItem.fromUri(input)).setEffects(effects).build(),
+                output.absolutePath
+            )
+        }
+    }
+
+Check code (put it in the same file):
+
+fun verifyTranscode(original: VideoInfo, output: File, plan: VideoPlan.Transcode): Boolean {
+    val r = MediaMetadataRetriever()
+    return try {
+        r.setDataSource(output.absolutePath)
+        val duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return false
+        val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return false
+        val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return false
+        val rotation = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        val fps = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()
+        val shortOk = plan.targetShortSide == null || kotlin.math.abs(minOf(w, h) - plan.targetShortSide) <= 2
+        val fpsOk = fps == null || original.frameRate == null || kotlin.math.abs(fps - original.frameRate) <= 1f
+        val mustShrink = plan.targetShortSide != null || plan.bitrate < original.bitrate
+        val sizeOk = !mustShrink || output.length() < original.sizeBytes
+        shortOk && fpsOk && sizeOk &&
+            rotation == original.rotationDegrees &&
+            kotlin.math.abs(duration - original.durationMs) <= 300
+    } catch (e: Exception) {
+        false
+    } finally {
+        r.release()
+    }
+}
+
+STEP 6: CREATE app/src/main/java/co/znxdnd/echotalk/data/stories/StoryUploader.kt (app-wide, not tied to a screen)
+- An object with its own scope: CoroutineScope(SupervisorJob() + Dispatchers.IO). It runs one upload at a time. It exposes a StateFlow with: Idle, Preparing, Uploading(percent), Posted(storyId), Failed(message), NeedsConsent.
+- Current activity: in the Application class, register ActivityLifecycleCallbacks and keep a weak reference to the resumed activity. Clear it on pause. Token requests (DriveService.authorize) use that activity. If no activity is resumed, pause the upload. It resumes when the app opens.
+- Show this text in the composer while uploading: "Keep EchoTalks open until your story is posted." (Uploads do not continue in the background in this version.)
+- Steps for one story:
+  1. Get a token with DriveService.authorize. NeedsConsent → state NeedsConsent. Failed → "Connect Google Drive to post stories."
+  2. folderId = DriveService.ensureFolder(token).
+  3. Save a pending record in SharedPreferences "story_upload_pending" with: session address, cache file path, total bytes, mime type, media type, width, height, duration, caption, quality, visibility. Only one pending record exists at a time.
+  4. sessionUrl = DriveService.startSession(token, folderId, "EchoTalks-<uuid>.<extension>", mime, total). Extensions: jpg, png, webp, mp4.
+  5. fileId = DriveService.uploadFrom(sessionUrl, cacheFile, startAt = 0, onProgress). Percent = stored bytes divided by total bytes.
+  6. On NO_CONSENT during the upload, get a fresh token from the activity and continue from DriveService.sessionOffset. If sessionOffset returns NOT_FOUND, the session expired: start a new session and upload from 0.
+  7. DriveService.setLinkSharing(token, fileId, enabled = StoryRules.needsLink(visibility)). If this fails, delete the Drive file and show the error.
+  8. Insert the story row (step 8). If the insert fails, delete the Drive file so nothing is left behind.
+  9. Delete the cache file, clear the pending record, set Posted(storyId).
+- On app start: if a pending record exists, resume from step 5 using sessionOffset. If the cache file is gone, clear the record and show "Your upload was cancelled. Post the story again."
+- Error messages: NO_CONSENT → "Connect Google Drive to post stories." STORAGE_FULL → "Your Google Drive is full. Free up space, then try again." (with a button that opens https://drive.google.com/settings/storage). NETWORK → "Check your connection and try again." NOT_AUTHORIZED_TO_FILE → "Connect Google Drive again to continue." Anything else → "Your story couldn't be posted. Try again."
+
+STEP 7: EDIT app/src/main/java/co/znxdnd/echotalk/ui/components/StoryComposerSheet.kt
+- Media: one button, "Add photo or video", using ActivityResultContracts.PickVisualMedia.ImageAndVideo. Show the picked thumbnail.
+- Remove location: a checkbox, shown only when the picked media has a location. Checked by default.
+- Quality row: three selectable buttons, 48 dp high. Original is selected by default. Below the row, one line for the selection:
+  - Original: "Your file as it is. Largest size."
+  - HD: "Up to 1080p. Looks the same on most screens. Smaller size."
+  - SD: "Up to 720p. Smallest size, good for slow connections."
+- Visibility row: three selectable buttons. Friends is selected by default. Below the row, one line for the selection:
+  - Friends: "Only your friends can see this story."
+  - Public: "Anyone who can see your profile can see this story."
+  - Only me: "Only you can see this story. It is never shared by link."
+- Caption: keep the existing field, limit 200 characters.
+- Duration: when a video is picked and is longer than 90 seconds, show "Videos can be up to 90 seconds." and disable Post.
+- After Prepare, show "Ready to post: 1080p, 38 MB" or "Original, 52 MB". Show the planner's note in small text when there is one.
+- Consent: the first time (DriveService.hasSeenConsent is false), show this before any upload:
+  "EchoTalks saves your stories in a folder called EchoTalks Stories in your Google Drive. Stories shared with friends or the public can be opened by anyone who has the link. Only-me stories are never shared. You can see and delete these files from Storage settings at any time."
+  Buttons: "Continue" and "Not now". Continue calls DriveService.authorize. On NeedsConsent, launch the intent sender with an ActivityResultLauncher<IntentSenderRequest>, then call authorize again. On Token, call setConnected(true) and setConsentSeen. Not now closes the sheet.
+- Progress: a linear progress bar driven by StoryUploader. Keep the screen on while uploading (window flag FLAG_KEEP_SCREEN_ON, cleared when done).
+- Post: disabled while preparing or uploading. Tapping it starts StoryUploader.
+
+STEP 8: EDIT app/src/main/java/co/znxdnd/echotalk/data/repository/StoriesRepository.kt
+- Find the function that inserts a story row. Add these fields: drive_file_id, media_type ('image' or 'video'), mime_type, width, height, duration_ms, caption, quality (stored value), visibility (stored value), size_bytes. Keep the poster's user id and expires_at exactly as the existing code sets them.
+- Find the function that loads stories. Make the Story model include quality, visibility and size_bytes, with defaults "original", "friends" and null for old rows.
+
+STEP 9: CREATE app/src/main/java/co/znxdnd/echotalk/data/stories/StoryCleanup.kt
+- Runs at most once every 6 hours (store the last run time in SharedPreferences). It runs only when Drive is connected, when no upload is running, and when a token can be obtained from the current activity.
+- Lists the EchoTalks Stories folder with DriveService.listFiles.
+- Loads the live drive_file_id values: stories where the poster's user id is the signed-in user and expires_at is after now.
+- Loads the saved drive_file_id values: profile_saved_stories where the poster's user id is the signed-in user.
+- Deletes a file only when it is in neither list AND was created more than 6 hours ago. The 6-hour margin protects uploads that are still running.
+- Never deletes a file that a saved story uses.
+
+STEP 10: TESTS
+- Create app/src/test/java/co/znxdnd/echotalk/StoryRulesTest.kt with:
+  - visibilityFrom("only_me") is ONLY_ME; visibilityFrom(null) is FRIENDS.
+  - qualityFrom(null) is ORIGINAL; qualityFrom("sd") is SD.
+  - needsLink is false only for ONLY_ME.
+  - isVideoLengthOk is true for 1 and 90000, and false for 0 and 90001.
+- Create app/src/test/java/co/znxdnd/echotalk/VideoPlannerTest.kt with a helper that builds a VideoInfo. Tests:
+  - 90000 ms is accepted; 90001 ms is rejected.
+  - ORIGINAL, no location: KeepOriginal with an empty note.
+  - ORIGINAL with a location and removeLocation true: Transcode with targetShortSide null.
+  - HD, 1920x1080 landscape at 6 Mbps: KeepOriginal with a note.
+  - HD, 3840x2160 landscape: Transcode with targetShortSide 1080.
+  - SD, 1080x1920 portrait at 6 Mbps: Transcode with targetShortSide 720 and bitrate 3000000.
+  - HDR with HD and no removal: KeepOriginal with the HDR note.
+  - HDR with HD and removeLocation true on a file with a location: Reject.
+  - ORIGINAL over 400 MB: Reject.
+- Run ./gradlew --no-daemon --stacktrace testDebugUnitTest --continue and report the counts.
+- Run ./gradlew --no-daemon --stacktrace assembleDebug. It must pass.
+
+CHECKS
+- Search the story code for "photo" used as a media type, and for "30 seconds". Neither may remain. The media type is always 'image' or 'video'.
+- Search DriveService.kt and StoryUploader.kt for any Log call. None may print a token, an address, or a file id.
+- Confirm the composer cannot post a video longer than 90 seconds.
+
+MANUAL CHECKS ON A PHONE (report each one)
+- A portrait 1080p video stays upright in HD and SD.
+- A 4K 60 fps video keeps 60 fps in HD and SD.
+- An HDR video stays HDR, and the note is shown.
+- A video with a location loses it when Remove location is on. Nothing else changes visibly.
+- A 91-second video is refused before any upload starts.
+- Turn Wi-Fi off during an upload and back on. The upload finishes without starting over.
+- Close the app during an upload and reopen it. The upload resumes.
+- A full Drive shows the storage message.
+
+REPORT
+- Each file created or changed.
+- Build result and test counts.
+- The result of each manual check.

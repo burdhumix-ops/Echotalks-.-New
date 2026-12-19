@@ -643,14 +643,14 @@ class ExampleRobolectricTest {
     // Simulate Google Sign-In
     authManager.simulateSignIn(
       userId = "user_google_123",
-      email = "zavier.echotalk@gmail.com",
-      displayName = "Zavier Sound",
+      email = "sample.member@example.com",
+      displayName = "Sample Member",
       mockToken = "mock_drive_token_oauth_xyz"
     )
 
     assertTrue(authManager.isSignedIn.value)
-    assertEquals("zavier.echotalk@gmail.com", authManager.userEmail.value)
-    assertEquals("Zavier Sound", authManager.userDisplayName.value)
+    assertEquals("sample.member@example.com", authManager.userEmail.value)
+    assertEquals("Sample Member", authManager.userDisplayName.value)
     assertTrue(authManager.promptRestoreDialog.value)
 
     // DriveManager token should now be configured

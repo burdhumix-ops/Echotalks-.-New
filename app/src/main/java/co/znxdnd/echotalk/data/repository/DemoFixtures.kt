@@ -37,8 +37,6 @@ object DemoFixtures {
             friendStatus = "accepted",
             bannerUrl = "https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&auto=format&fit=crop&q=80",
             audioPreviewTitle = "San Francisco Skyline Beats (5s)",
-            isVerified = true,
-            verificationStatus = "approved",
             profileCompleted = true,
             onboardingCompleted = true
         ),
@@ -65,9 +63,7 @@ object DemoFixtures {
             isLiked = false,
             friendStatus = "accepted",
             bannerUrl = "https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5?w=1200&auto=format&fit=crop&q=80",
-            audioPreviewTitle = "Bossa Nova Sunset Vibes (5s)",
-            isVerified = true,
-            verificationStatus = "approved"
+            audioPreviewTitle = "Bossa Nova Sunset Vibes (5s)"
         ),
         User(
             id = "u-chloe",
@@ -92,9 +88,7 @@ object DemoFixtures {
             isLiked = false,
             friendStatus = "accepted",
             bannerUrl = "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=1200&auto=format&fit=crop&q=80",
-            audioPreviewTitle = "Parisian Rain Lo-Fi (5s)",
-            isVerified = true,
-            verificationStatus = "approved"
+            audioPreviewTitle = "Parisian Rain Lo-Fi (5s)"
         ),
         User(
             id = "u-kenji",

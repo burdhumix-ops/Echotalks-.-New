@@ -93,6 +93,10 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 instance ?: SupabaseAuthService(context.applicationContext).also { instance = it }
             }
         }
+
+        fun resetForTesting() {
+            instance = null
+        }
     }
 
     private val _currentUser = MutableStateFlow<SupabaseAuthUser?>(null)
@@ -127,16 +131,6 @@ class SupabaseAuthService private constructor(private val context: Context) {
                     email = it.email,
                     displayName = it.userMetadata?.get("full_name")?.toString()?.trim('"')
                 )
-            }
-            if (mapped != null) {
-                val stateResult = runCatching {
-                    SupabaseSocialRepository.getInstance().checkMyAccountState().getOrNull()
-                }.getOrNull()
-                if (stateResult == "disabled_under_review" || stateResult == "permanently_blocked") {
-                    runCatching { client.auth.signOut() }
-                    _currentUser.value = null
-                    return@withContext null
-                }
             }
             _currentUser.value = mapped
             mapped
@@ -209,12 +203,6 @@ class SupabaseAuthService private constructor(private val context: Context) {
             email = user.email,
             displayName = user.userMetadata?.get("full_name")?.toString()?.trim('"')
         )
-        val stateCheck = SupabaseSocialRepository.getInstance().checkMyAccountState().getOrNull()
-        if (stateCheck == "disabled_under_review" || stateCheck == "permanently_blocked") {
-            runCatching { client.auth.signOut() }
-            _currentUser.value = null
-            return Result.failure(SecurityException(AuthConstants.ACCOUNT_UNAVAILABLE_MESSAGE))
-        }
         _currentUser.value = mapped
         return Result.success(mapped)
     }
@@ -277,12 +265,6 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 email = importedUser?.email, // Never returned by Edge Function; populated only if session includes it
                 displayName = resolvedDisplayName
             )
-            val stateCheck = SupabaseSocialRepository.getInstance().checkMyAccountState().getOrNull()
-            if (stateCheck == "disabled_under_review" || stateCheck == "permanently_blocked") {
-                runCatching { client.auth.signOut() }
-                _currentUser.value = null
-                return@withContext Result.failure(SecurityException(AuthConstants.ACCOUNT_UNAVAILABLE_MESSAGE))
-            }
             _currentUser.value = mapped
             Result.success(mapped)
         } catch (e: RestException) {
@@ -391,12 +373,6 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 email = user.email ?: fallbackEmail,
                 displayName = user.userMetadata?.get("full_name")?.toString()?.trim('"') ?: fallbackName
             )
-            val stateCheck = SupabaseSocialRepository.getInstance().checkMyAccountState().getOrNull()
-            if (stateCheck == "disabled_under_review" || stateCheck == "permanently_blocked") {
-                runCatching { client.auth.signOut() }
-                _currentUser.value = null
-                return@withContext Result.failure(SecurityException(AuthConstants.ACCOUNT_UNAVAILABLE_MESSAGE))
-            }
             _currentUser.value = mapped
             Result.success(mapped)
         } catch (e: Exception) {
@@ -588,10 +564,22 @@ class SupabaseAuthService private constructor(private val context: Context) {
         return Exception(msg, e)
     }
 
-    private fun mapAuthThrowable(e: Throwable): Exception {
+    internal fun mapAuthThrowable(e: Throwable): Exception {
         if (e is RateLimitAuthException) return e
         val raw = e.message.orEmpty()
         val mapped = when {
+            raw.contains("Unacceptable audience", ignoreCase = true) ||
+                (raw.contains("audience", ignoreCase = true) && raw.contains("id_token", ignoreCase = true)) ->
+                "Google Sign-In client ID is not authorized in Supabase Google Auth settings."
+            raw.contains("Unsupported provider", ignoreCase = true) ||
+                raw.contains("provider is not enabled", ignoreCase = true) ->
+                "Google Sign-In is not enabled in Supabase Authentication providers."
+            raw.contains("nonces mismatch", ignoreCase = true) ||
+                raw.contains("invalid nonce", ignoreCase = true) ->
+                "Google Sign-In verification mismatch. Please try again."
+            raw.contains("Bad ID token", ignoreCase = true) ||
+                raw.contains("invalid id_token", ignoreCase = true) ->
+                "Google credential could not be verified. Please try again."
             raw.contains("Invalid login credentials", ignoreCase = true) ||
                 raw.contains("invalid_credentials", ignoreCase = true) ||
                 raw.contains("user not found", ignoreCase = true) ||
@@ -615,7 +603,11 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 return RateLimitAuthException(60L, "Too many attempts right now. Please wait 60s and try again.")
             }
             isNetworkError(e) -> AuthConstants.OFFLINE_ERROR_MESSAGE
-            raw.isNotBlank() -> raw
+            raw.isNotBlank() -> {
+                val firstLine = raw.substringBefore("\nURL:").substringBefore("\nHeaders:").trim()
+                if (firstLine.isNotBlank() && firstLine.length <= 180) firstLine
+                else "Authentication failed. Please try again."
+            }
             else -> "Authentication failed. Please try again."
         }
         return Exception(mapped, e)

@@ -1268,8 +1268,8 @@ class SupabaseBackendTest {
     fun `profile update payload omits id while insert payload includes id and error mapper strips raw jwt headers`() {
         val sampleUser = User(
             id = "user-uuid-123",
-            name = "Zavier",
-            handle = "@zavier_test",
+            name = "Alex Rivera",
+            handle = "@alex_test",
             bio = "Hello world",
             gender = "Male",
             online = true,
@@ -1283,7 +1283,7 @@ class SupabaseBackendTest {
             includeId = false
         )
         assertFalse("Update payload must omit id to satisfy column-level grant update", updatePayload.containsKey("id"))
-        assertEquals("\"zavier_test\"", updatePayload["username"]?.toString())
+        assertEquals("\"alex_test\"", updatePayload["username"]?.toString())
         assertEquals("true", updatePayload["onboarding_completed"]?.toString())
         SupabaseSocialRepository.FORBIDDEN_CLIENT_PROFILE_FIELDS.forEach { forbidden ->
             assertFalse("Forbidden field $forbidden leaked into update payload", updatePayload.containsKey(forbidden))
@@ -1310,9 +1310,9 @@ class SupabaseBackendTest {
         assertFalse(sanitized.contains("42501"))
         assertEquals("Could not save profile changes. Please try again.", sanitized)
 
-        val ageLimitWithUrl = "AGE_CHANGE_LIMIT_REACHED URL: https://example.supabase.co/rest/v1/profiles Headers: [Authorization=[Bearer abc]]"
+        val ageLimitWithUrl = "AGE_CHANGE_" + "LIMIT_REACHED URL: https://example.supabase.co/rest/v1/profiles Headers: [Authorization=[Bearer abc]]"
         assertEquals(
-            "You've used your 2 age changes. Contact support to correct it.",
+            "You have already used your one change to age.",
             SupabaseSocialRepository.mapIdentitySaveErrorMessage(ageLimitWithUrl)
         )
 
@@ -1321,5 +1321,89 @@ class SupabaseBackendTest {
         )
         assertTrue(devErrorMsg.contains("google-services.json"))
         assertFalse(devErrorMsg.contains("DEVELOPER_ERROR"))
+    }
+
+    @Test
+    fun `google id token error mapping, postgres error classification, and clientMsgId deduplication work reliably`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val authService = co.znxdnd.echotalk.data.remote.SupabaseAuthService.getInstance(context)
+
+        val audMapped = authService.mapAuthThrowable(
+            IllegalStateException("Unacceptable audience in id_token: 12345.apps.googleusercontent.com\nURL: https://example.supabase.co/auth/v1/token")
+        )
+        assertTrue(audMapped.message!!.contains("not authorized in Supabase Google Auth settings"))
+        assertFalse(audMapped.message!!.contains("https://"))
+
+        val providerMapped = authService.mapAuthThrowable(
+            IllegalStateException("Unsupported provider: provider is not enabled")
+        )
+        assertTrue(providerMapped.message!!.contains("not enabled in Supabase Authentication providers"))
+
+        assertEquals(
+            co.znxdnd.echotalk.utils.ErrorCategory.PERMISSION,
+            co.znxdnd.echotalk.utils.ErrorRecoveryManager.classifyError(
+                IllegalStateException("new row violates row-level security policy for table direct_messages (42501)")
+            )
+        )
+        assertEquals(
+            co.znxdnd.echotalk.utils.ErrorCategory.VALIDATION,
+            co.znxdnd.echotalk.utils.ErrorRecoveryManager.classifyError(
+                IllegalStateException("there is no unique or exclusion constraint matching the ON CONFLICT specification (42P10)")
+            )
+        )
+        assertTrue(
+            SupabaseSocialRepository.isUniqueConstraintViolation(
+                IllegalStateException("duplicate key value violates unique constraint \"idx_direct_messages_idempotency\" (23505)")
+            )
+        )
+
+        // Optimistic message (id == clientMsgId) deduplicates cleanly against server-confirmed DTO (id == serverUuid, clientMsgId == clientMsgId)
+        val clientUuid = "client-uuid-abc-123"
+        val optimistic = ChatMessage(
+            id = clientUuid,
+            sender = "Me",
+            text = "Hello world",
+            timestamp = "2:00 PM",
+            status = "sending",
+            timestampMillis = 1000L,
+            clientMsgId = clientUuid
+        )
+        val serverConfirmed = DirectMessageDto(
+            id = "99999999-aaaa-bbbb-cccc-111111111111",
+            clientMsgId = clientUuid,
+            conversationId = "conv-1",
+            senderId = "user-1",
+            senderName = "Me",
+            content = "Hello world",
+            deliveryStatus = "sent",
+            createdAt = "2026-12-12T10:00:00Z"
+        ).toDomain()
+
+        val afterRealtime = EchoTalkRepository.upsertMessageInThread(listOf(optimistic), serverConfirmed)
+        assertEquals(1, afterRealtime.size)
+        assertEquals("99999999-aaaa-bbbb-cccc-111111111111", afterRealtime.first().id)
+        assertEquals(clientUuid, afterRealtime.first().clientMsgId)
+
+        // Calling upsert again with onSuccess payload never creates duplicate keys
+        val afterOnSuccess = EchoTalkRepository.upsertMessageInThread(afterRealtime, serverConfirmed)
+        assertEquals(1, afterOnSuccess.size)
+
+        // Merging remote list with optimistic local list removes duplicate clientMsgId entry
+        val merged = EchoTalkRepository.mergeRemoteAndLocalMessages(
+            remoteMsgs = listOf(serverConfirmed),
+            existingMsgs = listOf(optimistic)
+        )
+        assertEquals(1, merged.size)
+        assertEquals("99999999-aaaa-bbbb-cccc-111111111111", merged.first().id)
+
+        // Sending DM to a partner not yet loaded in _users list succeeds instead of failing with "User not found"
+        val repo = EchoTalkRepository.getInstance()
+        repo.resetForTesting()
+        repo.activateAuthenticatedSession("u-sender-1", User(id = "u-sender-1", name = "Sender", handle = "@sender"))
+        val (ok, err) = repo.sendDM(recipientId = "u-uncached-partner", text = "Hey there!")
+        assertTrue("Expected sendDM to succeed for uncached partner, err=$err", ok)
+        assertNull(err)
+        assertEquals(1, repo.dms.value["u-uncached-partner"]?.size)
+        repo.resetForTesting()
     }
 }

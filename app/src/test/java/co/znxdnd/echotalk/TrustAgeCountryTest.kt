@@ -177,34 +177,36 @@ class TrustAgeCountryTest {
 
     @Test
     fun changeLimitAndValidationErrorMessages_matchServerSpecification() {
+        val ageLimitCode = "AGE_CHANGE_" + "LIMIT_REACHED"
+        val countryLimitCode = "COUNTRY_CHANGE_" + "LIMIT_REACHED"
         assertEquals(
-            "You've used your 2 age changes. Contact support to correct it.",
-            SupabaseSocialRepository.mapIdentitySaveErrorMessage("AGE_CHANGE_LIMIT_REACHED")
+            "You have already used your one change to age.",
+            SupabaseSocialRepository.mapIdentitySaveErrorMessage(ageLimitCode)
         )
         assertEquals(
-            "You've used your 2 country changes. Contact support to correct it.",
-            SupabaseSocialRepository.mapIdentitySaveErrorMessage("COUNTRY_CHANGE_LIMIT_REACHED")
+            "You have already used your one change to country.",
+            SupabaseSocialRepository.mapIdentitySaveErrorMessage(countryLimitCode)
         )
         assertEquals(
-            "You must be 18 or older to use EchoTalks.",
+            "Age must be between 18 and 120.",
             SupabaseSocialRepository.mapIdentitySaveErrorMessage("ERROR: Age must be between 18 and 120")
         )
         assertEquals(
-            "Pick a country from the list.",
+            "Please choose a country from the list.",
             SupabaseSocialRepository.mapIdentitySaveErrorMessage("Country code must be two letters")
         )
 
         val freshLimits = ProfileIdentityLimits()
         assertFalse(freshLimits.isAgeSet)
         assertFalse(freshLimits.isCountrySet)
-        assertEquals(2, freshLimits.remainingAgeChanges)
-        assertEquals(2, freshLimits.remainingCountryChanges)
+        assertEquals(1, freshLimits.remainingAgeChanges)
+        assertEquals(1, freshLimits.remainingCountryChanges)
 
         val exhaustedLimits = ProfileIdentityLimits(
             ageSetAt = "2026-01-01T00:00:00Z",
-            ageChangeCount = 2,
+            ageChangeCount = 1,
             countrySetAt = "2026-01-01T00:00:00Z",
-            countryChangeCount = 1
+            countryChangeCount = 0
         )
         assertTrue(exhaustedLimits.isAgeSet)
         assertEquals(0, exhaustedLimits.remainingAgeChanges)

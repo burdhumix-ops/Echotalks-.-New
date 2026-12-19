@@ -109,6 +109,10 @@ fun CallModalDialog(
     val haptic = remember(context) { EchoHapticManager.getInstance(context) }
     val partner = uiState.partner ?: return
 
+    val adaptiveLayout = co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout.current
+    val isCover = adaptiveLayout.isShortAndNarrow
+    val isTabletopMode = adaptiveLayout.isTabletop && adaptiveLayout.hinge.hasHinge
+
     var showAudioMenu by remember { mutableStateOf(false) }
 
     val statusDotColor = when (uiState.state) {
@@ -148,9 +152,12 @@ fun CallModalDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(
+                            horizontal = if (isCover) 10.dp else 20.dp,
+                            vertical = if (isCover) 4.dp else 12.dp
+                        )
                         .align(Alignment.TopCenter),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (isCover) 4.dp else 8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -159,17 +166,17 @@ fun CallModalDialog(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isCover) 5.dp else 8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
+                                    .size(if (isCover) 8.dp else 10.dp)
                                     .clip(CircleShape)
                                     .background(statusDotColor)
                             )
                             Text(
                                 text = headerStatusText,
-                                fontSize = 13.sp,
+                                fontSize = if (isCover) 11.5.sp else 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                                 modifier = Modifier.testTag("call_header_status")
@@ -183,7 +190,7 @@ fun CallModalDialog(
                             else BorderStroke(1.dp, Color(0xFF818CF8).copy(alpha = 0.5f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = if (isCover) 6.dp else 8.dp, vertical = if (isCover) 2.dp else 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -191,11 +198,11 @@ fun CallModalDialog(
                                     Icons.Default.Security,
                                     contentDescription = null,
                                     tint = if (uiState.isPoorConnection) Color(0xFFF59E0B) else Color(0xFF10B981),
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(if (isCover) 10.dp else 12.dp)
                                 )
                                 Text(
                                     text = if (uiState.state == CallState.CONNECTED) uiState.networkQuality.label else "LiveKit WebRTC",
-                                    fontSize = 10.sp,
+                                    fontSize = if (isCover) 9.sp else 10.sp,
                                     color = if (isAuroraPulse) AuroraPulseInkPrimary else Color(0xFF818CF8),
                                     fontWeight = FontWeight.Bold
                                 )
@@ -214,7 +221,7 @@ fun CallModalDialog(
                             border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -222,7 +229,7 @@ fun CallModalDialog(
                                     imageVector = Icons.Default.SignalWifiStatusbarConnectedNoInternet4,
                                     contentDescription = "Poor internet connectivity",
                                     tint = Color(0xFFFBBF24),
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = if (uiState.state == CallState.RECONNECTING) {
@@ -230,7 +237,7 @@ fun CallModalDialog(
                                     } else {
                                         "Poor internet connection — adapting video/audio quality"
                                     },
-                                    fontSize = 11.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFFFEF3C7)
                                 )
@@ -240,10 +247,19 @@ fun CallModalDialog(
                 }
 
                 // Center Stage: Error / Permission Card / Video Stream / Voice Stage
+                val centerTopPadding = if (isCover) 44.dp else 84.dp
+                val centerBottomPadding = if (isTabletopMode) {
+                    (adaptiveLayout.bottomPaneHeightDp + 16.dp).coerceAtLeast(110.dp)
+                } else if (isCover) {
+                    68.dp
+                } else {
+                    128.dp
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 84.dp, bottom = 128.dp),
+                        .padding(top = centerTopPadding, bottom = centerBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     when {
@@ -280,11 +296,11 @@ fun CallModalDialog(
                         uiState.hasRemoteVideo && remoteVideoTrack != null -> {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.94f)
+                                    .fillMaxWidth(if (isCover) 0.98f else 0.94f)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(32.dp))
+                                    .clip(RoundedCornerShape(if (isCover) 18.dp else 32.dp))
                                     .background(if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.BLUE) else Color(0xFF0F172A))
-                                    .border(2.dp, Color(0xFF818CF8).copy(alpha = 0.4f), RoundedCornerShape(32.dp))
+                                    .border(2.dp, Color(0xFF818CF8).copy(alpha = 0.4f), RoundedCornerShape(if (isCover) 18.dp else 32.dp))
                             ) {
                                 LiveKitVideoView(
                                     track = remoteVideoTrack,
@@ -296,16 +312,16 @@ fun CallModalDialog(
                                 Surface(
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(16.dp),
-                                    shape = RoundedCornerShape(14.dp),
+                                        .padding(if (isCover) 8.dp else 16.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = Color.Black.copy(alpha = 0.7f)
                                 ) {
                                     Text(
                                         text = partner.name,
-                                        fontSize = 12.sp,
+                                        fontSize = if (isCover) 11.sp else 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -314,10 +330,11 @@ fun CallModalDialog(
                             // Voice Call or Camera-off Stage
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
-                                modifier = Modifier.padding(horizontal = 24.dp)
+                                verticalArrangement = Arrangement.spacedBy(if (isCover) 8.dp else 16.dp),
+                                modifier = Modifier.padding(horizontal = if (isCover) 12.dp else 24.dp)
                             ) {
-                                Box(modifier = Modifier.size(124.dp)) {
+                                val avatarSize = if (isCover) 68.dp else 124.dp
+                                Box(modifier = Modifier.size(avatarSize)) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -329,7 +346,7 @@ fun CallModalDialog(
                                             SubcomposeAsyncImage(
                                                 model = rememberBoundedImageRequest(
                                                     data = partner.avatarUrl,
-                                                    width = 124.dp
+                                                    width = avatarSize
                                                 ),
                                                 contentDescription = partner.name,
                                                 contentScale = ContentScale.Crop,
@@ -337,7 +354,7 @@ fun CallModalDialog(
                                                 error = {
                                                     Text(
                                                         text = partner.name.take(1).uppercase(),
-                                                        fontSize = 48.sp,
+                                                        fontSize = if (isCover) 26.sp else 48.sp,
                                                         fontWeight = FontWeight.Black,
                                                         color = Color.White
                                                     )
@@ -346,7 +363,7 @@ fun CallModalDialog(
                                         } else {
                                             Text(
                                                 text = partner.name.take(1).uppercase(),
-                                                fontSize = 48.sp,
+                                                fontSize = if (isCover) 26.sp else 48.sp,
                                                 fontWeight = FontWeight.Black,
                                                 color = Color.White
                                             )
@@ -362,11 +379,11 @@ fun CallModalDialog(
 
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = partner.name,
-                                        fontSize = 24.sp,
+                                        fontSize = if (isCover) 17.sp else 24.sp,
                                         fontWeight = FontWeight.Black,
                                         color = Color.White
                                     )
@@ -379,7 +396,7 @@ fun CallModalDialog(
                                     }
                                     Text(
                                         text = subCaption,
-                                        fontSize = 12.sp,
+                                        fontSize = if (isCover) 10.5.sp else 12.sp,
                                         color = if (uiState.isMuted) (if (isAuroraPulse) Color(0xFFFECDD3) else Color(0xFFFB7185))
                                         else Color.White.copy(alpha = 0.92f),
                                         textAlign = TextAlign.Center
@@ -394,10 +411,13 @@ fun CallModalDialog(
                         Surface(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(end = 24.dp, top = 16.dp)
-                                .size(width = 100.dp, height = 142.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .border(2.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+                                .padding(end = if (isCover) 10.dp else 24.dp, top = if (isCover) 6.dp else 16.dp)
+                                .size(
+                                    width = if (isCover) 64.dp else 100.dp,
+                                    height = if (isCover) 88.dp else 142.dp
+                                )
+                                .clip(RoundedCornerShape(if (isCover) 14.dp else 20.dp))
+                                .border(2.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(if (isCover) 14.dp else 20.dp))
                                 .testTag("call_local_pip_preview"),
                             color = Color(0xFF0F172A),
                             tonalElevation = 8.dp
@@ -412,15 +432,15 @@ fun CallModalDialog(
                                 Surface(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(6.dp),
-                                    shape = RoundedCornerShape(8.dp),
+                                        .padding(4.dp),
+                                    shape = RoundedCornerShape(6.dp),
                                     color = Color.Black.copy(alpha = 0.65f)
                                 ) {
                                     Text(
-                                        text = if (uiState.isFrontCamera) "You • Front" else "You • Back",
-                                        fontSize = 9.sp,
+                                        text = if (uiState.isFrontCamera) "You" else "Back",
+                                        fontSize = 8.sp,
                                         color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                     )
                                 }
                             }
@@ -432,14 +452,19 @@ fun CallModalDialog(
                 if (!uiState.state.isTerminal) {
                     val inactiveDockBtnBg = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color.White.copy(alpha = 0.15f)
                     val inactiveDockIconTint = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White
+                    val btnSize = if (isCover) 42.dp else 48.dp
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 24.dp, start = 20.dp, end = 20.dp)
+                            .padding(
+                                bottom = if (isCover) 8.dp else 24.dp,
+                                start = if (isCover) 8.dp else 20.dp,
+                                end = if (isCover) 8.dp else 20.dp
+                            )
                             .testTag("call_controls_dock"),
-                        shape = RoundedCornerShape(32.dp),
+                        shape = RoundedCornerShape(if (isCover) 22.dp else 32.dp),
                         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0B1329).copy(alpha = 0.95f),
                         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
                         else BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
@@ -448,7 +473,10 @@ fun CallModalDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(
+                                    horizontal = if (isCover) 8.dp else 16.dp,
+                                    vertical = if (isCover) 8.dp else 14.dp
+                                ),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -459,7 +487,7 @@ fun CallModalDialog(
                                     onToggleMute()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(btnSize)
                                     .clip(CircleShape)
                                     .background(if (uiState.isMuted) Color(0xFFE11D48) else inactiveDockBtnBg)
                                     .testTag("call_mute_button")
@@ -525,7 +553,7 @@ fun CallModalDialog(
                                     onToggleCamera()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(btnSize)
                                     .clip(CircleShape)
                                     .background(if (uiState.isCameraEnabled) (if (isAuroraPulse) AuroraPulseRoyalBlue else Color(0xFF6366F1)) else inactiveDockBtnBg)
                                     .testTag("call_camera_toggle_button")
@@ -545,17 +573,17 @@ fun CallModalDialog(
                                         onFlipCamera()
                                     },
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(btnSize)
                                         .clip(CircleShape)
                                         .background(inactiveDockBtnBg)
                                         .testTag("call_flip_camera_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FlipCameraAndroid,
-                                        contentDescription = "Switch Front/Back Camera",
-                                        tint = inactiveDockIconTint
-                                    )
-                                }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FlipCameraAndroid,
+                                            contentDescription = "Switch Front/Back Camera",
+                                            tint = inactiveDockIconTint
+                                        )
+                                    }
                             }
 
                             // 5. End Call
@@ -565,7 +593,7 @@ fun CallModalDialog(
                                     onEndCall()
                                 },
                                 modifier = Modifier
-                                    .size(52.dp)
+                                    .size(if (isCover) 44.dp else 52.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFFE11D48))
                                     .testTag("call_end_button")

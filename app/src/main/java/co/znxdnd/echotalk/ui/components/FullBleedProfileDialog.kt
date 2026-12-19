@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,8 +46,21 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import co.znxdnd.echotalk.calling.CallController
 import co.znxdnd.echotalk.calling.CallType
+import co.znxdnd.echotalk.data.albums.ProfileAlbum
 import co.znxdnd.echotalk.data.model.User
+import co.znxdnd.echotalk.data.presence.PresenceRepository
+import co.znxdnd.echotalk.data.presence.PresenceState
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.data.stories.SavedStoryRow
+import co.znxdnd.echotalk.ui.components.collections.AddToCollectionSheet
+import co.znxdnd.echotalk.ui.components.media.MediaViewer
+import co.znxdnd.echotalk.ui.components.media.MediaViewerItem
+import co.znxdnd.echotalk.ui.components.presence.PresenceChip
+import co.znxdnd.echotalk.ui.components.profile.AlbumsSection
+import co.znxdnd.echotalk.ui.components.profile.ProfileStoriesShelf
+import co.znxdnd.echotalk.ui.components.profile.QuestionCardsSection
+import co.znxdnd.echotalk.ui.components.profile.SavedStoryViewer
+import co.znxdnd.echotalk.ui.screens.albums.AlbumDetailScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultReasonCodes
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
@@ -86,7 +100,8 @@ fun FullBleedProfileDialog(
     onStartDM: (User) -> Unit,
     onDismiss: () -> Unit,
     repository: EchoTalkRepository = EchoTalkRepository.getInstance(),
-    onLaunchGameChallenge: ((String, String) -> Unit)? = null
+    onLaunchGameChallenge: ((String, String) -> Unit)? = null,
+    onOpenSafetyCenter: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -116,7 +131,45 @@ fun FullBleedProfileDialog(
     var isSendingChessChallenge by remember { mutableStateOf(false) }
     var showReportProfileDialog by remember { mutableStateOf(false) }
     var showBlockProfileDialog by remember { mutableStateOf(false) }
+    var selectedSavedStory by remember { mutableStateOf<SavedStoryRow?>(null) }
+    var showLetterThread by remember { mutableStateOf(false) }
+    var showCollectionSheet by remember { mutableStateOf(false) }
+    var selectedAlbum by remember { mutableStateOf<ProfileAlbum?>(null) }
+    var viewerStartIndex by remember { mutableStateOf<Int?>(null) }
+    var presenceState by remember(user.id) { mutableStateOf<PresenceState?>(null) }
+    val expSettingsRepo = remember(context) { co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository.getInstance(context) }
+    val expToggles by expSettingsRepo.toggles.collectAsState()
+    val expFeaturesRepo = remember { co.znxdnd.echotalk.data.experience.ExperienceFeaturesRepository.getInstance() }
+    var showMoodBoard by remember { mutableStateOf(false) }
+    var showSharedPlaylist by remember { mutableStateOf(false) }
+    var showQuietInviteSheet by remember { mutableStateOf(false) }
+    var activeQuietSession by remember { mutableStateOf<co.znxdnd.echotalk.data.experience.QuietRoomSession?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val profileScope = rememberCoroutineScope()
+
+    LaunchedEffect(user.id) {
+        presenceState = PresenceRepository.getInstance().presenceFor(user.id).getOrNull()
+        expSettingsRepo.load()
+    }
+
+    val milestonesRepo = remember(context) {
+        co.znxdnd.echotalk.data.milestones.MilestonesRepository.getInstance(context)
+    }
+    val milestonePrefs by milestonesRepo.preferencesFlow.collectAsState(
+        initial = co.znxdnd.echotalk.data.milestones.MilestonePreferences()
+    )
+    var milestoneSummary by remember(user.id) {
+        mutableStateOf<co.znxdnd.echotalk.data.milestones.FriendMilestoneSummary?>(null)
+    }
+    var milestoneRefreshKey by remember { mutableIntStateOf(0) }
+    val isFriendAccepted = user.friendStatus == "accepted" || user.isFriend
+    LaunchedEffect(user.id, isFriendAccepted, milestonePrefs.showMilestoneCards, milestoneRefreshKey) {
+        if (user.id != viewerUser.id && isFriendAccepted && milestonePrefs.showMilestoneCards) {
+            milestoneSummary = milestonesRepo.loadFriendMilestone(user.id).getOrNull()
+        } else {
+            milestoneSummary = null
+        }
+    }
 
     // Multi-photo list (at least 1, up to 6)
     val photoList = remember(user) {
@@ -139,7 +192,13 @@ fun FullBleedProfileDialog(
 
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (showLetterThread) {
+                showLetterThread = false
+            } else {
+                onDismiss()
+            }
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -179,7 +238,9 @@ fun FullBleedProfileDialog(
                                     ),
                                     contentDescription = "${user.name} photo $page",
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clickable { viewerStartIndex = page }
                                 )
                             } else {
                                 Box(
@@ -247,31 +308,37 @@ fun FullBleedProfileDialog(
                                 }
                             }
 
-                            // Presence & Declared Country Pill
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color(0x66000000)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    val declaredHeaderFlag = visibleCountryFlag(user)
-                                    if (declaredHeaderFlag.isNotBlank()) {
-                                        Text(text = declaredHeaderFlag, fontSize = 13.sp)
+                                PresenceChip(state = presenceState)
+                                val declaredHeaderFlag = visibleCountryFlag(user)
+                                if (declaredHeaderFlag.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color(0x66000000)
+                                    ) {
+                                        Text(
+                                            text = declaredHeaderFlag,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (user.online) Color(0xFF10B981) else Color(0xFF9CA3AF))
-                                    )
-                                    Text(
-                                        text = if (user.online) "Online Active" else "Offline",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (user.online) Color(0xFF10B981) else Color(0xFF9CA3AF)
+                                }
+                                IconButton(
+                                    onClick = { showCollectionSheet = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x66000000))
+                                        .testTag("profile_save_collection_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.BookmarkBorder,
+                                        contentDescription = "Save profile to collection",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -386,7 +453,7 @@ fun FullBleedProfileDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Text(
                                     text = "Message",
                                     fontSize = 13.sp,
@@ -528,6 +595,39 @@ fun FullBleedProfileDialog(
                             }
                         }
 
+                        if (isAccepted && user.id != viewerUser.id) {
+                            Surface(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { showLetterThread = true }
+                                    .testTag("profile_write_letter_button"),
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color(0x266366F1)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MailOutline,
+                                        contentDescription = "Write a letter",
+                                        tint = Color(0xFF818CF8),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Write a letter",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+
                         if (user.id != viewerUser.id) {
                             Surface(
                                 modifier = Modifier
@@ -592,6 +692,109 @@ fun FullBleedProfileDialog(
                             }
                         }
                     }
+                }
+
+                // Friendship Milestone Card under profile header
+                val activeMilestone = milestoneSummary
+                if (isFriendAccepted && milestonePrefs.showMilestoneCards && activeMilestone != null) {
+                    item {
+                        co.znxdnd.echotalk.ui.components.milestones.FriendMilestoneCard(
+                            summary = activeMilestone,
+                            onAddMemoryNote = { note ->
+                                profileScope.launch {
+                                    milestonesRepo.addMemoryNote(user.id, note)
+                                        .onSuccess { milestoneRefreshKey++ }
+                                        .onFailure { err ->
+                                            Toast.makeText(
+                                                context,
+                                                err.message ?: "Could not save memory note.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                // Friendship Weather & Shared Little Things (only on a friend's profile)
+                if (user.id != viewerUser.id && user.id.isNotBlank()) {
+                    val moodBoardsOn = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+                        expToggles,
+                        co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.MOOD_BOARDS
+                    )
+                    val quietRoomsOn = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+                        expToggles,
+                        co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.QUIET_ROOM_INVITES
+                    )
+                    val playlistsOn = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+                        expToggles,
+                        co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.ROOM_PLAYLISTS
+                    )
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            co.znxdnd.echotalk.ui.components.experience.FriendshipWeatherCard(
+                                friendId = user.id
+                            )
+                            if (isFriendAccepted && (moodBoardsOn || quietRoomsOn || playlistsOn)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (moodBoardsOn) {
+                                        OutlinedButton(
+                                            onClick = { showMoodBoard = true },
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_our_board_button")
+                                        ) {
+                                            Text("Our board")
+                                        }
+                                    }
+                                    if (quietRoomsOn) {
+                                        OutlinedButton(
+                                            onClick = { showQuietInviteSheet = true },
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_sit_together_button")
+                                        ) {
+                                            Text("Sit together")
+                                        }
+                                    }
+                                    if (playlistsOn) {
+                                        OutlinedButton(
+                                            onClick = { showSharedPlaylist = true },
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("profile_our_playlist_button")
+                                        ) {
+                                            Text("Our playlist")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Saved Stories Shelf
+                item {
+                    ProfileStoriesShelf(
+                        posterId = user.id,
+                        isCurrentUser = (user.id == viewerUser.id),
+                        onStoryClick = { selectedSavedStory = it }
+                    )
                 }
 
                 // 1v1 Challenge Shortcut Banner
@@ -855,6 +1058,18 @@ fun FullBleedProfileDialog(
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        QuestionCardsSection(
+                            userId = user.id,
+                            isOwnProfile = (user.id == viewerUser.id)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        AlbumsSection(
+                            userId = user.id,
+                            isOwnProfile = (user.id == viewerUser.id),
+                            onOpenAlbum = { selectedAlbum = it }
+                        )
                     }
                 }
             }
@@ -1000,99 +1215,68 @@ fun FullBleedProfileDialog(
             }
 
             if (showReportProfileDialog) {
-                var selectedReasonCode by remember { mutableStateOf(VaultReasonCodes.REPORTABLE.first().code) }
-                var reportNote by remember { mutableStateOf("") }
                 var isSubmittingReport by remember { mutableStateOf(false) }
                 var reportError by remember { mutableStateOf<String?>(null) }
 
-                AlertDialog(
-                    onDismissRequest = { if (!isSubmittingReport) showReportProfileDialog = false },
-                    title = {
-                        Text(
-                            text = "Report ${user.name}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Select a safety reason to send this profile to the Safety Review Vault:",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                SafetyReportDialog(
+                    title = "Report ${user.name}",
+                    subtitle = "Select a safety reason to send this profile to our review team:",
+                    isSubmitting = isSubmittingReport,
+                    errorMessage = reportError,
+                    submitButtonTestTag = "profile_report_submit_button",
+                    onDismiss = { showReportProfileDialog = false },
+                    onSubmit = { selectedReasonCode, reportNote ->
+                        isSubmittingReport = true
+                        reportError = null
+                        profileScope.launch {
+                            val result = viewerRepo.submitSafetyVaultReport(
+                                subjectUserId = user.id,
+                                reasonCode = selectedReasonCode,
+                                itemKind = "text",
+                                itemRef = "profile:${user.id}",
+                                itemText = reportNote.ifBlank { "Profile report on @${user.handle.removePrefix("@")}" },
+                                contextKind = "profile"
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                VaultReasonCodes.REPORTABLE.forEach { rc ->
-                                    FilterChip(
-                                        selected = selectedReasonCode == rc.code,
-                                        onClick = { selectedReasonCode = rc.code },
-                                        label = { Text(rc.label, fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                            OutlinedTextField(
-                                value = reportNote,
-                                onValueChange = { if (it.length <= 500) reportNote = it },
-                                label = { Text("Details (optional)") },
-                                minLines = 2,
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (!reportError.isNullOrBlank()) {
-                                Text(
-                                    text = reportError!!,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                isSubmittingReport = true
-                                reportError = null
+                            isSubmittingReport = false
+                            result.onSuccess {
+                                showReportProfileDialog = false
                                 profileScope.launch {
-                                    val result = viewerRepo.submitSafetyVaultReport(
-                                        subjectUserId = user.id,
-                                        reasonCode = selectedReasonCode,
-                                        itemKind = "text",
-                                        itemRef = "profile:${user.id}",
-                                        itemText = reportNote.trim().ifBlank { "Profile report on @${user.handle.removePrefix("@")}" },
-                                        contextKind = "profile"
-                                    )
-                                    isSubmittingReport = false
-                                    result.onSuccess {
-                                        showReportProfileDialog = false
-                                        Toast.makeText(context, "Report submitted for safety review.", Toast.LENGTH_SHORT).show()
-                                    }.onFailure { err ->
-                                        reportError = err.message ?: "Could not submit report."
+                                    if (onOpenSafetyCenter != null) {
+                                        val actionResult = snackbarHostState.showSnackbar(
+                                            message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
+                                            actionLabel = "See your reports",
+                                            duration = SnackbarDuration.Long
+                                        )
+                                        if (actionResult == SnackbarResult.ActionPerformed) {
+                                            onDismiss()
+                                            onOpenSafetyCenter()
+                                        }
+                                    } else {
+                                        snackbarHostState.showSnackbar(
+                                            message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
+                                            duration = SnackbarDuration.Short
+                                        )
                                     }
                                 }
-                            },
-                            enabled = !isSubmittingReport,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("profile_report_submit_button")
-                        ) {
-                            Text(if (isSubmittingReport) "Submitting..." else "Submit Report", color = Color.White)
-                        }
-                    },
-                    dismissButton = {
-                        OutlinedButton(
-                            onClick = { showReportProfileDialog = false },
-                            enabled = !isSubmittingReport,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Cancel")
+                            }.onFailure { err ->
+                                reportError = err.message ?: "Could not submit report."
+                            }
                         }
                     }
+                )
+            }
+
+            if (showLetterThread) {
+                androidx.activity.compose.BackHandler {
+                    showLetterThread = false
+                }
+                co.znxdnd.echotalk.ui.screens.letters.LetterThreadScreen(
+                    partnerId = user.id,
+                    partnerName = user.name,
+                    currentUserId = viewerUser.id,
+                    repository = remember { co.znxdnd.echotalk.data.letters.LettersRepository.getInstance() },
+                    onBack = { showLetterThread = false },
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -1122,7 +1306,14 @@ fun FullBleedProfileDialog(
                             onClick = {
                                 if (isPartnerBlocked) {
                                     viewerRepo.unblockUser(user.id)
-                                    Toast.makeText(context, "${user.name} unblocked.", Toast.LENGTH_SHORT).show()
+                                    profileScope.launch {
+                                        showUndoWithCommit(
+                                            hostState = snackbarHostState,
+                                            message = "${user.name} unblocked",
+                                            onRestore = { viewerRepo.blockUser(user.id) },
+                                            onCommit = {}
+                                        )
+                                    }
                                 } else {
                                     viewerRepo.blockUser(user.id)
                                     Toast.makeText(context, "${user.name} blocked.", Toast.LENGTH_SHORT).show()
@@ -1146,6 +1337,139 @@ fun FullBleedProfileDialog(
                     }
                 )
             }
+
+            selectedSavedStory?.let { storyRow ->
+                SavedStoryViewer(
+                    row = storyRow,
+                    isCurrentUser = (user.id == viewerUser.id),
+                    onDismiss = { selectedSavedStory = null }
+                )
+            }
+
+            if (showCollectionSheet) {
+                AddToCollectionSheet(
+                    kind = "profile",
+                    refId = user.id,
+                    itemTitle = user.name,
+                    onDismiss = { showCollectionSheet = false }
+                )
+            }
+
+            selectedAlbum?.let { album ->
+                Dialog(
+                    onDismissRequest = { selectedAlbum = null },
+                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    AlbumDetailScreen(
+                        album = album,
+                        ownerUserId = user.id,
+                        isOwnAlbum = (user.id == viewerUser.id),
+                        onBack = { selectedAlbum = null }
+                    )
+                }
+            }
+
+            viewerStartIndex?.let { startIdx ->
+                val viewerItems = remember(photoList, user.id, user.name) {
+                    photoList.filter { it.isNotBlank() }.mapIndexed { idx, url ->
+                        MediaViewerItem(
+                            id = "profile_photo_${user.id}_$idx",
+                            imageUrl = url,
+                            caption = user.name,
+                            collectionKind = "profile",
+                            collectionRefId = user.id
+                        )
+                    }
+                }
+                if (viewerItems.isNotEmpty()) {
+                    MediaViewer(
+                        items = viewerItems,
+                        initialIndex = startIdx.coerceIn(0, viewerItems.lastIndex),
+                        onDismiss = { viewerStartIndex = null },
+                        onReport = if (user.id != viewerUser.id) {
+                            {
+                                viewerStartIndex = null
+                                showReportProfileDialog = true
+                            }
+                        } else null
+                    )
+                }
+            }
+
+            if (showMoodBoard) {
+                Dialog(
+                    onDismissRequest = { showMoodBoard = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+                ) {
+                    co.znxdnd.echotalk.ui.screens.experience.MoodBoardScreen(
+                        friendId = user.id,
+                        friendName = user.name,
+                        currentUserId = viewerUser.id,
+                        onBack = { showMoodBoard = false }
+                    )
+                }
+            }
+
+            if (showSharedPlaylist) {
+                Dialog(
+                    onDismissRequest = { showSharedPlaylist = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+                ) {
+                    co.znxdnd.echotalk.ui.screens.experience.SharedPlaylistScreen(
+                        friendId = user.id,
+                        friendName = user.name,
+                        onBack = { showSharedPlaylist = false }
+                    )
+                }
+            }
+
+            if (showQuietInviteSheet) {
+                co.znxdnd.echotalk.ui.screens.experience.QuietRoomInviteSheet(
+                    friendName = user.name,
+                    onSelectMinutes = { minutes ->
+                        showQuietInviteSheet = false
+                        profileScope.launch {
+                            expFeaturesRepo.inviteQuietRoom(user.id, minutes)
+                                .onSuccess { sessionId ->
+                                    activeQuietSession = co.znxdnd.echotalk.data.experience.QuietRoomSession(
+                                        id = sessionId,
+                                        status = "invited",
+                                        minutes = minutes,
+                                        iAmHost = true,
+                                        otherName = user.name
+                                    )
+                                }
+                                .onFailure { err ->
+                                    snackbarHostState.showSnackbar(err.message ?: "Could not start a quiet room.")
+                                }
+                        }
+                    },
+                    onDismiss = { showQuietInviteSheet = false }
+                )
+            }
+
+            activeQuietSession?.let { session ->
+                Dialog(
+                    onDismissRequest = { activeQuietSession = null },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+                ) {
+                    co.znxdnd.echotalk.ui.screens.experience.QuietRoomScreen(
+                        session = session,
+                        onClose = { activeQuietSession = null },
+                        onPlayPlaylist = {
+                            activeQuietSession = null
+                            showSharedPlaylist = true
+                        }
+                    )
+                }
+            }
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp)
+            )
         }
         }
     }

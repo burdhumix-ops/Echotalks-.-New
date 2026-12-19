@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +42,9 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
+import co.znxdnd.echotalk.BuildConfig
 
 @Composable
 fun TopBar(
@@ -49,6 +53,9 @@ fun TopBar(
     onOpenSoundscapes: () -> Unit,
     onOpenVault: () -> Unit,
     onTriggerBackdoor: () -> Unit,
+    notificationUnreadTotal: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -61,6 +68,7 @@ fun TopBar(
     var firstTapTime by remember { mutableLongStateOf(0L) }
 
     fun handleLogoTap() {
+        if (!BuildConfig.DEBUG) return
         val now = System.currentTimeMillis()
         if (now - firstTapTime > 5000L) {
             logoTapCount = 1
@@ -117,6 +125,9 @@ fun TopBar(
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDarkTheme) 0.55f else 0.75f)
     }
 
+    val adaptiveLayout = co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState()
+    val isCoverScreen = adaptiveLayout.isShortAndNarrow
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -143,29 +154,29 @@ fun TopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 46.dp)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .heightIn(min = if (isCoverScreen) 38.dp else 46.dp)
+                .padding(horizontal = if (isCoverScreen) 8.dp else 14.dp, vertical = if (isCoverScreen) 2.dp else 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 1. Sleek App Logo with 15x Secret Tap Gateway
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isCoverScreen) 5.dp else 8.dp),
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { handleLogoTap() }
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(if (isCoverScreen) 24.dp else 28.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(pillColor),
                     contentAlignment = Alignment.Center
                 ) {
                     val primaryLogoColor = MaterialTheme.colorScheme.primary
-                    Canvas(modifier = Modifier.size(16.dp)) {
+                    Canvas(modifier = Modifier.size(if (isCoverScreen) 13.dp else 16.dp)) {
                         val barWidth = 2.dp.toPx()
                         val spacing = 2.dp.toPx()
                         val heights = listOf(0.40f, 0.95f, 0.65f, 0.85f)
@@ -192,7 +203,7 @@ fun TopBar(
 
                 Text(
                     text = "EchoTalk",
-                    fontSize = 16.sp,
+                    fontSize = if (isCoverScreen) 14.sp else 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.02).sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -202,12 +213,12 @@ fun TopBar(
             // Right Zone: Ambient Soundscapes, Clean Profile Pill, and Settings
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isCoverScreen) 4.dp else 6.dp)
             ) {
                 IconButton(
                     onClick = onOpenSoundscapes,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(if (isCoverScreen) 32.dp else 36.dp)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
                         .background(pillColor)
@@ -216,49 +227,106 @@ fun TopBar(
                         imageVector = Icons.Default.Headphones,
                         contentDescription = "Ambient Soundscapes",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = pillColor,
-                    modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier
+                        .size(if (isCoverScreen) 32.dp else 36.dp)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(pillColor)
+                        .testTag("top_bar_search_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
+                    )
+                }
+
+                Box(contentAlignment = Alignment.TopEnd) {
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier
+                            .size(if (isCoverScreen) 32.dp else 36.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pillColor)
+                            .testTag("top_bar_notifications_button")
                     ) {
-                        Box(
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
+                        )
+                    }
+                    if (notificationUnreadTotal > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFFF3B30),
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center
+                                .offset(x = 4.dp, y = (-3).dp)
+                                .size(if (isCoverScreen) 12.dp else 14.dp)
+                                .testTag("top_bar_notifications_badge")
                         ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (notificationUnreadTotal > 9) "9+" else "$notificationUnreadTotal",
+                                    color = Color.White,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!isCoverScreen) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = pillColor,
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = currentUser.name.take(1),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+
                             Text(
-                                text = currentUser.name.take(1),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                text = currentUser.name.split(" ")[0],
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
                             )
                         }
-
-                        Text(
-                            text = currentUser.name.split(" ")[0],
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
                     }
                 }
 
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(if (isCoverScreen) 32.dp else 36.dp)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else pillColor)
@@ -267,7 +335,7 @@ fun TopBar(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Settings",
                         tint = if (isAuroraPulse) AuroraPulseRoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
                     )
                 }
             }

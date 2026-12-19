@@ -78,17 +78,40 @@ object ImageCompressor {
                 this.inPreferredConfig = Bitmap.Config.ARGB_8888
             }
 
+            val exifRotation = runCatching {
+                resolver.openInputStream(uri)?.use { stream ->
+                    when (androidx.exifinterface.media.ExifInterface(stream).getAttributeInt(
+                        androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                    )) {
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+            }.getOrDefault(0f)
+
             val decoded = resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return@withContext Result.failure(IllegalStateException("Failed to decode image."))
 
-            val (targetW, targetH) = calculateTargetDimensions(decoded.width, decoded.height, MAX_DIMENSION_PX)
-            val scaled = if (decoded.width != targetW || decoded.height != targetH) {
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+            val oriented = if (exifRotation != 0f) {
+                val matrix = android.graphics.Matrix().apply { postRotate(exifRotation) }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
                     if (it !== decoded) decoded.recycle()
                 }
             } else {
                 decoded
+            }
+
+            val (targetW, targetH) = calculateTargetDimensions(oriented.width, oriented.height, MAX_DIMENSION_PX)
+            val scaled = if (oriented.width != targetW || oriented.height != targetH) {
+                Bitmap.createScaledBitmap(oriented, targetW, targetH, true).also {
+                    if (it !== oriented) oriented.recycle()
+                }
+            } else {
+                oriented
             }
 
             val outputBytes = compressBitmapToLimit(scaled)

@@ -76,9 +76,13 @@ data class ProfileIdentityLimits(
     val countryChangeCount: Int = 0
 ) {
     val isAgeSet: Boolean get() = !ageSetAt.isNullOrBlank()
-    val remainingAgeChanges: Int get() = (2 - ageChangeCount).coerceIn(0, 2)
+    val remainingAgeChanges: Int
+        get() = (co.znxdnd.echotalk.data.identity.IdentityChangeRules.MAX_CHANGES - ageChangeCount)
+            .coerceIn(0, co.znxdnd.echotalk.data.identity.IdentityChangeRules.MAX_CHANGES)
     val isCountrySet: Boolean get() = !countrySetAt.isNullOrBlank()
-    val remainingCountryChanges: Int get() = (2 - countryChangeCount).coerceIn(0, 2)
+    val remainingCountryChanges: Int
+        get() = (co.znxdnd.echotalk.data.identity.IdentityChangeRules.MAX_CHANGES - countryChangeCount)
+            .coerceIn(0, co.znxdnd.echotalk.data.identity.IdentityChangeRules.MAX_CHANGES)
 }
 
 @Serializable
@@ -420,6 +424,9 @@ data class StoryDto(
     val height: Int = 0,
     @SerialName("duration_ms") val durationMs: Int = 5000,
     val caption: String? = null,
+    val quality: String = "original",
+    val visibility: String = "friends",
+    @SerialName("size_bytes") val sizeBytes: Long? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("expires_at") val expiresAt: String? = null
 )
@@ -435,6 +442,9 @@ data class StoryInsertDto(
     val height: Int,
     @SerialName("duration_ms") val durationMs: Int,
     val caption: String? = null,
+    val quality: String = "original",
+    val visibility: String = "friends",
+    @SerialName("size_bytes") val sizeBytes: Long? = null,
     @SerialName("expires_at") val expiresAt: String
 )
 
@@ -443,6 +453,63 @@ data class StoryViewDto(
     @SerialName("story_id") val storyId: String,
     @SerialName("viewer_id") val viewerId: String,
     @SerialName("viewed_at") val viewedAt: String? = null
+)
+
+@Serializable
+data class ActiveRestrictionInfo(
+    @SerialName("account_state") val accountState: String = "active",
+    @SerialName("case_id") val caseId: String? = null,
+    @SerialName("reason_code") val reasonCode: String? = null,
+    @SerialName("decided_at") val decidedAt: String? = null,
+    @SerialName("can_appeal") val canAppeal: Boolean = false,
+    @SerialName("latest_appeal_status") val latestAppealStatus: String? = null,
+    @SerialName("latest_appeal_message") val latestAppealMessage: String? = null,
+    @SerialName("latest_appeal_created_at") val latestAppealCreatedAt: String? = null,
+    @SerialName("latest_decision_note") val latestDecisionNote: String? = null
+)
+
+@Serializable
+data class DiscoveryCandidateDto(
+    val id: String,
+    val username: String? = null,
+    @SerialName("display_name") val displayName: String = "EchoTalker",
+    @SerialName("avatar_url") val avatarUrl: String = "",
+    @SerialName("banner_url") val bannerUrl: String = "",
+    val photos: List<String> = emptyList(),
+    val bio: String = "",
+    val country: String? = null,
+    @SerialName("country_code") val countryCode: String? = null,
+    val gender: String = "Non-Binary",
+    val age: Int? = null,
+    @SerialName("age_declared") val ageDeclared: Boolean = false,
+    @SerialName("country_declared") val countryDeclared: Boolean = false,
+    @SerialName("country_verification") val countryVerification: String = "none",
+    @SerialName("is_online") val isOnline: Boolean = false,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
+    @SerialName("show_online_status") val showOnlineStatus: Boolean = true,
+    @SerialName("ghost_mode") val ghostMode: Boolean = false,
+    @SerialName("is_verified") val isVerified: Boolean = false,
+    @SerialName("is_official_owner") val isOfficialOwner: Boolean = false,
+    @SerialName("verification_status") val verificationStatus: String = "none",
+    val role: String = "member",
+    @SerialName("audio_preview_title") val audioPreviewTitle: String = "Ambient Chillout (5s)",
+    @SerialName("likes_count") val likesCount: Int = 0,
+    @SerialName("account_state") val accountState: String = "active",
+    @SerialName("friend_status") val friendStatus: String = "none",
+    @SerialName("is_liked") val isLiked: Boolean = false,
+    @SerialName("shared_interests") val sharedInterests: List<String> = emptyList(),
+    @SerialName("shared_languages") val sharedLanguages: List<String> = emptyList(),
+    @SerialName("shared_conversation_styles") val sharedConversationStyles: List<String> = emptyList(),
+    @SerialName("mutual_friends_count") val mutualFriendsCount: Int = 0
+)
+
+data class DiscoveryCandidate(
+    val user: User,
+    val sharedInterests: List<String> = emptyList(),
+    val sharedLanguages: List<String> = emptyList(),
+    val sharedConversationStyles: List<String> = emptyList(),
+    val mutualFriendsCount: Int = 0,
+    val reasons: List<String> = emptyList()
 )
 
 object SupabaseMappers {
@@ -548,6 +615,60 @@ object SupabaseMappers {
         )
     }
 
+    fun DiscoveryCandidateDto.toDomain(): DiscoveryCandidate {
+        val visibleOnline = isOnline && showOnlineStatus && !ghostMode
+        val visibleLastSeen = if (showOnlineStatus && !ghostMode) parseIsoMillis(lastSeenAt) else null
+        val user = ProfileDto(
+            id = id,
+            username = username,
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            bannerUrl = bannerUrl,
+            photos = photos,
+            bio = bio,
+            country = country,
+            countryCode = countryCode,
+            gender = gender,
+            age = age,
+            ageDeclared = ageDeclared,
+            countryDeclared = countryDeclared,
+            countryVerification = countryVerification,
+            isOnline = isOnline,
+            lastSeenAt = lastSeenAt,
+            showOnlineStatus = showOnlineStatus,
+            ghostMode = ghostMode,
+            isVerified = isVerified,
+            isOfficialOwner = isOfficialOwner,
+            verificationStatus = verificationStatus,
+            role = role,
+            audioPreviewTitle = audioPreviewTitle,
+            likesCount = likesCount,
+            accountState = accountState
+        ).toDomain(
+            isFriend = friendStatus == "accepted",
+            friendStatus = friendStatus,
+            isLiked = isLiked
+        )
+        val reasons = co.znxdnd.echotalk.data.discovery.DiscoveryReasons.format(
+            co.znxdnd.echotalk.data.discovery.DiscoveryReasonInput(
+                sharedInterests = sharedInterests,
+                sharedLanguages = sharedLanguages,
+                sharedConversationStyles = sharedConversationStyles,
+                mutualFriendsCount = mutualFriendsCount,
+                isOnline = visibleOnline,
+                lastSeenAtMillis = visibleLastSeen
+            )
+        )
+        return DiscoveryCandidate(
+            user = user,
+            sharedInterests = sharedInterests,
+            sharedLanguages = sharedLanguages,
+            sharedConversationStyles = sharedConversationStyles,
+            mutualFriendsCount = mutualFriendsCount,
+            reasons = reasons
+        )
+    }
+
     fun RoomDto.toDomain(messages: List<ChatMessage> = emptyList()): ChatRoom {
         val seconds = computeRoomRetentionHours(isSpecial) * 3600
         return ChatRoom(
@@ -586,8 +707,9 @@ object SupabaseMappers {
         val cleanedContent = if (openChallengeMatch != null) {
             content.replace(openChallengeMatch.value, "").trim()
         } else content
+        val createdMs = parseIsoMillis(createdAt) ?: System.currentTimeMillis()
         return ChatMessage(
-            id = id ?: clientMsgId ?: "rm-${System.currentTimeMillis()}",
+            id = id ?: clientMsgId ?: "rm-$createdMs",
             sender = senderName,
             text = if (safetyRemoved) "[Media removed by Safety Review]" else cleanedContent,
             timestamp = formatDisplayTime(createdAt),
@@ -605,9 +727,11 @@ object SupabaseMappers {
             replyToSender = replyToSender,
             replyToText = replyToText,
             userReactions = userReactions,
+            timestampMillis = createdMs,
             safetyCaseId = safetyCaseId,
             safetyBlurred = safetyBlurred && !safetyRemoved,
-            safetyRemoved = safetyRemoved
+            safetyRemoved = safetyRemoved,
+            clientMsgId = clientMsgId
         )
     }
 
@@ -664,7 +788,8 @@ object SupabaseMappers {
             safetyBlurred = safetyBlurred && !safetyRemoved,
             safetyRemoved = safetyRemoved,
             isMusic = decodedMusic != null && !safetyRemoved,
-            musicTrack = if (safetyRemoved) null else decodedMusic
+            musicTrack = if (safetyRemoved) null else decodedMusic,
+            clientMsgId = clientMsgId
         )
     }
 

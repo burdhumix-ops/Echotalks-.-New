@@ -300,20 +300,17 @@ class AuthViewModel(
         }
     }
 
-    fun signInWithGoogle(activity: Activity?, onAuthSuccess: (String) -> Unit) {
+    fun signInWithGoogle(context: Context?, onAuthSuccess: (String) -> Unit) {
         val current = _uiState.value
         if (current.isLoading) return
-        if (activity == null) {
-            _uiState.value = current.copy(bannerError = "Google Sign-In requires an active window.")
-            return
-        }
+        val targetContext = context ?: getApplication<Application>()
         if (!isNetworkConnected() && !isRobolectricEnvironment() && SupabaseConfig.isConfigured) {
             _uiState.value = current.copy(bannerError = AuthConstants.OFFLINE_ERROR_MESSAGE)
             return
         }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, bannerError = null)
-            val result = authManager.signInWithGoogle(activity)
+            val result = authManager.signInWithGoogle(targetContext)
             result.fold(
                 onSuccess = {
                     val uid = authManager.resolveActiveUserId()

@@ -1,1 +1,9 @@
-{}
+{
+  "projectId": "gen-lang-client-0040569582",
+  "appId": "1:172751640665:android:16fb80cde7518edfdc3948",
+  "apiKey": "AIzaSyArOBLcTxU6e7Jgpfe1HpNblxpV0T8ir6s",
+  "authDomain": "gen-lang-client-0040569582.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-android-echotalk-6503cbf9-2d0e-416c-8609-d552c1ded30b",
+  "storageBucket": "gen-lang-client-0040569582.firebasestorage.app",
+  "messagingSenderId": "172751640665"
+}

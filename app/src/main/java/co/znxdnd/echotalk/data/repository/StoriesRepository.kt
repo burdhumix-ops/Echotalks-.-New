@@ -370,6 +370,9 @@ class StoriesRepository(
                         caption = dto.caption?.take(200),
                         createdAtMillis = created,
                         expiresAtMillis = expires,
+                        quality = dto.quality ?: "original",
+                        visibility = dto.visibility ?: "friends",
+                        sizeBytes = dto.sizeBytes,
                         hasViewed = isMine || viewedIds.contains(dto.id),
                         viewCount = viewCounts[dto.id] ?: 0
                     )
@@ -446,7 +449,7 @@ class StoriesRepository(
             mimeType = prepared.mimeType,
             width = prepared.width,
             height = prepared.height,
-            durationMs = prepared.durationMs.coerceIn(1000, 60_000),
+            durationMs = prepared.durationMs.coerceIn(1000, 90_000),
             caption = cleanCaption,
             expiresAt = SupabaseMappers.formatIsoTimestamp(expiresAtMs)
         )

@@ -1,5 +1,7 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import co.znxdnd.echotalk.data.identity.IdentityChangeRules
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.remote.ProfileIdentityLimits
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
@@ -169,27 +172,51 @@ fun EditProfileDialog(
     }
 
     val isAgeSetOnServer = identityLimits?.isAgeSet ?: serverUser.ageDeclared
-    val remainingAgeChanges = identityLimits?.remainingAgeChanges
+    val ageChangesUsed = identityLimits?.ageChangeCount ?: 0
+    val canEditAge = IdentityChangeRules.canEdit(isAgeSetOnServer, ageChangesUsed)
+    val ageHelperText = IdentityChangeRules.helperText(isAgeSetOnServer, ageChangesUsed)
     val isCountrySetOnServer = identityLimits?.isCountrySet ?: serverUser.countryDeclared
-    val remainingCountryChanges = identityLimits?.remainingCountryChanges
+    val countryChangesUsed = identityLimits?.countryChangeCount ?: 0
+    val canEditCountry = IdentityChangeRules.canEdit(isCountrySetOnServer, countryChangesUsed)
+    val countryHelperText = IdentityChangeRules.helperText(isCountrySetOnServer, countryChangesUsed)
+
+    var uploadProgressText by remember { mutableStateOf<String?>(null) }
+    var editingPhotoIndex by remember { mutableStateOf<Int?>(null) }
 
     val galleryPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null && photos.size < 6) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(6)
+    ) { uris ->
+        val availableSlots = (6 - photos.size).coerceAtLeast(0)
+        val chosen = uris.take(availableSlots)
+        if (chosen.isNotEmpty()) {
             isUploadingPhoto = true
             scope.launch {
-                val res = supabaseRepo.uploadCompressedProfileImage(
-                    context = context,
-                    uri = uri,
-                    folderTag = "carousel_${photos.size}"
-                )
+                var added = 0
+                var lastErr: String? = null
+                chosen.forEachIndexed { idx, uri ->
+                    uploadProgressText = "Uploading ${idx + 1}/${chosen.size}..."
+                    val res = supabaseRepo.uploadCompressedProfileImage(
+                        context = context,
+                        uri = uri,
+                        folderTag = "carousel_${photos.size}"
+                    )
+                    res.onSuccess { publicUrl ->
+                        if (photos.size < 6) {
+                            photos.add(publicUrl)
+                            added++
+                        }
+                    }.onFailure { err ->
+                        lastErr = err.message
+                    }
+                }
                 isUploadingPhoto = false
-                res.onSuccess { publicUrl ->
-                    photos.add(publicUrl)
-                    Toast.makeText(context, "Photo compressed & uploaded!", Toast.LENGTH_SHORT).show()
-                }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Photo upload failed.", Toast.LENGTH_LONG).show()
+                uploadProgressText = null
+                if (added > 0) {
+                    val label = if (added == 1) "Photo uploaded!" else "$added photos uploaded!"
+                    Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
+                }
+                if (lastErr != null) {
+                    Toast.makeText(context, lastErr ?: "Photo upload failed.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -231,6 +258,41 @@ fun EditProfileDialog(
             photos = photos.toList(),
             bannerUrl = bannerUrl,
             audioPreviewTitle = audioPreviewTitle
+        )
+    }
+
+    val targetEditIdx = editingPhotoIndex
+    if (targetEditIdx != null && targetEditIdx in photos.indices) {
+        PhotoEditorDialog(
+            initialImageUri = android.net.Uri.parse(photos[targetEditIdx]),
+            primaryActionLabel = "Save Edit",
+            allowViewOnceToggle = false,
+            onSend = { _ -> },
+            onSendRendered = { _, renderedPath ->
+                editingPhotoIndex = null
+                if (!renderedPath.isNullOrBlank()) {
+                    isUploadingPhoto = true
+                    uploadProgressText = "Saving edit..."
+                    scope.launch {
+                        val res = supabaseRepo.uploadCompressedProfileImage(
+                            context = context,
+                            uri = android.net.Uri.fromFile(java.io.File(renderedPath)),
+                            folderTag = "carousel_${targetEditIdx}_edit"
+                        )
+                        isUploadingPhoto = false
+                        uploadProgressText = null
+                        res.onSuccess { publicUrl ->
+                            if (targetEditIdx in photos.indices) {
+                                photos[targetEditIdx] = publicUrl
+                            }
+                            Toast.makeText(context, "Photo updated!", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Could not update photo.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
+            onDismiss = { editingPhotoIndex = null }
         )
     }
 
@@ -305,8 +367,11 @@ fun EditProfileDialog(
                                     onClick = {
                                         if (isSaving) return@Button
                                         saveErrorMessage = null
-                                        val didChangeCountry = countryChanged && selectedCountryCode.isNotBlank()
-                                        val didChangeAge = ageChanged
+                                        val didChangeCountry = countryChanged &&
+                                            selectedCountryCode.isNotBlank() &&
+                                            (!isCountrySetOnServer || !selectedCountryCode.equals(serverUser.countryCode, ignoreCase = true))
+                                        val didChangeAge = ageChanged &&
+                                            (!isAgeSetOnServer || selectedAge != serverUser.age)
                                         val draftUser = serverUser.copy(
                                             name = name.trim().ifBlank { serverUser.name },
                                             handle = "@" + handle.trim().removePrefix("@").ifBlank { serverUser.handle.removePrefix("@") },
@@ -380,7 +445,8 @@ fun EditProfileDialog(
                                                 }
                                             }.onFailure { err ->
                                                 isSaving = false
-                                                saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveError(err)
+                                                saveErrorMessage = IdentityChangeRules.errorMessage(err.message)
+                                                    ?: SupabaseSocialRepository.mapIdentitySaveError(err)
                                             }
                                         }
                                     },
@@ -527,6 +593,9 @@ fun EditProfileDialog(
                                                     .size(90.dp, 120.dp)
                                                     .clip(RoundedCornerShape(14.dp))
                                                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    .clickable(enabled = !isUploadingPhoto) {
+                                                        editingPhotoIndex = index
+                                                    }
                                             ) {
                                                 AsyncImage(
                                                     model = rememberBoundedImageRequest(
@@ -534,7 +603,7 @@ fun EditProfileDialog(
                                                         width = 90.dp,
                                                         height = 120.dp
                                                     ),
-                                                    contentDescription = "Photo $index",
+                                                    contentDescription = "Photo $index (tap to edit)",
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
@@ -550,6 +619,17 @@ fun EditProfileDialog(
                                                             .padding(horizontal = 4.dp, vertical = 2.dp)
                                                     ) {
                                                         Text("Primary", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                    }
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .padding(4.dp)
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(Color(0x99000000))
+                                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text("Edit", fontSize = 8.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                                                     }
                                                 }
 
@@ -600,7 +680,12 @@ fun EditProfileDialog(
                                                             Icon(Icons.Default.PhotoLibrary, contentDescription = "Gallery", tint = MaterialTheme.colorScheme.primary)
                                                         }
                                                         Spacer(modifier = Modifier.height(4.dp))
-                                                        Text(if (isUploadingPhoto) "Uploading" else "Gallery", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                        Text(
+                                                            text = uploadProgressText ?: if (isUploadingPhoto) "Uploading" else "Gallery +",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
                                                     }
                                                 }
                                             }
@@ -809,25 +894,25 @@ fun EditProfileDialog(
                                     // Age Row (server-verified limits & 18-99 picker)
                                     IdentityFieldRow(
                                         title = if (!isAgeSetOnServer && !ageChanged) {
-                                            "Set your age"
+                                            "Age: Not set"
                                         } else {
-                                            "Age $selectedAge"
+                                            "Age: $selectedAge"
                                         },
                                         subtitle = when {
                                             isRefreshingServer -> "Syncing profile..."
-                                            isAgeSetOnServer && limitsReadSucceeded && remainingAgeChanges == 0 ->
-                                                "Locked. Contact support to correct it."
-                                            isAgeSetOnServer && limitsReadSucceeded && remainingAgeChanges != null ->
-                                                formatChangesLeftLabel(remainingAgeChanges)
-                                            !isAgeSetOnServer && ageChanged ->
-                                                "Will be saved when you tap Save"
-                                            else -> null
+                                            !isAgeSetOnServer && ageChanged -> "Will be saved when you tap Save"
+                                            else -> ageHelperText
                                         },
                                         actionLabel = when {
                                             isRefreshingServer -> null
+                                            !canEditAge -> null
                                             !isAgeSetOnServer && !ageChanged -> "Set your age"
-                                            isAgeSetOnServer && limitsReadSucceeded && remainingAgeChanges == 0 -> null
                                             else -> "Change"
+                                        },
+                                        showSupportButton = !isRefreshingServer && !canEditAge && SUPPORT_EMAIL.isNotBlank(),
+                                        onSupportClick = {
+                                            val mailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL"))
+                                            runCatching { context.startActivity(mailIntent) }
                                         },
                                         onActionClick = {
                                             if (isAgeSetOnServer) {
@@ -845,29 +930,29 @@ fun EditProfileDialog(
                                     val displayCountryName = countryNameForCode(selectedCountryCode)
                                     IdentityFieldRow(
                                         title = if (!isCountrySetOnServer && !countryChanged) {
-                                            "Set your country"
+                                            "Country: Not set"
                                         } else if (displayCountryName != null) {
-                                            listOf(displayCountryFlag, displayCountryName)
+                                            "Country: " + listOf(displayCountryFlag, displayCountryName)
                                                 .filter { it.isNotBlank() }
                                                 .joinToString(" ")
                                         } else {
-                                            "Set your country"
+                                            "Country: Not set"
                                         },
                                         subtitle = when {
                                             isRefreshingServer -> "Syncing profile..."
-                                            isCountrySetOnServer && limitsReadSucceeded && remainingCountryChanges == 0 ->
-                                                "Locked. Contact support to correct it."
-                                            isCountrySetOnServer && limitsReadSucceeded && remainingCountryChanges != null ->
-                                                formatChangesLeftLabel(remainingCountryChanges)
-                                            !isCountrySetOnServer && countryChanged ->
-                                                "Will be saved when you tap Save"
-                                            else -> null
+                                            !isCountrySetOnServer && countryChanged -> "Will be saved when you tap Save"
+                                            else -> countryHelperText
                                         },
                                         actionLabel = when {
                                             isRefreshingServer -> null
+                                            !canEditCountry -> null
                                             !isCountrySetOnServer && !countryChanged -> "Set your country"
-                                            isCountrySetOnServer && limitsReadSucceeded && remainingCountryChanges == 0 -> null
                                             else -> "Change"
+                                        },
+                                        showSupportButton = !isRefreshingServer && !canEditCountry && SUPPORT_EMAIL.isNotBlank(),
+                                        onSupportClick = {
+                                            val mailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL"))
+                                            runCatching { context.startActivity(mailIntent) }
                                         },
                                         onActionClick = {
                                             if (isCountrySetOnServer) {
@@ -889,14 +974,12 @@ fun EditProfileDialog(
     }
 
     if (showAgeConfirmDialog) {
-        val countForPrompt = remainingAgeChanges ?: 2
-        val timesLabel = if (countForPrompt == 1) "1 more time" else "$countForPrompt more times"
         AlertDialog(
             onDismissRequest = { showAgeConfirmDialog = false },
             title = { Text("Change age", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "You can change your age $timesLabel. Every change is recorded.",
+                    text = "You can change your age 1 time. After that it is locked. Every change is recorded.",
                     fontSize = 14.sp
                 )
             },
@@ -938,14 +1021,12 @@ fun EditProfileDialog(
     }
 
     if (showCountryConfirmDialog) {
-        val countForPrompt = remainingCountryChanges ?: 2
-        val timesLabel = if (countForPrompt == 1) "1 more time" else "$countForPrompt more times"
         AlertDialog(
             onDismissRequest = { showCountryConfirmDialog = false },
             title = { Text("Change country", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "You can change your country $timesLabel. Every change is recorded.",
+                    text = "You can change your country 1 time. After that it is locked. Every change is recorded.",
                     fontSize = 14.sp
                 )
             },
@@ -988,15 +1069,13 @@ fun EditProfileDialog(
     }
 }
 
-private fun formatChangesLeftLabel(remaining: Int): String {
-    return if (remaining == 1) "1 change left" else "$remaining changes left"
-}
-
 @Composable
 private fun IdentityFieldRow(
     title: String,
     subtitle: String?,
     actionLabel: String?,
+    showSupportButton: Boolean = false,
+    onSupportClick: () -> Unit = {},
     onActionClick: () -> Unit,
     rowTag: String,
     actionTag: String
@@ -1045,6 +1124,15 @@ private fun IdentityFieldRow(
                         .testTag(actionTag)
                 ) {
                     Text(actionLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else if (showSupportButton) {
+                TextButton(
+                    onClick = onSupportClick,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("${actionTag}_support")
+                ) {
+                    Text("Contact support", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

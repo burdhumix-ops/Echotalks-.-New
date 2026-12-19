@@ -81,9 +81,9 @@ android {
           testTask.systemProperty("robolectric.offline", "true")
           testTask.systemProperty("robolectric.dependency.dir", resolvedDir.absolutePath)
         }
-        testTask.forkEvery = 1
-        testTask.maxParallelForks = if (System.getenv("CI") == "true") 2 else 1
-        testTask.maxHeapSize = "2g"
+        testTask.forkEvery = 0
+        testTask.maxParallelForks = 1
+        testTask.maxHeapSize = "1536m"
       }
     }
   }
@@ -110,10 +110,10 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -163,6 +163,13 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.livekit.android)
   implementation(libs.play.services.auth)
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.exoplayer.hls)
+  implementation(libs.androidx.media3.datasource.okhttp)
+  implementation(libs.androidx.media3.transformer)
+  implementation(libs.androidx.media3.effect)
+  implementation(libs.androidx.media3.common)
+  implementation(libs.androidx.exifinterface)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(enforcedPlatform(libs.androidx.compose.bom))
@@ -184,6 +191,6 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
-  maxHeapSize = "2g"
+  maxHeapSize = "1536m"
   jvmArgs("-XX:+UseG1GC")
 }

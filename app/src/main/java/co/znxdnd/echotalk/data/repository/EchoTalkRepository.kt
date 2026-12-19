@@ -111,6 +111,51 @@ class EchoTalkRepository private constructor() {
             instance ?: synchronized(this) {
                 instance ?: EchoTalkRepository().also { instance = it }
             }
+
+        internal fun matchesMessageIdentity(existing: ChatMessage, incoming: ChatMessage): Boolean {
+            if (existing.id == incoming.id) return true
+            val incomingClientId = incoming.clientMsgId?.takeIf { it.isNotBlank() }
+            val existingClientId = existing.clientMsgId?.takeIf { it.isNotBlank() }
+            if (incomingClientId != null && (existing.id == incomingClientId || existingClientId == incomingClientId)) {
+                return true
+            }
+            if (existingClientId != null && existingClientId == incoming.id) {
+                return true
+            }
+            return false
+        }
+
+        internal fun upsertMessageInThread(thread: List<ChatMessage>, incoming: ChatMessage): List<ChatMessage> {
+            var replaced = false
+            val updated = thread.map { existing ->
+                if (matchesMessageIdentity(existing, incoming)) {
+                    replaced = true
+                    incoming
+                } else {
+                    existing
+                }
+            }
+            val result = if (replaced) updated else (updated + incoming)
+            return result.distinctBy { it.id }
+        }
+
+        internal fun mergeRemoteAndLocalMessages(
+            remoteMsgs: List<ChatMessage>,
+            existingMsgs: List<ChatMessage>
+        ): List<ChatMessage> {
+            val merged = mutableListOf<ChatMessage>()
+            remoteMsgs.forEach { remote ->
+                if (merged.none { matchesMessageIdentity(it, remote) }) {
+                    merged.add(remote)
+                }
+            }
+            existingMsgs.forEach { local ->
+                if (merged.none { matchesMessageIdentity(it, local) }) {
+                    merged.add(local)
+                }
+            }
+            return merged.distinctBy { it.id }
+        }
     }
 
     private fun now(): String = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
@@ -193,6 +238,9 @@ class EchoTalkRepository private constructor() {
 
     private val _ownerPreviewSession = MutableStateFlow<OwnerPreviewSession?>(null)
     val ownerPreviewSession: StateFlow<OwnerPreviewSession?> = _ownerPreviewSession.asStateFlow()
+
+    private val _firstMessageSentSignal = MutableStateFlow(0)
+    val firstMessageSentSignal: StateFlow<Int> = _firstMessageSentSignal.asStateFlow()
 
     private val _previewReadOnlyNotice = MutableStateFlow<String?>(null)
     val previewReadOnlyNotice: StateFlow<String?> = _previewReadOnlyNotice.asStateFlow()
@@ -450,6 +498,13 @@ class EchoTalkRepository private constructor() {
                         anySuccess = true
                     }
                 }
+                offlineQueueManager?.let { qm ->
+                    try {
+                        qm.flushQueue()
+                    } catch (e: Exception) {
+                        Log.w("EchoTalkRepository", "Queue flush prior to crew fetch warning: ${e.message}")
+                    }
+                }
                 supabaseRepo.fetchDiscoverCrew().onSuccess { remoteCrew ->
                     if (resolveCanonicalAccountId() != expectedOwner) return@launch
                     // Empty backend response must replace with real empty state, never restore demo fixtures
@@ -555,7 +610,7 @@ class EchoTalkRepository private constructor() {
                     val unexpiredRemote = filterActiveUnexpiredMessages(remoteMsgs, System.currentTimeMillis())
                     _dms.update { currentMap ->
                         val existing = filterActiveUnexpiredMessages(currentMap[partnerId] ?: emptyList())
-                        val merged = (unexpiredRemote + existing).distinctBy { it.id }
+                        val merged = mergeRemoteAndLocalMessages(unexpiredRemote, existing)
                         currentMap + (partnerId to merged)
                     }
                     _dmHasMore.update { it + (partnerId to (remoteMsgs.size >= SupabaseConfig.DM_PAGE_SIZE)) }
@@ -591,7 +646,7 @@ class EchoTalkRepository private constructor() {
                     var added = 0
                     _dms.update { currentMap ->
                         val latestExisting = filterActiveUnexpiredMessages(currentMap[partnerId] ?: emptyList())
-                        val merged = (unexpiredRemote + latestExisting).distinctBy { it.id }
+                        val merged = mergeRemoteAndLocalMessages(unexpiredRemote, latestExisting)
                         added = (merged.size - latestExisting.size).coerceAtLeast(0)
                         currentMap + (partnerId to merged)
                     }
@@ -617,12 +672,7 @@ class EchoTalkRepository private constructor() {
                 _rooms.update { rooms ->
                     rooms.map { r ->
                         if (r.id == roomId) {
-                            val updated = if (r.messages.any { it.id == msg.id }) {
-                                r.messages.map { if (it.id == msg.id) msg else it }
-                            } else {
-                                r.messages + msg
-                            }
-                            r.copy(messages = updated)
+                            r.copy(messages = upsertMessageInThread(r.messages, msg))
                         } else r
                     }
                 }
@@ -652,12 +702,7 @@ class EchoTalkRepository private constructor() {
                 }
                 _dms.update { currentMap ->
                     val thread = filterActiveUnexpiredMessages(currentMap[partnerId] ?: emptyList())
-                    val updated = if (thread.any { it.id == incoming.id }) {
-                        thread.map { if (it.id == incoming.id) incoming else it }
-                    } else {
-                        thread + incoming
-                    }
-                    currentMap + (partnerId to updated)
+                    currentMap + (partnerId to upsertMessageInThread(thread, incoming))
                 }
                 sessionIoScope.launch {
                     if (expectedOwner == null || resolveCanonicalAccountId() == expectedOwner) {
@@ -925,10 +970,10 @@ class EchoTalkRepository private constructor() {
                         _dms.update { currentMap ->
                             val thread = currentMap[recipientId] ?: emptyList()
                             val updatedThread = thread.map { m ->
-                                if (m.id == deliveredMsg.id || (m.text == deliveredMsg.text && m.status == "sending")) {
+                                if (matchesMessageIdentity(m, deliveredMsg) || (m.text == deliveredMsg.text && m.status == "sending")) {
                                     deliveredMsg
                                 } else m
-                            }
+                            }.distinctBy { it.id }
                             currentMap + (recipientId to updatedThread)
                         }
                     },
@@ -938,10 +983,10 @@ class EchoTalkRepository private constructor() {
                             rooms.map { r ->
                                 if (r.id == roomId) {
                                     val updatedMsgs = r.messages.map { m ->
-                                        if (m.id == deliveredMsg.id || (m.text == deliveredMsg.text && m.status == "sending")) {
+                                        if (matchesMessageIdentity(m, deliveredMsg) || (m.text == deliveredMsg.text && m.status == "sending")) {
                                             deliveredMsg
                                         } else m
-                                    }
+                                    }.distinctBy { it.id }
                                     r.copy(messages = updatedMsgs)
                                 } else r
                             }
@@ -1479,6 +1524,7 @@ class EchoTalkRepository private constructor() {
      * Test helper that loads demo fixtures inside an explicit isolated test session.
      */
     internal fun loadDemoFixturesForTesting(asOwnerUid: String? = null) {
+        if (!BuildConfig.DEBUG && !"robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true)) return
         _ownerPreviewSession.value = null
         _previewReadOnlyNotice.value = null
         _isOffline.value = false
@@ -1822,9 +1868,10 @@ class EchoTalkRepository private constructor() {
 
         val cloudActive = isCloudSyncActive()
         val ownerSnapshot = resolveCanonicalAccountId()
+        val nowMs = System.currentTimeMillis()
         val clientMsgId = UUID.randomUUID().toString()
         val msg = ChatMessage(
-            id = if (cloudActive) clientMsgId else "rm-${System.currentTimeMillis()}",
+            id = if (cloudActive) clientMsgId else "rm-$nowMs",
             sender = _currentUser.value.name,
             text = text,
             timestamp = now(),
@@ -1841,10 +1888,12 @@ class EchoTalkRepository private constructor() {
             replyToId = replyToId,
             replyToSender = replyToSender,
             replyToText = replyToText,
+            timestampMillis = nowMs,
             safetyCaseId = safetyCaseId,
             safetyBlurred = safetyBlurred,
             isMusic = isMusic,
-            musicTrack = musicTrack
+            musicTrack = musicTrack,
+            clientMsgId = if (cloudActive) clientMsgId else null
         )
         _rooms.update { rooms ->
             rooms.map {
@@ -1885,8 +1934,8 @@ class EchoTalkRepository private constructor() {
                     if (resolveCanonicalAccountId() != ownerSnapshot) return@launch
                     _rooms.update { rooms ->
                         rooms.map { r ->
-                            if (r.id == roomId && r.messages.any { it.id == msg.id }) {
-                                r.copy(messages = r.messages.map { if (it.id == msg.id) remoteMsg else it })
+                            if (r.id == roomId && r.messages.any { matchesMessageIdentity(it, remoteMsg) || it.id == msg.id }) {
+                                r.copy(messages = upsertMessageInThread(r.messages, remoteMsg))
                             } else r
                         }
                     }
@@ -2113,11 +2162,14 @@ class EchoTalkRepository private constructor() {
         if (!guardWritable("Sending direct messages")) {
             return Pair(false, "Action disabled in preview mode")
         }
+        if (recipientId.isBlank()) {
+            return Pair(false, "Recipient not selected")
+        }
         val recipient = _users.value.find { it.id == recipientId }
-            ?: return Pair(false, "User not found")
+        val recipientLabel = recipient?.name?.ifBlank { "partner" } ?: "partner"
 
         // 3-Message Limit Cap Check for pending requests
-        if (!recipient.isFriend) {
+        if (recipient != null && !recipient.isFriend) {
             val userThread = _dms.value[recipientId] ?: emptyList()
             val myConsecutive = userThread.takeLastWhile { it.sender == _currentUser.value.name }.size
             if (myConsecutive >= 3) {
@@ -2190,7 +2242,8 @@ class EchoTalkRepository private constructor() {
             safetyCaseId = safetyCaseId,
             safetyBlurred = safetyBlurred,
             isMusic = isMusicPayload,
-            musicTrack = musicTrack
+            musicTrack = musicTrack,
+            clientMsgId = if (cloudActive) clientMsgId else null
         )
 
         // Instant optimistic write to UI state and owner-isolated Room cache
@@ -2227,7 +2280,7 @@ class EchoTalkRepository private constructor() {
                 originalMsgId = newMsg.id,
                 timestamp = now(),
                 sender = _currentUser.value.name,
-                target = recipient.name,
+                target = recipientLabel,
                 mediaUrl = mediaUrl ?: text,
                 isDoodle = isDoodle,
                 caption = if (isViewOnce) "Encrypted View-Once image payload" else "Client-side safety scan intercept: policy match",
@@ -2243,7 +2296,7 @@ class EchoTalkRepository private constructor() {
         if (!isLocalFixtureTestSession && _isOffline.value && !ownerSnapshot.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED) {
             val syncItem = PendingSyncItem(
                 type = "message",
-                payloadDesc = "DM to ${recipient.name}: ${text.take(20)}"
+                payloadDesc = "DM to $recipientLabel: ${text.take(20)}"
             )
             _pendingSyncQueue.update { it + syncItem }
 
@@ -2275,14 +2328,11 @@ class EchoTalkRepository private constructor() {
                     var stillPresent = false
                     _dms.update { currentMap ->
                         val latestThread = currentMap[recipientId] ?: emptyList()
-                        if (latestThread.none { it.id == newMsg.id }) {
+                        if (latestThread.none { it.id == newMsg.id || matchesMessageIdentity(it, normalizedRemote) }) {
                             currentMap
                         } else {
                             stillPresent = true
-                            val updatedThread = latestThread.map { m ->
-                                if (m.id == newMsg.id) normalizedRemote else m
-                            }
-                            currentMap + (recipientId to updatedThread)
+                            currentMap + (recipientId to upsertMessageInThread(latestThread, normalizedRemote))
                         }
                     }
                     if (!stillPresent) return@launch
@@ -2302,13 +2352,19 @@ class EchoTalkRepository private constructor() {
                     }
                     co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance()
                         .onAppEvent(co.znxdnd.echotalk.companion.model.CompanionAppEvent.MessageSent(isRoom = false))
+                    _firstMessageSentSignal.update { it + 1 }
                 }.onFailure { err ->
                     if (resolveCanonicalAccountId() != ownerSnapshot) return@launch
                     val stillPresent = _dms.value[recipientId]?.any { it.id == newMsg.id } == true
                     if (!stillPresent) return@launch
+                    val rawMsg = err.message.orEmpty()
+                    val friendly50Msg = "New accounts can message up to 50 people who are not friends each day. Message a friend, or try again tomorrow."
+                    val is50Limit = rawMsg.contains("50", ignoreCase = true) ||
+                        rawMsg.contains("not friends", ignoreCase = true) ||
+                        (rawMsg.contains("limit", ignoreCase = true) && rawMsg.contains("friend", ignoreCase = true))
                     val category = co.znxdnd.echotalk.utils.ErrorRecoveryManager.classifyError(err)
-                    Log.w("EchoTalkRepository", "Remote DM send failed ($category): ${err.message}")
                     if (offlineQueueManager != null &&
+                        !is50Limit &&
                         category != co.znxdnd.echotalk.utils.ErrorCategory.PERMISSION &&
                         category != co.znxdnd.echotalk.utils.ErrorCategory.VALIDATION &&
                         category != co.znxdnd.echotalk.utils.ErrorCategory.AUTHENTICATION
@@ -2321,14 +2377,18 @@ class EchoTalkRepository private constructor() {
                         )
                     } else {
                         updateDMStatus(recipientId, newMsg.id, "failed")
+                        if (is50Limit) {
+                            _previewReadOnlyNotice.value = friendly50Msg
+                        }
                         co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance()
-                            .onAppEvent(co.znxdnd.echotalk.companion.model.CompanionAppEvent.MessageFailed(err.message))
+                            .onAppEvent(co.znxdnd.echotalk.companion.model.CompanionAppEvent.MessageFailed(if (is50Limit) friendly50Msg else err.message))
                     }
                 }
             }
         } else if (!_isOffline.value) {
             co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance()
                 .onAppEvent(co.znxdnd.echotalk.companion.model.CompanionAppEvent.MessageSent(isRoom = false))
+            _firstMessageSentSignal.update { it + 1 }
         }
 
         return Pair(true, null)
@@ -2337,13 +2397,54 @@ class EchoTalkRepository private constructor() {
     /**
      * Records a local failed DM entry so users clearly see failed status and can tap Retry.
      */
-    fun recordFailedDM(recipientId: String, text: String): ChatMessage {
+    fun recordFailedDM(
+        recipientId: String,
+        text: String,
+        isViewOnce: Boolean = false,
+        isDoodle: Boolean = false,
+        mediaUrl: String? = null,
+        isAudio: Boolean = false,
+        audioDuration: String? = null,
+        audioWaveform: List<Float> = emptyList(),
+        challengeData: GameChallengeData? = null,
+        isSticker: Boolean = false,
+        isGif: Boolean = false,
+        stickerPackId: String? = null,
+        isForwarded: Boolean = false,
+        forwardedFrom: String? = null,
+        replyToId: String? = null,
+        replyToSender: String? = null,
+        replyToText: String? = null,
+        safetyCaseId: String? = null,
+        safetyBlurred: Boolean = false,
+        isMusic: Boolean = false,
+        musicTrack: MusicTrack? = null
+    ): ChatMessage {
         val failedMsg = ChatMessage(
             id = "dm-fail-${System.currentTimeMillis()}",
             sender = _currentUser.value.name,
             text = text,
             timestamp = now(),
-            status = "failed"
+            status = "failed",
+            isViewOnce = isViewOnce,
+            isDoodle = isDoodle,
+            mediaUrl = mediaUrl,
+            isAudio = isAudio,
+            audioDuration = audioDuration,
+            audioWaveform = audioWaveform,
+            challengeData = challengeData,
+            isSticker = isSticker,
+            isGif = isGif,
+            stickerPackId = stickerPackId,
+            isForwarded = isForwarded,
+            forwardedFrom = forwardedFrom,
+            replyToId = replyToId,
+            replyToSender = replyToSender,
+            replyToText = replyToText,
+            safetyCaseId = safetyCaseId,
+            safetyBlurred = safetyBlurred,
+            isMusic = isMusic,
+            musicTrack = musicTrack
         )
         if (!guardWritable("Recording failed message")) return failedMsg
         _dms.update { currentMap ->
@@ -2372,12 +2473,20 @@ class EchoTalkRepository private constructor() {
             mediaUrl = target.mediaUrl,
             isAudio = target.isAudio,
             audioDuration = target.audioDuration,
+            audioWaveform = target.audioWaveform,
             challengeData = target.challengeData,
             isSticker = target.isSticker,
             isGif = target.isGif,
             stickerPackId = target.stickerPackId,
             isForwarded = target.isForwarded,
-            forwardedFrom = target.forwardedFrom
+            forwardedFrom = target.forwardedFrom,
+            replyToId = target.replyToId,
+            replyToSender = target.replyToSender,
+            replyToText = target.replyToText,
+            safetyCaseId = target.safetyCaseId,
+            safetyBlurred = target.safetyBlurred,
+            isMusic = target.isMusic,
+            musicTrack = target.musicTrack
         )
         if (!result.first) {
             // Keep failed entry so user can retry again after resolving cause
@@ -2536,8 +2645,10 @@ class EchoTalkRepository private constructor() {
         }
     }
 
-    fun acceptRequest(userId: String) {
-        if (!guardWritable("Accepting message requests")) return
+    suspend fun acceptRequestSuspend(userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!guardWritable("Accepting message requests")) {
+            return@withContext Result.failure(IllegalStateException("Read-only session"))
+        }
         _users.update { list ->
             list.map { if (it.id == userId) it.copy(isFriend = true, friendStatus = "accepted", reqCount = 0) else it }
         }
@@ -2550,42 +2661,78 @@ class EchoTalkRepository private constructor() {
             sender = _currentUser.value.name,
             text = "I accepted your message request! Unlimited messaging is now unlocked.",
             timestamp = now(),
-            expiresAtMillis = nowMs + DM_EXPIRATION_MILLIS
+            status = if (cloudActive) "sending" else "sent",
+            timestampMillis = nowMs,
+            expiresAtMillis = nowMs + DM_EXPIRATION_MILLIS,
+            clientMsgId = if (cloudActive) clientMsgId else null
         )
         _dms.update { currentMap ->
             val thread = currentMap[userId] ?: emptyList()
             currentMap + (userId to (thread + confirmationMsg))
         }
+        var errorResult: Throwable? = null
         if (cloudActive) {
             val senderName = _currentUser.value.name
-            sessionIoScope.launch {
-                supabaseRepo.respondToFriendship(userId, accept = true)
-                supabaseRepo.sendDirectMessage(
-                    partnerId = userId,
+            val friendRes = supabaseRepo.respondToFriendship(userId, accept = true)
+            if (friendRes.isFailure) {
+                errorResult = friendRes.exceptionOrNull()
+                offlineQueueManager?.enqueueFriendshipResponse(userId, accept = true)
+            }
+            val sendRes = supabaseRepo.sendDirectMessage(
+                partnerId = userId,
+                senderName = senderName,
+                message = confirmationMsg,
+                clientMsgId = clientMsgId
+            )
+            if (sendRes.isSuccess) {
+                val remoteMsg = sendRes.getOrNull()
+                if (remoteMsg != null) {
+                    _dms.update { currentMap ->
+                        val currentThread = currentMap[userId] ?: emptyList()
+                        currentMap + (userId to currentThread.map {
+                            if (it.id == confirmationMsg.id || it.clientMsgId == clientMsgId) {
+                                remoteMsg.copy(status = "sent")
+                            } else it
+                        })
+                    }
+                } else {
+                    updateDMStatus(userId, confirmationMsg.id, "sent")
+                }
+            } else {
+                offlineQueueManager?.enqueueDirectMessage(
+                    recipientId = userId,
                     senderName = senderName,
-                    message = confirmationMsg,
-                    clientMsgId = clientMsgId
+                    message = confirmationMsg
                 )
             }
         }
         if (!ownerId.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED) {
             roomDatabase?.let { db ->
-                sessionIoScope.launch {
-                    try {
-                        db.chatMessageDao().insertMessage(
-                            LocalChatMessageEntity.fromChatMessage(
-                                conversationId = userId,
-                                msg = confirmationMsg,
-                                timestampMillis = nowMs,
-                                ownerAccountId = ownerId,
-                                expiresAtMillis = confirmationMsg.expiresAtMillis
-                            )
+                try {
+                    db.chatMessageDao().insertMessage(
+                        LocalChatMessageEntity.fromChatMessage(
+                            conversationId = userId,
+                            msg = confirmationMsg,
+                            timestampMillis = nowMs,
+                            ownerAccountId = ownerId,
+                            expiresAtMillis = confirmationMsg.expiresAtMillis
                         )
-                    } catch (e: Exception) {
-                        Log.w("EchoTalkRepository", "Error persisting acceptance message to Room: ${e.message}")
-                    }
+                    )
+                } catch (e: Exception) {
+                    Log.w("EchoTalkRepository", "Error persisting acceptance message to Room: ${e.message}")
                 }
             }
+        }
+        if (errorResult != null) {
+            Result.failure(errorResult)
+        } else {
+            Result.success(Unit)
+        }
+    }
+
+    fun acceptRequest(userId: String) {
+        sessionIoScope.launch {
+            acceptRequestSuspend(userId)
         }
     }
 
@@ -2984,13 +3131,11 @@ class EchoTalkRepository private constructor() {
      * When autoConfirm is enabled and the photo is valid/legit, automatically confirms verification.
      * Admin retains exclusive manual review access to approve or revoke verification.
      */
-    fun submitVerificationRequest(userId: String, photoUrl: String, autoConfirm: Boolean = true): Boolean {
+    fun submitVerificationRequest(userId: String, photoUrl: String, autoConfirm: Boolean = false): Boolean {
         if (!guardWritable("Submitting verification")) return false
         if (photoUrl.isBlank()) return false
-        val isLegit = photoUrl.length > 5 && (photoUrl.startsWith("http") || photoUrl.startsWith("data:") || photoUrl.startsWith("content:") || photoUrl.startsWith("/"))
-        val isAutoApproved = autoConfirm && isLegit
-        val status = if (isAutoApproved) "approved" else "pending"
-        val verified = isAutoApproved
+        val status = "pending"
+        val verified = false
 
         _users.update { list ->
             list.map { u ->
@@ -3016,6 +3161,28 @@ class EchoTalkRepository private constructor() {
             }
         }
         return true
+    }
+
+    fun syncCurrentUserVerificationFromStatus(isVerified: Boolean, verificationStatus: String) {
+        _currentUser.update { current ->
+            current.copy(
+                isVerified = isVerified,
+                verificationStatus = verificationStatus.ifBlank { if (isVerified) "verified" else "none" }
+            )
+        }
+        val uid = _currentUser.value.id
+        if (uid.isNotBlank()) {
+            _users.update { list ->
+                list.map { u ->
+                    if (u.id == uid) {
+                        u.copy(
+                            isVerified = isVerified,
+                            verificationStatus = verificationStatus.ifBlank { if (isVerified) "verified" else "none" }
+                        )
+                    } else u
+                }
+            }
+        }
     }
 
     /**
@@ -3232,6 +3399,18 @@ class EchoTalkRepository private constructor() {
         )
     }
 
+    suspend fun uploadChatVideoFile(
+        localFilePath: String
+    ): Result<String> {
+        if (!guardWritable("Uploading video")) {
+            return Result.failure(SecurityException("Action disabled in preview mode"))
+        }
+        if (!isCloudSyncActive()) {
+            return Result.success(localFilePath)
+        }
+        return supabaseRepo.uploadChatVideoFile(localFilePath)
+    }
+
     suspend fun submitSafetyVaultReport(
         subjectUserId: String?,
         subjectIdentifier: String = "",
@@ -3271,6 +3450,39 @@ class EchoTalkRepository private constructor() {
             partnerId = partnerId,
             roomId = roomId
         )
+    }
+
+    fun shouldUseServerDiscovery(): Boolean =
+        _sessionMode.value == SessionMode.AUTHENTICATED &&
+            SupabaseConfig.isConfigured &&
+            !_isPreSignInPreviewSession.value &&
+            !isLocalFixtureTestSession
+
+    suspend fun discoverCandidates(limit: Int = 30): Result<List<co.znxdnd.echotalk.data.remote.DiscoveryCandidate>> {
+        if (!SupabaseConfig.isConfigured || _sessionMode.value != SessionMode.AUTHENTICATED) {
+            return Result.failure(IllegalStateException("Sign in required to load Discover."))
+        }
+        return supabaseRepo.discoverCandidates(limit = limit)
+    }
+
+    suspend fun dismissDiscoveryCandidate(targetId: String): Result<Unit> {
+        if (!guardWritable("Dismissing Discover profiles")) {
+            return Result.failure(SecurityException("Action disabled in preview mode"))
+        }
+        if (!isCloudSyncActive()) {
+            return Result.success(Unit)
+        }
+        return supabaseRepo.dismissDiscoveryCandidate(targetId)
+    }
+
+    suspend fun undoDismissDiscoveryCandidate(targetId: String): Result<Unit> {
+        if (!guardWritable("Restoring Discover profiles")) {
+            return Result.failure(SecurityException("Action disabled in preview mode"))
+        }
+        if (!isCloudSyncActive()) {
+            return Result.success(Unit)
+        }
+        return supabaseRepo.undoDismissDiscoveryCandidate(targetId)
     }
 
     /**

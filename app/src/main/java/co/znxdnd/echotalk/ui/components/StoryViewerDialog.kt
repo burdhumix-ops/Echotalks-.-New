@@ -34,16 +34,22 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,7 +63,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.data.repository.SavedStoriesRepository
+import co.znxdnd.echotalk.data.stories.DriveService
+import co.znxdnd.echotalk.data.stories.SavedStoryResult
+import co.znxdnd.echotalk.data.stories.StoryQuality
+import co.znxdnd.echotalk.data.stories.StoryRules
+import co.znxdnd.echotalk.data.stories.StoryVisibility
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -175,6 +189,23 @@ fun StoryViewerDialog(
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     var ownerBearerToken by remember { mutableStateOf<String?>(null) }
+    var savedDriveFileIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var chosenSaveVisibility by remember { mutableStateOf(StoryVisibility.FRIENDS) }
+    var isSavingToProfile by remember { mutableStateOf(false) }
+    var saveFeedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    var showReportDialog by remember { mutableStateOf(false) }
+    var isSubmittingReport by remember { mutableStateOf(false) }
+    var reportFeedbackMessage by remember { mutableStateOf<String?>(null) }
+    var showBlockDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentUser.id) {
+        when (val res = SavedStoriesRepository.load(currentUser.id)) {
+            is SavedStoryResult.Success -> savedDriveFileIds = res.data.map { it.driveFileId }.toSet()
+            else -> {}
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -220,6 +251,8 @@ fun StoryViewerDialog(
 
     val isPaused = isHoldPaused || isReplyFocused || showViewersSheet || showDeleteConfirm || isDeleting
 
+    var tokenResolved by remember(currentStory?.id) { mutableStateOf(false) }
+
     // Record view & check expiry / fallback
     LaunchedEffect(currentStory?.id) {
         val story = currentStory ?: return@LaunchedEffect
@@ -227,9 +260,16 @@ fun StoryViewerDialog(
         if (!mediaUnavailable) {
             storiesRepository.recordStoryView(story)
         }
-        if (currentGroup?.isCurrentUser == true && !GoogleDriveConfig.hasApiKey) {
-            ownerBearerToken = storiesRepository.driveClient.getAccessTokenSilently()
+        val needsToken = currentGroup?.isCurrentUser == true &&
+            (story.visibility == "only_me" || !GoogleDriveConfig.hasApiKey)
+        if (needsToken) {
+            val act = context as? Activity
+            val resolved = if (act != null) {
+                (DriveService.authorize(act) as? DriveService.Auth.Token)?.value
+            } else null
+            ownerBearerToken = resolved ?: storiesRepository.driveClient.getAccessTokenSilently()
         }
+        tokenResolved = true
     }
 
     // Image auto-advance timer (5s for images; videos driven by MediaPlayer progress)
@@ -376,11 +416,16 @@ fun StoryViewerDialog(
             }
 
             // Story Media Content + Tap/Hold Gesture Overlay
-            val mediaUrl = remember(currentStory.driveFileId, currentGroup.isCurrentUser) {
-                GoogleDriveConfig.buildDriveMediaUrl(
-                    fileId = currentStory.driveFileId,
-                    usePublicExportFallback = !currentGroup.isCurrentUser && !GoogleDriveConfig.hasApiKey
-                )
+            val isOnlyMeStory = currentStory.visibility == "only_me"
+            val mediaUrl = remember(currentStory.driveFileId, currentGroup.isCurrentUser, isOnlyMeStory) {
+                if (isOnlyMeStory) {
+                    "https://www.googleapis.com/drive/v3/files/${currentStory.driveFileId}?alt=media"
+                } else {
+                    GoogleDriveConfig.buildDriveMediaUrl(
+                        fileId = currentStory.driveFileId,
+                        usePublicExportFallback = !currentGroup.isCurrentUser && !GoogleDriveConfig.hasApiKey
+                    )
+                }
             }
 
             Box(
@@ -409,6 +454,12 @@ fun StoryViewerDialog(
                     mediaUnavailable || mediaUrl.isBlank() -> {
                         StoryUnavailableView(onClose = { closeViewer() })
                     }
+                    isOnlyMeStory && !tokenResolved -> {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
+                    }
+                    isOnlyMeStory && ownerBearerToken.isNullOrBlank() -> {
+                        StoryUnavailableView(onClose = { closeViewer() })
+                    }
                     currentStory.mediaType == StoryMediaType.VIDEO -> {
                         StoryStreamingVideoPlayer(
                             url = mediaUrl,
@@ -425,7 +476,7 @@ fun StoryViewerDialog(
                             .data(mediaUrl)
                             .memoryCachePolicy(CachePolicy.DISABLED)
                             .diskCachePolicy(CachePolicy.DISABLED)
-                        if (!ownerBearerToken.isNullOrBlank() && currentGroup.isCurrentUser) {
+                        if (!ownerBearerToken.isNullOrBlank() && (isOnlyMeStory || currentGroup.isCurrentUser)) {
                             reqBuilder.addHeader("Authorization", "Bearer $ownerBearerToken")
                         }
                         SubcomposeAsyncImage(
@@ -553,17 +604,45 @@ fun StoryViewerDialog(
                         }
                     }
 
-                    IconButton(
-                        onClick = { closeViewer() },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("story_viewer_close")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close story",
-                            tint = Color.White
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!currentGroup.isCurrentUser) {
+                            IconButton(
+                                onClick = { showReportDialog = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("story_viewer_report_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Flag,
+                                    contentDescription = "Report story",
+                                    tint = Color.White
+                                )
+                            }
+                            IconButton(
+                                onClick = { showBlockDialog = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("story_viewer_block_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = "Block user",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { closeViewer() },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("story_viewer_close")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close story",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -636,7 +715,46 @@ fun StoryViewerDialog(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val isSaved = savedDriveFileIds.contains(currentStory.driveFileId)
+                            if (isSaved) {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                                        Text("Saved", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    onClick = {
+                                        chosenSaveVisibility = StoryRules.visibilityFrom(currentStory.visibility)
+                                        showSaveDialog = true
+                                    },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("story_viewer_save_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Text("Save to profile", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+
                             IconButton(
                                 onClick = {
                                     closeViewer()
@@ -749,8 +867,205 @@ fun StoryViewerDialog(
                         )
                     }
                 }
+                saveFeedbackMessage?.let {
+                    Text(
+                        text = it,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .padding(6.dp)
+                    )
+                }
+                reportFeedbackMessage?.let {
+                    Text(
+                        text = it,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .padding(6.dp)
+                    )
+                }
             }
         }
+    }
+
+    if (showSaveDialog && currentStory != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isSavingToProfile) showSaveDialog = false },
+            title = { Text("Save to Profile", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Choose who can see this story on your profile:")
+                    StoryVisibility.entries.forEach { vis ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { chosenSaveVisibility = vis }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = chosenSaveVisibility == vis,
+                                onClick = { chosenSaveVisibility = vis }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(vis.label, fontWeight = if (chosenSaveVisibility == vis) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val act = context as? Activity ?: return@Button
+                        isSavingToProfile = true
+                        scope.launch {
+                            val res = SavedStoriesRepository.save(act, currentStory, chosenSaveVisibility)
+                            isSavingToProfile = false
+                            showSaveDialog = false
+                            when (res) {
+                                is SavedStoryResult.Success -> {
+                                    savedDriveFileIds = savedDriveFileIds + currentStory.driveFileId
+                                    saveFeedbackMessage = "Saved to your profile."
+                                }
+                                is SavedStoryResult.Failure -> {
+                                    saveFeedbackMessage = res.message
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isSavingToProfile
+                ) {
+                    Text(if (isSavingToProfile) "Saving..." else "Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSaveDialog = false },
+                    enabled = !isSavingToProfile
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showReportDialog && currentStory != null && currentGroup != null) {
+        val reportReasons = remember {
+            listOf(
+                "Harassment" to "harassment",
+                "Hate speech" to "hate_speech",
+                "Threats or violence" to "threats_violence",
+                "Sexual content" to "sexual_explicit",
+                "Graphic violence" to "graphic_violence",
+                "Self-harm" to "self_harm",
+                "Scam or impersonation" to "scam_impersonation",
+                "Spam or abuse" to "spam_abuse",
+                "Child sexual abuse material" to "csam"
+            )
+        }
+        var selectedReasonCode by remember { mutableStateOf("harassment") }
+
+        AlertDialog(
+            onDismissRequest = { if (!isSubmittingReport) showReportDialog = false },
+            title = { Text("Report Story", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Select a reason for reporting this story:", fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    reportReasons.forEach { (label, code) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedReasonCode = code }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = selectedReasonCode == code,
+                                onClick = { selectedReasonCode = code }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = label,
+                                fontSize = 14.sp,
+                                fontWeight = if (selectedReasonCode == code) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isSubmittingReport = true
+                        scope.launch {
+                            val kind = if (currentStory.mediaType == StoryMediaType.VIDEO) "video" else "image"
+                            val res = SavedStoriesRepository.submitStoryReport(
+                                subjectUserId = currentGroup.owner.id,
+                                reasonCode = selectedReasonCode,
+                                mediaType = kind,
+                                driveFileId = currentStory.driveFileId,
+                                caption = currentStory.caption
+                            )
+                            isSubmittingReport = false
+                            showReportDialog = false
+                            reportFeedbackMessage = when (res) {
+                                is SavedStoryResult.Success -> "Thank you. Our team will review it."
+                                is SavedStoryResult.Failure -> res.message
+                            }
+                        }
+                    },
+                    enabled = !isSubmittingReport
+                ) {
+                    Text(if (isSubmittingReport) "Submitting..." else "Submit Report")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showReportDialog = false },
+                    enabled = !isSubmittingReport
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showBlockDialog && currentGroup != null) {
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = { Text("Block ${currentGroup.owner.name}?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("They won't be able to see your stories, message you, or call you.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        EchoTalkRepository.getInstance().blockUser(currentGroup.owner.id)
+                        showBlockDialog = false
+                        closeViewer()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Block")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showDeleteConfirm && currentStory != null) {

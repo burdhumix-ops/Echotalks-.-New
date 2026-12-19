@@ -36,13 +36,14 @@ data class GuideTopic(
 
 @Composable
 fun UserGuideScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    showHeader: Boolean = true
 ) {
     val topics = listOf(
         GuideTopic(
             icon = Icons.Default.Lock,
-            title = "Zero-Cloud Private DMs",
-            description = "Direct messages are kept strictly on your device inside high-speed SQLite storage. When you enable Google Drive backup, your chat history is encrypted and saved directly to your private Google Account appDataFolder without touching any public database.",
+            title = "Private messages",
+            description = "Messages sync to your signed-in devices through the EchoTalks backend, and this app keeps a local copy so you can read recent conversations offline. View-once photos and message expiry follow the settings you choose. New accounts can message up to 50 people who are not friends each day.",
             tips = listOf(
                 "Tap the camera icon in DMs to send View-Once photos that self-destruct after viewing.",
                 "Long press any message bubble to open the interactive Messenger emoji reaction tray.",
@@ -90,7 +91,7 @@ fun UserGuideScreen(
                     .echoScreenBackground()
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
-            // Header
+            if (showHeader) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -121,6 +122,7 @@ fun UserGuideScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
             }
 
             LazyColumn(

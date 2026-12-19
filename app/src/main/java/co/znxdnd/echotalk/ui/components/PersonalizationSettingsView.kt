@@ -41,9 +41,23 @@ import co.znxdnd.echotalk.data.repository.ThemeGroup
 import co.znxdnd.echotalk.data.repository.isVisibleInPicker
 import co.znxdnd.echotalk.data.repository.themeCredit
 import co.znxdnd.echotalk.data.repository.themeGroup
+import co.znxdnd.echotalk.data.chat.BubbleStyle
+import co.znxdnd.echotalk.data.chat.ChatAppearanceConfig
+import co.znxdnd.echotalk.data.chat.ChatAppearanceStore
+import co.znxdnd.echotalk.data.chat.ChatDensity
+import co.znxdnd.echotalk.data.chat.ChatTextSizeOption
+import co.znxdnd.echotalk.data.model.ChatMessage
+import co.znxdnd.echotalk.data.quickreplies.QuickRepliesStore
+import co.znxdnd.echotalk.data.quickreplies.QuickReplyItem
+import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
+import co.znxdnd.echotalk.data.theme.ThemeScheduleRules
+import co.znxdnd.echotalk.data.theme.ThemeScheduleState
+import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 
@@ -54,18 +68,29 @@ import java.util.UUID
  * 3 densities, 3 corner radii, 3 animation levels, 5 chat presets,
  * 4 sound profiles, 2 haptic levels, and 3 performance modes.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonalizationSettingsView(
     repository: EchoTalkRepository,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialSection: String = "themes"
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
     val personalizationManager = remember { PersonalizationManager.getInstance(context) }
     val config by personalizationManager.config.collectAsState()
     val activeTheme by repository.theme.collectAsState()
+    val repoSettings by repository.settings.collectAsState()
 
-    var activeSubSection by remember { mutableStateOf("themes") }
+    val themeScheduleStore = remember(context) { ThemeScheduleStore.getInstance(context) }
+    val scheduleState by themeScheduleStore.stateFlow.collectAsState(initial = ThemeScheduleState())
+    val chatAppearanceStore = remember(context) { ChatAppearanceStore.getInstance(context) }
+    val chatAppearance by chatAppearanceStore.configFlow.collectAsState(initial = ChatAppearanceConfig())
+    val quickRepliesStore = remember(context) { QuickRepliesStore.getInstance(context) }
+    val quickReplies by quickRepliesStore.repliesFlow.collectAsState(initial = emptyList())
+
+    var activeSubSection by remember(initialSection) { mutableStateOf(initialSection.ifBlank { "themes" }) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var showCreateThemeDialog by remember { mutableStateOf(false) }
     var showRenameDialogForTheme by remember { mutableStateOf<CustomTheme?>(null) }
@@ -73,6 +98,24 @@ fun PersonalizationSettingsView(
     var showImportFontDialog by remember { mutableStateOf<Int?>(null) } // slotIndex: 1 or 2
     var fontNameInput by remember { mutableStateOf("") }
     var fontFileNameInput by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        SupabaseSocialRepository.getInstance().fetchUserPreferences().getOrNull()?.extraJson?.let { extra ->
+            ChatAppearanceStore.fromExtraJson(extra)?.let { remoteCfg ->
+                chatAppearanceStore.saveLocal(remoteCfg)
+            }
+        }
+    }
+
+    fun persistChatAppearance(updated: ChatAppearanceConfig) {
+        coroutineScope.launch {
+            chatAppearanceStore.saveLocal(updated)
+            val socialRepo = SupabaseSocialRepository.getInstance()
+            val existingExtra = socialRepo.fetchUserPreferences().getOrNull()?.extraJson
+            val mergedExtra = ChatAppearanceStore.mergeIntoExtraJson(existingExtra, updated)
+            socialRepo.syncPreferences(repoSettings, extraJsonOverride = mergedExtra)
+        }
+    }
 
     val sections = listOf(
         "themes" to "Themes & Colors",
@@ -131,11 +174,19 @@ fun PersonalizationSettingsView(
                 "themes" -> ThemesAndColorsSection(
                     config = config,
                     activeTheme = activeTheme,
+                    scheduleState = scheduleState,
+                    onUpdateSchedule = { enabled, darkMin, lightMin ->
+                        coroutineScope.launch {
+                            themeScheduleStore.setSchedule(enabled, darkMin, lightMin)
+                        }
+                    },
                     onSelectBuiltInTheme = { theme ->
+                        coroutineScope.launch { themeScheduleStore.suppressForToday() }
                         personalizationManager.setActiveCustomTheme(null)
                         repository.updateTheme(theme)
                     },
                     onSelectCustomTheme = { customTheme ->
+                        coroutineScope.launch { themeScheduleStore.suppressForToday() }
                         personalizationManager.setActiveCustomTheme(customTheme.id)
                     },
                     onCreateTheme = {
@@ -206,11 +257,35 @@ fun PersonalizationSettingsView(
 
                 "chat" -> ChatAppearanceSection(
                     config = config,
+                    chatAppearance = chatAppearance,
+                    quickReplies = quickReplies,
                     onSelectPreset = { preset ->
                         personalizationManager.setChatAppearancePreset(preset)
                     },
                     onSetDmBubbleColor = { color ->
                         personalizationManager.setPersonalDmBubbleColor(color)
+                    },
+                    onUpdateChatAppearance = { updated ->
+                        persistChatAppearance(updated)
+                    },
+                    onAddQuickReply = { text ->
+                        coroutineScope.launch {
+                            quickRepliesStore.addReply(text).onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Could not add quick reply", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onUpdateQuickReply = { id, text ->
+                        coroutineScope.launch {
+                            quickRepliesStore.updateReply(id, text).onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Could not update quick reply", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onDeleteQuickReply = { id ->
+                        coroutineScope.launch {
+                            quickRepliesStore.deleteReply(id)
+                        }
                     }
                 )
 
@@ -357,10 +432,13 @@ fun PersonalizationSettingsView(
 /**
  * Themes & Colors Section: Built-in Themes + Max 10 Custom Themes with CRUD & Live Preview.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemesAndColorsSection(
     config: PersonalizationConfig,
     activeTheme: AppTheme,
+    scheduleState: ThemeScheduleState,
+    onUpdateSchedule: (Boolean, Int, Int) -> Unit,
     onSelectBuiltInTheme: (AppTheme) -> Unit,
     onSelectCustomTheme: (CustomTheme) -> Unit,
     onCreateTheme: () -> Unit,
@@ -371,11 +449,113 @@ private fun ThemesAndColorsSection(
     onRestoreDefaults: () -> Unit
 ) {
     val isCustomActive = config.activeCustomThemeId != null
+    var editingTimeFor by remember { mutableStateOf<String?>(null) } // "dark" or "light"
+    val todayIso = remember { LocalDate.now().toString() }
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        // Light & Dark Schedule Card
+        item(key = "theme_schedule_card") {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("theme_schedule_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Light & dark schedule",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Switches between light and dark mode automatically",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = scheduleState.enabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSchedule(
+                                    enabled,
+                                    scheduleState.darkStartMinutes,
+                                    scheduleState.lightStartMinutes
+                                )
+                            },
+                            modifier = Modifier.testTag("theme_schedule_switch")
+                        )
+                    }
+                    if (scheduleState.enabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { editingTimeFor = "dark" },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("theme_schedule_dark_time_btn"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Dark: ${ThemeScheduleRules.formatMinutes(scheduleState.darkStartMinutes)}", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = { editingTimeFor = "light" },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("theme_schedule_light_time_btn"),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Light: ${ThemeScheduleRules.formatMinutes(scheduleState.lightStartMinutes)}", fontSize = 12.sp)
+                            }
+                        }
+                        if (scheduleState.suppressedOnDate == todayIso) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Paused for today after manual switch",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        onUpdateSchedule(
+                                            true,
+                                            scheduleState.darkStartMinutes,
+                                            scheduleState.lightStartMinutes
+                                        )
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Resume")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Built-in Themes Gallery
         item {
             Row(
@@ -588,6 +768,51 @@ private fun ThemesAndColorsSection(
                 }
             }
         }
+    }
+
+    val timeTarget = editingTimeFor
+    if (timeTarget != null) {
+        val currentMinutes = if (timeTarget == "dark") scheduleState.darkStartMinutes else scheduleState.lightStartMinutes
+        val pickerState = rememberTimePickerState(
+            initialHour = (currentMinutes / 60).coerceIn(0, 23),
+            initialMinute = (currentMinutes % 60).coerceIn(0, 59),
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { editingTimeFor = null },
+            title = {
+                Text(if (timeTarget == "dark") "Start dark mode at" else "Start light mode at")
+            },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimePicker(state = pickerState)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val nextMin = ThemeScheduleRules.toMinutes(pickerState.hour, pickerState.minute)
+                        if (timeTarget == "dark") {
+                            onUpdateSchedule(true, nextMin, scheduleState.lightStartMinutes)
+                        } else {
+                            onUpdateSchedule(true, scheduleState.darkStartMinutes, nextMin)
+                        }
+                        editingTimeFor = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { editingTimeFor = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -926,15 +1151,44 @@ private fun DisplayAndMotionSection(
 @Composable
 private fun ChatAppearanceSection(
     config: PersonalizationConfig,
+    chatAppearance: ChatAppearanceConfig,
+    quickReplies: List<QuickReplyItem>,
     onSelectPreset: (ChatAppearancePreset) -> Unit,
-    onSetDmBubbleColor: (Color) -> Unit
+    onSetDmBubbleColor: (Color) -> Unit,
+    onUpdateChatAppearance: (ChatAppearanceConfig) -> Unit,
+    onAddQuickReply: (String) -> Unit,
+    onUpdateQuickReply: (String, String) -> Unit,
+    onDeleteQuickReply: (String) -> Unit
 ) {
+    var showQuickReplyDialog by remember { mutableStateOf(false) }
+    var editingQuickReply by remember { mutableStateOf<QuickReplyItem?>(null) }
+    var quickReplyInput by remember { mutableStateOf("") }
+
+    val previewIncomingMsg = remember {
+        ChatMessage(
+            id = "preview_in",
+            sender = "Friend",
+            text = "How does this bubble style look?",
+            timestamp = "10:41 AM",
+            status = "seen"
+        )
+    }
+    val previewOutgoingMsg = remember {
+        ChatMessage(
+            id = "preview_out",
+            sender = "Me",
+            text = "Clean and easy to read!",
+            timestamp = "10:42 AM",
+            status = "seen"
+        )
+    }
+
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Strict Separation Notice Banner
-        item {
+        item(key = "chat_notice_banner") {
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
@@ -955,8 +1209,165 @@ private fun ChatAppearanceSection(
             }
         }
 
+        // Live Preview Built From Real TelegramChatBubble
+        item(key = "chat_live_preview") {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("chat_appearance_live_preview")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Live preview",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    TelegramChatBubble(
+                        message = previewIncomingMsg,
+                        isMe = false,
+                        bubbleColor = config.personalDmBubbleColor,
+                        displayedText = previewIncomingMsg.text,
+                        onLongPress = {},
+                        onTap = {},
+                        onViewOnceClick = {},
+                        onLaunchGame = { _, _ -> },
+                        messageTextSizeSp = chatAppearance.resolvedTextSize.sp,
+                        bubbleStyle = chatAppearance.resolvedBubbleStyle,
+                        chatDensity = chatAppearance.resolvedDensity
+                    )
+                    TelegramChatBubble(
+                        message = previewOutgoingMsg,
+                        isMe = true,
+                        bubbleColor = config.personalDmBubbleColor,
+                        displayedText = previewOutgoingMsg.text,
+                        onLongPress = {},
+                        onTap = {},
+                        onViewOnceClick = {},
+                        onLaunchGame = { _, _ -> },
+                        messageTextSizeSp = chatAppearance.resolvedTextSize.sp,
+                        bubbleStyle = chatAppearance.resolvedBubbleStyle,
+                        chatDensity = chatAppearance.resolvedDensity
+                    )
+                }
+            }
+        }
+
+        // Bubble Style Selector
+        item(key = "bubble_style_selector") {
+            Text("Bubble style", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BubbleStyle.entries.forEach { style ->
+                    val isSelected = chatAppearance.resolvedBubbleStyle == style
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(style.cornerDp.dp))
+                            .clickable {
+                                onUpdateChatAppearance(chatAppearance.copy(bubbleStyle = style.wire))
+                            }
+                            .testTag("bubble_style_${style.wire}"),
+                        shape = RoundedCornerShape(style.cornerDp.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                            Text(
+                                text = style.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Chat Density Selector
+        item(key = "chat_density_selector") {
+            Text("Chat density", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChatDensity.entries.forEach { density ->
+                    val isSelected = chatAppearance.resolvedDensity == density
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onUpdateChatAppearance(chatAppearance.copy(density = density.wire))
+                            }
+                            .testTag("chat_density_${density.wire}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                            Text(
+                                text = density.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Chat Text Size Selector (Applies only inside chat)
+        item(key = "chat_text_size_selector") {
+            Text("Chat text size", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("Changes only message text inside chats", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChatTextSizeOption.entries.forEach { option ->
+                    val isSelected = chatAppearance.resolvedTextSize == option
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onUpdateChatAppearance(chatAppearance.copy(textSize = option.wire))
+                            }
+                            .testTag("chat_text_size_${option.wire}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)) {
+                            Text(
+                                text = option.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 5 Ready-made Chat Appearance Presets
-        item {
+        item(key = "chat_presets_header") {
             Text("Chat Appearance Presets (5)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         }
 
@@ -993,7 +1404,7 @@ private fun ChatAppearanceSection(
         }
 
         // Custom Personal DM Bubble Color Picker
-        item {
+        item(key = "dm_bubble_color_picker") {
             Spacer(modifier = Modifier.height(4.dp))
             Text("Personal DM Bubble Color", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text("Choose outgoing message bubble color for private 1-on-1 chats", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1032,6 +1443,144 @@ private fun ChatAppearanceSection(
                 }
             }
         }
+
+        // Quick Replies Management
+        item(key = "quick_replies_header") {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Quick replies (${quickReplies.size}/${QuickRepliesStore.MAX_QUICK_REPLIES})",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Short saved replies shown above your chat box",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Button(
+                    onClick = {
+                        editingQuickReply = null
+                        quickReplyInput = ""
+                        showQuickReplyDialog = true
+                    },
+                    enabled = quickReplies.size < QuickRepliesStore.MAX_QUICK_REPLIES,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("add_quick_reply_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add")
+                }
+            }
+        }
+
+        if (quickReplies.isEmpty()) {
+            item(key = "quick_replies_empty") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No quick replies yet. Add one to insert it in one tap.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(quickReplies, key = { it.id }) { reply ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = reply.text,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(
+                            onClick = {
+                                editingQuickReply = reply
+                                quickReplyInput = reply.text
+                                showQuickReplyDialog = true
+                            }
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit quick reply")
+                        }
+                        IconButton(
+                            onClick = { onDeleteQuickReply(reply.id) }
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete quick reply", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showQuickReplyDialog) {
+        val editing = editingQuickReply
+        AlertDialog(
+            onDismissRequest = { showQuickReplyDialog = false },
+            title = { Text(if (editing == null) "New quick reply" else "Edit quick reply") },
+            text = {
+                OutlinedTextField(
+                    value = quickReplyInput,
+                    onValueChange = { if (it.length <= QuickRepliesStore.MAX_TEXT_LENGTH) quickReplyInput = it },
+                    label = { Text("Reply text") },
+                    supportingText = { Text("${quickReplyInput.trim().length}/${QuickRepliesStore.MAX_TEXT_LENGTH}") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = quickReplyInput.trim()
+                        if (trimmed.isNotEmpty()) {
+                            if (editing == null) {
+                                onAddQuickReply(trimmed)
+                            } else {
+                                onUpdateQuickReply(editing.id, trimmed)
+                            }
+                            showQuickReplyDialog = false
+                        }
+                    },
+                    enabled = quickReplyInput.trim().isNotEmpty(),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showQuickReplyDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

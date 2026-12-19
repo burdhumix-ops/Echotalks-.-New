@@ -264,8 +264,8 @@ private fun WelcomeStepContent(onStart: () -> Unit) {
 
         FeatureHighlightRow(
             icon = Icons.Default.Shield,
-            title = "Zero-Cloud DM Privacy",
-            subtitle = "Your direct chats stay 100% on device & sync to your Google Drive vault."
+            title = "Private DM Messaging",
+            subtitle = "Messages sync to your signed-in devices with a local offline copy."
         )
 
         Spacer(modifier = Modifier.height(16.dp))

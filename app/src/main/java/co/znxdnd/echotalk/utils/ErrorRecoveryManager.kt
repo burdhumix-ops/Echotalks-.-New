@@ -68,12 +68,31 @@ object ErrorRecoveryManager {
         ) {
             return ErrorCategory.NETWORK
         }
+        if (msg.contains("42501") ||
+            msg.contains("row-level security") ||
+            msg.contains("permission denied") ||
+            msg.contains("insufficient_privilege") ||
+            msg.contains("message requests are disabled") ||
+            msg.contains("blocked by recipient")
+        ) {
+            return ErrorCategory.PERMISSION
+        }
+        if (msg.contains("42p10") ||
+            msg.contains("23514") ||
+            msg.contains("22p02") ||
+            msg.contains("check constraint") ||
+            msg.contains("invalid input syntax") ||
+            msg.contains("null value in column")
+        ) {
+            return ErrorCategory.VALIDATION
+        }
         if (msg.contains("not authenticated") ||
             msg.contains("sign in required") ||
+            msg.contains("sign-in required") ||
+            msg.contains("sign in again") ||
             msg.contains("invalid login credentials") ||
             msg.contains("invalid grant") ||
             msg.contains("authentication failed") ||
-            msg.contains("sign-in") ||
             msg.contains("unauthorized")
         ) {
             return ErrorCategory.AUTHENTICATION

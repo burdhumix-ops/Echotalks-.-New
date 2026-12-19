@@ -13,6 +13,8 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -65,6 +67,10 @@ fun TelegramInputBar(
     isRecording: Boolean,
     onOpenGameChallenge: () -> Unit,
     onOpenMusicPicker: () -> Unit = {},
+    onOpenGallery: () -> Unit = {},
+    onOpenSchedule: (() -> Unit)? = null,
+    hasStagedMedia: Boolean = false,
+    extraOverlayContent: (@Composable ColumnScope.() -> Unit)? = null,
     isInputBlocked: Boolean,
     placeholder: String = "Message...",
     replyingToText: String? = null,
@@ -83,9 +89,20 @@ fun TelegramInputBar(
 
     val toolsList = listOf(
         ChatPillAction(
+            id = "dm_gallery",
+            icon = Icons.Rounded.PhotoLibrary,
+            label = "Gallery",
+            tint = if (isAuroraPulse) AuroraPulseCyan else Color(0xFF0EA5E9),
+            testTag = "dm_attach_gallery",
+            onClick = {
+                hapticManager.performTelegramDmContextMenu(view)
+                onOpenGallery()
+            }
+        ),
+        ChatPillAction(
             id = "dm_photo",
             icon = Icons.Rounded.PhotoCamera,
-            label = "Photo",
+            label = "Studio",
             tint = if (isAuroraPulse) AuroraPulseElectricBlue else Color(0xFF3B82F6),
             onClick = {
                 hapticManager.performTelegramDmContextMenu(view)
@@ -154,7 +171,21 @@ fun TelegramInputBar(
                 onSendLike()
             }
         )
-    )
+    ) + if (onOpenSchedule != null) {
+        listOf(
+            ChatPillAction(
+                id = "dm_schedule",
+                icon = Icons.Rounded.Schedule,
+                label = "Schedule",
+                tint = if (isAuroraPulse) AuroraPulseCyan else Color(0xFF0EA5E9),
+                testTag = "dm_schedule_tool",
+                onClick = {
+                    hapticManager.performTelegramDmContextMenu(view)
+                    onOpenSchedule()
+                }
+            )
+        )
+    } else emptyList()
 
     val dockModifier = Modifier
         .registerPhysicsSurface(
@@ -202,14 +233,20 @@ fun TelegramInputBar(
         text = messageText,
         onTextChange = onMessageChange,
         onSend = onSendMessage,
-        placeholder = if (isInputBlocked) "3-message limit reached..." else placeholder,
+        placeholder = when {
+            isInputBlocked -> "3-message limit reached..."
+            hasStagedMedia -> "Add a caption..."
+            else -> placeholder
+        },
         enabled = !isInputBlocked,
-        canSend = messageText.isNotBlank() && !isInputBlocked,
+        canSend = (messageText.isNotBlank() || hasStagedMedia) && !isInputBlocked,
         leadingActionIcon = Icons.Rounded.Add,
         leadingActionContentDescription = "Attachments & Chat Tools",
+        leadingActionActive = hasStagedMedia,
         expandableTools = toolsList,
-        inlinePillAction = if (isSendViewOnce) {
-            ChatPillAction(
+        extraOverlayContent = extraOverlayContent,
+        inlinePillAction = when {
+            isSendViewOnce -> ChatPillAction(
                 id = "dm_view_once_badge",
                 icon = Icons.Rounded.LocalFireDepartment,
                 label = "Disable View-Once",
@@ -217,7 +254,16 @@ fun TelegramInputBar(
                 selected = true,
                 onClick = onToggleViewOnce
             )
-        } else null,
+            onOpenSchedule != null -> ChatPillAction(
+                id = "dm_schedule_clock",
+                icon = Icons.Rounded.Schedule,
+                label = "Schedule message",
+                tint = if (isAuroraPulse) AuroraPulseCyan else MaterialTheme.colorScheme.primary,
+                testTag = "dm_schedule_clock_button",
+                onClick = onOpenSchedule
+            )
+            else -> null
+        },
         trailingIdleActions = listOf(
             ChatPillAction(
                 id = "dm_voice",

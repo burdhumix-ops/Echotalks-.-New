@@ -1,0 +1,192 @@
+ECHOTALKS: PRESENCE, MOMENTS, COLLECTIONS, SEARCH, LANGUAGE EXCHANGE, PROFILE CARDS, ALBUMS, CHALLENGES, DRAFTS, FEEDBACK, SAFETY CENTER, PRIVACY, AND COMFORT SETTINGS. Package co.znxdnd.echotalk.
+Complete in one pass. Follow the steps in order. Do not skip, reorder or add steps. Do not change the server or the database (they are ready). Do not stop to ask questions. If something cannot be found by its exact name, search for the same element by its unique text, continue, and record it in the final report.
+
+ALLOWED FILES
+- New files under app/src/main/java/co/znxdnd/echotalk/ with the names given in the steps.
+- Existing files only where a step names them, or where a search finds the exact text a step describes.
+- app/src/test/java/co/znxdnd/echotalk/ — new test files only.
+- app/src/main/AndroidManifest.xml and app/src/main/res/xml/ — the file provider entry and its paths file only.
+- app/build.gradle.kts and gradle/libs.versions.toml — only if a step names a library that is missing.
+No other file may change.
+
+RULES
+1. Keep every existing feature that no step names.
+2. Use the server names exactly as written. Never change the server.
+3. Never print or log a token, a picture address, the text of a message, a note, a memory, a letter, an export, or a person's name.
+4. Add no dependency beyond what a step names.
+5. Nothing in this pass sends a notification to keep someone engaged. Nothing shows who viewed a profile, streaks, or rankings of people.
+6. Every surface uses theme colours and works with every theme, including the artwork themes.
+7. Every test file must pass before the pass ends.
+
+DESIGN BRIEF
+- Calm and modern. Cards are tonal surfaces with 20 dp corners and 16 dp inner padding. No borders on cards.
+- Icons sit in small circles. Status is always shown with a label, never by colour alone.
+- Motion: a 180 ms fade and slide when an item arrives, and the existing spring press on cards. No looping animation.
+- Every action has a 48 dp touch area and a visible label.
+
+SERVER NAMES YOU MAY USE (signed-in person only; all return JSON unless noted)
+- Presence: presence_set(p_status, p_text, p_minutes, p_visibility) returns nothing. presence_for(p_user) returns {status, text, online, last_seen_at} or null when the viewer may not see it.
+- Moments: moment_create(p_body, p_media_path, p_visibility) returns the id. moment_feed(p_limit, p_before) returns a JSON array of {id, author_id, author_name, body, media_path, visibility, archived, created_at, expires_at, reaction_count, reply_count, my_reaction, is_mine}. moment_react(p_moment, p_kind) returns the new kind or null. moment_reply(p_moment, p_body) returns the id. moment_replies_list(p_moment, p_limit). moment_archive(p_moment, p_archived). moment_delete(p_moment).
+- Collections: collection_create(p_name, p_private), collection_rename(p_id, p_name), collection_delete(p_id), collection_favourites() returns the id of the Favourites collection, collection_add_item(p_collection, p_kind, p_ref, p_note), collection_remove_item(p_collection, p_kind, p_ref), collections_list() returns {id, name, is_private, updated_at, item_count}, collection_items_list(p_collection, p_limit) returns {kind, ref_id, note, added_at, available, title}.
+- Search: search_everything(p_query, p_limit) returns [{kind, ref, title, subtitle, rank}] where kind is person, topic, community, room or moment.
+- Languages: language_set(p_items) where p_items is [{code, role, level}], role speaks or learns, level beginner, intermediate, advanced or native. language_partners(p_limit) returns [{user_id, name, avatar_url, they_teach_me, i_teach_them, is_friend}].
+- Question cards: answers_set(p_key, p_answer, p_visibility) where an empty answer removes it. answers_for(p_user) returns [{question_key, answer, visibility, updated_at}].
+- Albums: album_create(p_title, p_visibility), album_update(p_id, p_title, p_visibility), album_delete(p_id), album_add_photo(p_album, p_path, p_caption), album_remove_photo(p_photo), albums_for(p_user) returns [{id, title, visibility, position, photos: [{id, media_path, caption}]}].
+- Challenges: challenge_create(p_community, p_title, p_description, p_starts, p_ends) for organisers and moderators only. challenge_enter(p_challenge, p_post). challenge_list(p_community) returns [{id, title, description, starts_at, ends_at, state, entry_count, i_entered}] where state is upcoming, active or ended.
+- Drafts: draft_save(p_key, p_title, p_body) (empty deletes), draft_get(p_key) returns {title, body, updated_at} or null, draft_delete(p_key), drafts_list() returns [{draft_key, title, preview, updated_at}].
+- Feedback: feedback_submit(p_kind, p_title, p_body, p_device) returns the reference code such as EC-1A2B3C4D. feedback_list(p_kind, p_mine, p_limit) returns [{reference_code, kind, title, body, status, status_note, votes, created_at, my_vote, is_mine}]. feedback_toggle_vote(p_reference) for feature requests only.
+- Safety: my_reports() returns [{case_id, item_kind, reason_code, status, created_at, decided_at}]. blocked_list() returns [{user_id, name, avatar_url, blocked_at}]. unblock_user(p_user).
+- Privacy: my_data_export() returns one JSON object with these top-level keys: generated_at, profile, notification_preferences, friends, forum_topics, forum_replies, moments, letters_sent, direct_messages_sent, collections, albums, profile_answers, profile_languages, feedback, reports, verification.
+- Existing: verification_status(), my_active_restriction() for the appeal state, and the notification functions from the notification step.
+- Private storage buckets: moment-media and album-media. Files go in a folder named with the person's user id. Show them with a signed link that lasts one hour.
+
+STEP 1: PRESENCE
+1a. CREATE data/presence/PresenceRepository.kt with presenceSet and presenceFor. Statuses: available, busy, away, do_not_disturb. Visibility: everyone, friends, nobody. Custom text: at most 60 characters. Duration: null means until changed, otherwise 1 to 10080 minutes.
+1b. CREATE ui/components/presence/PresenceChip.kt: a pill with a coloured dot and a label. Green for available, amber for away, red for busy, grey with a moon icon for do not disturb. The custom text appears when present. An available person who is online shows "Online". The chip is hidden when presenceFor returns null. Show it in the chat header and on profiles.
+1c. CREATE ui/components/presence/PresencePickerSheet.kt: four large status rows, a text field with a 60-character counter, a duration choice (Until I change it, 1 hour, 4 hours, Today, 1 week), and a visibility choice (Everyone, Friends, Nobody). Save calls presenceSet.
+1d. Add "Status" to the account area of Settings. In the profile header of the signed-in person, add a "Set status" pill that opens the picker.
+
+STEP 2: MOMENTS
+2a. CREATE data/moments/MomentRules.kt (pure): body up to 280 characters; reply 1 to 500 characters; reactions are exactly like, laugh, wow and heart; visibility labels Everyone and Friends; a moment ends 24 hours after posting; photo limit 3,000,000 bytes, formats jpeg, png and webp; a label such as "Ends in 3 h" or "Ends in 40 min".
+2b. CREATE data/moments/MomentsRepository.kt. create: if there is a photo, encode it (WebP, longest side 1600 px) and upload it to moment-media as "<user id>/<random uuid>.webp", then call moment_create with that path. If moment_create fails after the upload, delete the file. feed, react, reply, replies, archive and delete follow the server names. Delete also removes the photo file.
+2c. CREATE ui/screens/moments/MomentsScreen.kt with three segments: Feed (is_mine false), Mine (is_mine true and archived false), Archived (is_mine true and archived true). Each segment is one list with pull to refresh.
+2d. CREATE ui/screens/moments/MomentComposerSheet.kt: text (280 characters, counter), an optional photo chosen with the system photo picker (images only), a visibility choice, and the line "Moments disappear after 24 hours. You can archive one to keep it." Autosave under the draft key "moment:new" (see the drafts step).
+2e. Moment card: avatar, name, time left, body, photo (signed link), reaction bar (tap a reaction to set it, tap it again to clear), reply count that opens the replies sheet, and a long-press menu (see the actions step). Menu items: Archive or Unarchive, and Delete (own moments only, with confirmation), and Report (opens the report sheet with item kind image or text, context moment and the moment id as the reference).
+2f. Moments never notify anyone.
+
+STEP 3: COLLECTIONS, FAVOURITES AND SAVES
+3a. CREATE data/collections/CollectionRules.kt (pure): kind labels: forum_topic "Discussion", letter "Letter", moment "Moment", profile "Person", community "Community", event "Event", room "Voice room". Note at most 140 characters. Collection name 1 to 60 characters. Limits: 50 collections and 500 items per collection (the server enforces both).
+3b. CREATE data/collections/CollectionsRepository.kt with the server names above.
+3c. CREATE ui/components/collections/AddToCollectionSheet.kt, opened by a bookmark button on any discussion, letter, moment, person, community, event or room. Favourites is listed first and is one tap. Then the person's collections, each with a check when the item is already in it. A "New collection" row with a name field. A note field (140 characters). Tapping a collection toggles membership.
+3d. CREATE ui/screens/collections/CollectionsScreen.kt: collections with item counts, Favourites first. Create, rename and delete. Deleting a collection uses a 5-second Undo. A line reads "Only you can see these collections."
+3e. CREATE ui/screens/collections/CollectionDetailScreen.kt: items newest first. Each row shows its kind label, title and note. When available is false, the row says "No longer available" and stays listed so the person can remove it. Tapping an available item opens it. Swipe to remove, with Undo.
+3f. Add a "Saved" entry to the account area and to the Discover header, next to the Forums button. Forum and letter saves that already exist keep working and also appear here.
+
+STEP 4: UNIFIED SEARCH
+4a. CREATE data/search/SearchRules.kt (pure): query of at least 2 characters; debounce 350 ms; group order person, topic, community, room, moment; at most 5 results per group; group labels People, Discussions, Communities, Voice rooms, Moments.
+4b. CREATE data/search/SearchRepository.kt: searchEverything(query) returns the grouped result.
+4c. CREATE ui/screens/search/SearchScreen.kt: a full-screen overlay with an autofocused field, the last 8 searches kept on this device, and grouped results. Opening a result: person → their profile; discussion → the discussion screen; community → the community screen; voice room → the room; moment → the moments screen with that moment highlighted.
+4d. Add a search button (48 dp) to the top bar next to the notification bell. Empty and error states are shown with Retry. The server decides what each person can see; never add results on the device.
+
+STEP 5: LANGUAGE EXCHANGE
+5a. CREATE data/languages/LanguageRules.kt (pure): levels beginner, intermediate, advanced and native. Codes must match ^[a-z]{2,3}(-[a-z]{2})?$. At most 8 languages in speaks and 8 in learns. Language names come from java.util.Locale in the person's language.
+5b. CREATE data/languages/LanguageRepository.kt: setLanguages(list) calls language_set; partners(limit) calls language_partners.
+5c. CREATE ui/screens/languages/LanguageSettingsScreen.kt: two lists, "I speak" and "I'm learning", each with a level picker. Saves on change.
+5d. CREATE ui/screens/languages/LanguagePartnersScreen.kt: each partner shows "Teaches you <language> · You teach them <language>", a Friend label when is_friend is true, and a Message button that starts the conversation through the existing direct message start.
+5e. Settings → Languages opens 5c. The Discover header gets a "Partners" button once the person has at least one language set.
+
+STEP 6: PERSONAL QUESTION CARDS
+6a. CREATE ui/components/profile/QuestionCardsSection.kt: eight cards built from ExperienceCatalog.profileQuestions (the same keys the server uses). Each card shows the question, the answer or "Add your answer", and a visibility chip (Everyone, Friends, Only me). Tapping opens an editor with a 300-character counter. Saving calls answersSet. An empty answer removes it.
+6b. On other people's profiles, show the cards returned by answersFor(userId). Hide cards with no answer.
+6c. In My preferences, replace the local-only note with "These answers appear on your profile, according to each card's visibility." Keep the local answers unchanged.
+
+STEP 7: PROFILE ALBUMS
+7a. CREATE data/albums/AlbumRules.kt (pure): titles 1 to 60 characters; at most 10 albums; at most 30 photos per album; captions up to 140 characters; visibility labels Everyone, Friends and Only me.
+7b. CREATE data/albums/AlbumsRepository.kt: create, update, delete, addPhoto and removePhoto, plus albumsFor(userId). addPhoto encodes the photo (WebP, longest side 1600 px), uploads it to album-media as "<user id>/<random uuid>.webp", then calls album_add_photo. If that call fails, delete the file. removePhoto calls album_remove_photo and then deletes the file.
+7c. CREATE ui/components/profile/AlbumsSection.kt: a row of album covers under the photo grid. Tapping one opens ui/screens/albums/AlbumDetailScreen.kt: a grid of photos, an add button (own albums only), captions, a long-press menu, and removal with Undo.
+7d. On the signed-in person's profile, show "Albums" with a Create album button. On other profiles, show only the albums that come back from albumsFor.
+
+STEP 8: COMMUNITY CHALLENGES
+8a. CREATE data/challenges/ChallengesRepository.kt with challengeCreate, challengeEnter and challengeList.
+8b. CREATE ui/components/challenges/ChallengesSection.kt inside the existing community screen (search for the screen that lists community posts). It lists challenges with their dates, state label (Upcoming, Active, Ended) and entry count. Members see "Enter with a post" on active challenges. That opens the post composer with the challenge selected. The post is created with the normal post call, and then challengeEnter is called with the challenge id and the new post id.
+8c. Show the "New challenge" button only to people whose membership role is organiser or moderator. The server decides the real permission.
+8d. Nothing ranks entries and nothing is sent when someone enters.
+
+STEP 9: PERSONAL HOME
+9a. CREATE ui/components/home/HomeHeroCard.kt: a greeting with the person's first name, the presence chip, and one line that changes with the time of day (morning, afternoon, evening). No streaks and no counts of missed activity.
+9b. CREATE ui/components/home/HomeSuggestionsRow.kt with up to three cards: "Continue" (the most recent conversation or letter, from the recent list), "Moments from friends" (the first three items from moment feed, leaving out the person's own), and "Topics for you" (forum topics filtered by a category mapped from the person's interests, using the same mapping as the forum categories). Show nothing for a card with no items.
+9c. Place the hero card and the suggestions row at the top of the Discover screen. Load them when the screen opens, not in a loop.
+
+STEP 10: DRAFTS AND AUTOSAVE
+10a. CREATE data/drafts/DraftRules.kt (pure): autosave delay 1500 ms. An empty title and an empty body mean delete. Key builders: dmKey(conversationId) → "dm:<id>", momentKey() → "moment:new", forumReplyKey(topicId) → "forum:reply:<id>", forumTopicKey() → "forum:topic:new", challengeKey(challengeId) → "challenge:<id>". Keys are at most 120 characters.
+10b. CREATE data/drafts/DraftsRepository.kt with save, get, delete and list.
+10c. Wire autosave into the direct message composer (key dmKey), the moment composer, the forum reply screen and the new discussion screen, and the challenge composer. When a draft exists on open, show "Restore draft" with a dismiss button. Sending or discarding deletes the draft. Letters keep their own draft system and are not changed.
+10d. Settings → Drafts lists the drafts with their previews. Each has a delete button with Undo.
+
+STEP 11: UNDO, QUICK ACTIONS AND INTERACTIONS
+11a. Every removal in this pass uses a 5-second Undo through showUndo from ui/components/UndoSnackbar.kt. This covers removing an item from a collection, deleting a collection, removing an album photo, deleting a moment, removing a saved story, unblocking a person, and removing a draft. Undo restores the item on the screen at once and calls the server only when the window closes. If that call fails, show the error and put the item back.
+11b. CREATE ui/components/actions/ActionSheet.kt: one bottom sheet for long-press menus. Rows are at least 48 dp, have icons, and use the error colour for destructive actions. Use it for moments, cards, collection items and albums.
+11c. Swipe actions on lists: conversations (pin or archive, using the existing pinned and archived fields in conversation_participants), moments (archive, own only), and collection items (remove). Each swipe has an icon and a text label.
+11d. Every long-press action also has a visible button.
+
+STEP 12: SCHEDULED MESSAGES, QUICK REPLIES AND THEME SCHEDULE (on this device)
+12a. CREATE data/scheduling/ScheduledMessageStore.kt: up to 20 entries in DataStore, each with id, conversationId, text and sendAtMillis. A time must be at least one minute ahead.
+12b. CREATE data/scheduling/ScheduledMessageWorker.kt: one WorkManager one-time request per scheduled message, with the delay until its time. When it runs, it sends the message through the existing direct message send function and removes the entry. If sending fails, keep the entry, move it to a "Couldn't send" list, and retry once after 10 minutes. Nothing else runs in the background.
+12c. In the chat composer, add a clock button (48 dp) that opens a sheet: "Later today", "Tomorrow morning", "Pick a time". Scheduled messages show in a small list at the top of the chat with a Cancel button each.
+12d. CREATE data/quickreplies/QuickRepliesStore.kt: up to 10 saved replies, kept on the device. Show them as chips above the chat composer. Tapping one inserts its text. Add, edit and delete them in Settings.
+12e. CREATE data/theme/ThemeScheduleStore.kt and ThemeScheduleRules.kt: an optional schedule that switches between the person's light and dark mode at two times. It changes only the mode, never the palette. A manual change switches the schedule off for that day. The window may cross midnight.
+
+STEP 13: CHAT AND APPEARANCE CUSTOMIZATION
+13a. Settings → Appearance → Chat: bubble style (Rounded, Soft, Sharp), density (Comfortable, Compact), text size (Small, Default, Large, Extra large), and a live preview bubble built from the same bubble component the chat uses.
+13b. Save the choices in user_preferences.extra_json under the key "chat_appearance", using the preferences save call the app already has. Cache them on the device so the chat opens already styled. Add the style values as parameters of the existing chat bubble component, with the current look as the default.
+13c. The chat text size changes only inside chat and never goes below the system minimum.
+
+STEP 14: MEDIA VIEWER
+14a. CREATE ui/components/media/MediaViewer.kt: full screen on black. Pinch to zoom from 1x to 4x, double tap to zoom, swipe between items, a caption at the bottom, a close button (48 dp) at the top start. Actions: save to a collection (AddToCollectionSheet), share (step 18), and report.
+14b. Use it for chat photos, moment photos, album photos and profile photos. Preload only the next item.
+
+STEP 15: SETTINGS EXPERIENCE AND WHAT OTHERS SEE
+15a. CREATE ui/screens/settings/SettingsSearchIndex.kt (pure): one entry for every setting screen, with a title, a one-line explanation, a section name and keywords. Search matches the title and the keywords. Each result opens its screen.
+15b. CREATE ui/screens/settings/SettingsSearchSheet.kt: a search field at the top of Settings. Results show the section and the explanation.
+15c. Each settings row has one plain line of explanation under its title. Add the line where a row has none.
+15d. CREATE ui/components/profile/WhatOthersSeeCard.kt: a preview of the signed-in person's profile as a stranger sees it. It shows the photo, the name, the presence only when it is visible to everyone, the answers with visibility Everyone, the albums with visibility Everyone, and a short line listing what is hidden. Build it from the person's own settings using the same visibility rules. It makes no server call.
+
+STEP 16: SUPPORT AND FEEDBACK
+16a. CREATE data/feedback/FeedbackRules.kt (pure): title 5 to 120 characters; description 10 to 2000 characters; kinds bug and feature. Device information keeps only these keys: app version name, Android version, device model and screen density. No account identifiers, no location, no contacts and no message text.
+16b. CREATE data/feedback/FeedbackRepository.kt with submit, list and toggleVote.
+16c. CREATE ui/screens/support/SupportScreen.kt with four parts: "Report a problem", "Suggest a feature", "My reports and ideas" (each item shows its reference code, status, votes and any status note), and "Help" (a link to the Guide hub). After a submission, show the reference code in large text with a copy button and the line "Keep this code to follow your report." Feature requests show a vote button; one vote per person, and tapping again removes it.
+16d. Status labels: Received, Under review, Planned, In progress, Released, Not planned, Duplicate.
+16e. Settings → Help and support opens this screen. The Guide hub gets a link to it.
+
+STEP 17: SAFETY CENTER
+17a. CREATE ui/screens/safety/SafetyCenterScreen.kt with three sections:
+- "My reports": each item shows the item kind, the reason label (from the nine reasons in the report sheet), a status line (pending or under review shows "Under review"; any decided status shows "Reviewed"), and the date. Show nothing about reviewers.
+- "Blocked accounts": each person with their avatar and name and an Unblock button, which uses Undo (step 11).
+- "Account status": if verification_status or my_active_restriction shows a restriction, show its text and the appeal entry that already exists (search for the appeal screen created earlier). If there is no restriction, show "Your account is in good standing." Never show a warning to a person who has none.
+17b. Settings → Safety center opens this screen. The report sheet's confirmation message gets a "See your reports" link.
+
+STEP 18: PRIVACY AND DATA CONTROL
+18a. CREATE data/privacy/PrivacyRepository.kt: exportMyData calls my_data_export and returns the JSON text. Write it to the app's cache folder as echotalk-export-<date>.json, then share it with a FileProvider. Add a provider entry to AndroidManifest.xml and a res/xml/file_paths.xml that exposes only that export folder. Delete the file after the share sheet closes.
+18b. CREATE ui/screens/privacy/PrivacyDataScreen.kt with: "Download my data" (it says what is included: your profile, friends list, your discussions and replies, moments, letters you wrote, messages you sent, collections, album captions, answers, languages, reports, feedback and verification status, and it says that messages others sent you are not included), "What others see" (WhatOthersSeeCard), "Delete my account" (the existing delete flow), and the line "Your pictures are never shown to anyone unless you choose to share them."
+18c. Never log the export. Send it nowhere except the share sheet the person chooses.
+
+STEP 19: NEW ACCOUNT AND SPAM MESSAGES
+19a. When sending a direct message is refused with the server's message about messaging up to 50 people who are not friends, show: "New accounts can message up to 50 people who are not friends each day. Message a friend, or try again tomorrow." Show that text in place of the raw server message.
+19b. Message requests from strangers stay as they are. The limit never blocks messages to friends.
+19c. Add one sentence about this limit to the Guide hub's help text.
+
+STEP 20: ACCESSIBILITY, PERFORMANCE, RELIABILITY AND SECURITY
+20a. Every new control has a 48 dp touch area and a content description or a visible label. Every new screen still works at 200 percent font scale, with the main action visible.
+20b. Lists use stable keys. Images are requested at the size they are shown. No new infinite animation. The presence chip and the banners do not recompose the whole screen.
+20c. Every network call shows a loading state, and an error state with a Retry button. Writes are never retried silently; the person presses Retry.
+20d. Trim and length-check input before sending. Show the server's message when it refuses.
+20e. Search every new file for Log calls. Remove any call that could print a token, a picture address, message text, a note, a memory, a letter or an export.
+
+STEP 21: TESTS
+21a. Create these new test files, each with the checks named:
+- PresenceRulesTest: the four stored status values; a visibility of nobody gives no chip; custom text is cut to 60 characters.
+- MomentRulesTest: 281 characters is refused; a reply of 500 characters is allowed and 501 is refused; a photo of 3,000,000 bytes is allowed and 3,000,001 is refused; the reactions are exactly like, laugh, wow and heart.
+- CollectionRulesTest: all seven kinds have labels; a note of 141 characters is refused; a name of 61 characters is refused.
+- SearchRulesTest: one character gives no search; results are ordered person, topic, community, room, moment; each group is limited to 5.
+- LanguageRulesTest: "en", "pt-br" and "zh" are valid; "English" and "e" are not; nine speaks items are refused.
+- QuestionKeysTest: the eight answer keys match ExperienceCatalog.profileQuestions exactly.
+- AlbumRulesTest: an eleventh album is refused; a 31st photo is refused; a title of 61 characters is refused.
+- DraftRulesTest: the autosave delay is 1500 ms; an empty title and body mean delete; the key builders give the documented keys.
+- FeedbackRulesTest: EC-1A2B3C4D is valid and EC-abc is not; a title of 4 characters is refused; device information keeps only the four allowed keys.
+- SafetyCenterRulesTest: pending and under_review show "Under review"; a decided status shows "Reviewed"; an empty restriction list shows the good-standing message.
+- ScheduledMessageRulesTest: a time in the past is refused; a time less than one minute ahead is refused; a 21st scheduled message is refused.
+- ThemeScheduleRulesTest: a time inside the window selects dark; outside it selects light; a window that crosses midnight works.
+- ExportKeysTest: the export reader accepts exactly the sixteen top-level keys listed in the server names.
+21b. Run ./gradlew --no-daemon --stacktrace testDebugUnitTest --continue. Report the exact counts. Zero failures and zero errors are required.
+
+STEP 22: BUILD AND CHECKS
+22a. Run ./gradlew --no-daemon --stacktrace assembleDebug. It must pass.
+22b. Search the new user-visible text for "Something else" and for the abbreviation API. Remove any match.
+22c. Confirm that no new screen calls the notification functions directly. Notifications come only from the server.
+
+FINAL REPORT
+- A table with one row for each step, 1 to 22: Done, Blocked or Not applicable, with the file and the reason for each Blocked row.
+- Every new file created and every existing file changed.
+- Test counts and the build result.
+- Which features live only on this device: scheduled messages, quick replies, the theme schedule, and drafts before they are sent.
+- What needs a real phone check: presence is visible to friends and hidden from others; a moment disappears after 24 hours; a collection still opens after an item becomes unavailable; search hides blocked people; language partners appear in both directions; albums and answers follow their visibility; the export opens in the share sheet; a scheduled message arrives at its time with the app closed; the theme schedule changes only the mode; the feedback code copies; the new-account message limit shows the friendly text.

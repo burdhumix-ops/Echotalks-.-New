@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -63,6 +64,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -348,33 +350,45 @@ fun IosChatBubble(
                             audioFilePath = message.mediaUrl
                         )
                     } else if (!message.mediaUrl.isNullOrBlank()) {
-                        val model: Any = rememberMediaModel(message.mediaUrl)
+                        val isVideoAttachment = remember(message.mediaUrl) {
+                            co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(message.mediaUrl)
+                        }
+                        val adaptiveLayout = co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout.current
+                        val bubbleMediaHeight = if (adaptiveLayout.isShortAndNarrow) 118.dp else 180.dp
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(180.dp)
+                                .height(bubbleMediaHeight)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.Black.copy(alpha = 0.18f))
                                 .clickable { onOpenMedia(message) }
                         ) {
-                            SubcomposeAsyncImage(
-                                model = rememberBoundedImageRequest(
-                                    data = model,
-                                    width = 280.dp,
-                                    height = 180.dp
-                                ),
-                                contentDescription = if (message.isDoodle) "Sketch attachment" else "Photo attachment",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                                loading = {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(22.dp),
-                                            strokeWidth = 2.dp
-                                        )
+                            if (isVideoAttachment) {
+                                co.znxdnd.echotalk.ui.components.media.ChatVideoThumbnailCard(
+                                    mediaUrl = message.mediaUrl,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                val model: Any = rememberMediaModel(message.mediaUrl)
+                                SubcomposeAsyncImage(
+                                    model = rememberBoundedImageRequest(
+                                        data = model,
+                                        width = 280.dp,
+                                        height = bubbleMediaHeight
+                                    ),
+                                    contentDescription = if (message.isDoodle) "Sketch attachment" else "Photo attachment",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                    loading = {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(22.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
 
@@ -494,12 +508,14 @@ fun IosMessageInputDock(
     onStartVoiceRecording: () -> Unit,
     onStopAndSendVoiceRecording: () -> Unit,
     onCancelVoiceRecording: () -> Unit,
+    hasStagedMedia: Boolean = false,
+    stagedOverlayContent: (@Composable ColumnScope.() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isAuroraPulse = co.znxdnd.echotalk.ui.theme.ThemeManager.colors.isAuroraPulse
     val inkPrimary = if (isAuroraPulse) co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary else MaterialTheme.colorScheme.onSurface
     val inkSecondary = if (isAuroraPulse) co.znxdnd.echotalk.ui.theme.AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant
-    val canSend = messageText.isNotBlank() || pendingAttachmentUri != null
+    val canSend = messageText.isNotBlank() || pendingAttachmentUri != null || hasStagedMedia
 
     val dockPhysicsModifier = Modifier
         .registerPhysicsSurface(
@@ -591,12 +607,12 @@ fun IosMessageInputDock(
         text = messageText,
         onTextChange = onMessageChange,
         onSend = onSendMessage,
-        placeholder = if (pendingAttachmentUri != null) "Add a caption..." else "Message...",
+        placeholder = if (pendingAttachmentUri != null || hasStagedMedia) "Add a caption..." else "Message...",
         canSend = canSend,
         alwaysShowSendButton = true,
         leadingActionIcon = Icons.Default.Add,
-        leadingActionContentDescription = "Attach photo, sketch, or media",
-        leadingActionActive = pendingAttachmentUri != null,
+        leadingActionContentDescription = "Attach photo, video, sketch, or media",
+        leadingActionActive = pendingAttachmentUri != null || hasStagedMedia,
         expandableTools = tools,
         expandedToolsVisible = showAttachmentMenu,
         onExpandedToolsChange = { wantOpen ->
@@ -630,8 +646,9 @@ fun IosMessageInputDock(
         pillSurfaceModifier = pillPhysicsModifier,
         applyNavigationBarPadding = false,
         applyImePadding = true,
-        extraOverlayContent = if (pendingAttachmentUri != null || isRecording) {
+        extraOverlayContent = if (pendingAttachmentUri != null || isRecording || stagedOverlayContent != null) {
             {
+                stagedOverlayContent?.invoke(this)
                 // Pending Photo Attachment Preview Card
                 AnimatedVisibility(
                     visible = pendingAttachmentUri != null,

@@ -18,8 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
+import co.znxdnd.echotalk.ui.components.PhotoEditorDialog
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import co.znxdnd.echotalk.auth.OnboardingManager
+import co.znxdnd.echotalk.auth.UsernameValidator
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.AdaptiveContainer
@@ -59,30 +63,37 @@ fun ProfileSetupScreen(
     var selectedCountryCode by remember { mutableStateOf(currentUser.countryCode.ifBlank { "GL" }) }
     var isSaving by remember { mutableStateOf(false) }
     var isUploadingAvatar by remember { mutableStateOf(false) }
+    var lastPickedUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var showAvatarEditor by remember { mutableStateOf(false) }
 
     BackHandler(enabled = onBack != null) {
         onBack?.invoke()
+    }
+
+    fun uploadAvatarUri(uri: android.net.Uri) {
+        isUploadingAvatar = true
+        scope.launch {
+            val uploadRes = SupabaseSocialRepository.getInstance().uploadCompressedProfileImage(
+                context = context,
+                uri = uri,
+                folderTag = "avatar"
+            )
+            isUploadingAvatar = false
+            uploadRes.onSuccess { publicUrl ->
+                avatarUrl = publicUrl
+                Toast.makeText(context, "Photo uploaded!", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, err.message ?: "Photo upload failed.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            isUploadingAvatar = true
-            scope.launch {
-                val uploadRes = SupabaseSocialRepository.getInstance().uploadCompressedProfileImage(
-                    context = context,
-                    uri = uri,
-                    folderTag = "avatar"
-                )
-                isUploadingAvatar = false
-                uploadRes.onSuccess { publicUrl ->
-                    avatarUrl = publicUrl
-                    Toast.makeText(context, "Photo uploaded!", Toast.LENGTH_SHORT).show()
-                }.onFailure { err ->
-                    Toast.makeText(context, err.message ?: "Photo upload failed.", Toast.LENGTH_LONG).show()
-                }
-            }
+            lastPickedUri = uri
+            uploadAvatarUri(uri)
         }
     }
 
@@ -151,24 +162,58 @@ fun ProfileSetupScreen(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    enabled = !isUploadingAvatar,
-                    shape = RoundedCornerShape(12.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isUploadingAvatar) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Uploading...")
-                    } else {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Choose from Gallery")
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !isUploadingAvatar,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (isUploadingAvatar) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Uploading...")
+                        } else {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Choose from Gallery")
+                        }
                     }
+
+                    if (!isUploadingAvatar) {
+                        OutlinedButton(
+                            onClick = { showAvatarEditor = true },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit")
+                        }
+                    }
+                }
+
+                if (showAvatarEditor) {
+                    PhotoEditorDialog(
+                        initialImageUri = lastPickedUri ?: android.net.Uri.parse(avatarUrl),
+                        primaryActionLabel = "Use Photo",
+                        allowViewOnceToggle = false,
+                        onSend = { _ -> showAvatarEditor = false },
+                        onSendRendered = { _, renderedPath ->
+                            showAvatarEditor = false
+                            if (!renderedPath.isNullOrBlank()) {
+                                val editedUri = android.net.Uri.fromFile(java.io.File(renderedPath))
+                                lastPickedUri = editedUri
+                                uploadAvatarUri(editedUri)
+                            }
+                        },
+                        onDismiss = { showAvatarEditor = false }
+                    )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
@@ -312,11 +357,19 @@ fun ProfileSetupScreen(
             // Save CTA
             Button(
                 onClick = {
+                    val cleanHandle = handle.trim().removePrefix("@")
+                    if (cleanHandle.isNotBlank()) {
+                        val handleErr = UsernameValidator.validationErrorOrNull(cleanHandle)
+                        if (handleErr != null) {
+                            Toast.makeText(context, handleErr, Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                    }
                     isSaving = true
                     scope.launch {
                         val updated = currentUser.copy(
                             name = displayName.ifBlank { currentUser.name },
-                            handle = if (handle.isNotBlank()) "@$handle" else currentUser.handle,
+                            handle = if (cleanHandle.isNotBlank()) "@$cleanHandle" else currentUser.handle,
                             avatarUrl = avatarUrl,
                             photos = if (avatarUrl.isNotBlank()) listOf(avatarUrl) else currentUser.photos,
                             bio = bio,
@@ -339,10 +392,12 @@ fun ProfileSetupScreen(
                             bannerUrl = updated.bannerUrl,
                             audioPreviewTitle = updated.audioPreviewTitle
                         )
+                        OnboardingManager.getInstance(context).setLocalProfileCompleted(currentUser.id, true)
                         isSaving = false
                         onComplete()
                     }
                 },
+                enabled = !isSaving && !isUploadingAvatar,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)

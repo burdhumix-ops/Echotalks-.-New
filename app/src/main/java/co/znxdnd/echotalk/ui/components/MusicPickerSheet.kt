@@ -1,5 +1,7 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -545,20 +548,37 @@ fun MusicPickerSheet(
                                         IconButton(
                                             onClick = {
                                                 hapticManager.performPixelClick(view)
-                                                if (playbackState.isPlaying) playbackManager.pause()
-                                                else playbackManager.resume()
+                                                if (playbackState.isPlaying || playbackState.isBuffering) {
+                                                    playbackManager.pause()
+                                                } else {
+                                                    playbackManager.resume()
+                                                }
                                             },
-                                            modifier = Modifier.size(48.dp)
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("music_preview_bar_play_pause")
                                         ) {
-                                            Icon(
-                                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                contentDescription = if (playbackState.isPlaying) "Pause preview" else "Play preview",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
+                                            if (playbackState.isBuffering) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = if (playbackState.isPlaying) "Pause preview" else "Play preview",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Previewing • ${previewTrack.title}",
+                                                text = if (playbackState.isBuffering) {
+                                                    "Loading • ${previewTrack.title}"
+                                                } else {
+                                                    "Previewing • ${previewTrack.title}"
+                                                },
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = inkPrimary,
@@ -582,19 +602,75 @@ fun MusicPickerSheet(
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                            modifier = Modifier.heightIn(min = 44.dp)
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Text("Send", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    LinearProgressIndicator(
-                                        progress = { playbackState.progressFraction },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(2.5.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = Color.Transparent
-                                    )
+                                    if (!playbackState.errorMessage.isNullOrBlank()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 6.dp, bottom = 4.dp)
+                                                .testTag("music_preview_error_banner"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = playbackState.errorMessage!!,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.error,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    hapticManager.performPixelClick(view)
+                                                    playbackManager.playTrack(
+                                                        track = previewTrack,
+                                                        isPreviewMode = true
+                                                    )
+                                                },
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                            ) {
+                                                Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            if (playbackState.canOpenExternalFallback) {
+                                                TextButton(
+                                                    onClick = {
+                                                        hapticManager.performPixelClick(view)
+                                                        runCatching {
+                                                            context.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, Uri.parse(previewTrack.youtubeWatchUrl()))
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.heightIn(min = 48.dp)
+                                                ) {
+                                                    Text("YouTube", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (playbackState.isBuffering) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(2.5.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = Color.Transparent
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            progress = { playbackState.progressFraction },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(2.5.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = Color.Transparent
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -815,6 +891,7 @@ fun MusicPickerSheet(
                                                     )
                                                 }
 
+                                                val isPreviewBuffering = isPreviewingThis && playbackState.isBuffering
                                                 // Inline Preview Play/Pause (48dp touch target)
                                                 IconButton(
                                                     onClick = {
@@ -828,23 +905,31 @@ fun MusicPickerSheet(
                                                         .size(48.dp)
                                                         .testTag("music_preview_button_${track.videoId}")
                                                 ) {
-                                                    Icon(
-                                                        imageVector = if (isPreviewPlaying) {
-                                                            Icons.Rounded.Pause
-                                                        } else {
-                                                            Icons.Rounded.PlayArrow
-                                                        },
-                                                        contentDescription = if (isPreviewPlaying) {
-                                                            "Pause ${track.title}"
-                                                        } else {
-                                                            "Preview ${track.title}"
-                                                        },
-                                                        tint = if (isPreviewingThis) {
-                                                            MaterialTheme.colorScheme.primary
-                                                        } else {
-                                                            inkPrimary
-                                                        }
-                                                    )
+                                                    if (isPreviewBuffering) {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(18.dp),
+                                                            strokeWidth = 2.dp,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            imageVector = if (isPreviewPlaying) {
+                                                                Icons.Rounded.Pause
+                                                            } else {
+                                                                Icons.Rounded.PlayArrow
+                                                            },
+                                                            contentDescription = if (isPreviewPlaying) {
+                                                                "Pause ${track.title}"
+                                                            } else {
+                                                                "Preview ${track.title}"
+                                                            },
+                                                            tint = if (isPreviewingThis) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else {
+                                                                inkPrimary
+                                                            }
+                                                        )
+                                                    }
                                                 }
 
                                                 // Send to chat button (48dp touch target)

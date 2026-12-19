@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -179,15 +180,21 @@ fun FloatingMusicMiniPlayer(
                                     )
                                 }
                                 val timeText = MusicTrackCodec.formatSeconds(playbackState.currentPositionSeconds.toInt())
-                                val subtitle = if (listenTogetherState.isActive) {
-                                    "Synced with ${listenTogetherState.partnerName ?: "Partner"} • $timeText"
-                                } else {
-                                    "${track.artist} • $timeText"
+                                val subtitle = when {
+                                    !playbackState.errorMessage.isNullOrBlank() -> playbackState.errorMessage!!
+                                    playbackState.isBuffering -> "Loading audio • ${track.artist}"
+                                    listenTogetherState.isActive ->
+                                        "Synced with ${listenTogetherState.partnerName ?: "Partner"} • $timeText"
+                                    else -> "${track.artist} • $timeText"
                                 }
                                 Text(
                                     text = subtitle,
                                     fontSize = 11.sp,
-                                    color = if (listenTogetherState.isActive) MaterialTheme.colorScheme.primary else inkSecondary,
+                                    color = when {
+                                        !playbackState.errorMessage.isNullOrBlank() -> MaterialTheme.colorScheme.error
+                                        listenTogetherState.isActive -> MaterialTheme.colorScheme.primary
+                                        else -> inkSecondary
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -197,18 +204,26 @@ fun FloatingMusicMiniPlayer(
                         IconButton(
                             onClick = {
                                 hapticManager.performPixelClick(view)
-                                if (playbackState.isPlaying) playbackManager.pause()
+                                if (playbackState.isPlaying || playbackState.isBuffering) playbackManager.pause()
                                 else playbackManager.resume()
                             },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("mini_player_play_pause")
                         ) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Pause music" else "Resume music",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            if (playbackState.isBuffering) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playbackState.isPlaying) "Pause music" else "Resume music",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
 
                         IconButton(

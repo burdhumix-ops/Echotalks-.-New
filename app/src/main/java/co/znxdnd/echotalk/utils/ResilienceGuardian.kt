@@ -394,7 +394,7 @@ object ResilienceGuardian {
         return buildString {
             appendLine("EchoTalks Diagnostics")
             appendLine("App: ${co.znxdnd.echotalk.BuildConfig.VERSION_NAME} (${co.znxdnd.echotalk.BuildConfig.VERSION_CODE})")
-            appendLine("Android API: ${android.os.Build.VERSION.SDK_INT} (${android.os.Build.MODEL})")
+            appendLine("Android Version: ${android.os.Build.VERSION.SDK_INT} (${android.os.Build.MODEL})")
             appendLine("Heap: ${usedMb}MB / ${maxMb}MB")
             appendLine("Backend State: ${statusSnapshot.schemaState} (AutoHealed: ${statusSnapshot.autoHealedCount})")
             appendLine("Last Heal: ${statusSnapshot.lastHealAction ?: "None"}")

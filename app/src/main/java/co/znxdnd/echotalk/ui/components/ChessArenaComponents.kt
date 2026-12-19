@@ -99,6 +99,7 @@ import co.znxdnd.echotalk.audio.ChessHaptics
 import co.znxdnd.echotalk.chess.engine.ChessGameAccuracySummary
 import co.znxdnd.echotalk.chess.engine.ChessPuzzle
 import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout
 import co.znxdnd.echotalk.ui.screens.ChessBoardManager
 import co.znxdnd.echotalk.ui.screens.ChessBoardState
 import kotlin.math.abs
@@ -197,6 +198,8 @@ fun ChessPlayerHudBar(
     liteMode: Boolean = false,
     showClock: Boolean = true
 ) {
+    val adaptiveLayout = LocalAdaptiveLayout.current
+    val isShort = adaptiveLayout.isShortAndNarrow
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val isLowTime = showClock && remainingTimeMs in 1..29_999L
     val totalSeconds = (remainingTimeMs / 1000L).coerceAtLeast(0L)
@@ -217,7 +220,7 @@ fun ChessPlayerHudBar(
         modifier = modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_hud"),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(if (isShort) 10.dp else 14.dp),
         color = if (isActiveTurn) {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDarkTheme) 0.58f else 0.72f)
         } else {
@@ -235,18 +238,18 @@ fun ChessPlayerHudBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = if (isShort) 6.dp else 10.dp, vertical = if (isShort) 3.dp else 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(if (isShort) 22.dp else 26.dp)
                         .clip(CircleShape)
                         .background(if (isWhiteSide) Color(0xFFEDEBE4) else Color(0xFF232B3A))
                         .border(
@@ -258,7 +261,7 @@ fun ChessPlayerHudBar(
                 ) {
                     ChessVectorPiece(
                         pieceCode = if (isWhiteSide) "K" else "k",
-                        pieceSize = 20.dp,
+                        pieceSize = if (isShort) 16.dp else 20.dp,
                         pieceSet = pieceSet,
                         liteMode = liteMode
                     )
@@ -267,16 +270,16 @@ fun ChessPlayerHudBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = countryFlag,
-                            fontSize = 13.sp,
+                            fontSize = if (isShort) 11.sp else 13.sp,
                             modifier = Modifier.testTag("${testTagPrefix}_flag")
                         )
                         Text(
                             text = username,
-                            fontSize = 13.sp,
+                            fontSize = if (isShort) 11.5.sp else 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -376,14 +379,17 @@ fun ChessPlayerHudBar(
                             fontFamily = FontFamily.Monospace,
                             fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontSize = if (isShort) 12.sp else 14.sp
                         ),
                         color = when {
                             isLowTime && isActiveTurn -> Color(0xFFEF4444)
                             isActiveTurn -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(
+                            horizontal = if (isShort) 6.dp else 10.dp,
+                            vertical = if (isShort) 3.dp else 5.dp
+                        )
                     )
                 }
             }
@@ -1357,6 +1363,7 @@ fun ChessBottomControlPill(
         else -> Color(0xFF232B3A)
     }
 
+    val isShort = LocalAdaptiveLayout.current.isShortAndNarrow
     val headlineText = when {
         winner != null -> if (winner == "Draw") "Draw" else "$winner Wins"
         isAiThinking -> "EchoBot thinking..."
@@ -1367,10 +1374,10 @@ fun ChessBottomControlPill(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(if (isShort) 16.dp else 26.dp))
             .background(frostBrush)
             .testTag("chess_bottom_control_pill"),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(if (isShort) 16.dp else 26.dp),
         color = Color.Transparent,
         border = borderStroke,
         shadowElevation = 4.dp
@@ -1378,8 +1385,8 @@ fun ChessBottomControlPill(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = if (isShort) 10.dp else 14.dp, vertical = if (isShort) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isShort) 4.dp else 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

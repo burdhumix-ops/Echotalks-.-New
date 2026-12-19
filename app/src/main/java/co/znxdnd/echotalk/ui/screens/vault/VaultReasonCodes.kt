@@ -34,6 +34,21 @@ object VaultReasonCodes {
 
     val REPORTABLE: List<VaultReasonCode> = ALL.filter { it.code != "no_violation" && it.code != "csam" }
 
+    /** Strictly 9 safety report reasons for user-facing reports. Excludes catch-all options. */
+    val USER_REPORT_OPTIONS: List<VaultReasonCode> = listOf(
+        VaultReasonCode("harassment", "Harassment", "harassment", "medium"),
+        VaultReasonCode("hate_speech", "Hate speech", "hate_speech", "high"),
+        VaultReasonCode("threats_violence", "Threats or violence", "threats_violence", "high"),
+        VaultReasonCode("sexual_explicit", "Sexual content", "sexual_explicit", "high"),
+        VaultReasonCode("graphic_violence", "Graphic violence", "graphic_violence", "high"),
+        VaultReasonCode("self_harm", "Self-harm", "self_harm", "high"),
+        VaultReasonCode("scam_impersonation", "Scam or impersonation", "scam_impersonation", "medium"),
+        VaultReasonCode("spam_abuse", "Spam or abuse", "spam_abuse", "low"),
+        VaultReasonCode("csam", "Child sexual abuse material", "csam", "high")
+    )
+
+    const val REPORT_CONFIRMATION_MESSAGE = "Thank you. Our team will review it."
+
     val VALID_CODES: Set<String> = ALL.map { it.code }.toSet()
 
     fun findByCode(code: String?): VaultReasonCode? = ALL.find { it.code == code }

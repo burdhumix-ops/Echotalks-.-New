@@ -20,6 +20,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -115,6 +118,14 @@ import co.znxdnd.echotalk.ui.components.MediaLightboxDialog
 import co.znxdnd.echotalk.ui.components.MessengerFloatingTray
 import co.znxdnd.echotalk.ui.components.MusicPickerSheet
 import co.znxdnd.echotalk.ui.components.PhotoEditorDialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.znxdnd.echotalk.data.media.MediaBatchSender
+import co.znxdnd.echotalk.data.media.MediaImportConfig
+import co.znxdnd.echotalk.data.media.MediaImportFormatting
+import co.znxdnd.echotalk.data.media.MediaStagingPresentation
+import co.znxdnd.echotalk.data.media.rememberMediaImportCoordinator
+import co.znxdnd.echotalk.ui.components.media.InlineMediaStagingStrip
+import co.znxdnd.echotalk.ui.components.media.MediaStagingOverlayHost
 import co.znxdnd.echotalk.ui.components.ViewOnceViewerDialog
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.Dispatchers
@@ -163,17 +174,65 @@ fun ChatScreen(
         co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(context)
     }
     val personalizationConfig by experienceCoordinator.personalizationManager.config.collectAsState()
+    val expSettingsRepo = remember(context) {
+        co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository.getInstance(context)
+    }
+    val expToggles by expSettingsRepo.toggles.collectAsState()
+    val startersSwitchOn = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+        expToggles,
+        co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.CONVERSATION_STARTERS
+    )
+    var startersDismissedAfterSend by remember(recipientId) { mutableStateOf(false) }
     var messageText by remember(recipientId) {
         mutableStateOf(experienceCoordinator.conversationManager.loadDmDraft(recipientId))
+    }
+    LaunchedEffect(recipientId) {
+        expSettingsRepo.load()
+    }
+    val recipientProfile = remember(users, recipientId) { users.firstOrNull { it.id == recipientId } }
+    val conversationMessages = localDms[recipientId].orEmpty()
+    val starterPrompts = remember(
+        startersSwitchOn,
+        startersDismissedAfterSend,
+        personalizationConfig.selectedInterests,
+        recipientProfile,
+        conversationMessages
+    ) {
+        if (!startersSwitchOn || startersDismissedAfterSend || recipientProfile == null) {
+            emptyList()
+        } else {
+            val lastMs = conversationMessages.lastOrNull()?.timestampMillis?.takeIf { it > 0L }
+            if (co.znxdnd.echotalk.data.experience.ConversationStarters.isChatQuietLongEnough(
+                    lastMessageEpochMs = lastMs,
+                    nowEpochMs = System.currentTimeMillis()
+                )
+            ) {
+                val shared = co.znxdnd.echotalk.data.experience.InterestCompatibilityEngine.findSharedInterests(
+                    selectedInterests = personalizationConfig.selectedInterests,
+                    user = recipientProfile
+                )
+                co.znxdnd.echotalk.data.experience.ConversationStarters.generate(
+                    myInterests = shared,
+                    friendInterests = shared
+                )
+            } else {
+                emptyList()
+            }
+        }
     }
     var isViewOnce by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var showAttachmentMenu by remember { mutableStateOf(false) }
-    var pendingAttachmentUri by remember { mutableStateOf<Uri?>(null) }
     var showPhotoEditor by remember { mutableStateOf(false) }
     var photoEditorInitialUri by remember { mutableStateOf<Uri?>(null) }
     var showSketchDialog by remember { mutableStateOf(false) }
     var showMusicPicker by remember { mutableStateOf(false) }
+
+    val mediaImportConfig = remember {
+        MediaImportConfig(maxItems = 10, allowVideo = true, allowViewOnce = true, allowInlineStripMinimize = true)
+    }
+    val mediaCoordinator = rememberMediaImportCoordinator(config = mediaImportConfig)
+    val mediaStagingState by mediaCoordinator.state.collectAsStateWithLifecycle()
 
     var replyingToMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -206,11 +265,11 @@ fun ChatScreen(
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
+        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
             hapticManager.performPixelClick(view)
-            pendingAttachmentUri = uri
+            mediaCoordinator.enqueueUris(uris, MediaStagingPresentation.SHEET)
             showAttachmentMenu = false
         }
     }
@@ -234,8 +293,17 @@ fun ChatScreen(
         }
     }
 
-    BackHandler(enabled = showMusicPicker || showAttachmentMenu || isSearchActive || showChatDrawer || onBack != null) {
+    BackHandler(enabled = mediaStagingState.presentation != MediaStagingPresentation.HIDDEN || showMusicPicker || showAttachmentMenu || isSearchActive || showChatDrawer || onBack != null) {
         when {
+            mediaStagingState.presentation == MediaStagingPresentation.FULLSCREEN_STUDIO -> {
+                mediaCoordinator.setPresentation(MediaStagingPresentation.SHEET)
+            }
+            mediaStagingState.presentation == MediaStagingPresentation.SHEET -> {
+                mediaCoordinator.setPresentation(MediaStagingPresentation.INLINE_STRIP)
+            }
+            mediaStagingState.presentation == MediaStagingPresentation.INLINE_STRIP -> {
+                mediaCoordinator.clearAll()
+            }
             showMusicPicker -> showMusicPicker = false
             showAttachmentMenu -> showAttachmentMenu = false
             isSearchActive -> {
@@ -249,7 +317,11 @@ fun ChatScreen(
 
     val localMessages = localDms[recipientId] ?: emptyList()
     val combinedMessages = remember(localMessages) {
-        localMessages.sortedBy { it.timestamp }
+        if (localMessages.all { it.timestampMillis == 0L }) {
+            localMessages
+        } else {
+            localMessages.sortedWith(compareBy<ChatMessage> { if (it.timestampMillis > 0L) it.timestampMillis else Long.MAX_VALUE })
+        }
     }
 
     LaunchedEffect(combinedMessages) {
@@ -313,10 +385,46 @@ fun ChatScreen(
         previousMessageCount = displayedMessages.size
     }
 
+    fun sendStagedMediaBatch() {
+        if (isSending || !mediaStagingState.hasAnyItems) return
+        isSending = true
+        val replyTarget = replyingToMessage
+        val fallbackCaption = messageText.trim()
+        coroutineScope.launch {
+            val result = MediaBatchSender.sendStagedBatch(
+                context = context,
+                coordinator = mediaCoordinator,
+                repository = repository,
+                sourceKind = "dm",
+                partnerId = recipientId,
+                fallbackCaptionText = fallbackCaption,
+                replyTo = replyTarget
+            )
+            isSending = false
+            if (result.sentCount > 0) {
+                hapticManager.performMessageSent(view)
+                soundEffectManager.playSendMessage()
+                if (result.failedCount == 0) {
+                    messageText = ""
+                    experienceCoordinator.conversationManager.onDmSent(recipientId)
+                    replyingToMessage = null
+                    isViewOnce = false
+                    showAttachmentMenu = false
+                }
+            }
+            if (!result.firstError.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(result.firstError)
+            }
+        }
+    }
+
     fun sendCurrentMessage() {
+        if (mediaStagingState.hasAnyItems) {
+            sendStagedMediaBatch()
+            return
+        }
         val trimmed = messageText.trim()
-        val stagedUri = pendingAttachmentUri
-        if ((trimmed.isBlank() && stagedUri == null) || isSending) return
+        if (trimmed.isBlank() || isSending) return
 
         val editingTarget = editingMessage
         if (editingTarget != null && trimmed.isNotBlank()) {
@@ -329,25 +437,12 @@ fun ChatScreen(
 
         isSending = true
         val replyTarget = replyingToMessage
-        val outgoingText = if (trimmed.isNotBlank()) {
-            trimmed
-        } else if (stagedUri != null) {
-            if (isViewOnce) "View-Once Photo" else "Photo"
-        } else {
-            ""
-        }
-
         coroutineScope.launch {
-            val resolvedMediaPath = if (stagedUri != null) {
-                persistAttachmentUri(context, stagedUri)
-            } else {
-                null
-            }
             val (ok, err) = repository.sendDM(
                 recipientId = recipientId,
-                text = outgoingText,
+                text = trimmed,
                 isViewOnce = isViewOnce,
-                mediaUrl = resolvedMediaPath,
+                mediaUrl = null,
                 replyToId = replyTarget?.id,
                 replyToSender = replyTarget?.sender,
                 replyToText = replyTarget?.text
@@ -357,8 +452,8 @@ fun ChatScreen(
                 hapticManager.performMessageSent(view)
                 soundEffectManager.playSendMessage()
                 messageText = ""
+                startersDismissedAfterSend = true
                 experienceCoordinator.conversationManager.onDmSent(recipientId)
-                pendingAttachmentUri = null
                 replyingToMessage = null
                 isViewOnce = false
                 showAttachmentMenu = false
@@ -665,13 +760,42 @@ fun ChatScreen(
             }
         },
         bottomBar = {
-            IosMessageInputDock(
-                messageText = messageText,
-                onMessageChange = {
-                    messageText = it
-                    experienceCoordinator.conversationManager.onDmDraftChanged(recipientId, it)
-                },
-                onSendMessage = { sendCurrentMessage() },
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (starterPrompts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        starterPrompts.forEachIndexed { idx, prompt ->
+                            androidx.compose.material3.SuggestionChip(
+                                onClick = {
+                                    messageText = prompt
+                                    experienceCoordinator.conversationManager.onDmDraftChanged(recipientId, prompt)
+                                },
+                                label = {
+                                    Text(
+                                        text = prompt,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("conversation_starter_chip_$idx")
+                            )
+                        }
+                    }
+                }
+                IosMessageInputDock(
+                    messageText = messageText,
+                    onMessageChange = {
+                        messageText = it
+                        experienceCoordinator.conversationManager.onDmDraftChanged(recipientId, it)
+                    },
+                    onSendMessage = { sendCurrentMessage() },
                 showAttachmentMenu = showAttachmentMenu,
                 onToggleAttachmentMenu = {
                     hapticManager.performTelegramDmContextMenu(view)
@@ -679,12 +803,12 @@ fun ChatScreen(
                 },
                 onPickPhoto = {
                     photoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                     )
                 },
                 onOpenPhotoStudio = {
                     showAttachmentMenu = false
-                    photoEditorInitialUri = pendingAttachmentUri
+                    photoEditorInitialUri = mediaStagingState.activeItem?.activeUri
                     showPhotoEditor = true
                 },
                 onOpenSketchCanvas = {
@@ -697,13 +821,36 @@ fun ChatScreen(
                     soundEffectManager.playOpenDrawer()
                 },
                 isViewOnce = isViewOnce,
-                onToggleViewOnce = { isViewOnce = !isViewOnce },
-                pendingAttachmentUri = pendingAttachmentUri,
-                onEditPendingAttachment = {
-                    photoEditorInitialUri = pendingAttachmentUri
-                    showPhotoEditor = true
+                onToggleViewOnce = {
+                    isViewOnce = !isViewOnce
+                    if (mediaStagingState.hasAnyItems) {
+                        mediaCoordinator.setAllViewOnce(isViewOnce)
+                    }
                 },
-                onClearPendingAttachment = { pendingAttachmentUri = null },
+                pendingAttachmentUri = null,
+                onEditPendingAttachment = {
+                    mediaCoordinator.setPresentation(MediaStagingPresentation.SHEET)
+                },
+                onClearPendingAttachment = { mediaCoordinator.clearAll() },
+                hasStagedMedia = mediaStagingState.hasAnyItems,
+                stagedOverlayContent = {
+                    InlineMediaStagingStrip(
+                        state = mediaStagingState,
+                        config = mediaImportConfig,
+                        onOpenStagingSheet = { mediaCoordinator.setPresentation(MediaStagingPresentation.SHEET) },
+                        onOpenFullScreenStudio = { idx ->
+                            mediaCoordinator.selectIndex(idx)
+                            mediaCoordinator.setPresentation(MediaStagingPresentation.FULLSCREEN_STUDIO)
+                        },
+                        onAddMore = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
+                        },
+                        onRemoveItem = mediaCoordinator::removeItem,
+                        onClearAll = mediaCoordinator::clearAll
+                    )
+                },
                 replyingTo = replyingToMessage,
                 onCancelReply = { replyingToMessage = null },
                 editingMessage = editingMessage,
@@ -762,7 +909,8 @@ fun ChatScreen(
                     isRecording = false
                     voiceRecorder.cancelRecording()
                 }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -1039,6 +1187,17 @@ fun ChatScreen(
         )
     }
 
+    MediaStagingOverlayHost(
+        coordinator = mediaCoordinator,
+        primaryActionLabel = "Send",
+        onAddMore = {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+            )
+        },
+        onPrimarySend = { sendStagedMediaBatch() }
+    )
+
     if (showPhotoEditor) {
         PhotoEditorDialog(
             initialImageUri = photoEditorInitialUri,
@@ -1059,7 +1218,6 @@ fun ChatScreen(
                         hapticManager.performMessageSent(view)
                         soundEffectManager.playSendMessage()
                         messageText = ""
-                        pendingAttachmentUri = null
                         photoEditorInitialUri = null
                     } else if (!err.isNullOrBlank()) {
                         coroutineScope.launch { snackbarHostState.showSnackbar(err) }
@@ -1352,23 +1510,5 @@ fun ChatScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
-    }
-}
-
-private suspend fun persistAttachmentUri(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-    if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-        return@withContext uri.path!!
-    }
-    return@withContext try {
-        val dir = File(context.cacheDir, "chat_attachments").apply { mkdirs() }
-        val outFile = File(dir, "att_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(outFile).use { output ->
-                input.copyTo(output)
-            }
-        }
-        if (outFile.exists() && outFile.length() > 0L) outFile.absolutePath else uri.toString()
-    } catch (_: Exception) {
-        uri.toString()
     }
 }

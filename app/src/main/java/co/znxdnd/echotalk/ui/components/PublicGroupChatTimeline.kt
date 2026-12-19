@@ -116,6 +116,7 @@ fun PublicGroupChatMessageItem(
     onRetryFailed: () -> Unit = {},
     onSaveMoment: ((ChatMessage) -> Unit)? = null,
     onReportMessage: ((ChatMessage) -> Unit)? = null,
+    onOpenMedia: ((ChatMessage) -> Unit)? = null,
     messageTextSizeSp: Float = 13.5f,
     modifier: Modifier = Modifier
 ) {
@@ -424,12 +425,25 @@ fun PublicGroupChatMessageItem(
                         } else if ((message.isDoodle || !message.mediaUrl.isNullOrBlank()) && !message.mediaUrl.isNullOrBlank()) {
                             var recipientRevealedRoomMedia by remember(message.id) { mutableStateOf(false) }
                             val shouldBlurRoomMedia = message.safetyBlurred && !isMe && !recipientRevealedRoomMedia
+                            val isVideoRoomMedia = remember(message.mediaUrl) {
+                                co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(message.mediaUrl)
+                            }
+                            val adaptiveLayout = co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout.current
+                            val roomMediaMin = if (adaptiveLayout.isShortAndNarrow) 96.dp else 120.dp
+                            val roomMediaMax = if (adaptiveLayout.isShortAndNarrow) 124.dp else 180.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 120.dp, max = 180.dp)
+                                    .heightIn(min = roomMediaMin, max = roomMediaMax)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF141821)),
+                                    .background(Color(0xFF141821))
+                                    .then(
+                                        if (!shouldBlurRoomMedia && onOpenMedia != null) {
+                                            Modifier.clickable { onOpenMedia(message) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val roomMediaModel = if (message.mediaUrl.startsWith("/")) java.io.File(message.mediaUrl) else message.mediaUrl
@@ -449,6 +463,11 @@ fun PublicGroupChatMessageItem(
                                             Text("View")
                                         }
                                     }
+                                } else if (isVideoRoomMedia) {
+                                    co.znxdnd.echotalk.ui.components.media.ChatVideoThumbnailCard(
+                                        mediaUrl = message.mediaUrl,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 } else {
                                     AsyncImage(
                                         model = rememberBoundedImageRequest(
@@ -719,6 +738,9 @@ fun PublicGroupChatComposer(
     onCancelReply: () -> Unit,
     isLocked: Boolean,
     onOpenDoodle: (() -> Unit)? = null,
+    onOpenGallery: (() -> Unit)? = null,
+    hasStagedMedia: Boolean = false,
+    extraOverlayContent: (@Composable ColumnScope.() -> Unit)? = null,
     onTapQuoted: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -756,16 +778,31 @@ fun PublicGroupChatComposer(
         text = text,
         onTextChange = onTextChange,
         onSend = onSend,
-        placeholder = if (isLocked) "Room is locked by administrator" else "Message room...",
+        placeholder = when {
+            isLocked -> "Room is locked by administrator"
+            hasStagedMedia -> "Add a caption..."
+            else -> "Message room..."
+        },
         enabled = !isLocked,
-        canSend = text.isNotBlank() && !isLocked,
+        canSend = (text.isNotBlank() || hasStagedMedia) && !isLocked,
         alwaysShowSendButton = true,
         leadingActionIcon = Icons.Default.Brush,
         leadingActionContentDescription = androidx.compose.ui.res.stringResource(R.string.room_doodle_open),
         onLeadingActionClick = onOpenDoodle,
+        inlinePillAction = if (onOpenGallery != null && !isLocked) {
+            ChatPillAction(
+                id = "room_gallery",
+                icon = Icons.Default.PhotoLibrary,
+                label = "Add photos or videos",
+                selected = hasStagedMedia,
+                testTag = "public_room_gallery_btn",
+                onClick = onOpenGallery
+            )
+        } else null,
         toolsToggleTestTag = if (onOpenDoodle != null) "public_room_doodle_btn" else null,
         inputTestTag = "public_room_input_field",
         sendTestTag = "public_room_send_btn",
+        extraOverlayContent = extraOverlayContent,
         contextBannerContent = if (replyingTo != null) {
             {
                 val authorColor = remember(replyingTo.sender) { getSenderIdentityColor(replyingTo.sender) }
@@ -968,15 +1005,19 @@ fun PublicGroupChatTimelineView(
     onCopySuccess: () -> Unit = {},
     onRetryFailed: (ChatMessage) -> Unit = {},
     onOpenDoodle: (() -> Unit)? = null,
+    onOpenGallery: (() -> Unit)? = null,
+    hasStagedMedia: Boolean = false,
+    composerExtraOverlayContent: (@Composable ColumnScope.() -> Unit)? = null,
     onSaveMoment: ((ChatMessage) -> Unit)? = null,
     onReportMessage: ((ChatMessage) -> Unit)? = null,
+    onOpenMedia: ((ChatMessage) -> Unit)? = null,
     messageTextSizeSp: Float = 13.5f,
     modifier: Modifier = Modifier
 ) {
     val startIndex = remember(roomKey) {
         when {
-            initialScrollIndex > 0 -> initialScrollIndex.coerceAtMost(messages.size.coerceAtLeast(0))
-            messages.isNotEmpty() -> messages.size
+            initialScrollIndex > 0 -> initialScrollIndex.coerceAtMost(messages.lastIndex.coerceAtLeast(0))
+            messages.isNotEmpty() -> messages.lastIndex
             else -> 0
         }
     }
@@ -1039,10 +1080,11 @@ fun PublicGroupChatTimelineView(
             val addedCount = (messages.size - previousMessageCount).coerceAtLeast(0)
             previousMessageCount = messages.size
             if (isNearBottom || latest.sender == currentUserName) {
+                val targetIndex = messages.lastIndex.coerceAtLeast(0)
                 if (EchoAnimations.isMotionReduced()) {
-                    listState.scrollToItem(messages.size)
+                    listState.scrollToItem(targetIndex)
                 } else {
-                    listState.animateScrollToItem(messages.size)
+                    listState.animateScrollToItem(targetIndex)
                 }
                 unreadWhileScrolledUp = 0
             } else if (addedCount > 0) {
@@ -1119,6 +1161,7 @@ fun PublicGroupChatTimelineView(
                             onRetryFailed = { onRetryFailed(msg) },
                             onSaveMoment = onSaveMoment,
                             onReportMessage = onReportMessage,
+                            onOpenMedia = onOpenMedia,
                             messageTextSizeSp = messageTextSizeSp
                         )
                     }
@@ -1131,10 +1174,11 @@ fun PublicGroupChatTimelineView(
                 onClick = {
                     coroutineScope.launch {
                         if (messages.isNotEmpty()) {
+                            val targetIndex = messages.lastIndex.coerceAtLeast(0)
                             if (EchoAnimations.isMotionReduced()) {
-                                listState.scrollToItem(messages.size)
+                                listState.scrollToItem(targetIndex)
                             } else {
-                                listState.animateScrollToItem(messages.size)
+                                listState.animateScrollToItem(targetIndex)
                             }
                             unreadWhileScrolledUp = 0
                         }
@@ -1146,12 +1190,17 @@ fun PublicGroupChatTimelineView(
             )
         }
 
+        val adaptiveLayout = co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout.current
+        if (adaptiveLayout.isTabletop && adaptiveLayout.hinge.hasHinge) {
+            Spacer(modifier = Modifier.height(adaptiveLayout.hinge.hingeThicknessDp.coerceAtLeast(16.dp)))
+        }
+
         // Dedicated Public Chat Composer with swipe-to-dismiss & tap-to-scroll
         PublicGroupChatComposer(
             text = messageText,
             onTextChange = onMessageTextChange,
             onSend = {
-                if (messageText.isNotBlank()) {
+                if (messageText.isNotBlank() || hasStagedMedia) {
                     onSendMessage(replyingToMessage)
                     replyingToMessage = null
                 }
@@ -1160,6 +1209,9 @@ fun PublicGroupChatTimelineView(
             onCancelReply = { replyingToMessage = null },
             isLocked = isLocked,
             onOpenDoodle = onOpenDoodle,
+            onOpenGallery = onOpenGallery,
+            hasStagedMedia = hasStagedMedia,
+            extraOverlayContent = composerExtraOverlayContent,
             onTapQuoted = { targetId ->
                 val targetIndex = messages.indexOfFirst { it.id == targetId }
                 if (targetIndex >= 0) {

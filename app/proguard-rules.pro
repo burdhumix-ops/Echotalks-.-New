@@ -23,11 +23,27 @@
 -keepclassmembers class co.znxdnd.echotalk.calling.** {
     *** Companion;
 }
+-keep,includedescriptorclasses class co.znxdnd.echotalk.ui.screens.vault.**$$serializer { *; }
+-keepclassmembers class co.znxdnd.echotalk.ui.screens.vault.** {
+    *** Companion;
+}
+-keep,includedescriptorclasses class co.znxdnd.echotalk.media.**$$serializer { *; }
+-keepclassmembers class co.znxdnd.echotalk.media.** {
+    *** Companion;
+}
 
 # Supabase & Ktor CIO
 -dontwarn io.github.jan.supabase.**
 -dontwarn io.ktor.**
 -keep class io.ktor.** { *; }
+-keep class io.github.jan.supabase.** { *; }
+-keepclassmembers class io.github.jan.supabase.** { *; }
+
+# Credential Manager & Google Identity
+-keep class androidx.credentials.** { *; }
+-dontwarn androidx.credentials.**
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn com.google.android.libraries.identity.googleid.**
 
 # LiveKit & WebRTC
 -keep class io.livekit.android.** { *; }

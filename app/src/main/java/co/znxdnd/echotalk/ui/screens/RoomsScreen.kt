@@ -63,6 +63,7 @@ import co.znxdnd.echotalk.ui.components.RoomAudioWaveVisualizer
 import co.znxdnd.echotalk.ui.components.SpeakerActivityState
 import co.znxdnd.echotalk.ui.components.SpeakerAvatarWaveHalo
 import co.znxdnd.echotalk.ui.components.PublicGroupChatTimelineView
+import co.znxdnd.echotalk.ui.components.SafetyReportDialog
 import co.znxdnd.echotalk.ui.components.rememberEchoConfirmationController
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
@@ -75,6 +76,20 @@ import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.audio.SoundEffectManager
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.znxdnd.echotalk.data.media.MediaBatchSender
+import co.znxdnd.echotalk.data.media.MediaImportConfig
+import co.znxdnd.echotalk.data.media.MediaImportFormatting
+import co.znxdnd.echotalk.data.media.MediaStagingPresentation
+import co.znxdnd.echotalk.data.media.rememberMediaImportCoordinator
+import co.znxdnd.echotalk.ui.components.MediaLightboxDialog
+import co.znxdnd.echotalk.ui.components.collections.AddToCollectionSheet
+import co.znxdnd.echotalk.ui.components.media.InlineMediaStagingStrip
+import co.znxdnd.echotalk.ui.components.media.MediaStagingOverlayHost
+import co.znxdnd.echotalk.ui.components.media.MediaViewer
+import co.znxdnd.echotalk.ui.components.media.MediaViewerItem
+import co.znxdnd.echotalk.ui.components.showUndoWithCommit
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,13 +97,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun RoomsScreen(
     repository: EchoTalkRepository,
-    onOpenDoodle: () -> Unit = {}
+    onOpenDoodle: () -> Unit = {},
+    onOpenSafetyCenter: (() -> Unit)? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
     val rooms by repository.rooms.collectAsState()
     val currentUser by repository.currentUser.collectAsState()
     val users by repository.users.collectAsState()
+    val settings by repository.settings.collectAsState()
     val activeRoomId by repository.activeRoomId.collectAsState()
     val experienceCoordinator = remember(context) { ExperienceCoordinator.getInstance(context) }
     val personalizationManager = remember(context) { PersonalizationManager.getInstance(context) }
@@ -100,7 +117,31 @@ fun RoomsScreen(
     var showAdminPanel by remember { mutableStateOf(false) }
     var showMembersDrawer by remember { mutableStateOf(false) }
     var showRoomDoodleDialog by remember { mutableStateOf(false) }
+    var showRoomOverflowMenu by remember(activeRoomId) { mutableStateOf(false) }
+    var showSaveRoomCollectionSheet by remember(activeRoomId) { mutableStateOf(false) }
+    var showRoomMemberPickerMode by remember(activeRoomId) { mutableStateOf<String?>(null) } // "report" | "block"
+    var selectedMemberForAction by remember(activeRoomId) { mutableStateOf<String?>(null) }
+    var reportRoomParticipantName by remember(activeRoomId) { mutableStateOf<String?>(null) }
+    var blockRoomParticipantName by remember(activeRoomId) { mutableStateOf<String?>(null) }
+    var activeRoomMediaLightbox by remember(activeRoomId) { mutableStateOf<ChatMessage?>(null) }
     var reportRoomMessageTarget by remember(activeRoomId) { mutableStateOf<ChatMessage?>(null) }
+
+    val roomMediaConfig = remember {
+        MediaImportConfig(maxItems = 10, allowVideo = true, allowViewOnce = false, allowInlineStripMinimize = true)
+    }
+    val roomMediaCoordinator = rememberMediaImportCoordinator(config = roomMediaConfig)
+    val roomMediaState by roomMediaCoordinator.state.collectAsStateWithLifecycle()
+    val roomGalleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            EchoHapticManager.getInstance(context).performPixelClick(view)
+            roomMediaCoordinator.enqueueUris(uris, MediaStagingPresentation.SHEET)
+        }
+    }
+    LaunchedEffect(activeRoomId) {
+        roomMediaCoordinator.clearAll()
+    }
     var showRoomChessDialog by remember { mutableStateOf(false) }
     var isCreatingRoomChess by remember { mutableStateOf(false) }
     var roomChessError by remember { mutableStateOf<String?>(null) }
@@ -154,13 +195,23 @@ fun RoomsScreen(
         }
     }
 
-    BackHandler(enabled = showRoomDoodleDialog || activeRoom != null) {
-        if (showRoomDoodleDialog) {
-            showRoomDoodleDialog = false
-        } else {
-            repository.setActiveRoom(null)
-            showAdminPanel = false
-            showMembersDrawer = false
+    BackHandler(enabled = roomMediaState.presentation != MediaStagingPresentation.HIDDEN || showRoomDoodleDialog || activeRoom != null) {
+        when {
+            roomMediaState.presentation == MediaStagingPresentation.FULLSCREEN_STUDIO -> {
+                roomMediaCoordinator.setPresentation(MediaStagingPresentation.SHEET)
+            }
+            roomMediaState.presentation == MediaStagingPresentation.SHEET -> {
+                roomMediaCoordinator.setPresentation(MediaStagingPresentation.INLINE_STRIP)
+            }
+            roomMediaState.presentation == MediaStagingPresentation.INLINE_STRIP -> {
+                roomMediaCoordinator.clearAll()
+            }
+            showRoomDoodleDialog -> showRoomDoodleDialog = false
+            else -> {
+                repository.setActiveRoom(null)
+                showAdminPanel = false
+                showMembersDrawer = false
+            }
         }
     }
 
@@ -244,13 +295,16 @@ fun RoomsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(
+                            horizontal = if (adaptiveLayout.isShortAndNarrow) 4.dp else 8.dp,
+                            vertical = if (adaptiveLayout.isShortAndNarrow) 2.dp else 4.dp
+                        ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (adaptiveLayout.isShortAndNarrow) 4.dp else 6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         IconButton(
@@ -260,17 +314,17 @@ fun RoomsScreen(
                                 showMembersDrawer = false
                             },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(if (adaptiveLayout.isShortAndNarrow) 34.dp else 40.dp)
                                 .minimumInteractiveComponentSize()
                         ) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "Back to Rooms", tint = MaterialTheme.colorScheme.onSurface)
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     text = activeRoom.name,
-                                    fontSize = 15.sp,
+                                    fontSize = if (adaptiveLayout.isShortAndNarrow) 13.5.sp else 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
@@ -293,7 +347,7 @@ fun RoomsScreen(
                             }
                             Text(
                                 text = "${activeRoom.participants.size} inside • ${if (activeRoom.isOpen) "Open" else "Closed"}",
-                                fontSize = 10.5.sp,
+                                fontSize = if (adaptiveLayout.isShortAndNarrow) 9.5.sp else 10.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -301,7 +355,7 @@ fun RoomsScreen(
 
                     // Top Controls: Open Chess, Members Drawer & Admin Button
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (adaptiveLayout.isShortAndNarrow) 4.dp else 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -378,6 +432,85 @@ fun RoomsScreen(
                                         color = if (showAdminPanel) Color.White else MaterialTheme.colorScheme.primary
                                     )
                                 }
+                            }
+                        }
+
+                        Box {
+                            IconButton(
+                                onClick = { showRoomOverflowMenu = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("room_header_overflow_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Room options",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showRoomOverflowMenu,
+                                onDismissRequest = { showRoomOverflowMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Save to collection") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.BookmarkBorder,
+                                            contentDescription = "Save room to collection"
+                                        )
+                                    },
+                                    onClick = {
+                                        showRoomOverflowMenu = false
+                                        showSaveRoomCollectionSheet = true
+                                    },
+                                    modifier = Modifier.testTag("room_header_bookmark_item")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Report") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Flag,
+                                            contentDescription = "Report room or member",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showRoomOverflowMenu = false
+                                        val otherParticipants = activeRoom.participants.filter {
+                                            !it.equals(currentUser.name, ignoreCase = true)
+                                        }
+                                        if (otherParticipants.size == 1) {
+                                            reportRoomParticipantName = otherParticipants.first()
+                                        } else {
+                                            showRoomMemberPickerMode = "report"
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("room_header_report_item")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Block member") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Block,
+                                            contentDescription = "Block member",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    onClick = {
+                                        showRoomOverflowMenu = false
+                                        val otherParticipants = activeRoom.participants.filter {
+                                            !it.equals(currentUser.name, ignoreCase = true)
+                                        }
+                                        if (otherParticipants.size == 1) {
+                                            blockRoomParticipantName = otherParticipants.first()
+                                        } else {
+                                            showRoomMemberPickerMode = "block"
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("room_header_block_item")
+                                )
                             }
                         }
                     }
@@ -470,28 +603,41 @@ fun RoomsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             activeRoom.participants.forEach { person ->
+                                val isSelf = person.equals(currentUser.name, ignoreCase = true)
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .then(
+                                            if (!isSelf) {
+                                                Modifier.clickable { selectedMemberForAction = person }
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(text = person, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
-                                        if (isUserAdminOrOwner && person != currentUser.name) {
+                                        Text(text = person, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                                        if (isUserAdminOrOwner && !isSelf) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = "Kick",
+                                                contentDescription = "Kick $person",
                                                 tint = Color(0xFFFB7185),
                                                 modifier = Modifier
-                                                    .size(14.dp)
+                                                    .size(16.dp)
                                                     .clickable { repository.kickUserFromRoom(activeRoom.id, person) }
                                             )
                                         }
@@ -638,7 +784,16 @@ fun RoomsScreen(
                                         message = "Something went wrong. Try again.",
                                         actionLabel = if (failed != null) "Retry" else null,
                                         onAction = if (failed != null) {
-                                            { repository.retryFailedRoomMessage(activeRoom.id, failed.id) }
+                                            {
+                                                val ok = repository.retryFailedRoomMessage(activeRoom.id, failed.id)
+                                                if (!ok) {
+                                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                                    confirmationController.show("Retry failed.")
+                                                } else {
+                                                    EchoHapticManager.getInstance(context).performMessageSent(view)
+                                                    SoundEffectManager.getInstance(context).playSendMessage()
+                                                }
+                                            }
                                         } else null
                                     )
                                 }
@@ -932,38 +1087,75 @@ fun RoomsScreen(
                         personalizationManager.saveRoomDraft(activeRoom.id, updated)
                     },
                     onSendMessage = { replyTo ->
-                        val trimmed = messageText.trim()
-                        if (trimmed.isNotEmpty() && !repository.isDuplicateSubmission(roomScrollKey, trimmed)) {
-                            val sent = repository.sendRoomMessage(
-                                roomId = activeRoom.id,
-                                text = trimmed,
-                                replyToId = replyTo?.id,
-                                replyToSender = replyTo?.sender,
-                                replyToText = replyTo?.text
-                            )
-                            if (sent) {
-                                EchoHapticManager.getInstance(context).performMessageSent(view)
-                                SoundEffectManager.getInstance(context).playSendMessage()
-                                messageText = ""
-                                personalizationManager.saveRoomDraft(activeRoom.id, "")
-                            } else {
-                                val failed = repository.recordFailedRoomMessage(
+                        if (roomMediaState.hasAnyItems) {
+                            if (!roomMediaState.isSendingBatch) {
+                                val draftFallback = messageText
+                                roomScope.launch {
+                                    val res = MediaBatchSender.sendStagedBatch(
+                                        context = context,
+                                        coordinator = roomMediaCoordinator,
+                                        repository = repository,
+                                        sourceKind = "room",
+                                        roomId = activeRoom.id,
+                                        fallbackCaptionText = draftFallback,
+                                        replyTo = replyTo
+                                    )
+                                    if (res.sentCount > 0) {
+                                        EchoHapticManager.getInstance(context).performMessageSent(view)
+                                        SoundEffectManager.getInstance(context).playSendMessage()
+                                        if (res.failedCount == 0) {
+                                            messageText = ""
+                                            personalizationManager.saveRoomDraft(activeRoom.id, "")
+                                        }
+                                    }
+                                    if (!res.firstError.isNullOrBlank()) {
+                                        confirmationController.show(res.firstError)
+                                    }
+                                }
+                            }
+                        } else {
+                            val trimmed = messageText.trim()
+                            if (trimmed.isNotEmpty() && !repository.isDuplicateSubmission(roomScrollKey, trimmed)) {
+                                val sent = repository.sendRoomMessage(
                                     roomId = activeRoom.id,
                                     text = trimmed,
                                     replyToId = replyTo?.id,
                                     replyToSender = replyTo?.sender,
                                     replyToText = replyTo?.text
                                 )
-                                messageText = ""
-                                personalizationManager.saveRoomDraft(activeRoom.id, "")
-                                EchoHapticManager.getInstance(context).performAlertReceived(view)
-                                confirmationController.show(
-                                    message = "Something went wrong. Try again.",
-                                    actionLabel = if (failed != null) "Retry" else null,
-                                    onAction = if (failed != null) {
-                                        { repository.retryFailedRoomMessage(activeRoom.id, failed.id) }
-                                    } else null
-                                )
+                                if (sent) {
+                                    EchoHapticManager.getInstance(context).performMessageSent(view)
+                                    SoundEffectManager.getInstance(context).playSendMessage()
+                                    messageText = ""
+                                    personalizationManager.saveRoomDraft(activeRoom.id, "")
+                                } else {
+                                    val failed = repository.recordFailedRoomMessage(
+                                        roomId = activeRoom.id,
+                                        text = trimmed,
+                                        replyToId = replyTo?.id,
+                                        replyToSender = replyTo?.sender,
+                                        replyToText = replyTo?.text
+                                    )
+                                    messageText = ""
+                                    personalizationManager.saveRoomDraft(activeRoom.id, "")
+                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                    confirmationController.show(
+                                        message = "Something went wrong. Try again.",
+                                        actionLabel = if (failed != null) "Retry" else null,
+                                        onAction = if (failed != null) {
+                                            {
+                                                val ok = repository.retryFailedRoomMessage(activeRoom.id, failed.id)
+                                                if (!ok) {
+                                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                                    confirmationController.show("Retry failed.")
+                                                } else {
+                                                    EchoHapticManager.getInstance(context).performMessageSent(view)
+                                                    SoundEffectManager.getInstance(context).playSendMessage()
+                                                }
+                                            }
+                                        } else null
+                                    )
+                                }
                             }
                         }
                     },
@@ -1011,6 +1203,33 @@ fun RoomsScreen(
                         showRoomDoodleDialog = true
                         onOpenDoodle()
                     },
+                    onOpenGallery = {
+                        roomGalleryPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                        )
+                    },
+                    hasStagedMedia = roomMediaState.hasAnyItems,
+                    composerExtraOverlayContent = if (roomMediaState.hasAnyItems) {
+                        {
+                            InlineMediaStagingStrip(
+                                state = roomMediaState,
+                                config = roomMediaConfig,
+                                onOpenStagingSheet = { roomMediaCoordinator.setPresentation(MediaStagingPresentation.SHEET) },
+                                onOpenFullScreenStudio = { idx ->
+                                    roomMediaCoordinator.selectIndex(idx)
+                                    roomMediaCoordinator.setPresentation(MediaStagingPresentation.FULLSCREEN_STUDIO)
+                                },
+                                onAddMore = {
+                                    roomGalleryPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                    )
+                                },
+                                onRemoveItem = roomMediaCoordinator::removeItem,
+                                onClearAll = roomMediaCoordinator::clearAll
+                            )
+                        }
+                    } else null,
+                    onOpenMedia = { mediaMsg -> activeRoomMediaLightbox = mediaMsg },
                     onSaveMoment = { savedMsg ->
                         experienceCoordinator.personalMomentsManager.saveMessageMoment(
                             message = savedMsg,
@@ -1025,6 +1244,73 @@ fun RoomsScreen(
                     messageTextSizeSp = personalizationConfig.messageTextSizeSp,
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            if (activeRoom != null) {
+                MediaStagingOverlayHost(
+                    coordinator = roomMediaCoordinator,
+                    primaryActionLabel = "Post to Room",
+                    onAddMore = {
+                        roomGalleryPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                        )
+                    },
+                    onPrimarySend = {
+                        if (!roomMediaState.isSendingBatch && roomMediaState.hasAnyItems) {
+                            val draftFallback = messageText
+                            roomScope.launch {
+                                val res = MediaBatchSender.sendStagedBatch(
+                                    context = context,
+                                    coordinator = roomMediaCoordinator,
+                                    repository = repository,
+                                    sourceKind = "room",
+                                    roomId = activeRoom.id,
+                                    fallbackCaptionText = draftFallback
+                                )
+                                if (res.sentCount > 0) {
+                                    EchoHapticManager.getInstance(context).performMessageSent(view)
+                                    SoundEffectManager.getInstance(context).playSendMessage()
+                                    if (res.failedCount == 0) {
+                                        messageText = ""
+                                        personalizationManager.saveRoomDraft(activeRoom.id, "")
+                                    }
+                                }
+                                if (!res.firstError.isNullOrBlank()) {
+                                    confirmationController.show(res.firstError)
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+
+            if (activeRoomMediaLightbox != null) {
+                val lightboxMsg = activeRoomMediaLightbox!!
+                val url = lightboxMsg.mediaUrl
+                val isVideo = MediaImportFormatting.isVideoReference(url)
+                if (!url.isNullOrBlank() && !isVideo) {
+                    MediaViewer(
+                        items = listOf(
+                            MediaViewerItem(
+                                id = lightboxMsg.id,
+                                imageUrl = url,
+                                caption = lightboxMsg.text.ifBlank { null },
+                                collectionKind = "room",
+                                collectionRefId = activeRoom.id
+                            )
+                        ),
+                        onDismiss = { activeRoomMediaLightbox = null },
+                        onReport = {
+                            reportRoomMessageTarget = lightboxMsg
+                            activeRoomMediaLightbox = null
+                        }
+                    )
+                } else {
+                    MediaLightboxDialog(
+                        message = lightboxMsg,
+                        onDismiss = { activeRoomMediaLightbox = null }
+                    )
+                }
             }
 
             if (showRoomChessDialog) {
@@ -1523,108 +1809,276 @@ fun RoomsScreen(
 
     if (reportRoomMessageTarget != null && activeRoom != null) {
         val target = reportRoomMessageTarget!!
-        var selectedReasonCode by remember(target.id) { mutableStateOf(VaultReasonCodes.REPORTABLE.first().code) }
-        var reportNote by remember(target.id) { mutableStateOf("") }
         var isSubmittingReport by remember(target.id) { mutableStateOf(false) }
         var reportError by remember(target.id) { mutableStateOf<String?>(null) }
 
+        SafetyReportDialog(
+            title = "Report Room Message",
+            subtitle = "This message and up to 5 surrounding messages before and after it will be reviewed by our team.",
+            isSubmitting = isSubmittingReport,
+            errorMessage = reportError,
+            submitButtonTestTag = "room_report_submit_button",
+            onDismiss = { reportRoomMessageTarget = null },
+            onSubmit = { selectedReasonCode, reportNote ->
+                isSubmittingReport = true
+                reportError = null
+                roomScope.launch {
+                    val matchedUid = users.find {
+                        it.name.equals(target.sender, ignoreCase = true) ||
+                            it.handle.removePrefix("@").equals(target.sender.removePrefix("@"), ignoreCase = true)
+                    }?.id
+                    val isImg = !target.mediaUrl.isNullOrBlank() &&
+                        (target.isDoodle || target.mediaUrl.startsWith("http") || target.mediaUrl.startsWith("/"))
+                    val result = repository.submitSafetyVaultReport(
+                        subjectUserId = matchedUid,
+                        subjectIdentifier = target.sender,
+                        reasonCode = selectedReasonCode,
+                        itemKind = if (isImg) "image" else "text",
+                        itemRef = target.mediaUrl?.takeIf { it.isNotBlank() } ?: target.id,
+                        itemText = target.text.ifBlank { reportNote },
+                        contextKind = "room",
+                        messageId = target.id,
+                        roomId = activeRoom.id
+                    )
+                    isSubmittingReport = false
+                    result.onSuccess {
+                        reportRoomMessageTarget = null
+                        confirmationController.show(
+                            message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
+                            actionLabel = if (onOpenSafetyCenter != null) "See your reports" else null,
+                            onAction = { onOpenSafetyCenter?.invoke() }
+                        )
+                    }.onFailure { err ->
+                        reportError = err.message ?: "Could not submit report."
+                    }
+                }
+            }
+        )
+    }
+
+    if (selectedMemberForAction != null && activeRoom != null) {
+        val person = selectedMemberForAction!!
+        val matchedUser = users.find {
+            it.name.equals(person, ignoreCase = true) ||
+                it.handle.removePrefix("@").equals(person.removePrefix("@"), ignoreCase = true)
+        }
+        val isBlocked = matchedUser != null && settings.blockedUsers.contains(matchedUser.id)
         AlertDialog(
-            onDismissRequest = { if (!isSubmittingReport) reportRoomMessageTarget = null },
+            onDismissRequest = { selectedMemberForAction = null },
+            title = { Text(person, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            selectedMemberForAction = null
+                            reportRoomParticipantName = person
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Report $person")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            selectedMemberForAction = null
+                            blockRoomParticipantName = person
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Block, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isBlocked) "Unblock $person" else "Block $person")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { selectedMemberForAction = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    if (showRoomMemberPickerMode != null && activeRoom != null) {
+        val mode = showRoomMemberPickerMode!!
+        val candidates = (activeRoom.participants + activeRoom.messages.map { it.sender })
+            .distinct()
+            .filter { it.isNotBlank() && !it.equals(currentUser.name, ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { showRoomMemberPickerMode = null },
             title = {
                 Text(
-                    text = "Report Room Message",
+                    text = if (mode == "report") "Choose member to report" else "Choose member to block",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (candidates.isEmpty()) {
                     Text(
-                        text = "This message and up to 5 surrounding messages before and after it will be reviewed by the Safety Team.",
-                        fontSize = 12.sp,
+                        text = "No other members are currently in this room.",
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        VaultReasonCodes.REPORTABLE.forEach { rc ->
-                            FilterChip(
-                                selected = selectedReasonCode == rc.code,
-                                onClick = { selectedReasonCode = rc.code },
-                                label = { Text(rc.label, fontSize = 11.sp) }
-                            )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        candidates.forEach { person ->
+                            OutlinedButton(
+                                onClick = {
+                                    showRoomMemberPickerMode = null
+                                    if (mode == "report") {
+                                        reportRoomParticipantName = person
+                                    } else {
+                                        blockRoomParticipantName = person
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text(person)
+                            }
                         }
-                    }
-                    OutlinedTextField(
-                        value = reportNote,
-                        onValueChange = { if (it.length <= 500) reportNote = it },
-                        label = { Text("Context note (optional)") },
-                        minLines = 2,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (!reportError.isNullOrBlank()) {
-                        Text(
-                            text = reportError!!,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.error
-                        )
                     }
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        isSubmittingReport = true
-                        reportError = null
-                        roomScope.launch {
-                            val matchedUid = users.find {
-                                it.name.equals(target.sender, ignoreCase = true) ||
-                                    it.handle.removePrefix("@").equals(target.sender.removePrefix("@"), ignoreCase = true)
-                            }?.id
-                            val isImg = !target.mediaUrl.isNullOrBlank() &&
-                                (target.isDoodle || target.mediaUrl.startsWith("http") || target.mediaUrl.startsWith("/"))
-                            val result = repository.submitSafetyVaultReport(
-                                subjectUserId = matchedUid,
-                                subjectIdentifier = target.sender,
-                                reasonCode = selectedReasonCode,
-                                itemKind = if (isImg) "image" else "text",
-                                itemRef = target.mediaUrl?.takeIf { it.isNotBlank() } ?: target.id,
-                                itemText = target.text.ifBlank { reportNote.trim() },
-                                contextKind = "room",
-                                messageId = target.id,
-                                roomId = activeRoom.id
-                            )
-                            isSubmittingReport = false
-                            result.onSuccess {
-                                reportRoomMessageTarget = null
-                                confirmationController.show("Message reported for safety review.")
-                            }.onFailure { err ->
-                                reportError = err.message ?: "Could not submit report."
-                            }
-                        }
-                    },
-                    enabled = !isSubmittingReport,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("room_report_submit_button")
-                ) {
-                    Text(if (isSubmittingReport) "Reporting..." else "Submit Report")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { reportRoomMessageTarget = null },
-                    enabled = !isSubmittingReport,
+                TextButton(
+                    onClick = { showRoomMemberPickerMode = null },
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (reportRoomParticipantName != null && activeRoom != null) {
+        val targetName = reportRoomParticipantName!!
+        var isSubmittingReport by remember(targetName) { mutableStateOf(false) }
+        var reportError by remember(targetName) { mutableStateOf<String?>(null) }
+
+        SafetyReportDialog(
+            title = "Report $targetName",
+            subtitle = "Select a safety reason to send this report from ${activeRoom.name} to our review team:",
+            isSubmitting = isSubmittingReport,
+            errorMessage = reportError,
+            submitButtonTestTag = "room_member_report_submit_button",
+            onDismiss = { reportRoomParticipantName = null },
+            onSubmit = { selectedReasonCode, reportNote ->
+                isSubmittingReport = true
+                reportError = null
+                roomScope.launch {
+                    val matchedUid = users.find {
+                        it.name.equals(targetName, ignoreCase = true) ||
+                            it.handle.removePrefix("@").equals(targetName.removePrefix("@"), ignoreCase = true)
+                    }?.id
+                    val result = repository.submitSafetyVaultReport(
+                        subjectUserId = matchedUid,
+                        subjectIdentifier = targetName,
+                        reasonCode = selectedReasonCode,
+                        itemKind = "text",
+                        itemRef = "room:${activeRoom.id}:$targetName",
+                        itemText = reportNote.ifBlank { "Room report in ${activeRoom.name} on $targetName" },
+                        contextKind = "room",
+                        roomId = activeRoom.id
+                    )
+                    isSubmittingReport = false
+                    result.onSuccess {
+                        reportRoomParticipantName = null
+                        confirmationController.show(
+                            message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
+                            actionLabel = if (onOpenSafetyCenter != null) "See your reports" else null,
+                            onAction = { onOpenSafetyCenter?.invoke() }
+                        )
+                    }.onFailure { err ->
+                        reportError = err.message ?: "Could not submit report."
+                    }
+                }
+            }
+        )
+    }
+
+    if (blockRoomParticipantName != null) {
+        val targetName = blockRoomParticipantName!!
+        val matchedUser = users.find {
+            it.name.equals(targetName, ignoreCase = true) ||
+                it.handle.removePrefix("@").equals(targetName.removePrefix("@"), ignoreCase = true)
+        }
+        val alreadyBlocked = matchedUser != null && settings.blockedUsers.contains(matchedUser.id)
+        AlertDialog(
+            onDismissRequest = { blockRoomParticipantName = null },
+            title = {
+                Text(
+                    text = if (alreadyBlocked) "Unblock $targetName?" else "Block $targetName?",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Text(
+                    text = if (alreadyBlocked) {
+                        "They will be able to message and call you again."
+                    } else {
+                        "They won't be able to send you messages or calls."
+                    },
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (matchedUser != null) {
+                            if (alreadyBlocked) {
+                                repository.unblockUser(matchedUser.id)
+                                roomScope.launch {
+                                    showUndoWithCommit(
+                                        hostState = confirmationController.hostState,
+                                        message = "$targetName unblocked.",
+                                        onRestore = { repository.blockUser(matchedUser.id) },
+                                        onCommit = {}
+                                    )
+                                }
+                            } else {
+                                repository.blockUser(matchedUser.id)
+                                confirmationController.show("$targetName blocked.")
+                            }
+                        } else {
+                            confirmationController.show("Could not resolve $targetName's profile to block.")
+                        }
+                        blockRoomParticipantName = null
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(if (alreadyBlocked) "Unblock" else "Block")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { blockRoomParticipantName = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showSaveRoomCollectionSheet && activeRoom != null) {
+        AddToCollectionSheet(
+            kind = "room",
+            refId = activeRoom.id,
+            itemTitle = activeRoom.name,
+            onDismiss = { showSaveRoomCollectionSheet = false }
         )
     }
 

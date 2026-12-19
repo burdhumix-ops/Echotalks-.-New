@@ -4,6 +4,7 @@ import android.util.Log
 import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.model.MusicTrackCodec
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -41,6 +43,33 @@ data class MusicCategory(
     val searchQuery: String
 )
 
+data class ResolvedAudioStream(
+    val videoId: String,
+    val url: String,
+    val mimeType: String? = null,
+    val userAgent: String,
+    val isHls: Boolean = false,
+    val durationSeconds: Int? = null,
+    val expiresAtEpochSeconds: Long = 0L,
+    val sourceClient: String = "ANDROID_VR"
+) {
+    fun isExpired(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): Boolean {
+        return expiresAtEpochSeconds > 0L && nowEpochSeconds >= (expiresAtEpochSeconds - 120L)
+    }
+}
+
+private data class InnerTubePlayerClientProfile(
+    val clientName: String,
+    val clientId: String,
+    val clientVersion: String,
+    val userAgent: String,
+    val deviceMake: String? = null,
+    val deviceModel: String? = null,
+    val osName: String? = null,
+    val osVersion: String? = null,
+    val androidSdkVersion: Int? = null
+)
+
 /**
  * YouTubeMusicService:
  * Queries YouTube Music's live public InnerTube web catalog (`music.youtube.com/youtubei/v1/search`)
@@ -53,6 +82,7 @@ class YouTubeMusicService(
     companion object {
         private const val TAG = "YouTubeMusicService"
         private const val YTM_SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?alt=json"
+        private const val YT_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
         private const val SONGS_FILTER_PARAMS = "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D"
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -60,6 +90,40 @@ class YouTubeMusicService(
         private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
         private val durationRegex = Regex("""^\d{1,2}(:\d{2}){1,2}$""")
         private val videoIdRegex = Regex("""^[A-Za-z0-9_-]{11}$""")
+        private val expireQueryRegex = Regex("""[?&]expire=(\d+)""")
+
+        private val playerClients: List<InnerTubePlayerClientProfile> = listOf(
+            InnerTubePlayerClientProfile(
+                clientName = "ANDROID_VR",
+                clientId = "28",
+                clientVersion = "1.65.10",
+                userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                deviceMake = "Oculus",
+                deviceModel = "Quest 3",
+                osName = "Android",
+                osVersion = "12L",
+                androidSdkVersion = 32
+            ),
+            InnerTubePlayerClientProfile(
+                clientName = "IOS",
+                clientId = "5",
+                clientVersion = "20.10.4",
+                userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                deviceMake = "Apple",
+                deviceModel = "iPhone16,2",
+                osName = "iPhone",
+                osVersion = "18.3.2.22D82"
+            ),
+            InnerTubePlayerClientProfile(
+                clientName = "ANDROID",
+                clientId = "3",
+                clientVersion = "20.10.38",
+                userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+                osName = "Android",
+                osVersion = "14",
+                androidSdkVersion = 34
+            )
+        )
 
         private val parserJson = Json {
             ignoreUnknownKeys = true
@@ -93,10 +157,50 @@ class YouTubeMusicService(
         )
 
         /**
-         * Curated fallback tracks backed by real, embeddable 11-char YouTube video IDs
-         * so playback works cleanly even when InnerTube search is unreachable.
+         * Curated fallback tracks backed by real 11-char YouTube video IDs, prioritizing
+         * finite-duration embeddable songs so previews and seekbars behave reliably offline or online.
          */
         val curatedTracks: List<MusicTrack> = listOf(
+            MusicTrack(
+                videoId = "K4DyBUG242c",
+                title = "Cartoon, Jéja - On & On (feat. Daniel Levi)",
+                artist = "NCS",
+                album = "Pop",
+                thumbnailUrl = "https://i.ytimg.com/vi/K4DyBUG242c/hqdefault.jpg",
+                durationSeconds = 208
+            ),
+            MusicTrack(
+                videoId = "bM7SZ5SBzyY",
+                title = "Alan Walker - Fade",
+                artist = "NCS",
+                album = "Trending",
+                thumbnailUrl = "https://i.ytimg.com/vi/bM7SZ5SBzyY/hqdefault.jpg",
+                durationSeconds = 260
+            ),
+            MusicTrack(
+                videoId = "n61ULEU7CO0",
+                title = "Best of Lofi Hip Hop Mix",
+                artist = "Lofi Records",
+                album = "Chill & Lofi",
+                thumbnailUrl = "https://i.ytimg.com/vi/n61ULEU7CO0/hqdefault.jpg",
+                durationSeconds = 264
+            ),
+            MusicTrack(
+                videoId = "7NOSDKb0HlU",
+                title = "Rainy Evening Coffee Shop Jazz",
+                artist = "Cafe Music BGM",
+                album = "Acoustic",
+                thumbnailUrl = "https://i.ytimg.com/vi/7NOSDKb0HlU/hqdefault.jpg",
+                durationSeconds = 228
+            ),
+            MusicTrack(
+                videoId = "MVPTGNGiI-4",
+                title = "Midnight City Synthwave Drive",
+                artist = "Synthwave Collective",
+                album = "Night Drive",
+                thumbnailUrl = "https://i.ytimg.com/vi/MVPTGNGiI-4/hqdefault.jpg",
+                durationSeconds = 204
+            ),
             MusicTrack(
                 videoId = "jfKfPfyJRdk",
                 title = "lofi hip hop radio - beats to relax/study to",
@@ -120,48 +224,105 @@ class YouTubeMusicService(
                 album = "Chill & Lofi",
                 thumbnailUrl = "https://i.ytimg.com/vi/5yx6BWlEVcY/hqdefault.jpg",
                 durationSeconds = 198
-            ),
-            MusicTrack(
-                videoId = "7NOSDKb0HlU",
-                title = "Rainy Evening Coffee Shop Jazz",
-                artist = "Cafe Music BGM",
-                album = "Acoustic",
-                thumbnailUrl = "https://i.ytimg.com/vi/7NOSDKb0HlU/hqdefault.jpg",
-                durationSeconds = 228
-            ),
-            MusicTrack(
-                videoId = "n61ULEU7CO0",
-                title = "Best of Lofi Hip Hop Mix",
-                artist = "Lofi Records",
-                album = "Chill & Lofi",
-                thumbnailUrl = "https://i.ytimg.com/vi/n61ULEU7CO0/hqdefault.jpg",
-                durationSeconds = 264
-            ),
-            MusicTrack(
-                videoId = "MVPTGNGiI-4",
-                title = "Midnight City Synthwave Drive",
-                artist = "Synthwave Collective",
-                album = "Night Drive",
-                thumbnailUrl = "https://i.ytimg.com/vi/MVPTGNGiI-4/hqdefault.jpg",
-                durationSeconds = 204
-            ),
-            MusicTrack(
-                videoId = "K4DyBUG242c",
-                title = "Cartoon, Jéja - On & On (feat. Daniel Levi)",
-                artist = "NCS",
-                album = "Pop",
-                thumbnailUrl = "https://i.ytimg.com/vi/K4DyBUG242c/hqdefault.jpg",
-                durationSeconds = 208
-            ),
-            MusicTrack(
-                videoId = "bM7SZ5SBzyY",
-                title = "Alan Walker - Fade",
-                artist = "NCS",
-                album = "Trending",
-                thumbnailUrl = "https://i.ytimg.com/vi/bM7SZ5SBzyY/hqdefault.jpg",
-                durationSeconds = 260
             )
         )
+
+        fun parseInnerTubePlayerResponse(
+            rawJson: String,
+            videoId: String,
+            userAgent: String,
+            sourceClient: String,
+            nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
+        ): ResolvedAudioStream? {
+            val root = runCatching { parserJson.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+                ?: return null
+            val playability = root["playabilityStatus"] as? JsonObject
+            val status = playability?.get("status")?.jsonPrimitive?.contentOrNull
+            if (status != null && !status.equals("OK", ignoreCase = true)) {
+                return null
+            }
+
+            val streamingData = root["streamingData"] as? JsonObject ?: return null
+            val durationSeconds = (root["videoDetails"] as? JsonObject)
+                ?.get("lengthSeconds")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.toIntOrNull()
+                ?.takeIf { it > 0 }
+
+            val adaptive = (streamingData["adaptiveFormats"] as? JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }
+
+            val audioCandidates = adaptive.mapNotNull { fmt ->
+                val url = fmt["url"]?.jsonPrimitive?.contentOrNull?.trim()
+                val mime = fmt["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (url.isNullOrBlank() || !url.startsWith("https://") || !mime.startsWith("audio/", ignoreCase = true)) {
+                    null
+                } else {
+                    val bitrate = fmt["bitrate"]?.jsonPrimitive?.intOrNull ?: 0
+                    val isMp4Audio = mime.contains("audio/mp4", ignoreCase = true) || mime.contains("mp4a", ignoreCase = true)
+                    Triple(url, mime, (if (isMp4Audio) 1_000_000_000L else 0L) + bitrate.toLong())
+                }
+            }.sortedByDescending { it.third }
+
+            val chosenAdaptive = audioCandidates.firstOrNull()
+            if (chosenAdaptive != null) {
+                return ResolvedAudioStream(
+                    videoId = videoId,
+                    url = chosenAdaptive.first,
+                    mimeType = chosenAdaptive.second,
+                    userAgent = userAgent,
+                    isHls = false,
+                    durationSeconds = durationSeconds,
+                    expiresAtEpochSeconds = extractExpireEpochSeconds(chosenAdaptive.first, nowEpochSeconds),
+                    sourceClient = sourceClient
+                )
+            }
+
+            val hlsManifestUrl = streamingData["hlsManifestUrl"]?.jsonPrimitive?.contentOrNull?.trim()
+            if (!hlsManifestUrl.isNullOrBlank() && hlsManifestUrl.startsWith("https://")) {
+                return ResolvedAudioStream(
+                    videoId = videoId,
+                    url = hlsManifestUrl,
+                    mimeType = "application/x-mpegURL",
+                    userAgent = userAgent,
+                    isHls = true,
+                    durationSeconds = durationSeconds,
+                    expiresAtEpochSeconds = extractExpireEpochSeconds(hlsManifestUrl, nowEpochSeconds),
+                    sourceClient = sourceClient
+                )
+            }
+
+            val progressive = (streamingData["formats"] as? JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }
+                .firstNotNullOfOrNull { fmt ->
+                    val url = fmt["url"]?.jsonPrimitive?.contentOrNull?.trim()
+                    val mime = fmt["mimeType"]?.jsonPrimitive?.contentOrNull
+                    if (!url.isNullOrBlank() && url.startsWith("https://")) Pair(url, mime) else null
+                }
+
+            return progressive?.let { (url, mime) ->
+                ResolvedAudioStream(
+                    videoId = videoId,
+                    url = url,
+                    mimeType = mime,
+                    userAgent = userAgent,
+                    isHls = false,
+                    durationSeconds = durationSeconds,
+                    expiresAtEpochSeconds = extractExpireEpochSeconds(url, nowEpochSeconds),
+                    sourceClient = sourceClient
+                )
+            }
+        }
+
+        private fun extractExpireEpochSeconds(url: String, nowEpochSeconds: Long): Long {
+            val parsed = expireQueryRegex.find(url)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            return if (parsed != null && parsed > nowEpochSeconds) {
+                parsed
+            } else {
+                nowEpochSeconds + 1800L
+            }
+        }
 
         fun extractVideoIdFromUrl(input: String): String? {
             val trimmed = input.trim()
@@ -482,6 +643,95 @@ class YouTubeMusicService(
                     )
                 ),
                 isFallback = true
+            )
+        }
+    }
+
+    val sharedHttpClient: OkHttpClient
+        get() = httpClient
+
+    private val streamCache = ConcurrentHashMap<String, ResolvedAudioStream>()
+
+    fun clearCachedStream(videoId: String) {
+        streamCache.remove(videoId.trim())
+    }
+
+    suspend fun resolveDirectAudioStream(
+        videoId: String,
+        forceRefresh: Boolean = false
+    ): ResolvedAudioStream? = withContext(Dispatchers.IO) {
+        val cleanId = videoId.trim()
+        if (!videoIdRegex.matches(cleanId)) return@withContext null
+
+        if (!forceRefresh) {
+            val cached = streamCache[cleanId]
+            if (cached != null && !cached.isExpired()) {
+                return@withContext cached
+            }
+        } else {
+            streamCache.remove(cleanId)
+        }
+
+        for (profile in playerClients) {
+            val resolved = runCatching { fetchPlayerStream(cleanId, profile) }.getOrNull()
+            if (resolved != null) {
+                streamCache[cleanId] = resolved
+                return@withContext resolved
+            }
+        }
+        null
+    }
+
+    private fun fetchPlayerStream(
+        videoId: String,
+        profile: InnerTubePlayerClientProfile
+    ): ResolvedAudioStream? {
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", profile.clientName)
+                    put("clientVersion", profile.clientVersion)
+                    put("hl", "en")
+                    put("gl", "US")
+                    profile.deviceMake?.let { put("deviceMake", it) }
+                    profile.deviceModel?.let { put("deviceModel", it) }
+                    profile.osName?.let { put("osName", it) }
+                    profile.osVersion?.let { put("osVersion", it) }
+                    profile.androidSdkVersion?.let { put("androidSdkVersion", it) }
+                }
+            }
+            put("videoId", videoId)
+            put("racyCheckOk", true)
+            put("contentCheckOk", true)
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") {
+                    put("html5Preference", "HTML5_PREF_WANTS")
+                }
+            }
+        }.toString()
+
+        val req = Request.Builder()
+            .url(YT_PLAYER_URL)
+            .header("User-Agent", profile.userAgent)
+            .header("X-YouTube-Client-Name", profile.clientId)
+            .header("X-YouTube-Client-Version", profile.clientVersion)
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .post(payload.toRequestBody(jsonMediaType))
+            .build()
+
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "InnerTube player ${profile.clientName} HTTP ${resp.code} for $videoId")
+                }
+                return null
+            }
+            val body = resp.body?.string().orEmpty()
+            return parseInnerTubePlayerResponse(
+                rawJson = body,
+                videoId = videoId,
+                userAgent = profile.userAgent,
+                sourceClient = profile.clientName
             )
         }
     }

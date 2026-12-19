@@ -8,13 +8,23 @@ import android.hardware.SensorManager
 import android.view.Surface
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +35,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -35,11 +47,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.data.personalization.PerformanceMode
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
@@ -51,43 +63,129 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Tilt motion setting. On by default. Needs no permission. */
+/** Motion intensity mode for Aiko and Ichiro artwork themes. Default is Wide. */
+enum class SpecialMotionMode(
+    val id: String,
+    val displayName: String,
+    val description: String
+) {
+    OFF("off", "Off", "Still artwork with no tilt or sensor listener."),
+    CALM("calm", "Calm", "Gentle parallax depth without breathing drift."),
+    WIDE("wide", "Wide", "Full 4D tilt, layered depth, sheen, and breathing drift.");
+
+    companion object {
+        fun fromId(id: String?): SpecialMotionMode =
+            entries.firstOrNull { it.id == id } ?: WIDE
+    }
+}
+
+/** Tilt motion setting for special artwork themes. Default is Wide with breathing on. Needs no permission. */
 object SpecialThemeMotion {
     private const val PREFS = "special_theme_motion"
     private const val KEY_TILT = "tilt_enabled"
+    private const val KEY_MODE = "motion_mode"
+    private const val KEY_BREATHING = "breathing_enabled"
     private var loaded = false
+
+    val motionMode: MutableState<SpecialMotionMode> = mutableStateOf(SpecialMotionMode.WIDE)
+    val breathingEnabled: MutableState<Boolean> = mutableStateOf(true)
     val tiltEnabled: MutableState<Boolean> = mutableStateOf(true)
 
     fun init(context: Context) {
         if (loaded) return
         loaded = true
-        tiltEnabled.value = prefs(context).getBoolean(KEY_TILT, true)
+        val p = prefs(context)
+        val hasMode = p.contains(KEY_MODE)
+        val legacyTilt = p.getBoolean(KEY_TILT, true)
+        val mode = when {
+            hasMode -> SpecialMotionMode.fromId(p.getString(KEY_MODE, SpecialMotionMode.WIDE.id))
+            !legacyTilt -> SpecialMotionMode.OFF
+            else -> SpecialMotionMode.WIDE
+        }
+        motionMode.value = mode
+        tiltEnabled.value = mode != SpecialMotionMode.OFF
+        breathingEnabled.value = p.getBoolean(KEY_BREATHING, true)
     }
 
-    fun setTilt(context: Context, enabled: Boolean) {
-        tiltEnabled.value = enabled
-        prefs(context).edit().putBoolean(KEY_TILT, enabled).apply()
+    fun setMode(context: Context, mode: SpecialMotionMode) {
+        motionMode.value = mode
+        tiltEnabled.value = mode != SpecialMotionMode.OFF
+        prefs(context).edit()
+            .putString(KEY_MODE, mode.id)
+            .putBoolean(KEY_TILT, mode != SpecialMotionMode.OFF)
+            .apply()
     }
+
+    fun setBreathing(context: Context, enabled: Boolean) {
+        breathingEnabled.value = enabled
+        prefs(context).edit().putBoolean(KEY_BREATHING, enabled).apply()
+    }
+
+    /** Backwards-compatible switch: false maps to Off, true maps to Wide. */
+    fun setTilt(context: Context, enabled: Boolean) {
+        setMode(context, if (enabled) SpecialMotionMode.WIDE else SpecialMotionMode.OFF)
+    }
+
+    /** Pure helper to check whether sensor listener should be active. */
+    fun shouldListenToSensor(
+        mode: SpecialMotionMode,
+        reduceMotion: Boolean,
+        batterySaver: Boolean
+    ): Boolean = mode != SpecialMotionMode.OFF && !reduceMotion && !batterySaver
+
+    /** Pure helper to check whether 4D breathing drift should run. */
+    fun shouldBreathe(
+        mode: SpecialMotionMode,
+        breathingEnabled: Boolean,
+        reduceMotion: Boolean,
+        batterySaver: Boolean
+    ): Boolean = mode == SpecialMotionMode.WIDE && breathingEnabled && !reduceMotion && !batterySaver
+
+    /** Pure helper mapping legacy tilt flag to mode. */
+    fun modeFromLegacyTilt(tiltEnabled: Boolean): SpecialMotionMode =
+        if (tiltEnabled) SpecialMotionMode.WIDE else SpecialMotionMode.OFF
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
 
-/** Largest tilt angle that counts as full movement, in radians (about 20 degrees). */
-internal const val MAX_TILT_RAD = 0.35f
+/** Largest tilt angle in radians: 0.50 rad (~29°) for Wide, 0.28 rad (~16°) for Calm. */
+internal const val MAX_TILT_RAD_WIDE = 0.50f
+internal const val MAX_TILT_RAD_CALM = 0.28f
+internal const val MAX_TILT_RAD = MAX_TILT_RAD_WIDE
+
 /** How quickly the image follows the phone. Smaller is smoother and slower. */
 internal const val TILT_SMOOTHING = 0.10f
 /** Tilt smaller than this is treated as hand tremor and ignored, in radians. */
 internal const val TILT_DEADZONE_RAD = 0.004f
 /** Small extra zoom so no edge shows at full tilt. */
-internal const val OVERSCAN_SAFETY = 0.01f
+internal const val OVERSCAN_SAFETY = 0.02f
 
-/** How far the image may move from its centre, in dp. Kept small so the image is not zoomed much. */
-private const val MAX_SHIFT_DP = 8f
-private const val TOUCH_SENSITIVITY = 0.6f
+/** Three depth layer shift amplitudes in dp. */
+internal const val FAR_LAYER_SHIFT_DP = 22f
+internal const val MIDDLE_LAYER_SHIFT_DP = 12f
+internal const val NEAR_LAYER_SHIFT_DP = 6f
+internal const val NEAR_LAYER_MAX_ROTATION_DEG = 6f
 
-/** Maps a tilt angle in radians to the range -1 to 1. */
-internal fun normalizeTilt(radians: Float): Float = (radians / MAX_TILT_RAD).coerceIn(-1f, 1f)
+/** Slow 4D breathing drift in Wide mode. */
+internal const val BREATHING_AMPLITUDE_DP = 2.5f
+internal const val BREATHING_PERIOD_MS = 7000
+
+private const val TOUCH_SENSITIVITY = 0.5f
+
+/** Maps a tilt angle in radians to the range -1 to 1 for the active mode. */
+internal fun normalizeTilt(radians: Float, mode: SpecialMotionMode = SpecialMotionMode.WIDE): Float {
+    val maxRad = when (mode) {
+        SpecialMotionMode.CALM -> MAX_TILT_RAD_CALM
+        SpecialMotionMode.OFF -> return 0f
+        SpecialMotionMode.WIDE -> MAX_TILT_RAD_WIDE
+    }
+    return (radians / maxRad).coerceIn(-1f, 1f)
+}
+
+/** Clamps near-layer 3D tilt rotation to at most 6 degrees on each axis. */
+internal fun clampNearRotationDeg(degrees: Float): Float =
+    degrees.coerceIn(-NEAR_LAYER_MAX_ROTATION_DEG, NEAR_LAYER_MAX_ROTATION_DEG)
 
 /** Moves the current value a small step toward the target. */
 internal fun smoothTilt(current: Float, target: Float): Float =
@@ -101,8 +199,8 @@ internal fun applyDeadzone(radians: Float): Float =
 internal fun angleDiff(a: Float, b: Float): Float = atan2(sin(a - b), cos(a - b))
 
 /**
- * Smallest zoom that still covers the screen when the image moves by maxShiftPx in any direction.
- * With 8 dp of movement on a 360 dp wide screen this is about 1.054 (about 5%), not a large zoom.
+ * Smallest zoom that still covers the screen when the far layer moves by maxShiftPx in any direction.
+ * zoom = 1 + 2 * (maxShiftPx / shorterSide) + 0.02
  */
 internal fun overscanZoom(maxShiftPx: Float, widthPx: Float, heightPx: Float): Float {
     val shortest = minOf(widthPx, heightPx).coerceAtLeast(1f)
@@ -110,11 +208,12 @@ internal fun overscanZoom(maxShiftPx: Float, widthPx: Float, heightPx: Float): F
 }
 
 /**
- * Full-screen artwork background for the artwork themes.
- * The image follows the gyroscope, or a drag when there is no gyroscope.
- * Movement is smooth, ignores tiny tremor, and never shows an edge.
- * Zoom is minimal, and there is no zoom at all when motion is off.
- * The veil colours passed in are ignored. Each theme sets its own scrim.
+ * Full-screen three-layer 4D artwork background for SPECIAL_AIKO and SPECIAL_WEB.
+ * Far layer: artwork (22 dp shift, no rotation, optional 7s breathing drift in Wide mode).
+ * Middle layer: texture & face badge (12 dp shift).
+ * Near layer: Ichiro spider / Aiko subtle floating petal sheen (6 dp shift, <= 6° 3D rotation).
+ * Sheen: soft gradient moving opposite the tilt (alpha 0.12).
+ * Drag-to-tilt only reacts to unconsumed drags where no scroll container or text field handles the gesture.
  */
 @Composable
 fun SpecialArtworkBackground(
@@ -127,45 +226,109 @@ fun SpecialArtworkBackground(
     LaunchedEffect(context) { SpecialThemeMotion.init(context) }
     val personalization = remember(context) { PersonalizationManager.getInstance(context) }
     val config by personalization.config.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    val motionAllowed = SpecialThemeMotion.tiltEnabled.value &&
-        !EchoAnimations.reduceMotionGlobal &&
-        config.animationLevel != AnimationLevel.OFF &&
-        config.performanceMode != PerformanceMode.BATTERY_SAVER
-    val sensorTilt = rememberTiltOffset(enabled = motionAllowed)
+    val reduceMotion = EchoAnimations.reduceMotionGlobal || config.animationLevel == AnimationLevel.OFF
+    val batterySaver = config.performanceMode == PerformanceMode.BATTERY_SAVER
+    val mode = SpecialThemeMotion.motionMode.value
+    val motionAllowed = SpecialThemeMotion.shouldListenToSensor(mode, reduceMotion, batterySaver)
+    val isResumed = remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            isResumed.value = when (event) {
+                Lifecycle.Event.ON_RESUME -> true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> false
+                else -> isResumed.value
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val breatheActive = isResumed.value && SpecialThemeMotion.shouldBreathe(
+        mode = mode,
+        breathingEnabled = SpecialThemeMotion.breathingEnabled.value,
+        reduceMotion = reduceMotion,
+        batterySaver = batterySaver
+    )
+
+    val sensorTilt = rememberTiltOffset(enabled = motionAllowed, mode = mode)
     val dragTilt = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val scope = rememberCoroutineScope()
 
+    val breathingPhase = if (breatheActive) {
+        val infinite = rememberInfiniteTransition(label = "SpecialBreathing")
+        val value by infinite.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = BREATHING_PERIOD_MS / 2, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "BreathingPhase"
+        )
+        value
+    } else {
+        0f
+    }
+
     val density = LocalDensity.current
-    val maxShiftPx = with(density) { MAX_SHIFT_DP.dp.toPx() }
+    val farShiftPx = with(density) { FAR_LAYER_SHIFT_DP.dp.toPx() }
+    val middleShiftPx = with(density) { MIDDLE_LAYER_SHIFT_DP.dp.toPx() }
+    val nearShiftPx = with(density) { NEAR_LAYER_SHIFT_DP.dp.toPx() }
+    val breathPx = with(density) { BREATHING_AMPLITUDE_DP.dp.toPx() }
+
+    val palette = activeSpecialPalette()
     val isAiko = ThemeManager.colors.theme == AppTheme.SPECIAL_AIKO
-    val scrimColor = if (isAiko) Color(0x2EFFFFFF) else Color(0x40000000)
+    val scrimTop = if (isAiko) Color(0x4DFFF4F7) else Color(0x730E0814)
+    val scrimBottom = if (isAiko) Color(0x66FFF0F5) else Color(0x8C080410)
+    val sheenColor = if (isAiko) Color.White.copy(alpha = 0.13f) else Color(0xFFC9A7EB).copy(alpha = 0.13f)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
-        val zoom = if (motionAllowed) overscanZoom(maxShiftPx, widthPx, heightPx) else 1f
+        val zoom = if (motionAllowed) overscanZoom(farShiftPx, widthPx, heightPx) else 1f
         val shortestPx = minOf(widthPx, heightPx).coerceAtLeast(1f)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // Only respond to unconsumed background drags so lists and text fields always win.
                 .pointerInput(motionAllowed, shortestPx) {
                     if (motionAllowed) {
-                        detectDragGestures(
-                            onDragEnd = { scope.launch { dragTilt.animateTo(Offset.Zero, SpringTokens.offset) } },
-                            onDragCancel = { scope.launch { dragTilt.animateTo(Offset.Zero, SpringTokens.offset) } },
-                            onDrag = { change, drag ->
-                                change.consume()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            var prev = down.position
+                            var moved = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    if (moved) {
+                                        scope.launch { dragTilt.animateTo(Offset.Zero, SpringTokens.offset) }
+                                    }
+                                    break
+                                }
+                                if (change.isConsumed) {
+                                    // A child list, scroll view, or text field claimed the drag. Release cleanly.
+                                    if (moved) {
+                                        scope.launch { dragTilt.animateTo(Offset.Zero, SpringTokens.offset) }
+                                    }
+                                    break
+                                }
+                                val delta = change.position - prev
+                                prev = change.position
+                                moved = true
                                 val factor = TOUCH_SENSITIVITY / (shortestPx * 0.5f)
-                                val next = dragTilt.value + Offset(drag.x * factor, drag.y * factor)
+                                val next = dragTilt.value + Offset(delta.x * factor, delta.y * factor)
                                 val clamped = Offset(next.x.coerceIn(-1f, 1f), next.y.coerceIn(-1f, 1f))
                                 scope.launch { dragTilt.snapTo(clamped) }
                             }
-                        )
+                        }
                     }
                 }
         ) {
+            // Far layer: artwork itself (up to 22 dp opposite tilt, no rotation, optional breathing drift)
             Image(
                 painter = painterResource(id = artworkResId),
                 contentDescription = null,
@@ -175,20 +338,89 @@ fun SpecialArtworkBackground(
                     .graphicsLayer {
                         scaleX = zoom
                         scaleY = zoom
-                        val sensor = sensorTilt.value
-                        val drag = dragTilt.value
-                        val x = (sensor.x + drag.x).coerceIn(-1f, 1f)
-                        val y = (sensor.y + drag.y).coerceIn(-1f, 1f)
-                        translationX = -x * maxShiftPx
-                        translationY = -y * maxShiftPx
+                        val x = (sensorTilt.value.x + dragTilt.value.x).coerceIn(-1f, 1f)
+                        val y = (sensorTilt.value.y + dragTilt.value.y).coerceIn(-1f, 1f)
+                        translationX = -x * farShiftPx
+                        translationY = -y * farShiftPx + (breathingPhase * breathPx)
                     }
             )
+
+            // Middle layer: subtle texture and soft face watermark (up to 12 dp shift)
+            if (palette != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val x = (sensorTilt.value.x + dragTilt.value.x).coerceIn(-1f, 1f)
+                            val y = (sensorTilt.value.y + dragTilt.value.y).coerceIn(-1f, 1f)
+                            translationX = -x * middleShiftPx
+                            translationY = -y * middleShiftPx
+                        }
+                ) {
+                    SpecialTextureLayer(palette = palette, alpha = if (isAiko) 0.14f else 0.18f)
+                    SpecialFaceBadge(
+                        palette = palette,
+                        diameterDp = 44,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 64.dp, end = 20.dp)
+                            .alpha(0.28f)
+                    )
+                }
+            }
+
+            // Near layer: Ichiro spider below content layer (up to 6 dp shift, <= 6° 3D rotation)
+            if (palette?.spiderRes != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val x = (sensorTilt.value.x + dragTilt.value.x).coerceIn(-1f, 1f)
+                            val y = (sensorTilt.value.y + dragTilt.value.y).coerceIn(-1f, 1f)
+                            translationX = -x * nearShiftPx
+                            translationY = -y * nearShiftPx
+                            rotationY = clampNearRotationDeg(x * NEAR_LAYER_MAX_ROTATION_DEG)
+                            rotationX = clampNearRotationDeg(-y * NEAR_LAYER_MAX_ROTATION_DEG)
+                            cameraDistance = 14f * density.density
+                        }
+                ) {
+                    SpecialSpiderSticker(
+                        palette = palette,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 18.dp, y = 76.dp)
+                            .size(56.dp)
+                            .alpha(0.32f)
+                    )
+                }
+            }
+
+            // Soft light sheen moving against tilt (alpha 0.13)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val x = (sensorTilt.value.x + dragTilt.value.x).coerceIn(-1f, 1f)
+                        val y = (sensorTilt.value.y + dragTilt.value.y).coerceIn(-1f, 1f)
+                        translationX = x * middleShiftPx * 1.5f
+                        translationY = y * middleShiftPx * 1.5f
+                    }
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color.Transparent, sheenColor, Color.Transparent),
+                            start = Offset(0f, 0f),
+                            end = Offset(widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
+                        )
+                    )
+            )
+
+            // Artwork scrim keeps artwork visible while lifting text contrast
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(scrimColor, Color.Transparent, Color.Transparent, scrimColor)
+                            listOf(scrimTop, Color.Transparent, Color.Transparent, scrimBottom)
                         )
                     )
             )
@@ -197,30 +429,36 @@ fun SpecialArtworkBackground(
 }
 
 /**
- * Reads the device rotation sensor only while the screen is resumed.
- * The first reading after each resume becomes the resting pose, so the image starts centred.
- * Returns a value from -1 to 1 on each axis.
+ * Reads the device rotation sensor only while the screen is resumed and motion is active.
+ * Uses SENSOR_DELAY_UI for battery-friendly smoothness.
  */
 @Composable
-fun rememberTiltOffset(enabled: Boolean): State<Offset> {
+fun rememberTiltOffset(
+    enabled: Boolean,
+    mode: SpecialMotionMode = SpecialMotionMode.WIDE
+): State<Offset> {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val tilt = remember { mutableStateOf(Offset.Zero) }
 
-    DisposableEffect(lifecycleOwner, enabled) {
+    DisposableEffect(lifecycleOwner, enabled, mode) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor: Sensor? = if (!enabled || sensorManager == null) {
+        val sensor: Sensor? = if (!enabled || mode == SpecialMotionMode.OFF || sensorManager == null) {
             null
         } else {
             sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
                 ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         }
-        val listener: TiltListener? = if (sensor == null) null else TiltListener(tilt, currentDisplayRotation(context))
+        val listener: TiltListener? = if (sensor == null) {
+            null
+        } else {
+            TiltListener(tilt, currentDisplayRotation(context), mode)
+        }
 
         fun start() {
             if (sensorManager != null && sensor != null && listener != null) {
                 listener.recalibrate()
-                sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+                sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
             }
         }
 
@@ -249,7 +487,6 @@ fun rememberTiltOffset(enabled: Boolean): State<Offset> {
     return tilt
 }
 
-/** Current rotation of the screen (0, 90, 180 or 270 degrees). Keeps the tilt direction correct in landscape. */
 @Suppress("DEPRECATION")
 private fun currentDisplayRotation(context: Context): Int =
     (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
@@ -257,7 +494,6 @@ private fun currentDisplayRotation(context: Context): Int =
         ?.rotation
         ?: Surface.ROTATION_0
 
-/** Maps the sensor frame to the screen frame for the current rotation. */
 private fun remapForDisplay(source: FloatArray, out: FloatArray, rotation: Int): FloatArray {
     val axes = when (rotation) {
         Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
@@ -270,7 +506,8 @@ private fun remapForDisplay(source: FloatArray, out: FloatArray, rotation: Int):
 
 private class TiltListener(
     private val target: MutableState<Offset>,
-    private val displayRotation: Int
+    private val displayRotation: Int,
+    private val mode: SpecialMotionMode
 ) : SensorEventListener {
     private val rotation = FloatArray(9)
     private val remapped = FloatArray(9)
@@ -281,7 +518,6 @@ private class TiltListener(
     private var smoothX = 0f
     private var smoothY = 0f
 
-    /** Next reading becomes the resting pose. Call it on every resume. */
     fun recalibrate() {
         calibrated = false
     }
@@ -301,8 +537,8 @@ private class TiltListener(
         }
         val dRoll = applyDeadzone(angleDiff(roll, baseRoll))
         val dPitch = applyDeadzone(angleDiff(pitch, basePitch))
-        smoothX = smoothTilt(smoothX, normalizeTilt(dRoll))
-        smoothY = smoothTilt(smoothY, normalizeTilt(dPitch))
+        smoothX = smoothTilt(smoothX, normalizeTilt(dRoll, mode))
+        smoothY = smoothTilt(smoothY, normalizeTilt(dPitch, mode))
         target.value = Offset(smoothX, smoothY)
     }
 

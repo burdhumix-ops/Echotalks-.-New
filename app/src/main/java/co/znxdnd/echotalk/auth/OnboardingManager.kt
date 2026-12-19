@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.remote.SupabaseAuthService
+import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
@@ -95,6 +96,10 @@ class OnboardingManager private constructor(private val context: Context) {
                 instance ?: OnboardingManager(context.applicationContext).also { instance = it }
             }
         }
+
+        fun resetForTesting() {
+            instance = null
+        }
     }
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -113,12 +118,28 @@ class OnboardingManager private constructor(private val context: Context) {
     private val _tourState = MutableStateFlow(TourState())
     val tourState: StateFlow<TourState> = _tourState.asStateFlow()
 
+    private val _accountState = MutableStateFlow("active")
+    val accountState: StateFlow<String> = _accountState.asStateFlow()
+
+    suspend fun refreshAccountState(): String {
+        if (!SupabaseConfig.isConfigured || "robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true)) {
+            _accountState.value = "active"
+            return "active"
+        }
+        val state = runCatching {
+            SupabaseSocialRepository.getInstance().checkMyAccountState().getOrDefault("active")
+        }.getOrDefault("active")
+        _accountState.value = state
+        return state
+    }
+
     fun resetToAuthenticationRequired() {
         evaluateJob?.cancel()
         evaluateJob = null
         isCompletingGuard.set(false)
         _currentStep.value = OnboardingStep.WELCOME
         _tourState.value = TourState()
+        _accountState.value = "active"
         _state.value = OnboardingState.AuthenticationRequired
     }
 
@@ -144,7 +165,7 @@ class OnboardingManager private constructor(private val context: Context) {
             ?: SupabaseAuthService.getInstance(context).getCurrentUserIdOrNull()
             ?: syncFirebaseUid
 
-        val isRobolectric = "robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true)
+        val isRobolectric = "robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true) && SupabaseClientProvider.httpEngineFactoryForTesting == null
         if ((!SupabaseConfig.isConfigured || isRobolectric) && syncTargetUid.isNullOrBlank()) {
             evaluateJob?.cancel()
             _state.value = OnboardingState.AuthenticationRequired
@@ -164,12 +185,14 @@ class OnboardingManager private constructor(private val context: Context) {
                 ?: syncFirebaseUid
 
             if (targetUid.isNullOrBlank()) {
+                _accountState.value = "active"
                 _state.value = OnboardingState.AuthenticationRequired
                 return@launch
             }
             if (restoredSupaUser != null) {
                 ResilienceGuardian.resetSchemaCircuitBreaker()
             }
+            refreshAccountState()
 
             // 1. Check local fast-path state
             val localProfileDone = prefs.getBoolean(KEY_PROFILE_DONE_PREFIX + targetUid, false)

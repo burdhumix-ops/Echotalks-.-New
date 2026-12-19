@@ -96,20 +96,29 @@ class SupabaseSocialRepository private constructor() {
                 instance ?: SupabaseSocialRepository().also { instance = it }
             }
 
+        internal fun isUniqueConstraintViolation(throwable: Throwable): Boolean {
+            var cur: Throwable? = throwable
+            while (cur != null) {
+                val msg = cur.message.orEmpty()
+                if (msg.contains("23505") ||
+                    msg.contains("duplicate key", ignoreCase = true) ||
+                    msg.contains("already exists", ignoreCase = true) ||
+                    msg.contains("unique constraint", ignoreCase = true)
+                ) {
+                    return true
+                }
+                cur = cur.cause
+            }
+            return false
+        }
+
         fun mapIdentitySaveError(throwable: Throwable): String =
             mapIdentitySaveErrorMessage(throwable.message)
 
         fun mapIdentitySaveErrorMessage(rawMessage: String?): String {
             val msg = rawMessage.orEmpty()
+            co.znxdnd.echotalk.data.identity.IdentityChangeRules.errorMessage(msg)?.let { return it }
             return when {
-                msg.contains("AGE_CHANGE_LIMIT_REACHED", ignoreCase = true) ->
-                    "You've used your 2 age changes. Contact support to correct it."
-                msg.contains("COUNTRY_CHANGE_LIMIT_REACHED", ignoreCase = true) ->
-                    "You've used your 2 country changes. Contact support to correct it."
-                msg.contains("Age must be between 18 and 120", ignoreCase = true) ->
-                    "You must be 18 or older to use EchoTalks."
-                msg.contains("Country code must be two letters", ignoreCase = true) ->
-                    "Pick a country from the list."
                 msg.contains("idx_profiles_username_lower", ignoreCase = true) ||
                     msg.contains("duplicate key", ignoreCase = true) ||
                     msg.contains("23505") ->
@@ -927,10 +936,23 @@ class SupabaseSocialRepository private constructor() {
         stopDirectConversationRealtime()
     }
 
-    suspend fun syncPreferences(settings: EchoSettings): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun syncPreferences(
+        settings: EchoSettings,
+        extraJsonOverride: JsonObject? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
+        val existingExtra = extraJsonOverride ?: runCatching {
+            client.postgrest.from("user_preferences")
+                .select {
+                    filter { eq("user_id", uid) }
+                    limit(1)
+                }
+                .decodeSingleOrNull<UserPreferencesDto>()
+                ?.extraJson
+        }.getOrNull() ?: JsonObject(emptyMap())
+
         val dto = UserPreferencesDto(
             userId = uid,
             themeId = settings.theme.id,
@@ -948,7 +970,8 @@ class SupabaseSocialRepository private constructor() {
             notificationVibration = settings.notificationVibration,
             readReceipts = settings.readReceipts,
             typingIndicators = settings.typingIndicators,
-            allowIncomingCalls = settings.allowIncomingCalls
+            allowIncomingCalls = settings.allowIncomingCalls,
+            extraJson = existingExtra
         )
         ResilienceGuardian.executeSupabaseCall("syncPreferences") {
             client.postgrest.from("user_preferences").upsert(dto)
@@ -1063,7 +1086,7 @@ class SupabaseSocialRepository private constructor() {
                 roomId = roomId,
                 senderId = uid,
                 senderName = senderName,
-                content = text,
+                content = text.ifBlank { " " },
                 messageType = msgType,
                 mediaUrl = mediaUrl,
                 audioDuration = duration,
@@ -1073,12 +1096,25 @@ class SupabaseSocialRepository private constructor() {
                 safetyCaseId = safetyCaseId?.takeIf { isUuid(it) },
                 safetyBlurred = safetyBlurred
             )
-            val inserted = client.postgrest.from("room_messages")
-                .upsert(dto) {
-                    onConflict = "sender_id,room_id,client_msg_id"
-                    select()
-                }
-                .decodeSingle<RoomMessageDto>()
+            val inserted = try {
+                client.postgrest.from("room_messages")
+                    .insert(dto) {
+                        select()
+                    }
+                    .decodeSingle<RoomMessageDto>()
+            } catch (insertErr: Exception) {
+                if (!isUniqueConstraintViolation(insertErr)) throw insertErr
+                client.postgrest.from("room_messages")
+                    .select {
+                        filter {
+                            eq("sender_id", uid)
+                            eq("room_id", roomId)
+                            eq("client_msg_id", clientMsgId)
+                        }
+                        limit(1)
+                    }
+                    .decodeSingleOrNull<RoomMessageDto>() ?: throw insertErr
+            }
             if (!safetyCaseId.isNullOrBlank() && !inserted.id.isNullOrBlank()) {
                 linkSafetyCaseMessage(safetyCaseId, inserted.id)
             }
@@ -1392,12 +1428,25 @@ class SupabaseSocialRepository private constructor() {
                 safetyCaseId = message.safetyCaseId?.takeIf { isUuid(it) },
                 safetyBlurred = message.safetyBlurred
             )
-            val saved = client.postgrest.from("direct_messages")
-                .upsert(dto) {
-                    onConflict = "sender_id,conversation_id,client_msg_id"
-                    select()
-                }
-                .decodeSingle<DirectMessageDto>()
+            val saved = try {
+                client.postgrest.from("direct_messages")
+                    .insert(dto) {
+                        select()
+                    }
+                    .decodeSingle<DirectMessageDto>()
+            } catch (insertErr: Exception) {
+                if (!isUniqueConstraintViolation(insertErr)) throw insertErr
+                client.postgrest.from("direct_messages")
+                    .select {
+                        filter {
+                            eq("sender_id", uid)
+                            eq("conversation_id", convId)
+                            eq("client_msg_id", clientMsgId)
+                        }
+                        limit(1)
+                    }
+                    .decodeSingleOrNull<DirectMessageDto>() ?: throw insertErr
+            }
 
             if (!message.safetyCaseId.isNullOrBlank() && !saved.id.isNullOrBlank()) {
                 linkSafetyCaseMessage(message.safetyCaseId, saved.id)
@@ -1889,6 +1938,39 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
+    suspend fun fetchMyActiveRestriction(): Result<ActiveRestrictionInfo> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
+        ResilienceGuardian.executeSupabaseCall("fetchMyActiveRestriction", maxTransientRetries = 1) {
+            client.postgrest.rpc(function = "my_active_restriction")
+                .decodeAs<ActiveRestrictionInfo>()
+        }
+    }
+
+    suspend fun submitAppeal(caseId: String, message: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
+        if (!isUuid(caseId)) {
+            return@withContext Result.failure(IllegalArgumentException("Restriction case unavailable for appeal."))
+        }
+        val cleanMessage = message.trim()
+        if (cleanMessage.length !in 10..1000) {
+            return@withContext Result.failure(IllegalArgumentException("Appeal message must be between 10 and 1000 characters."))
+        }
+        ResilienceGuardian.executeSupabaseCall("submitAppeal", maxTransientRetries = 0) {
+            client.postgrest.rpc(
+                function = "submit_appeal",
+                parameters = buildJsonObject {
+                    put("p_case_id", caseId)
+                    put("p_message", cleanMessage)
+                }
+            )
+            Unit
+        }
+    }
+
     suspend fun fetchSafetyReviewerRole(): Result<String?> = withContext(Dispatchers.IO) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success(null)
@@ -2012,6 +2094,30 @@ class SupabaseSocialRepository private constructor() {
             }
 
             Result.success(parsed)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun uploadChatVideoFile(
+        localFilePath: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
+        val file = File(localFilePath)
+        if (!file.exists() || file.length() <= 0L) {
+            return@withContext Result.failure(IllegalArgumentException("Prepared video file not found."))
+        }
+        return@withContext try {
+            val bytes = file.readBytes()
+            val objectPath = "$uid/chat_video_${System.currentTimeMillis()}.mp4"
+            val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_PROFILE_IMAGES)
+            bucket.upload(objectPath, bytes) {
+                upsert = true
+            }
+            Result.success(bucket.publicUrl(objectPath))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -2263,6 +2369,103 @@ class SupabaseSocialRepository private constructor() {
                     put("p_target_user_id", targetUserId)
                 }
             )
+            Unit
+        }
+    }
+
+    suspend fun syncDiscoveryPreferences(
+        interests: List<String>,
+        languages: List<String>,
+        conversationStyles: List<String>,
+        discoverable: Boolean,
+        shareInterestsForDiscovery: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.success(Unit)
+        val uid = currentUid()
+            ?: return@withContext Result.success(Unit)
+        val payload = buildJsonObject {
+            put("interests", JsonArray(interests.map { JsonPrimitive(it) }))
+            put("languages", JsonArray(languages.map { JsonPrimitive(it) }))
+            put("conversation_styles", JsonArray(conversationStyles.map { JsonPrimitive(it) }))
+            put("discoverable", discoverable)
+            put("share_interests_for_discovery", shareInterestsForDiscovery)
+        }
+        ResilienceGuardian.executeSupabaseCall("syncDiscoveryPreferences", maxTransientRetries = 1) {
+            client.postgrest.from("profiles")
+                .update(payload) {
+                    filter { eq("id", uid) }
+                }
+            Unit
+        }
+    }
+
+    suspend fun discoverCandidates(limit: Int = 30): Result<List<DiscoveryCandidate>> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
+        ResilienceGuardian.executeSupabaseCall("discoverCandidates", maxTransientRetries = 1) {
+            val dtos = client.postgrest.rpc(
+                function = "discover_candidates",
+                parameters = buildJsonObject {
+                    put("p_limit", limit.coerceIn(1, 100))
+                }
+            ).decodeList<DiscoveryCandidateDto>()
+
+            val snapshotMap = mutableMapOf<String, ProfilePresenceSnapshot>()
+            val candidates = dtos.map { dto ->
+                val privacyAllowed = dto.showOnlineStatus && !dto.ghostMode
+                val isRealtimeOnline = privacyAllowed && _onlineUserIds.value.contains(dto.id)
+                val lastSeenMillis = if (privacyAllowed) SupabaseMappers.parseIsoMillis(dto.lastSeenAt) else null
+                snapshotMap[dto.id] = ProfilePresenceSnapshot(
+                    userId = dto.id,
+                    isOnline = dto.isOnline || isRealtimeOnline,
+                    showOnlineStatus = dto.showOnlineStatus,
+                    ghostMode = dto.ghostMode,
+                    lastSeenAtMillis = lastSeenMillis
+                )
+                dto.copy(isOnline = dto.isOnline || isRealtimeOnline).toDomain()
+            }
+            _profilePresenceSnapshots.update { it + snapshotMap }
+            candidates
+        }
+    }
+
+    suspend fun dismissDiscoveryCandidate(targetId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
+        if (!isUuid(targetId)) {
+            return@withContext Result.failure(IllegalArgumentException("Valid member profile is required."))
+        }
+        ResilienceGuardian.executeSupabaseCall("dismissDiscoveryCandidate", maxTransientRetries = 1) {
+            client.postgrest.from("discovery_dismissals").upsert(
+                buildJsonObject {
+                    put("user_id", uid)
+                    put("target_id", targetId)
+                }
+            )
+            Unit
+        }
+    }
+
+    suspend fun undoDismissDiscoveryCandidate(targetId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
+        if (!isUuid(targetId)) {
+            return@withContext Result.failure(IllegalArgumentException("Valid member profile is required."))
+        }
+        ResilienceGuardian.executeSupabaseCall("undoDismissDiscoveryCandidate", maxTransientRetries = 1) {
+            client.postgrest.from("discovery_dismissals").delete {
+                filter {
+                    eq("user_id", uid)
+                    eq("target_id", targetId)
+                }
+            }
             Unit
         }
     }

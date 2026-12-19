@@ -237,8 +237,37 @@ fun ViewOnceViewerDialog(
                         mediaUrl.startsWith("http") ||
                         mediaUrl.startsWith("content://") ||
                         mediaUrl.startsWith("file://"))
+                val isVideoMedia = remember(mediaUrl) {
+                    co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(mediaUrl)
+                }
 
-                if (hasRealMedia) {
+                if (hasRealMedia && isVideoMedia) {
+                    var videoFailed by remember(mediaUrl) { mutableStateOf(false) }
+                    val resolvedUri = remember(mediaUrl) {
+                        if (mediaUrl!!.startsWith("/")) android.net.Uri.fromFile(File(mediaUrl))
+                        else android.net.Uri.parse(mediaUrl)
+                    }
+                    if (videoFailed) {
+                        ViewOnceErrorState(onDone = { closeImmediately() })
+                    } else {
+                        androidx.compose.ui.viewinterop.AndroidView(
+                            factory = { ctx ->
+                                android.widget.VideoView(ctx).apply {
+                                    setVideoURI(resolvedUri)
+                                    setOnPreparedListener { mp ->
+                                        mp.isLooping = true
+                                        start()
+                                    }
+                                    setOnErrorListener { _, _, _ ->
+                                        videoFailed = true
+                                        true
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else if (hasRealMedia) {
                     SubcomposeAsyncImage(
                         model = if (mediaUrl!!.startsWith("/")) File(mediaUrl) else mediaUrl,
                         contentDescription = "View-once photo from $senderName",

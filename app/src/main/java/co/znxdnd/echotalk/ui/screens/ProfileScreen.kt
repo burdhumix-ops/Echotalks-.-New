@@ -55,10 +55,24 @@ import co.znxdnd.echotalk.companion.physics.SurfaceShape
 import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
 import co.znxdnd.echotalk.companion.ui.CompanionStudioDialog
 import co.znxdnd.echotalk.companion.ui.ProfileCompanionCard
+import co.znxdnd.echotalk.data.albums.ProfileAlbum
+import co.znxdnd.echotalk.data.presence.PresenceRepository
+import co.znxdnd.echotalk.data.stories.SavedStoryRow
+import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
 import co.znxdnd.echotalk.ui.components.BlueTickBadge
 import co.znxdnd.echotalk.ui.components.EditProfileDialog
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.components.media.MediaViewer
+import co.znxdnd.echotalk.ui.components.media.MediaViewerItem
+import co.znxdnd.echotalk.ui.components.presence.PresenceChip
+import co.znxdnd.echotalk.ui.components.presence.PresencePickerSheet
+import co.znxdnd.echotalk.ui.components.profile.AlbumsSection
+import co.znxdnd.echotalk.ui.components.profile.ProfileStoriesShelf
+import co.znxdnd.echotalk.ui.components.profile.QuestionCardsSection
+import co.znxdnd.echotalk.ui.components.profile.SavedStoryViewer
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
+import co.znxdnd.echotalk.ui.screens.albums.AlbumDetailScreen
+import co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout
 import androidx.compose.ui.graphics.Brush
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseCyan
@@ -82,7 +96,8 @@ fun ProfileScreen(
     repository: EchoTalkRepository,
     onOpenVault: () -> Unit,
     onOpenSoundscapes: () -> Unit,
-    onTriggerBackdoor: () -> Unit
+    onTriggerBackdoor: () -> Unit,
+    onOpenVerification: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -95,9 +110,29 @@ fun ProfileScreen(
     var editedBio by remember(currentUser.bio) { mutableStateOf(currentUser.bio) }
     var isGhostMode by remember { mutableStateOf(!currentUser.online) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showVerificationModal by remember { mutableStateOf(false) }
     var showCompanionStudio by remember { mutableStateOf(false) }
-    var verificationPhotoDraft by remember { mutableStateOf("") }
+    var selectedSavedStory by remember { mutableStateOf<SavedStoryRow?>(null) }
+    var showPresencePicker by remember { mutableStateOf(false) }
+    var selectedAlbum by remember { mutableStateOf<ProfileAlbum?>(null) }
+    var albumRefreshKey by remember { mutableIntStateOf(0) }
+    var mediaViewerItems by remember { mutableStateOf<List<MediaViewerItem>?>(null) }
+    var showTimeCapsulesScreen by remember { mutableStateOf(false) }
+    val expSettingsRepo = remember(context) {
+        co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository.getInstance(context)
+    }
+    val expToggles by expSettingsRepo.toggles.collectAsState()
+    val timeCapsulesOn = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+        expToggles,
+        co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.TIME_CAPSULES
+    )
+    LaunchedEffect(Unit) { expSettingsRepo.load() }
+    val presenceRepo = remember { PresenceRepository.getInstance() }
+    val myPresence by presenceRepo.myPresence.collectAsState()
+    LaunchedEffect(currentUser.id) {
+        if (currentUser.id.isNotBlank()) {
+            presenceRepo.presenceFor(currentUser.id)
+        }
+    }
     val companionController = remember(context) { LivingCompanionController.getInstance(context) }
     val profileScope = rememberCoroutineScope()
 
@@ -106,6 +141,8 @@ fun ProfileScreen(
     val isRoleGatewayUnlocked by repository.isRoleGatewayUnlocked.collectAsState()
     val isUserAdminOrOwner = isRoleGatewayUnlocked && (currentUser.role == "owner" || currentUser.role == "admin")
 
+    val adaptiveLayout = LocalAdaptiveLayout.current
+    val isShort = adaptiveLayout.isShortAndNarrow
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     val expCoordinator = remember(context) {
         co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(context)
@@ -115,9 +152,9 @@ fun ProfileScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (isShort) 8.dp else 16.dp),
         contentPadding = PaddingValues(top = 6.dp, bottom = floatingBottomClearance + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 12.dp)
     ) {
         item(key = "profile_screen_header", contentType = "header") {
             Row(
@@ -199,18 +236,37 @@ fun ProfileScreen(
                 tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 3.dp
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(
+                        modifier = Modifier.padding(if (isShort) 12.dp else 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 14.dp)
+                    ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 14.dp)
                     ) {
                         // Large Avatar (renders uploaded avatar image with letter fallback)
+                        val profilePhotoUrls = remember(currentUser.photos, currentUser.avatarUrl) {
+                            currentUser.photos.filter { it.isNotBlank() }.ifEmpty {
+                                listOfNotNull(currentUser.avatarUrl.takeIf { it.isNotBlank() })
+                            }
+                        }
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(if (isShort) 48.dp else 64.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable(enabled = profilePhotoUrls.isNotEmpty()) {
+                                    mediaViewerItems = profilePhotoUrls.mapIndexed { idx, url ->
+                                        MediaViewerItem(
+                                            id = "profile_photo_${currentUser.id}_$idx",
+                                            imageUrl = url,
+                                            caption = currentUser.name,
+                                            collectionKind = "profile",
+                                            collectionRefId = currentUser.id
+                                        )
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             if (currentUser.avatarUrl.isNotBlank()) {
@@ -273,6 +329,28 @@ fun ProfileScreen(
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PresenceChip(
+                                    state = myPresence,
+                                    onClick = { showPresencePicker = true }
+                                )
+                                AssistChip(
+                                    onClick = { showPresencePicker = true },
+                                    label = { Text("Set status", fontSize = 11.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("profile_set_status_button")
+                                )
+                            }
                         }
                     }
 
@@ -408,6 +486,15 @@ fun ProfileScreen(
             }
         }
 
+        // 1A-Stories. Saved Stories Shelf
+        item(key = "profile_stories_shelf") {
+            ProfileStoriesShelf(
+                posterId = currentUser.id,
+                isCurrentUser = true,
+                onStoryClick = { selectedSavedStory = it }
+            )
+        }
+
         // 1B. Blue Tick Verification Status & Submission
         item(key = "profile_verification_card") {
             Surface(
@@ -445,7 +532,16 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BlueTickBadge(size = 20.dp)
+                            if (currentUser.isVerified) {
+                                BlueTickBadge(size = 20.dp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = "Verification",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                             Text(
                                 text = "Blue Tick Verification",
                                 fontSize = 14.sp,
@@ -464,9 +560,9 @@ fun ProfileScreen(
                         ) {
                             Text(
                                 text = when {
-                                    currentUser.isVerified -> "✓ Verified Legit"
+                                    currentUser.isVerified -> "Verified"
                                     currentUser.verificationStatus == "pending" -> "In Review"
-                                    else -> "Unverified"
+                                    else -> "Not verified yet"
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -482,9 +578,9 @@ fun ProfileScreen(
 
                     Text(
                         text = if (currentUser.isVerified) {
-                            "Your account is officially verified with the iconic Blue Tick badge! Your identity picture was verified legitimate."
+                            "Your account has the blue tick badge."
                         } else {
-                            "Submit a live picture or selfie. Once legit, our automated system will confirm your blue tick immediately. Admins hold manual review authority."
+                            "Take a quick camera picture to request the blue tick badge. Your picture is deleted after review."
                         },
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -493,21 +589,21 @@ fun ProfileScreen(
 
                     if (!currentUser.isVerified) {
                         Button(
-                            onClick = {
-                                verificationPhotoDraft = currentUser.avatarUrl
-                                showVerificationModal = true
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0095F6)),
+                            onClick = { onOpenVerification() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_get_blue_tick_button")
                         ) {
-                            Icon(Icons.Default.Verified, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Verified, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (currentUser.verificationStatus == "pending") "Update Verification Photo" else "Submit Picture for Blue Tick",
+                                text = "Get the blue tick",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                         }
                     }
@@ -693,6 +789,26 @@ fun ProfileScreen(
             }
         }
 
+        // 1E. Profile Question Cards
+        item(key = "profile_question_cards") {
+            QuestionCardsSection(
+                userId = currentUser.id,
+                isOwnProfile = true,
+                modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_question_cards")
+            )
+        }
+
+        // 1F. Photo Albums Shelf
+        item(key = "profile_albums_section") {
+            AlbumsSection(
+                userId = currentUser.id,
+                isOwnProfile = true,
+                refreshKey = albumRefreshKey,
+                onOpenAlbum = { selectedAlbum = it },
+                modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_albums_section")
+            )
+        }
+
         // 2. Modern 6-Theme Color Switcher
         item(key = "profile_theme_card") {
             Surface(
@@ -775,7 +891,12 @@ fun ProfileScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .clickable { repository.setTheme(t) },
+                                    .clickable {
+                                        profileScope.launch {
+                                            ThemeScheduleStore.getInstance(context).suppressForToday()
+                                        }
+                                        repository.setTheme(t)
+                                    },
                                 shape = RoundedCornerShape(14.dp),
                                 color = animatedBg,
                                 border = specialBorderOrNull(androidx.compose.foundation.BorderStroke(1.dp, animatedBorder))
@@ -913,6 +1034,55 @@ fun ProfileScreen(
 
 
 
+        if (timeCapsulesOn) {
+            item(key = "time_capsules_entry") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showTimeCapsulesScreen = true }
+                        .testTag("profile_time_capsules_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 56.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Time capsules",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Letters that open on a day you choose",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Open",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+    }
+
+    selectedSavedStory?.let { storyRow ->
+        SavedStoryViewer(
+            row = storyRow,
+            isCurrentUser = true,
+            onDismiss = { selectedSavedStory = null }
+        )
     }
 
     if (showEditProfileDialog) {
@@ -923,191 +1093,58 @@ fun ProfileScreen(
         )
     }
 
-    if (showVerificationModal) {
-        Dialog(onDismissRequest = { showVerificationModal = false }) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG) else null,
-                tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 6.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BlueTickBadge(size = 22.dp)
-                            Text(
-                                text = "Blue Tick Verification",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        IconButton(onClick = { showVerificationModal = false }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-
-                    Text(
-                        text = "Submit a clear identity picture or selfie. Once legit, our automated validation system will automatically confirm your Blue Tick badge. Platform administrators retain manual review authority.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 16.sp
-                    )
-
-                    // Photo preview
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (verificationPhotoDraft.isNotBlank()) {
-                            AsyncImage(
-                                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
-                                    data = verificationPhotoDraft,
-                                    width = 320.dp,
-                                    height = 180.dp
-                                ),
-                                contentDescription = "Verification Preview",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                            )
-                            // Legitimacy watermark
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(8.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color.Black.copy(alpha = 0.7f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(12.dp))
-                                    Text("Liveness Validated • High Fidelity", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.CameraAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
-                                Text("No verification picture chosen yet", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    val verifyGalleryPicker = rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.PickVisualMedia()
-                    ) { uri ->
-                        if (uri != null) {
-                            verificationPhotoDraft = uri.toString()
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                    }
-
-                    // Preset Quick Pickers + Device Gallery
-                    Text("Choose Photo From Device or Sample:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                verifyGalleryPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                        ) {
-                            Text("Gallery", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        listOf(
-                            "Studio" to "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800&auto=format&fit=crop&q=80",
-                            "Avatar" to currentUser.avatarUrl
-                        ).forEach { (label, url) ->
-                            OutlinedButton(
-                                onClick = {
-                                    verificationPhotoDraft = url
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                            ) {
-                                Text(label, fontSize = 11.sp)
-                            }
-                        }
-                    }
-
-                    val verifyUrlRequester = remember { BringIntoViewRequester() }
-                    OutlinedTextField(
-                        value = verificationPhotoDraft,
-                        onValueChange = { verificationPhotoDraft = it },
-                        label = { Text("Photo URL or Base64 Image", fontSize = 11.sp) },
-                        placeholder = { Text("https://...", fontSize = 11.sp) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewRequester(verifyUrlRequester)
-                            .onFocusChanged {
-                                if (it.isFocused) {
-                                    profileScope.launch { verifyUrlRequester.bringIntoView() }
-                                }
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true
-                    )
-
-                    // Automated confirmation button
-                    Button(
-                        onClick = {
-                            if (verificationPhotoDraft.isBlank()) {
-                                Toast.makeText(context, "Please choose or provide a photo first", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                            // Once legit, automatically confirm
-                            val success = repository.submitVerificationRequest(
-                                userId = currentUser.id,
-                                photoUrl = verificationPhotoDraft,
-                                autoConfirm = true
-                            )
-                            if (success) {
-                                Toast.makeText(context, "Picture verified legitimate! Blue Tick awarded.", Toast.LENGTH_LONG).show()
-                                showVerificationModal = false
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0095F6)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        BlueTickBadge(size = 16.dp)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Verify & Confirm Blue Tick Automatically", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-            }
-        }
-    }
-
     if (showCompanionStudio) {
         CompanionStudioDialog(
             controller = companionController,
             onDismiss = { showCompanionStudio = false }
         )
+    }
+
+    if (showPresencePicker) {
+        PresencePickerSheet(
+            initialState = myPresence,
+            onDismiss = { showPresencePicker = false }
+        )
+    }
+
+    selectedAlbum?.let { album ->
+        Dialog(
+            onDismissRequest = { selectedAlbum = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            AlbumDetailScreen(
+                album = album,
+                ownerUserId = currentUser.id,
+                isOwnAlbum = true,
+                onBack = { selectedAlbum = null },
+                onChanged = { albumRefreshKey++ }
+            )
+        }
+    }
+
+    mediaViewerItems?.let { viewerList ->
+        MediaViewer(
+            items = viewerList,
+            initialIndex = 0,
+            onDismiss = { mediaViewerItems = null }
+        )
+    }
+
+    if (showTimeCapsulesScreen) {
+        val friendsList = remember(users, currentUser.id) {
+            users.filter { it.id != currentUser.id && (it.isFriend || it.friendStatus == "accepted") }
+        }
+        Dialog(
+            onDismissRequest = { showTimeCapsulesScreen = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            co.znxdnd.echotalk.ui.screens.experience.TimeCapsuleScreen(
+                friends = friendsList,
+                onBack = { showTimeCapsulesScreen = false }
+            )
+        }
     }
 }

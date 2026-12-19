@@ -855,6 +855,9 @@ object ProImageEngine {
         context: Context,
         mediaUrl: String
     ): Result<String> = withContext(Dispatchers.IO) {
+        if (co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(mediaUrl)) {
+            return@withContext saveVideoUrlToGallery(context, mediaUrl)
+        }
         try {
             val bitmap: Bitmap = when {
                 mediaUrl.startsWith("/") -> BitmapFactory.decodeFile(mediaUrl)
@@ -871,6 +874,64 @@ object ProImageEngine {
                 saveBitmapToGallery(context, bitmap)
             } finally {
                 bitmap.recycle()
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun saveVideoUrlToGallery(
+        context: Context,
+        mediaUrl: String,
+        displayName: String = "EchoTalk_${System.currentTimeMillis()}.mp4"
+    ): Result<String> {
+        return try {
+            val openInput: () -> java.io.InputStream? = {
+                when {
+                    mediaUrl.startsWith("/") -> File(mediaUrl).takeIf { it.exists() }?.inputStream()
+                    mediaUrl.startsWith("file://") -> Uri.parse(mediaUrl).path?.let { File(it) }?.takeIf { it.exists() }?.inputStream()
+                    mediaUrl.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(mediaUrl))
+                    mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://") -> URL(mediaUrl).openStream()
+                    else -> null
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/EchoTalk")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return Result.failure(IllegalStateException("Unable to create gallery video entry"))
+                val copied = openInput()?.use { input ->
+                    resolver.openOutputStream(uri)?.use { out ->
+                        input.copyTo(out)
+                        out.flush()
+                        true
+                    } ?: false
+                } ?: false
+                if (!copied) {
+                    resolver.delete(uri, null, null)
+                    return Result.failure(IllegalArgumentException("Video source unavailable"))
+                }
+                values.clear()
+                values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                Result.success("Movies/EchoTalk/$displayName")
+            } else {
+                val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
+                val outFile = File(dir, displayName)
+                val copied = openInput()?.use { input ->
+                    FileOutputStream(outFile).use { fos ->
+                        input.copyTo(fos)
+                        fos.flush()
+                        true
+                    }
+                } ?: false
+                if (!copied) return Result.failure(IllegalArgumentException("Video source unavailable"))
+                Result.success(outFile.absolutePath)
             }
         } catch (e: Exception) {
             Result.failure(e)

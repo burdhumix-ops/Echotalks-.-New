@@ -40,6 +40,8 @@ import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
 import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
 import co.znxdnd.echotalk.companion.physics.SurfaceShape
 import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
+import co.znxdnd.echotalk.data.chat.BubbleStyle
+import co.znxdnd.echotalk.data.chat.ChatDensity
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
@@ -149,6 +151,8 @@ fun TelegramChatBubble(
     onLaunchGame: (String, String) -> Unit,
     onReactionClick: (String) -> Unit = {},
     messageTextSizeSp: Float = 14f,
+    bubbleStyle: BubbleStyle = BubbleStyle.ROUNDED,
+    chatDensity: ChatDensity = ChatDensity.COMFORTABLE,
     onRetryFailed: () -> Unit = {},
     isFirstInGroup: Boolean = true,
     isLastInGroup: Boolean = true,
@@ -161,20 +165,26 @@ fun TelegramChatBubble(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val effectiveTextSizeSp = messageTextSizeSp.coerceAtLeast(12f)
 
-    // Grouped bubble geometry: 18dp soft outer corners, 10dp stacked edge, 5dp tail corner on last-in-group
+    val (outerCorner, stackedCorner, tailCorner) = when (bubbleStyle) {
+        BubbleStyle.ROUNDED -> Triple(18.dp, 10.dp, 5.dp)
+        BubbleStyle.SOFT -> Triple(14.dp, 8.dp, 4.dp)
+        BubbleStyle.SHARP -> Triple(6.dp, 4.dp, 2.dp)
+    }
+
     val bubbleShape = RoundedCornerShape(
-        topStart = if (!isMe && !isFirstInGroup) 10.dp else 18.dp,
-        topEnd = if (isMe && !isFirstInGroup) 10.dp else 18.dp,
+        topStart = if (!isMe && !isFirstInGroup) stackedCorner else outerCorner,
+        topEnd = if (isMe && !isFirstInGroup) stackedCorner else outerCorner,
         bottomStart = when {
-            isMe -> 18.dp
-            isLastInGroup -> 5.dp
-            else -> 10.dp
+            isMe -> outerCorner
+            isLastInGroup -> tailCorner
+            else -> stackedCorner
         },
         bottomEnd = when {
-            !isMe -> 18.dp
-            isLastInGroup -> 5.dp
-            else -> 10.dp
+            !isMe -> outerCorner
+            isLastInGroup -> tailCorner
+            else -> stackedCorner
         }
     )
 
@@ -531,8 +541,10 @@ fun TelegramChatBubble(
                             isSafeForAutonomousPlay = true
                         )
                 ) {
+                    val contentPadH = if (chatDensity == ChatDensity.COMPACT) 10.dp else 11.dp
+                    val contentPadV = if (chatDensity == ChatDensity.COMPACT) 4.dp else 7.dp
                     Column(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = contentPadH, vertical = contentPadV)
                     ) {
 
                         // FORWARDED HEADER
@@ -903,8 +915,8 @@ fun TelegramChatBubble(
                                 Text(
                                     text = "[Media removed by Safety Review]",
                                     color = metaColor,
-                                    fontSize = messageTextSizeSp.sp,
-                                    lineHeight = (messageTextSizeSp + 5f).sp,
+                                    fontSize = effectiveTextSizeSp.sp,
+                                    lineHeight = (effectiveTextSizeSp + 5f).sp,
                                     modifier = Modifier
                                         .padding(bottom = 2.dp)
                                         .testTag("bubble_safety_removed_text")
@@ -916,21 +928,33 @@ fun TelegramChatBubble(
                                 if (hasRealPhoto) {
                                     var recipientRevealedPhoto by remember(message.id) { mutableStateOf(false) }
                                     val shouldBlurPhoto = message.safetyBlurred && !isMe && !recipientRevealedPhoto
+                                    val adaptiveLayout = co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout.current
+                                    val bubbleMediaHeight = if (adaptiveLayout.isShortAndNarrow) 118.dp else 170.dp
+                                    val bubbleMediaMaxWidth = if (adaptiveLayout.isShortAndNarrow) 180.dp else 240.dp
                                     Box(
                                         modifier = Modifier
-                                            .widthIn(max = 240.dp)
-                                            .height(170.dp)
+                                            .widthIn(max = bubbleMediaMaxWidth)
+                                            .height(bubbleMediaHeight)
                                             .clip(RoundedCornerShape(12.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (!shouldBlurPhoto) {
-                                            val chatPhotoModel = if (photoUrl!!.startsWith("/")) java.io.File(photoUrl) else photoUrl
-                                            SubcomposeAsyncImage(
-                                                model = rememberBoundedImageRequest(
-                                                    data = chatPhotoModel,
-                                                    width = 240.dp,
-                                                    height = 170.dp
-                                                ),
+                                            val isVideoAttachment = remember(photoUrl) {
+                                                co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(photoUrl)
+                                            }
+                                            if (isVideoAttachment) {
+                                                co.znxdnd.echotalk.ui.components.media.ChatVideoThumbnailCard(
+                                                    mediaUrl = photoUrl!!,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                val chatPhotoModel = if (photoUrl!!.startsWith("/")) java.io.File(photoUrl) else photoUrl
+                                                SubcomposeAsyncImage(
+                                                    model = rememberBoundedImageRequest(
+                                                        data = chatPhotoModel,
+                                                        width = bubbleMediaMaxWidth,
+                                                        height = bubbleMediaHeight
+                                                    ),
                                                 contentDescription = message.text,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize(),
@@ -963,6 +987,7 @@ fun TelegramChatBubble(
                                                 }
                                             }
                                             )
+                                            }
                                         } else {
                                             Box(
                                                 modifier = Modifier
@@ -992,8 +1017,8 @@ fun TelegramChatBubble(
                                 Text(
                                     text = renderedBodyText,
                                     color = textColor,
-                                    fontSize = messageTextSizeSp.sp,
-                                    lineHeight = (messageTextSizeSp + 5f).sp,
+                                    fontSize = effectiveTextSizeSp.sp,
+                                    lineHeight = (effectiveTextSizeSp + 5f).sp,
                                     modifier = Modifier.padding(bottom = 2.dp)
                                 )
                             }

@@ -361,8 +361,8 @@ fun MinimalAdaptiveChatPill(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(pillInnerBgModifier)
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = if (isComposerExpanded && text.contains('\n')) Alignment.Bottom else Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -370,7 +370,7 @@ fun MinimalAdaptiveChatPill(
                     if (expandableTools.isNotEmpty() || onLeadingActionClick != null) {
                         val hasCustomActionOnly = expandableTools.isEmpty() && onLeadingActionClick != null
                         val toggleModifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .then(if (toolsToggleTestTag != null) Modifier.testTag(toolsToggleTestTag) else Modifier)
                             .clickable(
@@ -464,7 +464,7 @@ fun MinimalAdaptiveChatPill(
                             maxLines = if (isComposerExpanded) 5 else 2,
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.Sentences,
-                                imeAction = ImeAction.Default
+                                imeAction = if (isComposerExpanded) ImeAction.Default else ImeAction.Send
                             ),
                             keyboardActions = KeyboardActions(
                                 onSend = {
@@ -479,7 +479,7 @@ fun MinimalAdaptiveChatPill(
                     if (inlinePillAction != null) {
                         val inlineTint = inlinePillAction.tint ?: if (inlinePillAction.selected) accentColor else inkSecondary.copy(alpha = 0.65f)
                         val inlineMod = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .then(if (inlinePillAction.testTag != null) Modifier.testTag(inlinePillAction.testTag) else Modifier)
                             .clickable(enabled = inlinePillAction.enabled, role = Role.Button) {
@@ -509,7 +509,7 @@ fun MinimalAdaptiveChatPill(
                     // 5. Trailing Morph: Send Pill vs Idle Actions
                     if (alwaysShowSendButton) {
                         val sendModifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .then(if (sendTestTag != null) Modifier.testTag(sendTestTag) else Modifier)
                             .clickable(enabled = canSend && enabled, role = Role.Button) {
@@ -558,7 +558,7 @@ fun MinimalAdaptiveChatPill(
                         ) { showSend ->
                             if (showSend) {
                                 val sendModifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .then(if (sendTestTag != null) Modifier.testTag(sendTestTag) else Modifier)
                                     .clickable(enabled = enabled, role = Role.Button) {
@@ -627,7 +627,7 @@ private fun PillIconActionSlot(
     val view = LocalView.current
     val resolvedTint = action.tint ?: if (action.selected) MaterialTheme.colorScheme.primary else defaultTint
     val mod = Modifier
-        .size(40.dp)
+        .size(48.dp)
         .clip(CircleShape)
         .then(if (action.testTag != null) Modifier.testTag(action.testTag) else Modifier)
         .clickable(enabled = action.enabled, role = Role.Button) {

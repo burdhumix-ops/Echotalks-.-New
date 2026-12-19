@@ -110,16 +110,76 @@ fun ThemeGroupHeader(
                     )
                 }
                 if (showTiltToggle) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "Tilt motion",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Switch(
-                            checked = SpecialThemeMotion.tiltEnabled.value,
+                            checked = SpecialThemeMotion.motionMode.value != co.znxdnd.echotalk.ui.theme.SpecialMotionMode.OFF,
                             onCheckedChange = { SpecialThemeMotion.setTilt(context, it) }
                         )
+                    }
+                }
+            }
+            if (showTiltToggle || activeTheme == AppTheme.SPECIAL_AIKO || activeTheme == AppTheme.SPECIAL_WEB) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val activeMode = SpecialThemeMotion.motionMode.value
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        co.znxdnd.echotalk.ui.theme.SpecialMotionMode.entries.forEach { mode ->
+                            val selected = activeMode == mode
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { SpecialThemeMotion.setMode(context, mode) }
+                            ) {
+                                Text(
+                                    text = mode.displayName,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = activeMode.description,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (activeMode == co.znxdnd.echotalk.ui.theme.SpecialMotionMode.WIDE) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Breathing drift",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Slow 7-second gentle artwork drift in Wide mode.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = SpecialThemeMotion.breathingEnabled.value,
+                                onCheckedChange = { SpecialThemeMotion.setBreathing(context, it) }
+                            )
+                        }
                     }
                 }
             }

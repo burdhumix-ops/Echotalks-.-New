@@ -34,8 +34,8 @@ class ExperienceIntelligenceTest {
 
     private val currentUser = User(
         id = "u-me",
-        name = "Zavier",
-        handle = "@zavier",
+        name = "Alex Rivera",
+        handle = "@alex_r",
         country = "Canada",
         countryCode = "CA",
         gender = "Male",

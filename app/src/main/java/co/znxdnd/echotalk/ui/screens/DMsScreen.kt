@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
@@ -97,7 +98,27 @@ import co.znxdnd.echotalk.data.repository.StoriesRepository
 import co.znxdnd.echotalk.data.stickers.TelegramGifItem
 import co.znxdnd.echotalk.data.stickers.TelegramStickerItem
 import co.znxdnd.echotalk.data.stickers.TelegramStickerManager
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import co.znxdnd.echotalk.data.chat.ChatAppearanceConfig
+import co.znxdnd.echotalk.data.chat.ChatAppearanceStore
+import co.znxdnd.echotalk.data.drafts.DraftContent
+import co.znxdnd.echotalk.data.drafts.DraftRules
+import co.znxdnd.echotalk.data.drafts.DraftsRepository
+import co.znxdnd.echotalk.data.media.MediaBatchSender
+import co.znxdnd.echotalk.data.media.MediaImportConfig
+import co.znxdnd.echotalk.data.media.MediaStagingPresentation
+import co.znxdnd.echotalk.data.media.rememberMediaImportCoordinator
+import co.znxdnd.echotalk.data.presence.PresenceRepository
+import co.znxdnd.echotalk.data.presence.PresenceState
+import co.znxdnd.echotalk.data.quickreplies.QuickRepliesStore
+import co.znxdnd.echotalk.data.scheduling.ScheduledMessageStore
 import co.znxdnd.echotalk.ui.components.*
+import co.znxdnd.echotalk.ui.components.media.InlineMediaStagingStrip
+import co.znxdnd.echotalk.ui.components.media.MediaStagingOverlayHost
+import co.znxdnd.echotalk.ui.components.media.MediaViewer
+import co.znxdnd.echotalk.ui.components.media.MediaViewerItem
+import co.znxdnd.echotalk.ui.components.presence.PresenceChip
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
 import co.znxdnd.echotalk.ui.screens.vault.VaultReasonCodes
 import co.znxdnd.echotalk.utils.ConversationSearchEngine
@@ -105,6 +126,12 @@ import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.MessageTimelineUtils
 import co.znxdnd.echotalk.utils.SmartReplyRanker
 import androidx.compose.ui.text.style.TextOverflow
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -124,7 +151,8 @@ fun DMsScreen(
     repository: EchoTalkRepository,
     onLaunchGameChallenge: (String, String) -> Unit,
     onViewProfile: (User) -> Unit,
-    aiService: GeminiChatService? = null
+    aiService: GeminiChatService? = null,
+    onOpenSafetyCenter: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -142,6 +170,13 @@ fun DMsScreen(
     val semanticColors = remember(activeTheme) { ThemeManager.getSemanticColors(activeTheme) }
     val personalizationManager = remember(context) { PersonalizationManager.getInstance(context) }
     val personalizationConfig by personalizationManager.config.collectAsState()
+    val chatAppearanceStore = remember(context) { ChatAppearanceStore.getInstance(context) }
+    val chatAppearance by chatAppearanceStore.configFlow.collectAsStateWithLifecycle(initialValue = ChatAppearanceConfig())
+    val quickRepliesStore = remember(context) { QuickRepliesStore.getInstance(context) }
+    val quickReplies by quickRepliesStore.repliesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val scheduledMessageStore = remember(context) { ScheduledMessageStore.getInstance(context) }
+    val presenceRepo = remember { PresenceRepository.getInstance() }
+    val draftsRepo = remember { DraftsRepository.getInstance() }
 
     // Telegram folder tabs state
     var selectedFolderTab by remember {
@@ -177,6 +212,23 @@ fun DMsScreen(
     var showStickerDrawer by remember { mutableStateOf(false) }
     var showMusicPickerDialog by remember { mutableStateOf(false) }
 
+    val dmMediaConfig = remember {
+        MediaImportConfig(maxItems = 10, allowVideo = true, allowViewOnce = true, allowInlineStripMinimize = true)
+    }
+    val dmMediaCoordinator = rememberMediaImportCoordinator(config = dmMediaConfig)
+    val dmMediaState by dmMediaCoordinator.state.collectAsStateWithLifecycle()
+    val dmGalleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            EchoHapticManager.getInstance(context).performPixelClick(view)
+            dmMediaCoordinator.enqueueUris(uris, MediaStagingPresentation.SHEET)
+        }
+    }
+    LaunchedEffect(activePartnerId) {
+        dmMediaCoordinator.clearAll()
+    }
+
     val callController = remember { CallController.getInstance() }
 
     // One-Tap Page Translation via Gemini AI
@@ -185,6 +237,7 @@ fun DMsScreen(
 
     // Standalone Cloud Firestore Chat View toggle
     var showFirestoreChatScreen by remember { mutableStateOf(false) }
+    var showLettersInbox by rememberSaveable { mutableStateOf(false) }
 
     // Custom Chat Bubble Accent synced with PersonalizationManager (defaults to active theme primary)
     val activeBubbleColor = if (personalizationConfig.hasCustomDmBubbleColor) {
@@ -489,6 +542,12 @@ fun DMsScreen(
 
         BackHandler(enabled = !showFirestoreChatScreen) {
             when {
+                dmMediaState.presentation == MediaStagingPresentation.FULLSCREEN_STUDIO -> {
+                    dmMediaCoordinator.setPresentation(MediaStagingPresentation.SHEET)
+                }
+                dmMediaState.presentation == MediaStagingPresentation.SHEET -> {
+                    dmMediaCoordinator.setPresentation(MediaStagingPresentation.INLINE_STRIP)
+                }
                 selectedMessageForMenu != null -> selectedMessageForMenu = null
                 showStickerDrawer -> showStickerDrawer = false
                 showMusicPickerDialog -> showMusicPickerDialog = false
@@ -636,19 +695,22 @@ fun DMsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 58.dp)
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .heightIn(min = if (adaptiveLayout.isShortAndNarrow) 44.dp else 58.dp)
+                        .padding(
+                            horizontal = if (adaptiveLayout.isShortAndNarrow) 4.dp else 6.dp,
+                            vertical = if (adaptiveLayout.isShortAndNarrow) 2.dp else 6.dp
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (adaptiveLayout.isShortAndNarrow) 4.dp else 6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         IconButton(
                             onClick = { repository.setActivePartner(null) },
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(if (adaptiveLayout.isShortAndNarrow) 34.dp else 42.dp)
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -660,7 +722,7 @@ fun DMsScreen(
                         // Telegram Partner Avatar
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(if (adaptiveLayout.isShortAndNarrow) 32.dp else 40.dp)
                                 .clip(CircleShape)
                                 .clickable { onViewProfile(activePartner) }
                         ) {
@@ -668,7 +730,7 @@ fun DMsScreen(
                                 AsyncImage(
                                     model = rememberBoundedImageRequest(
                                         data = activePartner.avatarUrl,
-                                        width = 40.dp
+                                        width = if (adaptiveLayout.isShortAndNarrow) 32.dp else 40.dp
                                     ),
                                     contentDescription = activePartner.name,
                                     contentScale = ContentScale.Crop,
@@ -684,7 +746,7 @@ fun DMsScreen(
                                 ) {
                                     Text(
                                         text = activePartner.name.take(1),
-                                        fontSize = 17.sp,
+                                        fontSize = if (adaptiveLayout.isShortAndNarrow) 14.sp else 17.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
@@ -721,7 +783,7 @@ fun DMsScreen(
                             ) {
                                 Text(
                                     text = activePartner.name,
-                                    fontSize = 15.sp,
+                                    fontSize = if (adaptiveLayout.isShortAndNarrow) 13.5.sp else 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -749,6 +811,14 @@ fun DMsScreen(
                                 lastSeenAtMillis = activePartner.lastSeenAtMillis,
                                 modifier = Modifier.testTag("chat_header_status_${activePartner.id}")
                             )
+                            var partnerPresence by remember(activePartner.id) { mutableStateOf<PresenceState?>(null) }
+                            LaunchedEffect(activePartner.id) {
+                                partnerPresence = presenceRepo.presenceFor(activePartner.id).getOrNull()
+                            }
+                            PresenceChip(
+                                state = partnerPresence,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
                         }
                     }
 
@@ -767,7 +837,7 @@ fun DMsScreen(
                             },
                             enabled = !isPartnerBlocked,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(if (adaptiveLayout.isShortAndNarrow) 34.dp else 42.dp)
                                 .graphicsLayer { alpha = if (!isPartnerBlocked) 1.0f else 0.4f }
                                 .testTag("dm_audio_call_button")
                         ) {
@@ -775,7 +845,7 @@ fun DMsScreen(
                                 Icons.Default.Phone,
                                 contentDescription = "Audio Call",
                                 tint = if (!isPartnerBlocked) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(if (adaptiveLayout.isShortAndNarrow) 17.dp else 20.dp)
                             )
                         }
 
@@ -788,7 +858,7 @@ fun DMsScreen(
                             },
                             enabled = !isPartnerBlocked,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(if (adaptiveLayout.isShortAndNarrow) 34.dp else 42.dp)
                                 .graphicsLayer { alpha = if (!isPartnerBlocked) 1.0f else 0.4f }
                                 .testTag("dm_video_call_button")
                         ) {
@@ -796,7 +866,7 @@ fun DMsScreen(
                                 Icons.Default.Videocam,
                                 contentDescription = "Video Call",
                                 tint = if (!isPartnerBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(if (adaptiveLayout.isShortAndNarrow) 17.dp else 20.dp)
                             )
                         }
 
@@ -805,14 +875,14 @@ fun DMsScreen(
                             IconButton(
                                 onClick = { showHeaderOverflowMenu = true },
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(if (adaptiveLayout.isShortAndNarrow) 34.dp else 42.dp)
                                     .testTag("dm_header_overflow_button")
                             ) {
                                 Icon(
                                     Icons.Default.MoreVert,
                                     contentDescription = "More chat options",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(if (adaptiveLayout.isShortAndNarrow) 17.dp else 20.dp)
                                 )
                             }
 
@@ -1216,6 +1286,146 @@ fun DMsScreen(
             val dmSyncConvId = remember(activePartner.id, resolvedConversationId) {
                 resolvedConversationId.ifBlank { repository.resolveMusicSyncConversationId(activePartner.id) }
             }
+            val dmDraftKey = remember(resolvedConversationId) { DraftRules.dmKey(resolvedConversationId) }
+            var pendingRestoreDraft by remember(activePartner.id) { mutableStateOf<DraftContent?>(null) }
+            var restoreDraftDismissed by remember(activePartner.id) { mutableStateOf(false) }
+            var showScheduleSheet by remember(activePartner.id) { mutableStateOf(false) }
+            val scheduledEntries by scheduledMessageStore
+                .entriesForConversationFlow(activePartner.id)
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+
+            LaunchedEffect(dmDraftKey) {
+                if (ownerPreviewSession == null && !repository.isPreSignInPreviewSession.value) {
+                    val fetched = draftsRepo.get(dmDraftKey).getOrNull()
+                    if (fetched != null && fetched.body.isNotBlank() && fetched.body.trim() != messageText.trim()) {
+                        pendingRestoreDraft = fetched
+                        restoreDraftDismissed = false
+                    }
+                }
+            }
+
+            LaunchedEffect(messageText, dmDraftKey) {
+                if (ownerPreviewSession == null && !repository.isPreSignInPreviewSession.value) {
+                    delay(DraftRules.AUTOSAVE_DELAY_MS)
+                    val trimmed = messageText.trim()
+                    if (trimmed.isNotEmpty()) {
+                        draftsRepo.save(dmDraftKey, null, trimmed)
+                    } else {
+                        draftsRepo.delete(dmDraftKey)
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = pendingRestoreDraft != null && !restoreDraftDismissed) {
+                pendingRestoreDraft?.let { draft ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = draft.body,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    messageText = draft.body
+                                    personalizationManager.saveDmDraft(activePartner.id, draft.body)
+                                    pendingRestoreDraft = null
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("Restore draft")
+                            }
+                            IconButton(
+                                onClick = {
+                                    restoreDraftDismissed = true
+                                    pendingRestoreDraft = null
+                                    coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Dismiss draft",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (scheduledEntries.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Scheduled messages",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        scheduledEntries.forEach { entry ->
+                            val timeLabel = remember(entry.sendAtMillis) {
+                                Instant.ofEpochMilli(entry.sendAtMillis)
+                                    .atZone(ZoneId.systemDefault())
+                                    .format(DateTimeFormatter.ofPattern("MMM d, h:mm a"))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.text,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (entry.failed) "Couldn't send · $timeLabel" else "Scheduled · $timeLabel",
+                                        fontSize = 10.5.sp,
+                                        color = if (entry.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        coroutineScope.launch { scheduledMessageStore.remove(entry.id) }
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             ListenTogetherBanner(
                 conversationId = dmSyncConvId,
                 partnerId = activePartner.id,
@@ -1595,7 +1805,9 @@ fun DMsScreen(
                                         repository.addReactionToDM(activePartner.id, msg.id, emoji)
                                         confirmationController.show("Reaction added.")
                                     },
-                                    messageTextSizeSp = personalizationConfig.messageTextSizeSp,
+                                    messageTextSizeSp = chatAppearance.resolvedTextSize.sp.coerceAtLeast(12f),
+                                    bubbleStyle = chatAppearance.resolvedBubbleStyle,
+                                    chatDensity = chatAppearance.resolvedDensity,
                                     onRetryFailed = {
                                         val (ok, err) = repository.retryFailedDM(activePartner.id, msg.id)
                                         if (ok) {
@@ -1603,7 +1815,7 @@ fun DMsScreen(
                                             SoundEffectManager.getInstance(context).playSendMessage()
                                         } else {
                                             sendErrorMessage = err
-                                            confirmationController.show("Something went wrong. Try again.")
+                                            confirmationController.show(err ?: "Something went wrong. Try again.")
                                         }
                                     },
                                     isFirstInGroup = item.isFirstInGroup,
@@ -1619,12 +1831,12 @@ fun DMsScreen(
                 }
 
                 JumpToLatestButton(
-                    visible = !isNearBottom && partnerThread.isNotEmpty(),
+                    visible = !isNearBottom && displayedMessages.isNotEmpty(),
                     unreadCount = unreadWhileScrolledUp,
                     onClick = {
                         coroutineScope.launch {
-                            if (partnerThread.isNotEmpty()) {
-                                val targetIdx = (partnerThread.lastIndex + if (hasMoreOlderDms) 1 else 0).coerceAtLeast(0)
+                            if (displayedMessages.isNotEmpty()) {
+                                val targetIdx = (displayedMessages.lastIndex + if (hasMoreOlderDms) 1 else 0).coerceAtLeast(0)
                                 if (EchoAnimations.isMotionReduced()) {
                                     listState.scrollToItem(targetIdx)
                                 } else {
@@ -1714,7 +1926,7 @@ fun DMsScreen(
                                         SoundEffectManager.getInstance(context).playSendMessage()
                                     } else {
                                         sendErrorMessage = err
-                                        confirmationController.show("Something went wrong. Try again.")
+                                        confirmationController.show(err ?: "Something went wrong. Try again.")
                                     }
                                 }
                             },
@@ -1722,6 +1934,34 @@ fun DMsScreen(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     ) {
                         Text(text = chip, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                }
+            }
+
+            if (quickReplies.isNotEmpty() && !isInputBlocked) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(quickReplies, key = { it.id }) { reply ->
+                        AssistChip(
+                            onClick = {
+                                val nextText = if (messageText.isBlank()) reply.text else "$messageText ${reply.text}"
+                                messageText = nextText
+                                personalizationManager.saveDmDraft(activePartner.id, nextText)
+                            },
+                            label = {
+                                Text(
+                                    text = reply.text,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
                     }
                 }
             }
@@ -1828,6 +2068,41 @@ fun DMsScreen(
                 }
             }
 
+            val sendDmStagedMediaBatch: () -> Unit = {
+                if (dmMediaState.hasAnyItems && !dmMediaState.isSendingBatch) {
+                    val replyTarget = replyingToMessage
+                    val draftFallback = messageText
+                    coroutineScope.launch {
+                        val res = MediaBatchSender.sendStagedBatch(
+                            context = context,
+                            coordinator = dmMediaCoordinator,
+                            repository = repository,
+                            sourceKind = "dm",
+                            partnerId = activePartner.id,
+                            fallbackCaptionText = draftFallback,
+                            replyTo = replyTarget
+                        )
+                        if (res.sentCount > 0) {
+                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                            SoundEffectManager.getInstance(context).playSendMessage()
+                            if (res.failedCount == 0) {
+                                messageText = ""
+                                personalizationManager.saveDmDraft(activePartner.id, "")
+                                pendingRestoreDraft = null
+                                draftsRepo.delete(dmDraftKey)
+                                isSendViewOnce = false
+                                replyingToMessage = null
+                                sendErrorMessage = null
+                            }
+                        }
+                        if (!res.firstError.isNullOrBlank()) {
+                            sendErrorMessage = res.firstError
+                            EchoHapticManager.getInstance(context).performAlertReceived(view)
+                        }
+                    }
+                }
+            }
+
             // Telegram Chat Input Bar
             TelegramInputBar(
                 messageText = messageText,
@@ -1836,8 +2111,36 @@ fun DMsScreen(
                     personalizationManager.saveDmDraft(activePartner.id, newText)
                     repository.setUserTyping(activePartner.id, newText.isNotBlank())
                 },
+                onOpenGallery = {
+                    dmGalleryPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
+                hasStagedMedia = dmMediaState.hasAnyItems,
+                extraOverlayContent = if (dmMediaState.hasAnyItems) {
+                    {
+                        InlineMediaStagingStrip(
+                            state = dmMediaState,
+                            config = dmMediaConfig,
+                            onOpenStagingSheet = { dmMediaCoordinator.setPresentation(MediaStagingPresentation.SHEET) },
+                            onOpenFullScreenStudio = { idx ->
+                                dmMediaCoordinator.selectIndex(idx)
+                                dmMediaCoordinator.setPresentation(MediaStagingPresentation.FULLSCREEN_STUDIO)
+                            },
+                            onAddMore = {
+                                dmGalleryPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                )
+                            },
+                            onRemoveItem = dmMediaCoordinator::removeItem,
+                            onClearAll = dmMediaCoordinator::clearAll
+                        )
+                    }
+                } else null,
                 onSendMessage = {
-                    if (messageText.isNotBlank()) {
+                    if (dmMediaState.hasAnyItems) {
+                        sendDmStagedMediaBatch()
+                    } else if (messageText.isNotBlank()) {
                         repository.setUserTyping(activePartner.id, false)
                         val editingTarget = editingMessage
                         if (editingTarget != null) {
@@ -1846,6 +2149,8 @@ fun DMsScreen(
                             EchoHapticManager.getInstance(context).performPixelConfirm(view)
                             messageText = ""
                             personalizationManager.saveDmDraft(activePartner.id, "")
+                            pendingRestoreDraft = null
+                            coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
                             editingMessage = null
                             confirmationController.show("Changes saved.")
                         } else {
@@ -1877,22 +2182,41 @@ fun DMsScreen(
                                     SoundEffectManager.getInstance(context).playSendMessage()
                                     messageText = ""
                                     personalizationManager.saveDmDraft(activePartner.id, "")
+                                    pendingRestoreDraft = null
+                                    coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
                                     isSendViewOnce = false
                                     replyingToMessage = null
                                     sendErrorMessage = null
                                 } else {
                                     EchoHapticManager.getInstance(context).performAlertReceived(view)
-                                    val failed = repository.recordFailedDM(activePartner.id, trimmedBody)
+                                    val failed = repository.recordFailedDM(
+                                        recipientId = activePartner.id,
+                                        text = trimmedBody,
+                                        isViewOnce = isSendViewOnce,
+                                        replyToId = replyingToMessage?.id,
+                                        replyToSender = replyingToMessage?.sender,
+                                        replyToText = replyingToMessage?.text
+                                    )
                                     messageText = ""
                                     personalizationManager.saveDmDraft(activePartner.id, "")
+                                    pendingRestoreDraft = null
+                                    coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
                                     isSendViewOnce = false
                                     replyingToMessage = null
                                     sendErrorMessage = err
                                     confirmationController.show(
-                                        message = "Something went wrong. Try again.",
+                                        message = err ?: "Something went wrong. Try again.",
                                         actionLabel = "Retry",
                                         onAction = {
-                                            repository.retryFailedDM(activePartner.id, failed.id)
+                                            val retryRes = repository.retryFailedDM(activePartner.id, failed.id)
+                                            if (!retryRes.first) {
+                                                sendErrorMessage = retryRes.second ?: "Retry failed."
+                                                EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                            } else {
+                                                sendErrorMessage = null
+                                                EchoHapticManager.getInstance(context).performMessageSent(view)
+                                                SoundEffectManager.getInstance(context).playSendMessage()
+                                            }
                                         }
                                     )
                                 }
@@ -1911,7 +2235,7 @@ fun DMsScreen(
                             SoundEffectManager.getInstance(context).playSendMessage()
                         } else {
                             sendErrorMessage = err
-                            confirmationController.show("Something went wrong. Try again.")
+                            confirmationController.show(err ?: "Something went wrong. Try again.")
                         }
                     }
                 },
@@ -1919,7 +2243,12 @@ fun DMsScreen(
                     showStickerDrawer = true
                 },
                 isSendViewOnce = isSendViewOnce,
-                onToggleViewOnce = { isSendViewOnce = !isSendViewOnce },
+                onToggleViewOnce = {
+                    isSendViewOnce = !isSendViewOnce
+                    if (dmMediaState.hasAnyItems) {
+                        dmMediaCoordinator.setAllViewOnce(isSendViewOnce)
+                    }
+                },
                 onOpenPhotoEditor = { showPhotoEditorDialog = true },
                 onOpenDoodle = { showDoodleDialog = true },
                 onToggleVoiceRecording = {
@@ -1976,6 +2305,7 @@ fun DMsScreen(
                     showMusicPickerDialog = true
                     SoundEffectManager.getInstance(context).playOpenDrawer()
                 },
+                onOpenSchedule = { showScheduleSheet = true },
                 isInputBlocked = isInputBlocked,
                 placeholder = if (editingMessage != null) "Edit message..." else "Message ${activePartner.name}...",
                 replyingToText = replyingToMessage?.let { "${it.sender}: ${it.text.take(40)}" },
@@ -1985,6 +2315,8 @@ fun DMsScreen(
                     editingMessage = null
                     messageText = ""
                     personalizationManager.saveDmDraft(activePartner.id, "")
+                    pendingRestoreDraft = null
+                    coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
                 }
             )
 
@@ -2166,19 +2498,67 @@ fun DMsScreen(
                 )
             }
 
+            MediaStagingOverlayHost(
+                coordinator = dmMediaCoordinator,
+                primaryActionLabel = "Send",
+                onAddMore = {
+                    dmGalleryPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
+                onPrimarySend = {
+                    val replyTarget = replyingToMessage
+                    val draftFallback = messageText
+                    if (dmMediaState.hasAnyItems && !dmMediaState.isSendingBatch) {
+                        coroutineScope.launch {
+                            val res = MediaBatchSender.sendStagedBatch(
+                                context = context,
+                                coordinator = dmMediaCoordinator,
+                                repository = repository,
+                                sourceKind = "dm",
+                                partnerId = activePartner.id,
+                                fallbackCaptionText = draftFallback,
+                                replyTo = replyTarget
+                            )
+                            if (res.sentCount > 0) {
+                                EchoHapticManager.getInstance(context).performMessageSent(view)
+                                SoundEffectManager.getInstance(context).playSendMessage()
+                                if (res.failedCount == 0) {
+                                    messageText = ""
+                                    personalizationManager.saveDmDraft(activePartner.id, "")
+                                    isSendViewOnce = false
+                                    replyingToMessage = null
+                                    sendErrorMessage = null
+                                }
+                            }
+                            if (!res.firstError.isNullOrBlank()) {
+                                sendErrorMessage = res.firstError
+                                EchoHapticManager.getInstance(context).performAlertReceived(view)
+                            }
+                        }
+                    }
+                }
+            )
+
             // PHOTO EDITOR DIALOG
             if (showPhotoEditorDialog) {
                 PhotoEditorDialog(
                     initialImageUri = editorInitialUri,
                     onSend = { viewOnce ->
-                        repository.sendDM(
+                        val (ok, err) = repository.sendDM(
                             recipientId = activePartner.id,
                             text = if (viewOnce) "View Once Edited Photo" else "Edited Photo",
                             mediaUrl = "edited_photo",
                             isViewOnce = viewOnce
                         )
-                        EchoHapticManager.getInstance(context).performMessageSent(view)
-                        SoundEffectManager.getInstance(context).playSendMessage()
+                        if (ok) {
+                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                            SoundEffectManager.getInstance(context).playSendMessage()
+                            sendErrorMessage = null
+                        } else {
+                            sendErrorMessage = err ?: "Could not send photo."
+                            EchoHapticManager.getInstance(context).performAlertReceived(view)
+                        }
                     },
                     onSendRendered = { viewOnce, renderedPath ->
                         if (!renderedPath.isNullOrBlank()) {
@@ -2194,7 +2574,7 @@ fun DMsScreen(
                                         sendErrorMessage = res.message ?: "Delivery blocked due to safety policy."
                                         EchoHapticManager.getInstance(context).performAlertReceived(view)
                                     } else {
-                                        repository.sendDM(
+                                        val (ok, err) = repository.sendDM(
                                             recipientId = activePartner.id,
                                             text = if (viewOnce) "View Once Studio Photo" else "Studio Edited Photo",
                                             mediaUrl = res.mediaUrl ?: renderedPath,
@@ -2202,22 +2582,35 @@ fun DMsScreen(
                                             safetyCaseId = res.caseId,
                                             safetyBlurred = res.blurred
                                         )
-                                        EchoHapticManager.getInstance(context).performMessageSent(view)
-                                        SoundEffectManager.getInstance(context).playSendMessage()
+                                        if (ok) {
+                                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                                            SoundEffectManager.getInstance(context).playSendMessage()
+                                            sendErrorMessage = null
+                                        } else {
+                                            sendErrorMessage = err ?: "Could not send photo."
+                                            EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                        }
                                     }
                                 }.onFailure { err ->
                                     sendErrorMessage = err.message ?: "Could not upload image."
+                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
                                 }
                             }
                         } else {
-                            repository.sendDM(
+                            val (ok, err) = repository.sendDM(
                                 recipientId = activePartner.id,
                                 text = if (viewOnce) "View Once Studio Photo" else "Studio Edited Photo",
                                 mediaUrl = "edited_photo",
                                 isViewOnce = viewOnce
                             )
-                            EchoHapticManager.getInstance(context).performMessageSent(view)
-                            SoundEffectManager.getInstance(context).playSendMessage()
+                            if (ok) {
+                                EchoHapticManager.getInstance(context).performMessageSent(view)
+                                SoundEffectManager.getInstance(context).playSendMessage()
+                                sendErrorMessage = null
+                            } else {
+                                sendErrorMessage = err ?: "Could not send photo."
+                                EchoHapticManager.getInstance(context).performAlertReceived(view)
+                            }
                         }
                     },
                     onDismiss = {
@@ -2227,21 +2620,212 @@ fun DMsScreen(
                 )
             }
 
-            // FULL-SCREEN ZOOMABLE MEDIA LIGHTBOX
-            if (activeMediaLightboxMessage != null) {
-                MediaLightboxDialog(
-                    message = activeMediaLightboxMessage!!,
-                    onDismiss = { activeMediaLightboxMessage = null },
-                    onEditInStudio = { pathOrUrl ->
-                        activeMediaLightboxMessage = null
-                        editorInitialUri = if (pathOrUrl.startsWith("/")) {
-                            android.net.Uri.fromFile(java.io.File(pathOrUrl))
-                        } else {
-                            android.net.Uri.parse(pathOrUrl)
-                        }
-                        showPhotoEditorDialog = true
-                    }
+            // SCHEDULE MESSAGE SHEET (Step 12c)
+            if (showScheduleSheet) {
+                var scheduleError by remember { mutableStateOf<String?>(null) }
+                var showCustomTimePicker by remember { mutableStateOf(false) }
+                val timePickerState = rememberTimePickerState(
+                    initialHour = (LocalTime.now().hour + 1) % 24,
+                    initialMinute = LocalTime.now().minute
                 )
+                ModalBottomSheet(
+                    onDismissRequest = { showScheduleSheet = false },
+                    containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Schedule message",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        if (messageText.isBlank()) {
+                            Text(
+                                text = "Type a message in the composer first, then choose a time to send it.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Text(
+                                text = "\"${messageText.trim().take(80)}\"",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        scheduleError?.let { err ->
+                            Text(text = err, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        }
+
+                        val scheduleAt: (Long) -> Unit = { targetMs ->
+                            coroutineScope.launch {
+                                val res = scheduledMessageStore.schedule(
+                                    conversationId = activePartner.id,
+                                    senderName = currentUser.name,
+                                    text = messageText,
+                                    sendAtMillis = targetMs
+                                )
+                                res.onSuccess {
+                                    messageText = ""
+                                    personalizationManager.saveDmDraft(activePartner.id, "")
+                                    pendingRestoreDraft = null
+                                    draftsRepo.delete(dmDraftKey)
+                                    showScheduleSheet = false
+                                    confirmationController.show("Message scheduled.")
+                                }.onFailure { e ->
+                                    scheduleError = e.message ?: "Could not schedule message."
+                                }
+                            }
+                        }
+
+                        val zone = ZoneId.systemDefault()
+                        val laterTodayMs = remember {
+                            val now = ZonedDateTime.now(zone)
+                            val evening = LocalDate.now(zone).atTime(18, 0).atZone(zone)
+                            if (evening.isAfter(now.plusMinutes(5))) evening.toInstant().toEpochMilli()
+                            else now.plusHours(3).toInstant().toEpochMilli()
+                        }
+                        val tomorrowMorningMs = remember {
+                            LocalDate.now(zone).plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { scheduleAt(laterTodayMs) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Later today", fontWeight = FontWeight.Medium)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { scheduleAt(tomorrowMorningMs) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.WbSunny, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Tomorrow morning", fontWeight = FontWeight.Medium)
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { showCustomTimePicker = !showCustomTimePicker }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.EditCalendar, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Pick a time", fontWeight = FontWeight.Medium)
+                            }
+                        }
+
+                        if (showCustomTimePicker) {
+                            TimePicker(state = timePickerState)
+                            Button(
+                                onClick = {
+                                    val now = ZonedDateTime.now(zone)
+                                    var candidate = LocalDate.now(zone)
+                                        .atTime(timePickerState.hour, timePickerState.minute)
+                                        .atZone(zone)
+                                    if (!candidate.isAfter(now)) {
+                                        candidate = candidate.plusDays(1)
+                                    }
+                                    scheduleAt(candidate.toInstant().toEpochMilli())
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("Schedule at chosen time")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // FULL-SCREEN ZOOMABLE MEDIA VIEWER (Step 14a/b)
+            if (activeMediaLightboxMessage != null) {
+                val targetMsg = activeMediaLightboxMessage!!
+                val photoMessages = remember(partnerThread) {
+                    partnerThread.filter {
+                        val mUrl = it.mediaUrl
+                        !it.isViewOnce && !it.isAudio && !it.isSticker && !it.isMusic &&
+                            !mUrl.isNullOrBlank() &&
+                            (mUrl.startsWith("/") || mUrl.startsWith("http") || mUrl.startsWith("content://") || mUrl.startsWith("file://"))
+                    }
+                }
+                val viewerItems = remember(photoMessages, targetMsg) {
+                    val list = if (photoMessages.any { it.id == targetMsg.id }) photoMessages else listOf(targetMsg)
+                    list.mapNotNull { m ->
+                        val url = m.mediaUrl ?: return@mapNotNull null
+                        MediaViewerItem(
+                            id = m.id,
+                            imageUrl = url,
+                            caption = m.text.takeIf { it.isNotBlank() },
+                            collectionKind = "moment",
+                            collectionRefId = m.id
+                        )
+                    }
+                }
+                val initialIdx = viewerItems.indexOfFirst { it.id == targetMsg.id }.coerceAtLeast(0)
+                if (viewerItems.isNotEmpty()) {
+                    MediaViewer(
+                        items = viewerItems,
+                        initialIndex = initialIdx,
+                        onDismiss = { activeMediaLightboxMessage = null },
+                        onReport = { item ->
+                            val matched = partnerThread.firstOrNull { it.id == item.id } ?: targetMsg
+                            activeMediaLightboxMessage = null
+                            reportMessageTarget = matched
+                        }
+                    )
+                } else {
+                    MediaLightboxDialog(
+                        message = targetMsg,
+                        onDismiss = { activeMediaLightboxMessage = null },
+                        onEditInStudio = { pathOrUrl ->
+                            activeMediaLightboxMessage = null
+                            editorInitialUri = if (pathOrUrl.startsWith("/")) {
+                                android.net.Uri.fromFile(java.io.File(pathOrUrl))
+                            } else {
+                                android.net.Uri.parse(pathOrUrl)
+                            }
+                            showPhotoEditorDialog = true
+                        }
+                    )
+                }
             }
 
             // DOODLE CANVAS DIALOG
@@ -2250,14 +2834,20 @@ fun DMsScreen(
                     recipientName = activePartner.name,
                     onDismiss = { showDoodleDialog = false },
                     onSendDoodle = { viewOnce, strokeCount ->
-                        repository.sendDM(
+                        val (ok, err) = repository.sendDM(
                             recipientId = activePartner.id,
                             text = if (viewOnce) "View Once Doodle Artwork" else "Doodle Artwork ($strokeCount strokes)",
                             isDoodle = true,
                             isViewOnce = viewOnce
                         )
-                        EchoHapticManager.getInstance(context).performMessageSent(view)
-                        SoundEffectManager.getInstance(context).playSendMessage()
+                        if (ok) {
+                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                            SoundEffectManager.getInstance(context).playSendMessage()
+                            sendErrorMessage = null
+                        } else {
+                            sendErrorMessage = err ?: "Could not send doodle."
+                            EchoHapticManager.getInstance(context).performAlertReceived(view)
+                        }
                     },
                     onSendRenderedDoodle = { viewOnce, strokeCount, renderedPath ->
                         if (!renderedPath.isNullOrBlank()) {
@@ -2273,7 +2863,7 @@ fun DMsScreen(
                                         sendErrorMessage = res.message ?: "Delivery blocked due to safety policy."
                                         EchoHapticManager.getInstance(context).performAlertReceived(view)
                                     } else {
-                                        repository.sendDM(
+                                        val (ok, err) = repository.sendDM(
                                             recipientId = activePartner.id,
                                             text = if (viewOnce) "View Once Studio Artwork" else "Studio Artwork ($strokeCount strokes)",
                                             mediaUrl = res.mediaUrl ?: renderedPath,
@@ -2282,23 +2872,36 @@ fun DMsScreen(
                                             safetyCaseId = res.caseId,
                                             safetyBlurred = res.blurred
                                         )
-                                        EchoHapticManager.getInstance(context).performMessageSent(view)
-                                        SoundEffectManager.getInstance(context).playSendMessage()
+                                        if (ok) {
+                                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                                            SoundEffectManager.getInstance(context).playSendMessage()
+                                            sendErrorMessage = null
+                                        } else {
+                                            sendErrorMessage = err ?: "Could not send doodle."
+                                            EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                        }
                                     }
                                 }.onFailure { err ->
                                     sendErrorMessage = err.message ?: "Could not upload doodle."
+                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
                                 }
                             }
                         } else {
-                            repository.sendDM(
+                            val (ok, err) = repository.sendDM(
                                 recipientId = activePartner.id,
                                 text = if (viewOnce) "View Once Studio Artwork" else "Studio Artwork ($strokeCount strokes)",
                                 mediaUrl = renderedPath,
                                 isDoodle = true,
                                 isViewOnce = viewOnce
                             )
-                            EchoHapticManager.getInstance(context).performMessageSent(view)
-                            SoundEffectManager.getInstance(context).playSendMessage()
+                            if (ok) {
+                                EchoHapticManager.getInstance(context).performMessageSent(view)
+                                SoundEffectManager.getInstance(context).playSendMessage()
+                                sendErrorMessage = null
+                            } else {
+                                sendErrorMessage = err ?: "Could not send doodle."
+                                EchoHapticManager.getInstance(context).performAlertReceived(view)
+                            }
                         }
                     }
                 )
@@ -2352,101 +2955,43 @@ fun DMsScreen(
 
             if (reportMessageTarget != null) {
                 val target = reportMessageTarget!!
-                var selectedReasonCode by remember(target.id) { mutableStateOf(VaultReasonCodes.REPORTABLE.first().code) }
-                var reportNote by remember(target.id) { mutableStateOf("") }
                 var isSubmittingReport by remember(target.id) { mutableStateOf(false) }
                 var reportError by remember(target.id) { mutableStateOf<String?>(null) }
 
-                AlertDialog(
-                    onDismissRequest = { if (!isSubmittingReport) reportMessageTarget = null },
-                    title = {
-                        Text(
-                            text = "Report Message",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "This message and up to 5 surrounding messages before and after it will be reviewed by the Safety Team.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                SafetyReportDialog(
+                    title = "Report Message",
+                    subtitle = "This message and up to 5 surrounding messages before and after it will be reviewed by our team.",
+                    isSubmitting = isSubmittingReport,
+                    errorMessage = reportError,
+                    submitButtonTestTag = "dm_report_submit_button",
+                    onDismiss = { reportMessageTarget = null },
+                    onSubmit = { selectedReasonCode, reportNote ->
+                        isSubmittingReport = true
+                        reportError = null
+                        coroutineScope.launch {
+                            val isImg = !target.mediaUrl.isNullOrBlank() &&
+                                (target.isDoodle || target.mediaUrl.startsWith("http") || target.mediaUrl.startsWith("/"))
+                            val result = repository.submitSafetyVaultReport(
+                                subjectUserId = activePartner.id,
+                                reasonCode = selectedReasonCode,
+                                itemKind = if (isImg) "image" else "text",
+                                itemRef = target.mediaUrl?.takeIf { it.isNotBlank() } ?: target.id,
+                                itemText = target.text.ifBlank { reportNote },
+                                contextKind = "dm",
+                                messageId = target.id,
+                                partnerId = activePartner.id
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                VaultReasonCodes.REPORTABLE.forEach { rc ->
-                                    FilterChip(
-                                        selected = selectedReasonCode == rc.code,
-                                        onClick = { selectedReasonCode = rc.code },
-                                        label = { Text(rc.label, fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                            OutlinedTextField(
-                                value = reportNote,
-                                onValueChange = { if (it.length <= 500) reportNote = it },
-                                label = { Text("Context note (optional)") },
-                                minLines = 2,
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (!reportError.isNullOrBlank()) {
-                                Text(
-                                    text = reportError!!,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.error
+                            isSubmittingReport = false
+                            result.onSuccess {
+                                reportMessageTarget = null
+                                confirmationController.show(
+                                    message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
+                                    actionLabel = if (onOpenSafetyCenter != null) "See your reports" else null,
+                                    onAction = { onOpenSafetyCenter?.invoke() }
                                 )
+                            }.onFailure { err ->
+                                reportError = err.message ?: "Could not submit report."
                             }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                isSubmittingReport = true
-                                reportError = null
-                                coroutineScope.launch {
-                                    val isImg = !target.mediaUrl.isNullOrBlank() &&
-                                        (target.isDoodle || target.mediaUrl.startsWith("http") || target.mediaUrl.startsWith("/"))
-                                    val result = repository.submitSafetyVaultReport(
-                                        subjectUserId = activePartner.id,
-                                        reasonCode = selectedReasonCode,
-                                        itemKind = if (isImg) "image" else "text",
-                                        itemRef = target.mediaUrl?.takeIf { it.isNotBlank() } ?: target.id,
-                                        itemText = target.text.ifBlank { reportNote.trim() },
-                                        contextKind = "dm",
-                                        messageId = target.id,
-                                        partnerId = activePartner.id
-                                    )
-                                    isSubmittingReport = false
-                                    result.onSuccess {
-                                        reportMessageTarget = null
-                                        confirmationController.show("Message reported for safety review.")
-                                    }.onFailure { err ->
-                                        reportError = err.message ?: "Could not submit report."
-                                    }
-                                }
-                            },
-                            enabled = !isSubmittingReport,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("dm_report_submit_button")
-                        ) {
-                            Text(if (isSubmittingReport) "Reporting..." else "Submit Report")
-                        }
-                    },
-                    dismissButton = {
-                        OutlinedButton(
-                            onClick = { reportMessageTarget = null },
-                            enabled = !isSubmittingReport,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Cancel")
                         }
                     }
                 )
@@ -2454,97 +2999,40 @@ fun DMsScreen(
 
             if (reportUserTarget != null) {
                 val targetUser = reportUserTarget!!
-                var selectedReasonCode by remember(targetUser.id) { mutableStateOf(VaultReasonCodes.REPORTABLE.first().code) }
-                var reportNote by remember(targetUser.id) { mutableStateOf("") }
                 var isSubmittingReport by remember(targetUser.id) { mutableStateOf(false) }
                 var reportError by remember(targetUser.id) { mutableStateOf<String?>(null) }
 
-                AlertDialog(
-                    onDismissRequest = { if (!isSubmittingReport) reportUserTarget = null },
-                    title = {
-                        Text(
-                            text = "Report ${targetUser.name}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Select a safety reason to send this report to the Safety Review Vault:",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                SafetyReportDialog(
+                    title = "Report ${targetUser.name}",
+                    subtitle = "Select a safety reason to send this report to our review team:",
+                    isSubmitting = isSubmittingReport,
+                    errorMessage = reportError,
+                    submitButtonTestTag = "dm_header_report_submit_button",
+                    onDismiss = { reportUserTarget = null },
+                    onSubmit = { selectedReasonCode, reportNote ->
+                        isSubmittingReport = true
+                        reportError = null
+                        coroutineScope.launch {
+                            val result = repository.submitSafetyVaultReport(
+                                subjectUserId = targetUser.id,
+                                reasonCode = selectedReasonCode,
+                                itemKind = "text",
+                                itemRef = "dm:${targetUser.id}",
+                                itemText = reportNote.ifBlank { "DM user report on @${targetUser.handle.removePrefix("@")}" },
+                                contextKind = "dm",
+                                partnerId = targetUser.id
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                VaultReasonCodes.REPORTABLE.forEach { rc ->
-                                    FilterChip(
-                                        selected = selectedReasonCode == rc.code,
-                                        onClick = { selectedReasonCode = rc.code },
-                                        label = { Text(rc.label, fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                            OutlinedTextField(
-                                value = reportNote,
-                                onValueChange = { if (it.length <= 500) reportNote = it },
-                                label = { Text("Details (optional)") },
-                                minLines = 2,
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (!reportError.isNullOrBlank()) {
-                                Text(
-                                    text = reportError!!,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.error
+                            isSubmittingReport = false
+                            result.onSuccess {
+                                reportUserTarget = null
+                                confirmationController.show(
+                                    message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
+                                    actionLabel = if (onOpenSafetyCenter != null) "See your reports" else null,
+                                    onAction = { onOpenSafetyCenter?.invoke() }
                                 )
+                            }.onFailure { err ->
+                                reportError = err.message ?: "Could not submit report."
                             }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                isSubmittingReport = true
-                                reportError = null
-                                coroutineScope.launch {
-                                    val result = repository.submitSafetyVaultReport(
-                                        subjectUserId = targetUser.id,
-                                        reasonCode = selectedReasonCode,
-                                        itemKind = "text",
-                                        itemRef = "dm:${targetUser.id}",
-                                        itemText = reportNote.trim().ifBlank { "DM user report on @${targetUser.handle.removePrefix("@")}" },
-                                        contextKind = "dm",
-                                        partnerId = targetUser.id
-                                    )
-                                    isSubmittingReport = false
-                                    result.onSuccess {
-                                        reportUserTarget = null
-                                        confirmationController.show("Report submitted for safety review.")
-                                    }.onFailure { err ->
-                                        reportError = err.message ?: "Could not submit report."
-                                    }
-                                }
-                            },
-                            enabled = !isSubmittingReport,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("dm_header_report_submit_button")
-                        ) {
-                            Text(if (isSubmittingReport) "Submitting..." else "Submit Report")
-                        }
-                    },
-                    dismissButton = {
-                        OutlinedButton(
-                            onClick = { reportUserTarget = null },
-                            enabled = !isSubmittingReport,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Cancel")
                         }
                     }
                 )
@@ -2578,7 +3066,14 @@ fun DMsScreen(
                             onClick = {
                                 if (alreadyBlocked) {
                                     repository.unblockUser(targetUser.id)
-                                    confirmationController.show("${targetUser.name} unblocked.")
+                                    coroutineScope.launch {
+                                        showUndoWithCommit(
+                                            hostState = snackbarHostState,
+                                            message = "${targetUser.name} unblocked",
+                                            onRestore = { repository.blockUser(targetUser.id) },
+                                            onCommit = {}
+                                        )
+                                    }
                                 } else {
                                     repository.blockUser(targetUser.id)
                                     confirmationController.show("${targetUser.name} blocked.")
@@ -2663,7 +3158,23 @@ fun DMsScreen(
                         }
 
                         IconButton(
-                            onClick = { showFirestoreChatScreen = true },
+                            onClick = {
+                                val target = activePartner
+                                    ?: acceptedPartners.firstOrNull()
+                                    ?: requestPartners.firstOrNull()
+                                    ?: users.firstOrNull { it.id != currentUser.id }
+                                if (target != null) {
+                                    repository.setActivePartner(target.id)
+                                    showFirestoreChatScreen = true
+                                } else {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = "Start a conversation first to open Cloud Chats",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .size(40.dp)
                                 .minimumInteractiveComponentSize()
@@ -2906,6 +3417,50 @@ fun DMsScreen(
                     contentPadding = PaddingValues(bottom = floatingBottomClearance + 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    item(key = "dms_letters_entry") {
+                        Surface(
+                            onClick = { showLettersInbox = true },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .heightIn(min = 48.dp)
+                                .testTag("dms_letters_button")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MailOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Letters",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    text = "Slow mail with friends",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
                     if (filteredPartners.isEmpty()) {
                         item(key = "dm_empty_folder", contentType = "empty_state") {
                             Box(
@@ -3315,7 +3870,7 @@ fun DMsScreen(
                                                                     .testTag("pinned_icon_${partner.id}")
                                                             )
                                                         }
-                                                        if (effectiveUnread > 0) {
+                                                         if (effectiveUnread > 0) {
                                                             Surface(
                                                                 shape = CircleShape,
                                                                 color = MaterialTheme.colorScheme.primary
@@ -3330,6 +3885,20 @@ fun DMsScreen(
                                                                         .testTag("unread_badge_${partner.id}")
                                                                 )
                                                             }
+                                                        }
+                                                        IconButton(
+                                                            onClick = {
+                                                                EchoHapticManager.getInstance(context).performTelegramDmContextMenu(view)
+                                                                selectedPartnerForActions = partner
+                                                            },
+                                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.MoreVert,
+                                                                contentDescription = "Conversation actions",
+                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -3389,65 +3958,79 @@ fun DMsScreen(
         }
     }
 
-    if (adaptiveLayout.isTwoPaneSplit) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            renderInboxPane(
-                Modifier
-                    .weight(0.38f)
-                    .fillMaxHeight()
-            )
-            VerticalDivider(
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-            )
-            Box(
-                modifier = Modifier
-                    .weight(0.62f)
-                    .fillMaxHeight()
-            ) {
-                if (activePartner != null) {
-                    renderConversationPane(activePartner, Modifier.fillMaxSize())
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .echoScreenBackground()
-                            .testTag("dm_two_pane_empty_state"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (adaptiveLayout.isTwoPaneSplit) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                renderInboxPane(
+                    Modifier
+                        .weight(0.38f)
+                        .fillMaxHeight()
+                )
+                VerticalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(0.62f)
+                        .fillMaxHeight()
+                ) {
+                    if (activePartner != null) {
+                        renderConversationPane(activePartner, Modifier.fillMaxSize())
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .echoScreenBackground()
+                                .testTag("dm_two_pane_empty_state"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Forum,
-                                contentDescription = "Select a conversation",
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Text(
-                                text = "Select a conversation",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Pick any chat on the left to read messages or send a reply without leaving your inbox.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
+                            Column(
+                                modifier = Modifier.padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Forum,
+                                    contentDescription = "Select a conversation",
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Text(
+                                    text = "Select a conversation",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Pick any chat on the left to read messages or send a reply without leaving your inbox.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-    } else {
-        if (activePartner != null) {
-            renderConversationPane(activePartner, Modifier.fillMaxSize())
         } else {
-            renderInboxPane(Modifier.fillMaxSize())
+            if (activePartner != null) {
+                renderConversationPane(activePartner, Modifier.fillMaxSize())
+            } else {
+                renderInboxPane(Modifier.fillMaxSize())
+            }
+        }
+
+        if (showLettersInbox) {
+            BackHandler {
+                showLettersInbox = false
+            }
+            co.znxdnd.echotalk.ui.screens.letters.LettersInboxScreen(
+                currentUserId = currentUser.id,
+                friends = acceptedPartners,
+                onBack = { showLettersInbox = false },
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 

@@ -1,5 +1,7 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -36,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -419,12 +422,56 @@ fun MusicChatCard(
                     }
 
                     if (isThisCardActive && !playbackState.errorMessage.isNullOrBlank()) {
-                        Text(
-                            text = playbackState.errorMessage!!,
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .testTag("music_card_error_row_${track.videoId}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = playbackState.errorMessage!!,
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    hapticManager.performPixelClick(view)
+                                    playbackManager.playTrack(
+                                        track = track,
+                                        messageId = messageId,
+                                        conversationId = conversationId,
+                                        isPreviewMode = false
+                                    )
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("music_card_retry_${track.videoId}")
+                            ) {
+                                Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (playbackState.canOpenExternalFallback) {
+                                TextButton(
+                                    onClick = {
+                                        hapticManager.performPixelClick(view)
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(track.youtubeWatchUrl()))
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("music_card_open_youtube_${track.videoId}")
+                                ) {
+                                    Text("YouTube", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }

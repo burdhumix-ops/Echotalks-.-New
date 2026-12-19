@@ -1,0 +1,1078 @@
+ECHOTALKS: GUIDE, HELP, PRIVACY, MY PREFERENCES, AND THE PASSCODE GATEWAY FIX. Package co.znxdnd.echotalk.
+Complete everything in this one pass. Change only the files named below. Do not change the server, the database, the Gradle files, or the workflow file. Do not add any dependency.
+
+Rules
+1. Before creating a file, check that it does not already exist. If it exists, replace it only where this prompt says to create or replace it.
+2. Keep every existing feature. Change existing code only where this prompt names an edit.
+3. Every user-facing string is plain English. Do not add placeholder text such as TODO or "coming soon".
+4. If an edit cannot be found exactly, find the same element by its test tag or by unique text, make the same change, and report it.
+
+Remove the hidden passcode gateway from release builds
+
+Edit app/src/main/java/co/znxdnd/echotalk/ui/components/TopBar.kt:
+- Add this import below the other imports: import co.znxdnd.echotalk.BuildConfig
+- Find the line `    fun handleLogoTap() {` and add this as the first line of its body:
+        if (!BuildConfig.DEBUG) return
+
+Edit app/src/main/java/co/znxdnd/echotalk/MainActivity.kt:
+- Find every occurrence of `onTriggerBackdoor = { showPasscodeDialog = true }`. There are exactly three (the TopBar, ProfileScreen and SettingsScreen calls). Check the count first. If it is not three, stop this edit and report the count you found. If it is three, replace each one with:
+  onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true }
+
+Update the user guide screen
+
+Edit app/src/main/java/co/znxdnd/echotalk/ui/screens/UserGuideScreen.kt:
+- Change the function signature so it reads:
+fun UserGuideScreen(
+    onBack: () -> Unit,
+    showHeader: Boolean = true
+) {
+- Find the line `            // Header`. Replace it with `            if (showHeader) {`
+- The header Row ends right before the blank line and the line `            LazyColumn(`. Insert `            }` after the header Row's closing brace, before that blank line.
+- Find the description of the first topic. Replace this exact text:
+"Direct messages are kept strictly on your device inside high-speed SQLite storage. When you enable Google Drive backup, your chat history is encrypted and saved directly to your private Google Account appDataFolder without touching any public database."
+with:
+"Messages sync to your signed-in devices through the EchoTalks backend, and this app keeps a local copy so you can read recent conversations offline. View-once photos and message expiry follow the settings you choose."
+- Change the title "Zero-Cloud Private DMs" to "Private messages".
+
+Connect the guide hub
+
+Edit app/src/main/java/co/znxdnd/echotalk/MainActivity.kt:
+- Add these imports below `import co.znxdnd.echotalk.ui.screens.*`:
+import co.znxdnd.echotalk.ui.screens.guide.GuideHubScreen
+import co.znxdnd.echotalk.data.experience.ExperienceStore
+- Find the line `        repository.initSettings(this)` in onCreate. Directly below it, add:
+        ExperienceStore.init(this)
+- Find the line `UserGuideScreen(onBack = { showUserGuideScreen = false })`. Replace it with:
+GuideHubScreen(onBack = { showUserGuideScreen = false })
+
+New files
+
+Create each file below with exactly this content.
+
+--- app/src/main/java/co/znxdnd/echotalk/data/experience/ExperienceCatalog.kt ---
+
+package co.znxdnd.echotalk.data.experience
+
+import java.util.Locale
+
+data class CatalogItem(val id: String, val label: String)
+
+data class ProfileQuestion(val id: String, val text: String)
+
+object ExperienceCatalog {
+
+    val interests: List<CatalogItem> = listOf(
+        CatalogItem("photography", "Photography"),
+        CatalogItem("music", "Music"),
+        CatalogItem("books", "Books"),
+        CatalogItem("art_design", "Art & design"),
+        CatalogItem("languages", "Languages"),
+        CatalogItem("technology", "Technology"),
+        CatalogItem("films", "Films & entertainment"),
+        CatalogItem("travel", "Travel & culture"),
+        CatalogItem("gaming", "Gaming"),
+        CatalogItem("education", "Education"),
+        CatalogItem("creative_writing", "Creative writing"),
+        CatalogItem("science", "Science"),
+        CatalogItem("lifestyle", "Lifestyle"),
+        CatalogItem("fitness", "Fitness & sport"),
+        CatalogItem("food", "Food & cooking"),
+        CatalogItem("general", "General conversation")
+    )
+
+    val conversationStyles: List<CatalogItem> = listOf(
+        CatalogItem("quick_chats", "Quick chats"),
+        CatalogItem("deep_talks", "Deep conversations"),
+        CatalogItem("voice_notes", "Voice notes"),
+        CatalogItem("calls", "Voice and video calls"),
+        CatalogItem("text_only", "Text only"),
+        CatalogItem("language_practice", "Language practice")
+    )
+
+    val profileQuestions: List<ProfileQuestion> = listOf(
+        ProfileQuestion("hours_topic", "What topic could you talk about for hours?"),
+        ProfileQuestion("want_to_learn", "What is something you would love to learn?"),
+        ProfileQuestion("place_culture", "Which place or culture would you like to understand better?"),
+        ProfileQuestion("conversations_enjoy", "What kind of conversations do you enjoy?"),
+        ProfileQuestion("hobby_try", "What hobby would you like to try?"),
+        ProfileQuestion("skill_developing", "What is a skill you are currently developing?"),
+        ProfileQuestion("communities", "What types of communities interest you?"),
+        ProfileQuestion("languages_practise", "What languages would you like to practise?")
+    )
+
+    private val languageCodes = listOf(
+        "en", "ur", "hi", "ar", "es", "fr", "de", "it", "pt", "ru", "tr", "zh",
+        "ja", "ko", "bn", "pa", "id", "ms", "sw", "fa", "nl", "pl", "vi", "th"
+    )
+
+    /** Names come from the device's own locale data, so they show correctly in the user's language. */
+    fun languages(): List<CatalogItem> = languageCodes
+        .map { code ->
+            val label = Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
+            CatalogItem(code, label.ifBlank { code })
+        }
+        .sortedBy { it.label }
+
+    fun countries(): List<CatalogItem> = Locale.getISOCountries()
+        .map { code ->
+            val label = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.getDefault())
+            CatalogItem(code, label.ifBlank { code })
+        }
+        .sortedBy { it.label }
+}
+
+--- app/src/main/java/co/znxdnd/echotalk/data/experience/ExperienceStore.kt ---
+
+package co.znxdnd.echotalk.data.experience
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Calendar
+
+object ExperienceRules {
+    /** Returns the new selection, or null when adding would go over the limit. */
+    fun nextSelection(current: Set<String>, id: String, limit: Int): Set<String>? = when {
+        id in current -> current - id
+        current.size >= limit -> null
+        else -> current + id
+    }
+
+    /** True when the minute of the day (0 to 1439) falls inside the range. The range may cross midnight. */
+    fun isWithinQuietHours(minuteOfDay: Int, start: Int, end: Int): Boolean = when {
+        start == end -> false
+        start < end -> minuteOfDay in start until end
+        else -> minuteOfDay >= start || minuteOfDay < end
+    }
+}
+
+data class ExperienceState(
+    val country: String? = null,
+    val languages: Set<String> = emptySet(),
+    val interests: Set<String> = emptySet(),
+    val conversationStyles: Set<String> = emptySet(),
+    val answers: Map<String, String> = emptyMap(),
+    val recents: List<String> = emptyList(),
+    val quietEnabled: Boolean = false,
+    val quietStartMinute: Int = 22 * 60,
+    val quietEndMinute: Int = 7 * 60
+)
+
+/** Local preferences on this device. Nothing here is sent to the server in this version. */
+object ExperienceStore {
+    const val MAX_LANGUAGES = 5
+    const val MAX_INTERESTS = 10
+    const val MAX_ANSWER_LENGTH = 300
+    const val MAX_RECENTS = 8
+
+    private const val PREFS_NAME = "echotalk_experience_prefs"
+    private const val KEY_COUNTRY = "country"
+    private const val KEY_LANGUAGES = "languages"
+    private const val KEY_INTERESTS = "interests"
+    private const val KEY_STYLES = "conversation_styles"
+    private const val KEY_ANSWER_PREFIX = "answer_"
+    private const val KEY_RECENTS = "recents"
+    private const val KEY_QUIET_ENABLED = "quiet_enabled"
+    private const val KEY_QUIET_START = "quiet_start"
+    private const val KEY_QUIET_END = "quiet_end"
+
+    private val _state = MutableStateFlow(ExperienceState())
+    val state: StateFlow<ExperienceState> = _state.asStateFlow()
+
+    @Volatile
+    private var prefs: SharedPreferences? = null
+
+    /** Call once at app start. Safe to call again. */
+    @Synchronized
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = p
+        _state.value = read(p)
+    }
+
+    private fun read(p: SharedPreferences): ExperienceState = ExperienceState(
+        country = p.getString(KEY_COUNTRY, null),
+        languages = p.getStringSet(KEY_LANGUAGES, emptySet()).orEmpty().toSet(),
+        interests = p.getStringSet(KEY_INTERESTS, emptySet()).orEmpty().toSet(),
+        conversationStyles = p.getStringSet(KEY_STYLES, emptySet()).orEmpty().toSet(),
+        answers = ExperienceCatalog.profileQuestions.mapNotNull { q ->
+            p.getString(KEY_ANSWER_PREFIX + q.id, null)?.let { q.id to it }
+        }.toMap(),
+        recents = p.getString(KEY_RECENTS, "").orEmpty().split(",").filter { it.isNotBlank() },
+        quietEnabled = p.getBoolean(KEY_QUIET_ENABLED, false),
+        quietStartMinute = p.getInt(KEY_QUIET_START, 22 * 60),
+        quietEndMinute = p.getInt(KEY_QUIET_END, 7 * 60)
+    )
+
+    fun setCountry(code: String?) {
+        val p = prefs ?: return
+        val editor = p.edit()
+        if (code == null) editor.remove(KEY_COUNTRY) else editor.putString(KEY_COUNTRY, code)
+        editor.apply()
+        _state.value = _state.value.copy(country = code)
+    }
+
+    fun toggleLanguage(code: String): Boolean =
+        toggleSet(KEY_LANGUAGES, code, MAX_LANGUAGES, _state.value.languages) { next ->
+            _state.value = _state.value.copy(languages = next)
+        }
+
+    fun toggleInterest(id: String): Boolean =
+        toggleSet(KEY_INTERESTS, id, MAX_INTERESTS, _state.value.interests) { next ->
+            _state.value = _state.value.copy(interests = next)
+        }
+
+    fun toggleConversationStyle(id: String): Boolean =
+        toggleSet(KEY_STYLES, id, Int.MAX_VALUE, _state.value.conversationStyles) { next ->
+            _state.value = _state.value.copy(conversationStyles = next)
+        }
+
+    private fun toggleSet(
+        key: String,
+        id: String,
+        limit: Int,
+        current: Set<String>,
+        onChanged: (Set<String>) -> Unit
+    ): Boolean {
+        val p = prefs ?: return false
+        val next = ExperienceRules.nextSelection(current, id, limit) ?: return false
+        p.edit().putStringSet(key, next).apply()
+        onChanged(next)
+        return true
+    }
+
+    /** Saves an answer. Empty text removes it. Returns false for an unknown question id. */
+    fun saveAnswer(questionId: String, text: String): Boolean {
+        val p = prefs ?: return false
+        if (ExperienceCatalog.profileQuestions.none { it.id == questionId }) return false
+        val clean = text.trim().take(MAX_ANSWER_LENGTH)
+        val key = KEY_ANSWER_PREFIX + questionId
+        val editor = p.edit()
+        if (clean.isEmpty()) editor.remove(key) else editor.putString(key, clean)
+        editor.apply()
+        val current = _state.value.answers
+        _state.value = _state.value.copy(
+            answers = if (clean.isEmpty()) current - questionId else current + (questionId to clean)
+        )
+        return true
+    }
+
+    /** Puts the id at the top of the recent list. Ids must not contain commas. */
+    fun recordRecent(id: String) {
+        val p = prefs ?: return
+        if (id.isBlank() || id.contains(',')) return
+        val next = (listOf(id) + _state.value.recents.filter { it != id }).take(MAX_RECENTS)
+        p.edit().putString(KEY_RECENTS, next.joinToString(",")).apply()
+        _state.value = _state.value.copy(recents = next)
+    }
+
+    fun setQuietEnabled(enabled: Boolean) {
+        val p = prefs ?: return
+        p.edit().putBoolean(KEY_QUIET_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(quietEnabled = enabled)
+    }
+
+    fun setQuietStart(minute: Int) {
+        val p = prefs ?: return
+        val v = minute.coerceIn(0, 1439)
+        p.edit().putInt(KEY_QUIET_START, v).apply()
+        _state.value = _state.value.copy(quietStartMinute = v)
+    }
+
+    fun setQuietEnd(minute: Int) {
+        val p = prefs ?: return
+        val v = minute.coerceIn(0, 1439)
+        p.edit().putInt(KEY_QUIET_END, v).apply()
+        _state.value = _state.value.copy(quietEndMinute = v)
+    }
+
+    /** True when quiet hours are on and the current time is inside them. */
+    fun isQuietNow(): Boolean {
+        val s = _state.value
+        if (!s.quietEnabled) return false
+        val cal = Calendar.getInstance()
+        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return ExperienceRules.isWithinQuietHours(minute, s.quietStartMinute, s.quietEndMinute)
+    }
+
+    fun clearAll() {
+        prefs?.edit()?.clear()?.apply()
+        _state.value = ExperienceState()
+    }
+}
+
+--- app/src/main/java/co/znxdnd/echotalk/ui/screens/guide/GuideHubScreen.kt ---
+
+package co.znxdnd.echotalk.ui.screens.guide
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.ui.screens.UserGuideScreen
+import co.znxdnd.echotalk.ui.theme.echoScreenBackground
+
+enum class GuideTab(val label: String) {
+    GUIDE("Guide"),
+    HELP("Help"),
+    PRIVACY("Privacy & safety"),
+    PREFERENCES("My preferences")
+}
+
+@Composable
+fun GuideHubScreen(onBack: () -> Unit) {
+    var selectedIndex by rememberSaveable { mutableStateOf(0) }
+    val tabs = GuideTab.entries
+
+    Column(modifier = Modifier.fillMaxSize().echoScreenBackground()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, top = 8.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("guide_hub_back_button")) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = "Guide & help",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        PrimaryTabRow(
+            selectedTabIndex = selectedIndex,
+            containerColor = Color.Transparent
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                Tab(
+                    selected = selectedIndex == index,
+                    onClick = { selectedIndex = index },
+                    modifier = Modifier.testTag("guide_tab_${tab.name.lowercase()}"),
+                    text = {
+                        Text(text = tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                )
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (tabs[selectedIndex]) {
+                GuideTab.GUIDE -> UserGuideScreen(onBack = onBack, showHeader = false)
+                GuideTab.HELP -> HelpCenterScreen()
+                GuideTab.PRIVACY -> PrivacySafetyScreen()
+                GuideTab.PREFERENCES -> MyPreferencesScreen()
+            }
+        }
+    }
+}
+
+--- app/src/main/java/co/znxdnd/echotalk/ui/screens/guide/HelpCenterScreen.kt ---
+
+package co.znxdnd.echotalk.ui.screens.guide
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.item
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+enum class HelpCategory(val label: String) {
+    ACCOUNT("Account"),
+    SIGN_IN("Sign in"),
+    VERIFICATION("Verification"),
+    RECOVERY("Password"),
+    DISCOVERY("Discovery"),
+    MESSAGES("Messages"),
+    ROOMS("Voice rooms"),
+    CALLS("Calls"),
+    NOTIFICATIONS("Notifications"),
+    PRIVACY("Privacy"),
+    SAFETY("Safety")
+}
+
+data class HelpItem(val category: HelpCategory, val question: String, val answer: String)
+
+object HelpCatalog {
+    val items: List<HelpItem> = listOf(
+        HelpItem(HelpCategory.ACCOUNT, "How do I create an account?",
+            "Sign up with your email and a password. We send a 6-digit code to your email. Type the code in EchoTalks to finish. You don't need to open a web page."),
+        HelpItem(HelpCategory.ACCOUNT, "Who can use EchoTalks?",
+            "EchoTalks is for adults aged 18 and over only."),
+        HelpItem(HelpCategory.SIGN_IN, "How do I sign in?",
+            "Use your email and password, or continue with Google."),
+        HelpItem(HelpCategory.SIGN_IN, "I can't sign in",
+            "Check your email and password. If you signed up with Google, use Google to sign in. If you still can't sign in, use Forgot password."),
+        HelpItem(HelpCategory.VERIFICATION, "The code didn't arrive",
+            "Check Spam and Promotions, wait a minute, then tap Resend code."),
+        HelpItem(HelpCategory.VERIFICATION, "The code says it is invalid or expired",
+            "Make sure you typed the newest code. If it has expired, tap Resend code to get a new one."),
+        HelpItem(HelpCategory.RECOVERY, "I forgot my password",
+            "On the sign-in screen, tap Forgot password and follow the steps. Recovery requests are limited to protect your account."),
+        HelpItem(HelpCategory.DISCOVERY, "How does Discover choose people?",
+            "Discover shows people based on your settings, such as your country, languages and interests. You can hide yourself from Discover with Ghost Mode in Settings."),
+        HelpItem(HelpCategory.MESSAGES, "Why is my message marked as a request?",
+            "Until someone replies, a conversation with a person who is not your friend can stay a message request. Friends can always message each other."),
+        HelpItem(HelpCategory.MESSAGES, "Who can message me?",
+            "In Settings you can choose whether anyone can message you, only friends can, or nobody can."),
+        HelpItem(HelpCategory.ROOMS, "What are voice rooms?",
+            "Voice rooms are shared audio spaces. Room owners and moderators can manage who is in them."),
+        HelpItem(HelpCategory.CALLS, "Why can't I call someone?",
+            "Calls are available after the other person accepts your message request, or when you are friends. Calls also need microphone permission, and video calls need camera permission."),
+        HelpItem(HelpCategory.NOTIFICATIONS, "How do I change notification sounds or vibration?",
+            "Open Settings and change the notification options you want."),
+        HelpItem(HelpCategory.PRIVACY, "Who can see my profile and activity?",
+            "In Settings you control profile visibility, online status and read receipts."),
+        HelpItem(HelpCategory.SAFETY, "How do I report someone?",
+            "Open their profile or message and use the report option. Reports are reviewed by the EchoTalks team."),
+        HelpItem(HelpCategory.SAFETY, "How do I block someone?",
+            "Open their profile and choose Block. Blocked people can't message or call you, and you won't see them in Discover.")
+    )
+
+    fun search(query: String, category: HelpCategory?): List<HelpItem> {
+        val q = query.trim().lowercase()
+        return items.filter { item ->
+            (category == null || item.category == category) &&
+                (q.isEmpty() || item.question.lowercase().contains(q) || item.answer.lowercase().contains(q))
+        }
+    }
+}
+
+@Composable
+fun HelpCenterScreen() {
+    var query by rememberSaveable { mutableStateOf("") }
+    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = categoryName?.let { name -> HelpCategory.entries.firstOrNull { it.name == name } }
+    val results = HelpCatalog.search(query, selected)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("Search help") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().testTag("help_search_input")
+            )
+        }
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selected == null,
+                        onClick = { categoryName = null },
+                        label = { Text("All") }
+                    )
+                }
+                items(HelpCategory.entries) { cat ->
+                    FilterChip(
+                        selected = selected == cat,
+                        onClick = { categoryName = cat.name },
+                        label = { Text(cat.label) }
+                    )
+                }
+            }
+        }
+        if (results.isEmpty()) {
+            item {
+                Text(
+                    text = "No help topics match your search. Try a shorter word.",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        items(results, key = { it.question }) { item ->
+            HelpRow(item)
+        }
+    }
+}
+
+@Composable
+private fun HelpRow(item: HelpItem) {
+    var expanded by rememberSaveable(item.question) { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .clickable { expanded = !expanded }
+            .testTag("help_item_" + item.question.take(24).replace(" ", "_")),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.question,
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Icon(
+                    Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse answer" else "Expand answer",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (expanded) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = item.answer,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+--- app/src/main/java/co/znxdnd/echotalk/ui/screens/guide/PrivacySafetyScreen.kt ---
+
+package co.znxdnd.echotalk.ui.screens.guide
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.item
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Set this to the public account-deletion web page before release. When empty, the button is hidden. */
+const val ACCOUNT_DELETION_WEB_URL = ""
+
+private data class PrivacySection(val title: String, val points: List<String>)
+
+private val privacySections = listOf(
+    PrivacySection(
+        "EchoTalks is for adults",
+        listOf("You must be 18 or older to create an account and use EchoTalks.")
+    ),
+    PrivacySection(
+        "What the app stores",
+        listOf(
+            "Your account details, the profile information you add, and the messages you send.",
+            "Preferences you set in My preferences are saved on this device only."
+        )
+    ),
+    PrivacySection(
+        "Your controls",
+        listOf(
+            "Choose whether you appear in Discover, using Ghost Mode.",
+            "Choose who can message you and who can call you.",
+            "Turn read receipts and typing indicators on or off."
+        )
+    ),
+    PrivacySection(
+        "Reporting and blocking",
+        listOf(
+            "You can report a person or a message. Reports are reviewed by the EchoTalks team.",
+            "Blocking stops a person from messaging or calling you and hides them from Discover."
+        )
+    ),
+    PrivacySection(
+        "Deleting your account",
+        listOf("You can delete your account from Settings. Deleting removes your account and its data.")
+    )
+)
+
+@Composable
+fun PrivacySafetyScreen() {
+    val uriHandler = LocalUriHandler.current
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(privacySections, key = { it.title }) { section ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = section.title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    section.points.forEach { point ->
+                        Text(
+                            text = "• $point",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+        if (ACCOUNT_DELETION_WEB_URL.isNotBlank()) {
+            item {
+                OutlinedButton(
+                    onClick = { uriHandler.openUri(ACCOUNT_DELETION_WEB_URL) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("privacy_delete_web_button")
+                ) {
+                    Text("Delete account on the web")
+                }
+            }
+        }
+    }
+}
+
+--- app/src/main/java/co/znxdnd/echotalk/ui/screens/guide/MyPreferencesScreen.kt ---
+
+package co.znxdnd.echotalk.ui.screens.guide
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
+import co.znxdnd.echotalk.data.experience.CatalogItem
+import co.znxdnd.echotalk.data.experience.ExperienceCatalog
+import co.znxdnd.echotalk.data.experience.ExperienceStore
+import co.znxdnd.echotalk.data.experience.ProfileQuestion
+
+@Composable
+fun MyPreferencesScreen() {
+    val state by ExperienceStore.state.collectAsState()
+    val countries = remember { ExperienceCatalog.countries() }
+    val languages = remember { ExperienceCatalog.languages() }
+    var showCountryDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    val countryLabel = countries.firstOrNull { it.id == state.country }?.label ?: "Not set"
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { SectionTitle("Country") }
+        item {
+            OutlinedButton(
+                onClick = { showCountryDialog = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("prefs_country_button")
+            ) {
+                Text("Country: $countryLabel")
+            }
+        }
+
+        item { SectionTitle("Languages (${state.languages.size} of ${ExperienceStore.MAX_LANGUAGES})") }
+        items(languages, key = { "lang_${it.id}" }) { option ->
+            OptionRow(
+                label = option.label,
+                checked = option.id in state.languages,
+                testTag = "prefs_language_${option.id}"
+            ) { ExperienceStore.toggleLanguage(option.id) }
+        }
+
+        item { SectionTitle("Interests (${state.interests.size} of ${ExperienceStore.MAX_INTERESTS})") }
+        items(ExperienceCatalog.interests, key = { "interest_${it.id}" }) { option ->
+            OptionRow(
+                label = option.label,
+                checked = option.id in state.interests,
+                testTag = "prefs_interest_${option.id}"
+            ) { ExperienceStore.toggleInterest(option.id) }
+        }
+
+        item { SectionTitle("Conversation styles") }
+        items(ExperienceCatalog.conversationStyles, key = { "style_${it.id}" }) { option ->
+            OptionRow(
+                label = option.label,
+                checked = option.id in state.conversationStyles,
+                testTag = "prefs_style_${option.id}"
+            ) { ExperienceStore.toggleConversationStyle(option.id) }
+        }
+
+        // Space reserved for the next preference card
+
+        item { SectionTitle("Profile questions") }
+        item {
+            Text(
+                text = "Your answers are saved on this device only for now.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        items(ExperienceCatalog.profileQuestions, key = { "question_${it.id}" }) { question ->
+            QuestionCard(question = question, initial = state.answers[question.id].orEmpty())
+        }
+
+        item {
+            Text(
+                text = "Everything on this screen is saved on this device.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        item {
+            OutlinedButton(
+                onClick = { showClearDialog = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("prefs_clear_button")
+            ) {
+                Text("Clear my preferences")
+            }
+        }
+    }
+
+    if (showCountryDialog) {
+        CountryPickerDialog(
+            countries = countries,
+            selectedCode = state.country,
+            onSelect = { code ->
+                ExperienceStore.setCountry(code)
+                showCountryDialog = false
+            },
+            onDismiss = { showCountryDialog = false }
+        )
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear my preferences?") },
+            text = {
+                Text("This removes your country, languages, interests, conversation styles, quiet hours and profile answers from this device.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ExperienceStore.clearAll()
+                    showClearDialog = false
+                }) { Text("Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        fontWeight = FontWeight.Bold,
+        fontSize = 16.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+}
+
+@Composable
+private fun OptionRow(label: String, checked: Boolean, testTag: String, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .testTag(testTag)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun QuestionCard(question: ProfileQuestion, initial: String) {
+    var draft by rememberSaveable(question.id) { mutableStateOf(initial) }
+    var saved by rememberSaveable(question.id) { mutableStateOf(true) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = question.text,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = draft,
+                onValueChange = {
+                    if (it.length <= ExperienceStore.MAX_ANSWER_LENGTH) {
+                        draft = it
+                        saved = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("prefs_answer_${question.id}"),
+                minLines = 2,
+                maxLines = 5,
+                shape = RoundedCornerShape(12.dp),
+                supportingText = { Text("${draft.length} / ${ExperienceStore.MAX_ANSWER_LENGTH}") }
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(
+                    onClick = {
+                        ExperienceStore.saveAnswer(question.id, draft)
+                        saved = true
+                    },
+                    enabled = !saved,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("prefs_answer_save_${question.id}")
+                ) {
+                    Text(if (saved) "Saved" else "Save")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountryPickerDialog(
+    countries: List<CatalogItem>,
+    selectedCode: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = remember(query, countries) {
+        val q = query.trim()
+        if (q.isEmpty()) countries else countries.filter { it.label.contains(q, ignoreCase = true) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose your country") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Search countries") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.height(340.dp)) {
+                    items(filtered, key = { it.id }) { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.RadioButton) { onSelect(option.id) }
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = option.id == selectedCode, onClick = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(option.label)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+--- app/src/test/java/co/znxdnd/echotalk/ExperienceRulesTest.kt ---
+
+package co.znxdnd.echotalk
+
+import co.znxdnd.echotalk.data.experience.ExperienceCatalog
+import co.znxdnd.echotalk.data.experience.ExperienceRules
+import co.znxdnd.echotalk.ui.screens.guide.HelpCatalog
+import co.znxdnd.echotalk.ui.screens.guide.HelpCategory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ExperienceRulesTest {
+
+    @Test
+    fun `selection stops at the limit`() {
+        var selection = emptySet<String>()
+        for (i in 1..10) selection = ExperienceRules.nextSelection(selection, "i$i", 10)!!
+        assertNull(ExperienceRules.nextSelection(selection, "extra", 10))
+    }
+
+    @Test
+    fun `tapping a selected item removes it`() {
+        val selection = ExperienceRules.nextSelection(emptySet(), "music", 10)!!
+        assertEquals(emptySet<String>(), ExperienceRules.nextSelection(selection, "music", 10))
+    }
+
+    @Test
+    fun `quiet hours cross midnight`() {
+        assertTrue(ExperienceRules.isWithinQuietHours(23 * 60, 22 * 60, 7 * 60))
+        assertTrue(ExperienceRules.isWithinQuietHours(60, 22 * 60, 7 * 60))
+        assertFalse(ExperienceRules.isWithinQuietHours(12 * 60, 22 * 60, 7 * 60))
+    }
+
+    @Test
+    fun `equal start and end means quiet hours are off`() {
+        assertFalse(ExperienceRules.isWithinQuietHours(600, 600, 600))
+    }
+
+    @Test
+    fun `country list includes Pakistan and has unique codes`() {
+        val countries = ExperienceCatalog.countries()
+        assertTrue(countries.any { it.id == "PK" })
+        assertEquals(countries.size, countries.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `interest ids are unique and there are eight profile questions`() {
+        assertEquals(
+            ExperienceCatalog.interests.size,
+            ExperienceCatalog.interests.map { it.id }.toSet().size
+        )
+        assertEquals(8, ExperienceCatalog.profileQuestions.size)
+    }
+
+    @Test
+    fun `help search matches text and respects the category`() {
+        assertTrue(HelpCatalog.search("code", null).isNotEmpty())
+        assertTrue(HelpCatalog.search("", HelpCategory.CALLS).all { it.category == HelpCategory.CALLS })
+        assertTrue(HelpCatalog.search("zzzz-no-match", null).isEmpty())
+    }
+}
+
+Checks
+- Run the debug build. It must pass.
+- Run the unit tests. ExperienceRulesTest must show 7 passing tests. Report the exact counts.
+- Search the app source. "showPasscodeDialog = true" must appear only inside an `if (BuildConfig.DEBUG)` check. "Zero-Cloud" and "kept strictly on your device" must appear nowhere. "UserGuideScreen(" must be called with showHeader only from GuideHubScreen.kt.
+
+Things to verify by hand
+- For every help answer and every privacy point, open the matching screen. If the feature is not there, change the text to match what the app really does. Do not leave a claim the app cannot back up.
+- Report and block: if you cannot find a report or block control for profiles and messages, say so in the report. Do not hide it.
+- Account deletion: confirm the delete control exists in Settings. If it does not, say so in the report.
+- Owner tools: after the passcode change, owner-only screens must still open for an owner account in a debug build. Owner access works through the server role, not the passcode.
+
+Report
+- Each change you made, file by file, and any fallback you used.
+- The build result and the exact test counts.
+- Every help or privacy claim you changed, and why.
+- Anything you could not verify on a phone.

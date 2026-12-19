@@ -73,6 +73,61 @@ class AdaptiveLayoutTest {
     }
 
     @Test
+    fun `modern clamshell flip outer screens detect flip cover and compact metrics`() {
+        // Modern outer displays: Galaxy Z Flip 5/6 (360x374), Moto Razr 40/50 (384x388, 412x416)
+        val modernFlipScreens = listOf(
+            360.dp to 374.dp,
+            384.dp to 388.dp,
+            412.dp to 416.dp
+        )
+        for ((w, h) in modernFlipScreens) {
+            val state = computeAdaptiveLayoutState(w, h)
+            assertTrue("Modern flip cover $w x $h must be short and narrow", state.isShortAndNarrow)
+            assertTrue("Modern flip cover $w x $h must be isFlipCover", state.isFlipCover)
+            assertEquals(DeviceFormFactor.FLIP_COVER, state.formFactor)
+            assertEquals(AdaptiveNavigationMode.FLIP_SIDE_RAIL, state.navigationMode)
+            assertEquals(54.dp, state.railWidth)
+            assertEquals(1, state.gridColumns)
+            assertEquals(38.dp, state.compactHeaderHeight)
+            assertEquals(118.dp, state.compactMediaMaxHeight)
+        }
+    }
+
+    @Test
+    fun `narrow fold cover screens select narrow phone form factor and single column`() {
+        // Narrow candybar cover displays: Galaxy Z Fold cover (e.g. 320x820dp, 340x860dp)
+        val narrowCovers = listOf(
+            320.dp to 820.dp,
+            340.dp to 860.dp
+        )
+        for ((w, h) in narrowCovers) {
+            val state = computeAdaptiveLayoutState(w, h)
+            assertFalse("Narrow tall phone should not be short and narrow", state.isShortAndNarrow)
+            assertTrue("Narrow tall phone must be isNarrowCover", state.isNarrowCover)
+            assertEquals(DeviceFormFactor.NARROW_PHONE, state.formFactor)
+            assertEquals(1, state.gridColumns)
+            assertEquals(AdaptiveNavigationMode.BOTTOM_BAR, state.navigationMode)
+        }
+    }
+
+    @Test
+    fun `book posture is detected for vertically hinged foldables`() {
+        val bookState = computeAdaptiveLayoutState(
+            widthDp = 780.dp,
+            heightDp = 673.dp,
+            hinge = HingeTelemetry(
+                hasHinge = true,
+                orientation = HingeOrientation.VERTICAL,
+                hingePositionDp = 390.dp,
+                hingeThicknessDp = 10.dp
+            )
+        )
+        assertEquals(FoldPostureState.HALF_OPENED, bookState.foldPosture)
+        assertTrue("Vertical hinge must detect book posture", bookState.isBook)
+        assertFalse("Vertical hinge is not tabletop", bookState.isTabletop)
+    }
+
+    @Test
     fun `tablets and large foldables select medium or expanded labeled rail`() {
         val mediumTablet = computeAdaptiveLayoutState(700.dp, 1024.dp)
         assertEquals(WindowWidthClass.MEDIUM, mediumTablet.widthClass)

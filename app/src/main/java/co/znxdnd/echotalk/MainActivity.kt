@@ -60,6 +60,8 @@ import co.znxdnd.echotalk.fcm.FcmNotificationManager
 import androidx.lifecycle.viewmodel.compose.viewModel
 import co.znxdnd.echotalk.ui.components.*
 import co.znxdnd.echotalk.ui.screens.*
+import co.znxdnd.echotalk.ui.screens.guide.GuideHubScreen
+import co.znxdnd.echotalk.data.experience.ExperienceStore
 import co.znxdnd.echotalk.ui.screens.vault.VaultCaseScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultQueueScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultViewModel
@@ -72,6 +74,37 @@ import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.ui.layout.AdaptiveNavigationMode
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
+import co.znxdnd.echotalk.data.notifications.NotificationChannels
+import co.znxdnd.echotalk.data.notifications.NotificationCategory
+import co.znxdnd.echotalk.data.notifications.NotificationPermission
+import co.znxdnd.echotalk.data.notifications.NotificationRealtime
+import co.znxdnd.echotalk.data.notifications.NotificationRepository
+import co.znxdnd.echotalk.data.notifications.NotificationRow
+import co.znxdnd.echotalk.ui.components.notifications.InAppBannerHost
+import co.znxdnd.echotalk.ui.screens.notifications.NotificationCenterScreen
+import co.znxdnd.echotalk.ui.screens.notifications.NotificationSettingsScreen
+import co.znxdnd.echotalk.ui.screens.verification.BlueTickVerificationScreen
+import co.znxdnd.echotalk.ui.screens.verification.VerificationReviewScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import co.znxdnd.echotalk.data.collections.CollectionSummary
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
+import co.znxdnd.echotalk.ui.screens.collections.CollectionDetailScreen
+import co.znxdnd.echotalk.ui.screens.collections.CollectionsScreen
+import co.znxdnd.echotalk.ui.screens.drafts.DraftsScreen
+import co.znxdnd.echotalk.ui.screens.forums.ForumScreen
+import co.znxdnd.echotalk.ui.screens.letters.LettersInboxScreen
+import co.znxdnd.echotalk.ui.screens.communities.CommunitiesScreen
+import co.znxdnd.echotalk.ui.screens.languages.LanguagePartnersScreen
+import co.znxdnd.echotalk.ui.screens.languages.LanguageSettingsScreen
+import co.znxdnd.echotalk.ui.screens.moments.MomentsScreen
+import co.znxdnd.echotalk.ui.screens.privacy.PrivacyDataScreen
+import co.znxdnd.echotalk.ui.screens.safety.SafetyCenterScreen
+import co.znxdnd.echotalk.ui.screens.search.SearchScreen
+import co.znxdnd.echotalk.ui.screens.support.SupportScreen
+import co.znxdnd.echotalk.calling.CallType
 
 class MainActivity : ComponentActivity() {
 
@@ -80,12 +113,16 @@ class MainActivity : ComponentActivity() {
     private val soundscapePlayer = SoundscapePlayer()
     private var pendingNotificationPartnerId by mutableStateOf<String?>(null)
     private var pendingNotificationRoomId by mutableStateOf<String?>(null)
+    private var pendingOpenNotificationCenter by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Mandatory App Check configuration with launch Intent before UI or Firebase operations
         configureAppCheck(this, intent)
+
+        // Create notification channels once at app start
+        NotificationChannels.createAll(this)
 
         // STEP 2: Initialize Firestore client via DatabaseModule for real-time chat data storage
         DatabaseModule.provideFirestore(this)
@@ -96,6 +133,7 @@ class MainActivity : ComponentActivity() {
         val queueMgr = co.znxdnd.echotalk.data.local.OfflineQueueManager.getInstance(this)
         repository.setOfflineQueueManager(queueMgr)
         repository.initSettings(this)
+        ExperienceStore.init(this)
         val performanceManager = co.znxdnd.echotalk.utils.PerformanceManager.getInstance(this)
         val hapticManager = co.znxdnd.echotalk.utils.EchoHapticManager.initialize(this)
         val personalizationManager = co.znxdnd.echotalk.data.personalization.PersonalizationManager.getInstance(this)
@@ -156,6 +194,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val coroutineScope = rememberCoroutineScope()
             val activeTheme by repository.theme.collectAsState()
             val currentUser by repository.currentUser.collectAsState()
             val isRoleGatewayUnlocked by repository.isRoleGatewayUnlocked.collectAsState()
@@ -203,6 +242,89 @@ class MainActivity : ComponentActivity() {
             var showEditProfileDialog by rememberSaveable { mutableStateOf(false) }
             var showCompanionStudio by rememberSaveable { mutableStateOf(false) }
             var selectedProfileUser by remember { mutableStateOf<User?>(null) }
+            var showNotificationCenter by rememberSaveable { mutableStateOf(false) }
+            var showNotificationSettings by rememberSaveable { mutableStateOf(false) }
+            var showBlueTickVerification by rememberSaveable { mutableStateOf(false) }
+            var showVerificationReview by rememberSaveable { mutableStateOf(false) }
+            var showForumsOverlay by rememberSaveable { mutableStateOf(false) }
+            var forumInitialTopicId by rememberSaveable { mutableStateOf<String?>(null) }
+            var showLettersOverlay by rememberSaveable { mutableStateOf(false) }
+            var letterInitialPartnerId by rememberSaveable { mutableStateOf<String?>(null) }
+            var showCommunitiesOverlay by rememberSaveable { mutableStateOf(false) }
+            var communityInitialId by rememberSaveable { mutableStateOf<String?>(null) }
+            var showSearchOverlay by rememberSaveable { mutableStateOf(false) }
+            var showMomentsOverlay by rememberSaveable { mutableStateOf(false) }
+            var momentsHighlightedId by rememberSaveable { mutableStateOf<String?>(null) }
+            var showCollectionsOverlay by rememberSaveable { mutableStateOf(false) }
+            var selectedCollection by remember { mutableStateOf<CollectionSummary?>(null) }
+            var showLanguageSettingsOverlay by rememberSaveable { mutableStateOf(false) }
+            var showLanguagePartnersOverlay by rememberSaveable { mutableStateOf(false) }
+            var showDraftsOverlay by rememberSaveable { mutableStateOf(false) }
+            var showSupportScreen by rememberSaveable { mutableStateOf(false) }
+            var showSafetyCenterScreen by rememberSaveable { mutableStateOf(false) }
+            var showRestrictionAppeal by rememberSaveable { mutableStateOf(false) }
+            var restrictionAppealAccountState by rememberSaveable { mutableStateOf("warned") }
+            var showPrivacyDataScreen by rememberSaveable { mutableStateOf(false) }
+            var settingsDeleteRequestKey by rememberSaveable { mutableIntStateOf(0) }
+
+            var preferredLightTheme by remember {
+                mutableStateOf(if (!ThemeManager.isDark(activeTheme)) activeTheme else AppTheme.IOS_GLASS)
+            }
+            var preferredDarkTheme by remember {
+                mutableStateOf(if (ThemeManager.isDark(activeTheme)) activeTheme else AppTheme.MIDNIGHT_SLATE)
+            }
+            LaunchedEffect(activeTheme) {
+                if (ThemeManager.isDark(activeTheme)) {
+                    preferredDarkTheme = activeTheme
+                } else {
+                    preferredLightTheme = activeTheme
+                }
+            }
+            suspend fun evaluateThemeSchedule() {
+                if (repository.sessionMode.value != SessionMode.AUTHENTICATED ||
+                    repository.isOwnerPreviewActive()
+                ) return
+                val schedule = ThemeScheduleStore.getInstance(this@MainActivity).getState()
+                val targetDark = schedule.shouldBeDarkNow() ?: return
+                val currentlyDark = ThemeManager.isDark(repository.theme.value)
+                if (targetDark && !currentlyDark) {
+                    personalizationManager.setActiveCustomTheme(null)
+                    repository.updateTheme(preferredDarkTheme)
+                } else if (!targetDark && currentlyDark) {
+                    personalizationManager.setActiveCustomTheme(null)
+                    repository.updateTheme(preferredLightTheme)
+                }
+            }
+            val composeLifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(composeLifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        coroutineScope.launch { evaluateThemeSchedule() }
+                    }
+                }
+                composeLifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { composeLifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            val notificationRepo = remember { NotificationRepository.getInstance() }
+            val notificationUnreadTotal by notificationRepo.unreadTotal.collectAsState()
+            val notifPermHelper = remember { NotificationPermission.getInstance(this@MainActivity) }
+            val showNotifRationale by notifPermHelper.showRationalePrompt.collectAsState()
+            val firstMessageSentSignal by repository.firstMessageSentSignal.collectAsState()
+
+            LaunchedEffect(firstMessageSentSignal) {
+                if (firstMessageSentSignal > 0) {
+                    notifPermHelper.onFirstMessageSent()
+                }
+            }
+
+            LaunchedEffect(pendingOpenNotificationCenter) {
+                if (pendingOpenNotificationCenter) {
+                    showNotificationCenter = true
+                    pendingOpenNotificationCenter = false
+                }
+            }
+
             val companionController = remember { LivingCompanionController.getInstance(this@MainActivity) }
             val companionUiState by companionController.uiState.collectAsState()
             val isHydratingRemote by repository.isHydratingRemote.collectAsState()
@@ -229,6 +351,8 @@ class MainActivity : ComponentActivity() {
 
             val onboardingManager = remember { co.znxdnd.echotalk.auth.OnboardingManager.getInstance(this) }
             val onboardingState by onboardingManager.state.collectAsState()
+            val accountState by onboardingManager.accountState.collectAsState()
+            var acknowledgedWarningUid by rememberSaveable { mutableStateOf<String?>(null) }
             val tourState by onboardingManager.tourState.collectAsState()
             val tourTabBounds = remember { mutableStateMapOf<NavTab, androidx.compose.ui.geometry.Rect>() }
             val authManager = remember { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(this@MainActivity) }
@@ -256,12 +380,59 @@ class MainActivity : ComponentActivity() {
                 showSoundscapeDialog ||
                 showSafetyVaultScreen ||
                 showVaultDialog ||
-                showPasscodeDialog
+                showPasscodeDialog ||
+                showNotificationCenter ||
+                showNotificationSettings ||
+                showBlueTickVerification ||
+                showVerificationReview ||
+                showForumsOverlay ||
+                showLettersOverlay ||
+                showCommunitiesOverlay ||
+                showSearchOverlay ||
+                showMomentsOverlay ||
+                showCollectionsOverlay ||
+                showLanguageSettingsOverlay ||
+                showLanguagePartnersOverlay ||
+                showDraftsOverlay ||
+                showSupportScreen ||
+                showSafetyCenterScreen ||
+                showRestrictionAppeal ||
+                showPrivacyDataScreen
 
             BackHandler(
                 enabled = hasRootOverlay || (!isImmersive && !showSettingsDialog && currentTab != NavTab.DISCOVER)
             ) {
                 when {
+                    showRestrictionAppeal -> showRestrictionAppeal = false
+                    showSafetyCenterScreen -> showSafetyCenterScreen = false
+                    showPrivacyDataScreen -> showPrivacyDataScreen = false
+                    showSupportScreen -> showSupportScreen = false
+                    showDraftsOverlay -> showDraftsOverlay = false
+                    showLanguagePartnersOverlay -> showLanguagePartnersOverlay = false
+                    showLanguageSettingsOverlay -> showLanguageSettingsOverlay = false
+                    selectedCollection != null -> selectedCollection = null
+                    showCollectionsOverlay -> showCollectionsOverlay = false
+                    showMomentsOverlay -> {
+                        showMomentsOverlay = false
+                        momentsHighlightedId = null
+                    }
+                    showSearchOverlay -> showSearchOverlay = false
+                    showNotificationSettings -> showNotificationSettings = false
+                    showNotificationCenter -> showNotificationCenter = false
+                    showBlueTickVerification -> showBlueTickVerification = false
+                    showVerificationReview -> showVerificationReview = false
+                    showForumsOverlay -> {
+                        showForumsOverlay = false
+                        forumInitialTopicId = null
+                    }
+                    showLettersOverlay -> {
+                        showLettersOverlay = false
+                        letterInitialPartnerId = null
+                    }
+                    showCommunitiesOverlay -> {
+                        showCommunitiesOverlay = false
+                        communityInitialId = null
+                    }
                     activeSafetyCaseId != null -> activeSafetyCaseId = null
                     showSafetyVaultScreen -> showSafetyVaultScreen = false
                     showUserGuideScreen -> showUserGuideScreen = false
@@ -285,6 +456,56 @@ class MainActivity : ComponentActivity() {
             val callLocalTrack by callController.localVideoTrack.collectAsState()
             var hasRequestedNotifPerm by rememberSaveable { mutableStateOf(false) }
 
+            fun handleNotificationTarget(row: NotificationRow) {
+                coroutineScope.launch {
+                    notificationRepo.markRead(row.id)
+                }
+                when (row.category) {
+                    "message", "message_request", "friend" -> {
+                        val targetPartner = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                        if (targetPartner.isNotBlank()) {
+                            repository.setActiveRoom(null)
+                            repository.setActivePartner(targetPartner)
+                        }
+                        currentTab = NavTab.DMS
+                        showNotificationCenter = false
+                    }
+                    "call" -> {
+                        val callerId = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                        if (callerId.isNotBlank()) {
+                            val partnerUser = users.firstOrNull { it.id == callerId } ?: User(
+                                id = callerId,
+                                name = row.actorName?.takeIf { it.isNotBlank() } ?: "EchoTalk Member"
+                            )
+                            callController.startOutgoingCall(partnerUser, CallType.AUDIO)
+                        }
+                        showNotificationCenter = false
+                    }
+                    "verification" -> {
+                        showBlueTickVerification = true
+                        showNotificationCenter = false
+                    }
+                    "forum" -> {
+                        forumInitialTopicId = row.targetId
+                        showForumsOverlay = true
+                        showNotificationCenter = false
+                    }
+                    "letter" -> {
+                        letterInitialPartnerId = row.targetId ?: row.actorId
+                        showLettersOverlay = true
+                        showNotificationCenter = false
+                    }
+                    "community" -> {
+                        communityInitialId = row.targetId
+                        showCommunitiesOverlay = true
+                        showNotificationCenter = false
+                    }
+                    else -> {
+                        showNotificationCenter = false
+                    }
+                }
+            }
+
             val notificationPermLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission()
             ) { /* User decision respected gracefully */ }
@@ -306,11 +527,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            var openedTimeCapsuleCount by remember { mutableStateOf(0) }
+            var pendingQuietInvite by remember { mutableStateOf<co.znxdnd.echotalk.data.experience.QuietRoomSession?>(null) }
+            var activeQuietSession by remember { mutableStateOf<co.znxdnd.echotalk.data.experience.QuietRoomSession?>(null) }
+            val expSettingsRepo = remember { co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository.getInstance(this@MainActivity) }
+            val expFeaturesRepo = remember { co.znxdnd.echotalk.data.experience.ExperienceFeaturesRepository.getInstance() }
+            val mainScope = rememberCoroutineScope()
+
             LaunchedEffect(currentUser.id) {
                 if (currentUser.id.isNotBlank()) {
                     onboardingManager.evaluateOnboarding(currentUser.id)
+                    expSettingsRepo.load()
+                    val opened = expFeaturesRepo.openDueTimeCapsulesOncePerSession().getOrDefault(0)
+                    if (opened > 0) {
+                        openedTimeCapsuleCount = opened
+                    }
+                    val quietOn = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+                        expSettingsRepo.toggles.value,
+                        co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.QUIET_ROOM_INVITES
+                    )
+                    if (quietOn) {
+                        val currentQuiets = expFeaturesRepo.currentQuietRooms().getOrDefault(emptyList())
+                        val incomingInvite = currentQuiets.firstOrNull { it.status == "invited" && !it.iAmHost }
+                        if (incomingInvite != null) {
+                            pendingQuietInvite = incomingInvite
+                        }
+                    }
                 } else {
                     onboardingManager.evaluateOnboarding(null)
+                    openedTimeCapsuleCount = 0
+                    pendingQuietInvite = null
+                    activeQuietSession = null
                 }
             }
 
@@ -331,18 +578,31 @@ class MainActivity : ComponentActivity() {
                         challengeGameId = null
                         challengeOpponent = null
                         showUserGuideScreen = false
+                        acknowledgedWarningUid = null
+                        showNotificationCenter = false
+                        showNotificationSettings = false
+                        showBlueTickVerification = false
+                        showVerificationReview = false
+                        showForumsOverlay = false
+                        showLettersOverlay = false
+                        showCommunitiesOverlay = false
+                        showSearchOverlay = false
+                        showMomentsOverlay = false
+                        momentsHighlightedId = null
+                        showCollectionsOverlay = false
+                        selectedCollection = null
+                        showLanguageSettingsOverlay = false
+                        showLanguagePartnersOverlay = false
+                        showDraftsOverlay = false
+                        showSupportScreen = false
+                        showSafetyCenterScreen = false
+                        showRestrictionAppeal = false
+                        showPrivacyDataScreen = false
+                        NotificationRealtime.getInstance(this@MainActivity).stop()
+                        NotificationRepository.getInstance().clearSessionState()
                     }
                     is co.znxdnd.echotalk.auth.OnboardingState.Completed -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasRequestedNotifPerm) {
-                            hasRequestedNotifPerm = true
-                            val granted = ContextCompat.checkSelfPermission(
-                                this@MainActivity,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (!granted) {
-                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        }
+                        NotificationRealtime.getInstance(this@MainActivity).startForSignedInUser(currentUser.id)
                         if (SupabaseConfig.isConfigured &&
                             !repository.isPreSignInPreviewSession.value &&
                             repository.sessionMode.value == SessionMode.AUTHENTICATED
@@ -356,6 +616,8 @@ class MainActivity : ComponentActivity() {
                             callController.startIncomingCallListenerIfSignedIn()
                             co.znxdnd.echotalk.data.repository.StoriesRepository.getInstance(this@MainActivity)
                                 .sweepExpiredStories()
+                            co.znxdnd.echotalk.data.stories.StoryCleanup.runCleanupIfNeeded(this@MainActivity)
+                            evaluateThemeSchedule()
                         }
                         handleLaunchIntentExtras(intent)
                         companionController.onAppEvent(CompanionAppEvent.AppOpened)
@@ -435,6 +697,9 @@ class MainActivity : ComponentActivity() {
             }
 
             EchoTalkTheme(theme = activeTheme) {
+                CompositionLocalProvider(
+                    co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout provides adaptiveLayout
+                ) {
                 val themeColors = ThemeManager.colors
                 SideEffect {
                     val insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -460,7 +725,10 @@ class MainActivity : ComponentActivity() {
                     }
                     when {
                         showUserGuideScreen -> {
-                            UserGuideScreen(onBack = { showUserGuideScreen = false })
+                            GuideHubScreen(
+                                onBack = { showUserGuideScreen = false },
+                                onOpenSupport = { showSupportScreen = true }
+                            )
                         }
                     onboardingState is co.znxdnd.echotalk.auth.OnboardingState.AuthenticationRequired -> {
                         AuthScreen(
@@ -468,11 +736,11 @@ class MainActivity : ComponentActivity() {
                                 val sbUser = SupabaseAuthService.getInstance(this@MainActivity).currentUser.value
                                 val fbUser = try { FirebaseAuth.getInstance().currentUser } catch (_: Throwable) { null }
                                 val resolvedUid = sbUser?.id ?: fbUser?.uid ?: uid
-                                val alreadyInitializedWithHandle =
+                                val alreadyActivated =
                                     resolvedUid.isNotBlank() &&
                                         repository.resolveCanonicalAccountId() == resolvedUid &&
-                                        repository.currentUser.value.handle.isNotBlank()
-                                if (!alreadyInitializedWithHandle) {
+                                        repository.sessionMode.value == co.znxdnd.echotalk.data.repository.SessionMode.AUTHENTICATED
+                                if (!alreadyActivated) {
                                     when {
                                         sbUser != null -> {
                                             repository.activateAuthenticatedSession(
@@ -534,6 +802,24 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
+                    accountState in setOf("disabled_under_review", "permanently_blocked") ||
+                        (accountState == "warned" && acknowledgedWarningUid != currentUser.id) -> {
+                        val restrictScope = rememberCoroutineScope()
+                        RestrictionScreen(
+                            accountState = accountState,
+                            onRefreshState = {
+                                onboardingManager.refreshAccountState()
+                            },
+                            onContinueAfterWarning = {
+                                acknowledgedWarningUid = currentUser.id
+                            },
+                            onSignOut = {
+                                restrictScope.launch {
+                                    authManager.signOutSuspend()
+                                }
+                            }
+                        )
                     }
                     onboardingState is co.znxdnd.echotalk.auth.OnboardingState.ProfileSetup ||
                     onboardingState is co.znxdnd.echotalk.auth.OnboardingState.NeedsProfileSetup -> {
@@ -731,7 +1017,10 @@ class MainActivity : ComponentActivity() {
                                                     onOpenSettings = { showSettingsDialog = true },
                                                     onOpenSoundscapes = { showSoundscapeDialog = true },
                                                     onOpenVault = { showVaultDialog = true },
-                                                    onTriggerBackdoor = { showPasscodeDialog = true },
+                                                    onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
+                                                    notificationUnreadTotal = notificationUnreadTotal,
+                                                    onOpenNotifications = { showNotificationCenter = true },
+                                                    onOpenSearch = { showSearchOverlay = true },
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
@@ -762,7 +1051,7 @@ class MainActivity : ComponentActivity() {
                                                     challengeGameId = null
                                                 },
                                                 mode = adaptiveLayout.navigationMode,
-                                                dmBadgeCount = pendingCount,
+                                                dmBadgeCount = notificationUnreadTotal,
                                                 currentUser = currentUser
                                             )
                                         }
@@ -782,8 +1071,52 @@ class MainActivity : ComponentActivity() {
                                                     } else Modifier
                                                 )
                                         ) {
-                                        AnimatedContent(
-                                            targetState = currentTab,
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            if (openedTimeCapsuleCount > 0) {
+                                                androidx.compose.material3.Surface(
+                                                    onClick = {
+                                                        openedTimeCapsuleCount = 0
+                                                        showLettersOverlay = true
+                                                    },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                                        .testTag("time_capsule_opened_banner")
+                                                ) {
+                                                    androidx.compose.material3.Text(
+                                                        text = "A time capsule has opened. It's in your letters.",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                                    )
+                                                }
+                                            }
+                                            pendingQuietInvite?.let { invite ->
+                                                co.znxdnd.echotalk.ui.screens.experience.QuietRoomInvitationCard(
+                                                    session = invite,
+                                                    onAccept = {
+                                                        mainScope.launch {
+                                                            expFeaturesRepo.respondQuietRoom(invite.id, accept = true)
+                                                                .onSuccess {
+                                                                    pendingQuietInvite = null
+                                                                    activeQuietSession = invite.copy(status = "active")
+                                                                }
+                                                        }
+                                                    },
+                                                    onDecline = {
+                                                        mainScope.launch {
+                                                            expFeaturesRepo.respondQuietRoom(invite.id, accept = false)
+                                                            pendingQuietInvite = null
+                                                        }
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                            AnimatedContent(
+                                                modifier = Modifier.weight(1f),
+                                                targetState = currentTab,
                                             transitionSpec = {
                                                 val fromIdx = NavTab.allTabs.indexOf(initialState)
                                                 val toIdx = NavTab.allTabs.indexOf(targetState)
@@ -806,12 +1139,28 @@ class MainActivity : ComponentActivity() {
                                                             challengeGameId = gameId
                                                             challengeOpponent = oppName
                                                             currentTab = NavTab.ARCADE
-                                                        }
+                                                        },
+                                                        onOpenCollections = { showCollectionsOverlay = true },
+                                                        onOpenLanguagePartners = { showLanguagePartnersOverlay = true },
+                                                        onOpenMoments = { highlightId ->
+                                                            momentsHighlightedId = highlightId
+                                                            showMomentsOverlay = true
+                                                        },
+                                                        onOpenTopic = { topicId ->
+                                                            forumInitialTopicId = topicId
+                                                            showForumsOverlay = true
+                                                        },
+                                                        onOpenLetter = { partnerOrLetterId ->
+                                                            letterInitialPartnerId = partnerOrLetterId
+                                                            showLettersOverlay = true
+                                                        },
+                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
                                                     )
                                                 }
                                                 NavTab.ROOMS -> {
                                                     RoomsScreen(
-                                                        repository = repository
+                                                        repository = repository,
+                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
                                                     )
                                                 }
                                                 NavTab.DMS -> {
@@ -825,7 +1174,8 @@ class MainActivity : ComponentActivity() {
                                                         onViewProfile = { user ->
                                                             selectedProfileUser = user
                                                         },
-                                                        aiService = aiService
+                                                        aiService = aiService,
+                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
                                                     )
                                                 }
                                                 NavTab.AI -> {
@@ -862,10 +1212,12 @@ class MainActivity : ComponentActivity() {
                                                         repository = repository,
                                                         onOpenVault = { showVaultDialog = true },
                                                         onOpenSoundscapes = { showSoundscapeDialog = true },
-                                                        onTriggerBackdoor = { showPasscodeDialog = true }
+                                                        onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
+                                                        onOpenVerification = { showBlueTickVerification = true }
                                                     )
                                                 }
                                             }
+                                        }
                                         }
                                         }
                                     }
@@ -884,7 +1236,7 @@ class MainActivity : ComponentActivity() {
                                             currentTab = tab
                                             challengeGameId = null
                                         },
-                                        dmBadgeCount = pendingCount,
+                                        dmBadgeCount = notificationUnreadTotal,
                                         currentUser = currentUser,
                                         tourFocusTab = activeTourTargetTab,
                                         onTabBoundsChanged = { tab, rect ->
@@ -902,11 +1254,32 @@ class MainActivity : ComponentActivity() {
                                     showPasscodeDialog ||
                                     showEditProfileDialog ||
                                     showCompanionStudio ||
+                                    showNotificationCenter ||
+                                    showNotificationSettings ||
+                                    showBlueTickVerification ||
+                                    showVerificationReview ||
+                                    showForumsOverlay ||
+                                    showLettersOverlay ||
+                                    showCommunitiesOverlay ||
+                                    showSearchOverlay ||
+                                    showMomentsOverlay ||
+                                    showCollectionsOverlay ||
+                                    showLanguageSettingsOverlay ||
+                                    showLanguagePartnersOverlay ||
+                                    showDraftsOverlay ||
+                                    showSupportScreen ||
+                                    showSafetyCenterScreen ||
+                                    showRestrictionAppeal ||
+                                    showPrivacyDataScreen ||
                                     selectedProfileUser != null ||
                                     callUiState.isIncomingVisible ||
                                     callUiState.isModalVisible
 
-                                if (companionUiState.isCompanionEnabled && !callUiState.isIncomingVisible && !callUiState.isModalVisible) {
+                                if (companionUiState.isCompanionEnabled &&
+                                    !callUiState.isIncomingVisible &&
+                                    !callUiState.isModalVisible &&
+                                    !adaptiveLayout.isShortAndNarrow
+                                ) {
                                     FloatingLivingCompanionOverlay(
                                         controller = companionController,
                                         isImmersiveScreen = isImmersive,
@@ -924,7 +1297,8 @@ class MainActivity : ComponentActivity() {
                                     visible = !isImmersive &&
                                         !isKeyboardOpen &&
                                         !hasBlockingOverlay &&
-                                        !isAppLocked,
+                                        !isAppLocked &&
+                                        !adaptiveLayout.isShortAndNarrow,
                                     onOpenConversation = { convOrPartnerId ->
                                         if (!convOrPartnerId.isNullOrBlank()) {
                                             val matchedPartner = users.firstOrNull {
@@ -940,10 +1314,17 @@ class MainActivity : ComponentActivity() {
                                         .align(Alignment.BottomCenter)
                                         .padding(bottom = miniPlayerBottomPad)
                                 )
+
+                                InAppBannerHost(
+                                    activePartnerId = activePartnerId,
+                                    activeRoomId = activeRoomId,
+                                    onOpenNotification = { handleNotificationTarget(it) },
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
                             }
 
                 // Global Modals
-                if (showPasscodeDialog) {
+                if (BuildConfig.DEBUG && showPasscodeDialog) {
                     PasscodeDialog(
                         onDismiss = { showPasscodeDialog = false },
                         onRoleGranted = { _ -> },
@@ -972,7 +1353,7 @@ class MainActivity : ComponentActivity() {
                 if (showSettingsDialog) {
                     SettingsScreen(
                         repository = repository,
-                        onTriggerBackdoor = { showPasscodeDialog = true },
+                        onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
                         onOpenVault = { showVaultDialog = true },
                         onOpenSafetyVault = { showSafetyVaultScreen = true },
                         onDismiss = { showSettingsDialog = false },
@@ -982,6 +1363,325 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenUserGuide = {
                             showUserGuideScreen = true
+                        },
+                        onOpenBlueTickVerification = { showBlueTickVerification = true },
+                        onOpenVerificationReview = { showVerificationReview = true },
+                        onOpenNotificationSettings = { showNotificationSettings = true },
+                        onOpenCollections = { showCollectionsOverlay = true },
+                        onOpenLanguages = { showLanguageSettingsOverlay = true },
+                        onOpenDrafts = { showDraftsOverlay = true },
+                        onOpenSupport = { showSupportScreen = true },
+                        onOpenSafetyCenter = { showSafetyCenterScreen = true },
+                        onOpenPrivacyData = { showPrivacyDataScreen = true },
+                        requestDeleteAccountKey = settingsDeleteRequestKey
+                    )
+                }
+
+                if (showNotificationCenter) {
+                    NotificationCenterScreen(
+                        onBack = { showNotificationCenter = false },
+                        onOpenTarget = { handleNotificationTarget(it) },
+                        onOpenSettings = { showNotificationSettings = true },
+                        onAcceptRequest = { row ->
+                            coroutineScope.launch {
+                                val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                                if (act.isNotBlank()) {
+                                    repository.acceptRequest(act)
+                                    notificationRepo.markRead(row.id)
+                                }
+                            }
+                        },
+                        onDeclineRequest = { row ->
+                            coroutineScope.launch {
+                                val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                                if (act.isNotBlank()) {
+                                    repository.declineRequest(act)
+                                    notificationRepo.markRead(row.id)
+                                }
+                            }
+                        },
+                        onCallBack = { row ->
+                            val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                            if (act.isNotBlank()) {
+                                val partnerUser = users.firstOrNull { it.id == act } ?: User(
+                                    id = act,
+                                    name = row.actorName?.takeIf { it.isNotBlank() } ?: "EchoTalk Member"
+                                )
+                                callController.startOutgoingCall(partnerUser, CallType.AUDIO)
+                            }
+                        },
+                        onDismissCall = { row ->
+                            coroutineScope.launch {
+                                notificationRepo.markRead(row.id)
+                            }
+                        }
+                    )
+                }
+
+                if (showNotificationSettings) {
+                    NotificationSettingsScreen(
+                        onBack = { showNotificationSettings = false }
+                    )
+                }
+
+                if (showBlueTickVerification) {
+                    BlueTickVerificationScreen(
+                        onBack = { showBlueTickVerification = false }
+                    )
+                }
+
+                if (showVerificationReview) {
+                    VerificationReviewScreen(
+                        onBack = { showVerificationReview = false }
+                    )
+                }
+
+                if (showForumsOverlay) {
+                    ForumScreen(
+                        currentUserId = currentUser.id,
+                        initialTopicId = forumInitialTopicId,
+                        onBack = {
+                            showForumsOverlay = false
+                            forumInitialTopicId = null
+                        },
+                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
+                    )
+                }
+
+                if (showLettersOverlay) {
+                    LettersInboxScreen(
+                        currentUserId = currentUser.id,
+                        friends = users.filter { it.isFriend },
+                        initialPartnerId = letterInitialPartnerId,
+                        onBack = {
+                            showLettersOverlay = false
+                            letterInitialPartnerId = null
+                        },
+                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
+                    )
+                }
+
+                if (showCommunitiesOverlay) {
+                    CommunitiesScreen(
+                        currentUserId = currentUser.id,
+                        initialCommunityId = communityInitialId,
+                        onBack = {
+                            showCommunitiesOverlay = false
+                            communityInitialId = null
+                        },
+                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
+                    )
+                }
+
+                if (showMomentsOverlay) {
+                    MomentsScreen(
+                        onBack = {
+                            showMomentsOverlay = false
+                            momentsHighlightedId = null
+                        },
+                        highlightedMomentId = momentsHighlightedId,
+                        onNavigateToSafetyCenter = { showSafetyCenterScreen = true }
+                    )
+                }
+
+                if (showCollectionsOverlay) {
+                    val activeCollection = selectedCollection
+                    if (activeCollection != null) {
+                        CollectionDetailScreen(
+                            collection = activeCollection,
+                            onBack = { selectedCollection = null },
+                            onOpenItem = { item ->
+                                selectedCollection = null
+                                showCollectionsOverlay = false
+                                when (item.kind) {
+                                    "profile" -> {
+                                        val match = users.firstOrNull { it.id == item.refId }
+                                            ?: User(id = item.refId, name = item.title.ifBlank { "Member" })
+                                        selectedProfileUser = match
+                                    }
+                                    "forum_topic" -> {
+                                        forumInitialTopicId = item.refId
+                                        showForumsOverlay = true
+                                    }
+                                    "community" -> {
+                                        communityInitialId = item.refId
+                                        showCommunitiesOverlay = true
+                                    }
+                                    "event" -> {
+                                        showCommunitiesOverlay = true
+                                    }
+                                    "letter" -> {
+                                        letterInitialPartnerId = item.refId
+                                        showLettersOverlay = true
+                                    }
+                                    "moment" -> {
+                                        momentsHighlightedId = item.refId
+                                        showMomentsOverlay = true
+                                    }
+                                    "room" -> {
+                                        repository.setActivePartner(null)
+                                        repository.setActiveRoom(item.refId)
+                                        currentTab = NavTab.ROOMS
+                                    }
+                                }
+                            }
+                        )
+                    } else {
+                        CollectionsScreen(
+                            onBack = { showCollectionsOverlay = false },
+                            onOpenCollection = { selectedCollection = it }
+                        )
+                    }
+                }
+
+                if (showLanguageSettingsOverlay) {
+                    LanguageSettingsScreen(
+                        onBack = { showLanguageSettingsOverlay = false },
+                        onOpenPartners = {
+                            showLanguageSettingsOverlay = false
+                            showLanguagePartnersOverlay = true
+                        }
+                    )
+                }
+
+                if (showLanguagePartnersOverlay) {
+                    LanguagePartnersScreen(
+                        onBack = { showLanguagePartnersOverlay = false },
+                        onMessagePartner = { partner ->
+                            repository.setActiveRoom(null)
+                            repository.setActivePartner(partner.userId)
+                            currentTab = NavTab.DMS
+                            showLanguagePartnersOverlay = false
+                        },
+                        onOpenLanguageSettings = {
+                            showLanguagePartnersOverlay = false
+                            showLanguageSettingsOverlay = true
+                        }
+                    )
+                }
+
+                if (showDraftsOverlay) {
+                    DraftsScreen(
+                        onBack = { showDraftsOverlay = false }
+                    )
+                }
+
+                if (showSearchOverlay) {
+                    SearchScreen(
+                        onDismiss = { showSearchOverlay = false },
+                        onOpenResult = { result ->
+                            showSearchOverlay = false
+                            when (result.kind) {
+                                "person" -> {
+                                    val match = users.firstOrNull { it.id == result.ref }
+                                        ?: User(id = result.ref, name = result.title.ifBlank { "Member" })
+                                    selectedProfileUser = match
+                                }
+                                "topic" -> {
+                                    forumInitialTopicId = result.ref
+                                    showForumsOverlay = true
+                                }
+                                "community" -> {
+                                    communityInitialId = result.ref
+                                    showCommunitiesOverlay = true
+                                }
+                                "room" -> {
+                                    repository.setActivePartner(null)
+                                    repository.setActiveRoom(result.ref)
+                                    currentTab = NavTab.ROOMS
+                                }
+                                "moment" -> {
+                                    momentsHighlightedId = result.ref
+                                    showMomentsOverlay = true
+                                }
+                            }
+                        }
+                    )
+                }
+
+                if (showSupportScreen) {
+                    SupportScreen(
+                        onBack = { showSupportScreen = false },
+                        onOpenGuideHub = {
+                            showSupportScreen = false
+                            showUserGuideScreen = true
+                        }
+                    )
+                }
+
+                if (showPrivacyDataScreen) {
+                    PrivacyDataScreen(
+                        userId = currentUser.id,
+                        displayName = currentUser.name,
+                        avatarUrl = currentUser.avatarUrl,
+                        onBack = { showPrivacyDataScreen = false },
+                        onRequestDeleteAccount = {
+                            showPrivacyDataScreen = false
+                            settingsDeleteRequestKey += 1
+                            showSettingsDialog = true
+                        }
+                    )
+                }
+
+                if (showSafetyCenterScreen) {
+                    SafetyCenterScreen(
+                        onBack = { showSafetyCenterScreen = false },
+                        onOpenAppeal = { restriction ->
+                            restrictionAppealAccountState = restriction.accountState.ifBlank {
+                                accountState.ifBlank { "warned" }
+                            }
+                            showRestrictionAppeal = true
+                        }
+                    )
+                }
+
+                if (showRestrictionAppeal) {
+                    RestrictionScreen(
+                        accountState = restrictionAppealAccountState,
+                        onRefreshState = {
+                            onboardingManager.refreshAccountState()
+                            showRestrictionAppeal = false
+                        },
+                        onContinueAfterWarning = {
+                            showRestrictionAppeal = false
+                        },
+                        onSignOut = {
+                            coroutineScope.launch { authManager.signOutSuspend() }
+                        }
+                    )
+                }
+
+                if (showNotifRationale) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            notifPermHelper.recordRefusalOnDismiss()
+                        },
+                        title = { Text("Turn on notifications?") },
+                        text = {
+                            Text("Receive direct messages, friend requests, and incoming call alerts in real time. You can customize or turn off notifications anytime in Settings.")
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    notifPermHelper.recordAskAndDismissRationale()
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                modifier = Modifier.testTag("notif_rationale_allow_button")
+                            ) {
+                                Text("Allow")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    notifPermHelper.recordRefusalOnDismiss()
+                                },
+                                modifier = Modifier.testTag("notif_rationale_not_now_button")
+                            ) {
+                                Text("Not now")
+                            }
                         }
                     )
                 }
@@ -1006,8 +1706,24 @@ class MainActivity : ComponentActivity() {
                             challengeGameId = gameId
                             challengeOpponent = oppName
                             currentTab = NavTab.ARCADE
-                        }
+                        },
+                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
                     )
+                }
+
+                activeQuietSession?.let { session ->
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { activeQuietSession = null },
+                        properties = androidx.compose.ui.window.DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false
+                        )
+                    ) {
+                        co.znxdnd.echotalk.ui.screens.experience.QuietRoomScreen(
+                            session = session,
+                            onClose = { activeQuietSession = null }
+                        )
+                    }
                 }
 
                 if (showCompanionStudio) {
@@ -1163,6 +1879,16 @@ class MainActivity : ComponentActivity() {
                     !showVaultDialog &&
                     !showPasscodeDialog &&
                     !showCompanionStudio &&
+                    !showSearchOverlay &&
+                    !showMomentsOverlay &&
+                    !showCollectionsOverlay &&
+                    !showLanguageSettingsOverlay &&
+                    !showLanguagePartnersOverlay &&
+                    !showDraftsOverlay &&
+                    !showSupportScreen &&
+                    !showSafetyCenterScreen &&
+                    !showRestrictionAppeal &&
+                    !showPrivacyDataScreen &&
                     selectedProfileUser == null
 
                 if (canShowFirstTimeTour) {
@@ -1180,6 +1906,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
     }
     }
 
@@ -1246,10 +1973,17 @@ class MainActivity : ComponentActivity() {
             pendingNotificationRoomId = roomId
             launchIntent.removeExtra("ROOM_ID")
         }
+        if (extras.getBoolean("OPEN_NOTIFICATION_CENTER", false) ||
+            launchIntent.getBooleanExtra("OPEN_NOTIFICATION_CENTER", false)
+        ) {
+            pendingOpenNotificationCenter = true
+            launchIntent.removeExtra("OPEN_NOTIFICATION_CENTER")
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        NotificationRealtime.getInstance(this).onAppBackgrounded()
         co.znxdnd.echotalk.audio.ChessHaptics.getInstance(this).isAppInForeground = false
         LivingCompanionController.getInstance(this).onAppBackgrounded()
         if (SupabaseConfig.isConfigured &&
@@ -1276,6 +2010,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        NotificationRealtime.getInstance(this).onAppForegrounded()
         co.znxdnd.echotalk.audio.ChessHaptics.getInstance(this).isAppInForeground = true
         co.znxdnd.echotalk.security.AppLockManager.getInstance(this).onAppForegrounded()
         LivingCompanionController.getInstance(this).onAppForegrounded()
@@ -1302,6 +2037,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        NotificationRealtime.getInstance(this).stop()
         co.znxdnd.echotalk.audio.ChessHaptics.getInstance(this).isAppInForeground = false
         LivingCompanionController.getInstance(this).onAppBackgrounded()
         co.znxdnd.echotalk.security.AppLockManager.getInstance(this).onAppBackgrounded()

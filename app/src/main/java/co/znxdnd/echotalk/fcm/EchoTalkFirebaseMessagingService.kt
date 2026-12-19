@@ -32,39 +32,7 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_CALLS_DESCRIPTION = "Incoming and missed 1-to-1 voice and video call alerts"
 
         fun createNotificationChannel(context: Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val notificationManager =
-                    context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                        ?: return
-
-                val msgChannel = NotificationChannel(
-                    CHANNEL_ID,
-                    CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = CHANNEL_DESCRIPTION
-                    enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 150, 100, 200)
-                    setShowBadge(true)
-                }
-
-                val callsChannel = NotificationChannel(
-                    CHANNEL_CALLS_ID,
-                    CHANNEL_CALLS_NAME,
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = CHANNEL_CALLS_DESCRIPTION
-                    enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 400, 250, 400)
-                    setShowBadge(true)
-                }
-
-                notificationManager.createNotificationChannel(msgChannel)
-                notificationManager.createNotificationChannel(callsChannel)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Notification channels created: $CHANNEL_ID, $CHANNEL_CALLS_ID")
-                }
-            }
+            co.znxdnd.echotalk.data.notifications.NotificationChannels.createAll(context)
         }
 
         fun showNotification(
@@ -110,9 +78,49 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
                 builder.setVibrate(longArrayOf(0, 150, 100, 200))
             }
 
+            val notificationId = (System.currentTimeMillis() % 100000).toInt()
+            val isDirectMessage = roomId.isNullOrBlank() && !senderId.isNullOrBlank() && senderId != "u-unknown"
+            val quickReplyEnabled = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
+                co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository.getInstance(context).toggles.value,
+                co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.QUICK_REPLY_NOTIFICATIONS
+            )
+            val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+            val isUnlocked = keyguardManager?.isKeyguardLocked == false
+
+            if (isDirectMessage && quickReplyEnabled && isUnlocked) {
+                val remoteInput = androidx.core.app.RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY_TEXT)
+                    .setLabel("Reply")
+                    .build()
+                val replyIntent = Intent(context, QuickReplyReceiver::class.java).apply {
+                    action = QuickReplyReceiver.ACTION_QUICK_REPLY
+                    putExtra(QuickReplyReceiver.EXTRA_SENDER_ID, senderId)
+                    putExtra(QuickReplyReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                }
+                val replyFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val replyPendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    notificationId,
+                    replyIntent,
+                    replyFlags
+                )
+                val replyAction = androidx.core.app.NotificationCompat.Action.Builder(
+                    android.R.drawable.ic_menu_send,
+                    "Reply",
+                    replyPendingIntent
+                )
+                    .addRemoteInput(remoteInput)
+                    .setAllowGeneratedReplies(false)
+                    .build()
+                builder.addAction(replyAction)
+                builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            }
+
             val notificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            val notificationId = (System.currentTimeMillis() % 100000).toInt()
             try {
                 notificationManager?.notify(notificationId, builder.build())
                 if (BuildConfig.DEBUG) {
