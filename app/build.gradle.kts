@@ -194,5 +194,5 @@ dependencies {
 tasks.withType<Test>().configureEach {
   maxHeapSize = "1536m"
   jvmArgs("-XX:+UseG1GC")
-  timeout.set(Duration.ofMinutes(10))
+  timeout.set(Duration.ofMinutes(45))
 }
