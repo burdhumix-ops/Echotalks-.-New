@@ -9,10 +9,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import co.znxdnd.echotalk.R
+import co.znxdnd.echotalk.data.experience.ExperienceFeatureRules
+import co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository
+import co.znxdnd.echotalk.data.experience.ExperienceToggleKeys
+import co.znxdnd.echotalk.data.experience.SeasonKind
 import co.znxdnd.echotalk.data.personalization.CustomTheme
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.ui.components.experience.SeasonalAccent
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -661,6 +666,35 @@ object ThemeManager {
             info = semantic.info
         )
     }
+
+    /**
+     * Gently shifts primary accent toward the theme's secondary accent when seasonal look is enabled.
+     * Artwork themes (Aiko and Ichiro) remain untouched, and contrast is preserved.
+     */
+    fun applySeasonalAccentShift(
+        theme: AppTheme,
+        scheme: ColorScheme,
+        custom: ThemeCustomColors,
+        enabled: Boolean,
+        season: SeasonKind = SeasonalAccent.currentSeasonFromCalendar()
+    ): Pair<ColorScheme, ThemeCustomColors> {
+        val isArtworkTheme = theme == AppTheme.SPECIAL_AIKO || theme == AppTheme.SPECIAL_WEB
+        val shiftedPrimary = SeasonalAccent.applyAccentShift(
+            baseAccent = scheme.primary,
+            secondaryAccent = custom.secondaryAccent,
+            enabled = enabled,
+            isArtworkTheme = isArtworkTheme,
+            season = season
+        )
+        if (shiftedPrimary == scheme.primary) return scheme to custom
+        val safeOnPrimary = if (contrastRatio(scheme.onPrimary, shiftedPrimary) >= 3.0f) {
+            scheme.onPrimary
+        } else {
+            readableTextOn(shiftedPrimary, scheme.onPrimary)
+        }
+        return scheme.copy(primary = shiftedPrimary, onPrimary = safeOnPrimary) to
+            custom.copy(primaryAccent = shiftedPrimary)
+    }
 }
 
 /**
@@ -675,35 +709,63 @@ fun DynamicThemeProvider(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val personalizationManager = remember { PersonalizationManager.getInstance(context) }
+    val personalizationManager = remember(context) { PersonalizationManager.getInstance(context) }
     val personalizationConfig by personalizationManager.config.collectAsState()
+    val experienceSettingsRepo = remember(context) { ExperienceSettingsRepository.getInstance(context) }
+    val experienceToggles by experienceSettingsRepo.toggles.collectAsState()
+    val seasonalLookEnabled = ExperienceFeatureRules.isEnabled(
+        experienceToggles,
+        ExperienceToggleKeys.SEASONAL_LOOK
+    )
 
     val activeCustomTheme = remember(personalizationConfig.activeCustomThemeId, personalizationConfig.customThemes) {
         personalizationConfig.customThemes.find { it.id == personalizationConfig.activeCustomThemeId }
     }
 
-    val customColors = if (activeCustomTheme != null) {
-        ThemeManager.getCustomColorsForCustomTheme(activeCustomTheme)
-    } else {
-        ThemeManager.getCustomColors(theme)
+    val themePair = remember(theme, activeCustomTheme, seasonalLookEnabled) {
+        val baseCustomColors = if (activeCustomTheme != null) {
+            ThemeManager.getCustomColorsForCustomTheme(activeCustomTheme)
+        } else {
+            ThemeManager.getCustomColors(theme)
+        }
+        val baseColorScheme = if (activeCustomTheme != null) {
+            ThemeManager.getColorSchemeForCustomTheme(activeCustomTheme)
+        } else {
+            ThemeManager.getColorScheme(theme)
+        }
+        if (activeCustomTheme != null) {
+            baseColorScheme to baseCustomColors
+        } else {
+            ThemeManager.applySeasonalAccentShift(
+                theme = theme,
+                scheme = baseColorScheme,
+                custom = baseCustomColors,
+                enabled = seasonalLookEnabled
+            )
+        }
+    }
+    val colorScheme = themePair.first
+    val customColors = themePair.second
+
+    val semanticColors = remember(theme, activeCustomTheme) {
+        if (activeCustomTheme != null) {
+            ThemeManager.getSemanticColorsForCustomTheme(activeCustomTheme)
+        } else {
+            ThemeManager.getSemanticColors(theme)
+        }
     }
 
-    val semanticColors = if (activeCustomTheme != null) {
-        ThemeManager.getSemanticColorsForCustomTheme(activeCustomTheme)
-    } else {
-        ThemeManager.getSemanticColors(theme)
-    }
-
-    val semanticTokens = if (activeCustomTheme != null) {
-        ThemeManager.getSemanticTokensForCustomTheme(activeCustomTheme)
-    } else {
-        ThemeManager.getSemanticTokens(theme)
-    }
-
-    val colorScheme = if (activeCustomTheme != null) {
-        ThemeManager.getColorSchemeForCustomTheme(activeCustomTheme)
-    } else {
-        ThemeManager.getColorScheme(theme)
+    val semanticTokens = remember(theme, activeCustomTheme, colorScheme.primary, colorScheme.onPrimary) {
+        val baseSemanticTokens = if (activeCustomTheme != null) {
+            ThemeManager.getSemanticTokensForCustomTheme(activeCustomTheme)
+        } else {
+            ThemeManager.getSemanticTokens(theme)
+        }
+        if (colorScheme.primary != baseSemanticTokens.primary) {
+            baseSemanticTokens.copy(primary = colorScheme.primary, onPrimary = colorScheme.onPrimary)
+        } else {
+            baseSemanticTokens
+        }
     }
 
     val typography = remember(personalizationConfig.activeCuratedFont, personalizationConfig.interfaceTextScale) {
@@ -717,6 +779,8 @@ fun DynamicThemeProvider(
         !co.znxdnd.echotalk.ui.components.EchoAnimations.liteModeGlobal &&
         personalizationConfig.animationLevel != co.znxdnd.echotalk.data.personalization.AnimationLevel.OFF &&
         personalizationConfig.performanceMode != co.znxdnd.echotalk.data.personalization.PerformanceMode.BATTERY_SAVER
+    @Suppress("DEPRECATION")
+    val defaultOverscrollConfig = remember { androidx.compose.foundation.OverscrollConfiguration() }
 
     @Suppress("DEPRECATION")
     CompositionLocalProvider(
@@ -727,7 +791,7 @@ fun DynamicThemeProvider(
         androidx.compose.foundation.LocalOverscrollConfiguration provides if (useCustomOverscroll) {
             null
         } else {
-            androidx.compose.foundation.OverscrollConfiguration()
+            defaultOverscrollConfig
         }
     ) {
         MaterialTheme(

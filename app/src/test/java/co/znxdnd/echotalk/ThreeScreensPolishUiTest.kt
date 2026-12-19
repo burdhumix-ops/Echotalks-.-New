@@ -119,7 +119,7 @@ class ThreeScreensPolishUiTest {
     }
 
     @Test
-    fun discoverTopSection_searchBarIsNotClippedAndChipsStayVisibleAt360dp() {
+    fun discoverTopSection_dailyDeckHeaderAndInfoStayVisibleAt360dp() {
         val repo = EchoTalkRepository.getInstance()
         repo.loadDemoFixturesForTesting("u-test-discover")
 
@@ -142,24 +142,17 @@ class ThreeScreensPolishUiTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("discover_header_title").assertIsDisplayed()
         composeRule.onNodeWithText("Discover").assertIsDisplayed()
-        composeRule.onNodeWithText("All Genders").assertIsDisplayed()
-        composeRule.onNodeWithText("All").assertIsDisplayed()
-
-        val searchInput = composeRule.onNodeWithTag("discover_search_input")
-        searchInput.assertIsDisplayed()
-        val inputBounds = searchInput.getUnclippedBoundsInRoot()
+        val subtitle = composeRule.onNodeWithTag("discover_header_subtitle")
+        subtitle.assertIsDisplayed()
+        val infoBtn = composeRule.onNodeWithTag("discover_info_btn")
+        infoBtn.assertIsDisplayed()
+        val infoBounds = infoBtn.getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected search text area height >= 30dp so 14sp text is not clipped, was ${inputBounds.bottom - inputBounds.top}",
-            (inputBounds.bottom - inputBounds.top) >= 30.dp
+            "Expected info button touch target >= 48dp, was ${infoBounds.right - infoBounds.left}x${infoBounds.bottom - infoBounds.top}",
+            (infoBounds.right - infoBounds.left) >= 48.dp && (infoBounds.bottom - infoBounds.top) >= 48.dp
         )
-
-        searchInput.performTextInput("Lucas")
-        composeRule.waitForIdle()
-        val clearBtn = composeRule.onNodeWithContentDescription("Clear")
-        clearBtn.assertIsDisplayed()
-        clearBtn.performClick()
-        composeRule.waitForIdle()
     }
 
     @Test

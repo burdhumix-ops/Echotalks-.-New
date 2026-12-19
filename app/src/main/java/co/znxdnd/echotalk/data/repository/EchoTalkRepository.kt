@@ -3458,33 +3458,6 @@ class EchoTalkRepository private constructor() {
             !_isPreSignInPreviewSession.value &&
             !isLocalFixtureTestSession
 
-    suspend fun discoverCandidates(limit: Int = 30): Result<List<co.znxdnd.echotalk.data.remote.DiscoveryCandidate>> {
-        if (!SupabaseConfig.isConfigured || _sessionMode.value != SessionMode.AUTHENTICATED) {
-            return Result.failure(IllegalStateException("Sign in required to load Discover."))
-        }
-        return supabaseRepo.discoverCandidates(limit = limit)
-    }
-
-    suspend fun dismissDiscoveryCandidate(targetId: String): Result<Unit> {
-        if (!guardWritable("Dismissing Discover profiles")) {
-            return Result.failure(SecurityException("Action disabled in preview mode"))
-        }
-        if (!isCloudSyncActive()) {
-            return Result.success(Unit)
-        }
-        return supabaseRepo.dismissDiscoveryCandidate(targetId)
-    }
-
-    suspend fun undoDismissDiscoveryCandidate(targetId: String): Result<Unit> {
-        if (!guardWritable("Restoring Discover profiles")) {
-            return Result.failure(SecurityException("Action disabled in preview mode"))
-        }
-        if (!isCloudSyncActive()) {
-            return Result.success(Unit)
-        }
-        return supabaseRepo.undoDismissDiscoveryCandidate(targetId)
-    }
-
     /**
      * Captures live system diagnostics (offline queue size, resilience state, user role) and persists an internal diagnostic entry.
      */
