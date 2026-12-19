@@ -94,7 +94,6 @@ class LivingCharacterEmotionInteractionTest {
         ElasticInteractionController.instance.clear()
         InteractionPriorityManager.instance.clear()
         co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
     @Test
