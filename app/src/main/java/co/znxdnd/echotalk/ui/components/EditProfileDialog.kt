@@ -44,7 +44,7 @@ import co.znxdnd.echotalk.data.remote.ProfileIdentityLimits
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
-import co.znxdnd.echotalk.ui.screens.DiscoverProfileCard
+import co.znxdnd.echotalk.ui.components.discover.DiscoverProfileCard
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
 import co.znxdnd.echotalk.ui.theme.ThemeManager

@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -72,6 +74,12 @@ fun DiscoverScreen(
     onStartDM: (User) -> Unit,
     onViewProfile: (User) -> Unit,
     onLaunchGameChallenge: (String, String) -> Unit,
+    onOpenCollections: () -> Unit = {},
+    onOpenLanguagePartners: () -> Unit = {},
+    onOpenMoments: (String?) -> Unit = {},
+    onOpenTopic: (String) -> Unit = {},
+    onOpenLetter: (String) -> Unit = {},
+    onOpenSafetyCenter: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -816,7 +824,7 @@ fun DiscoverScreen(
                     ) {
                         Text(text = "\uD83D\uDD0D", fontSize = 42.sp)
                         Text(
-                            text = deckResponse?.reason == "caught_up" ? "You're All Caught Up!" : "No Profiles Match Filters",
+                            text = if (deckResponse?.reason == "caught_up") "You're All Caught Up!" else "No Profiles Match Filters",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

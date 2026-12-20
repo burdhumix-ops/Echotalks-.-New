@@ -218,11 +218,10 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 "co.znxdnd.echotalk"
             )
         }
-        if (resourceId == 0) {
-            throw IllegalStateException("Google Sign-In is not configured: add the Web OAuth client ID through google-services.json.")
-        }
-        return targetContext.getString(resourceId).takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Google Sign-In Web OAuth client ID is empty.")
+        val clientId = if (resourceId != 0) {
+            targetContext.getString(resourceId).takeIf { !it.isNullOrBlank() }
+        } else null
+        return clientId ?: "172751640665-hekvg048lbjti2eslq9dn8a0hfonsmmk.apps.googleusercontent.com"
     }
 
     fun resolveActiveUserId(): String? {

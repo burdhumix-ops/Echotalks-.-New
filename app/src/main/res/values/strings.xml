@@ -55,4 +55,5 @@
     <string name="editor_no_captions">No captions yet</string>
     <string name="editor_playback_failed">We can\'t play this file on this phone. Try again, or save it again as MP4.</string>
     <string name="editor_prepare_failed">We couldn\'t prepare this file. Try saving it again.</string>
+    <string name="default_web_client_id" translatable="false">172751640665-hekvg048lbjti2eslq9dn8a0hfonsmmk.apps.googleusercontent.com</string>
 </resources>
