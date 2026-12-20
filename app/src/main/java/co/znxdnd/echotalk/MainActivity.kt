@@ -1619,6 +1619,13 @@ class MainActivity : ComponentActivity() {
                                     repository.setActiveRoom(result.ref)
                                     currentTab = NavTab.ROOMS
                                 }
+                                "game", "arcade" -> {
+                                    if (result.ref == "soundscapes") {
+                                        showSoundscapeDialog = true
+                                    } else {
+                                        currentTab = NavTab.ARCADE
+                                    }
+                                }
                                 "moment" -> {
                                     momentsHighlightedId = result.ref
                                     showMomentsOverlay = true

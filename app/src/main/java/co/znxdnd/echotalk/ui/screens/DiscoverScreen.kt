@@ -1,44 +1,67 @@
 package co.znxdnd.echotalk.ui.screens
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NightsStay
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.companion.interaction.AnchorRole
+import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
+import co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager
+import co.znxdnd.echotalk.companion.interaction.InteractiveResponseType
+import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
+import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
+import co.znxdnd.echotalk.companion.physics.SurfaceShape
+import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
 import co.znxdnd.echotalk.data.discover.DiscoverCard
 import co.znxdnd.echotalk.data.discover.DiscoverDeckResponse
 import co.znxdnd.echotalk.data.discover.DiscoverRepository
 import co.znxdnd.echotalk.data.discover.DiscoverRules
-import co.znxdnd.echotalk.data.experience.ExperienceFeatureRules
-import co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository
-import co.znxdnd.echotalk.data.experience.ExperienceStore
-import co.znxdnd.echotalk.data.experience.ExperienceToggleKeys
+import co.znxdnd.echotalk.data.experience.ExperienceCoordinator
+import co.znxdnd.echotalk.data.experience.InterestGraphRepository
 import co.znxdnd.echotalk.data.model.User
+import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
-import co.znxdnd.echotalk.ui.components.discover.DiscoverCardView
-import co.znxdnd.echotalk.ui.components.discover.DiscoverIdleFrostOverlay
-import co.znxdnd.echotalk.ui.components.discover.DiscoverInfoSheet
-import kotlinx.coroutines.Job
+import co.znxdnd.echotalk.ui.components.EditProfileDialog
+import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.components.NavTab
+import co.znxdnd.echotalk.ui.components.discover.DiscoverProfileCard
+import co.znxdnd.echotalk.ui.components.viewportFadeIn
+import co.znxdnd.echotalk.ui.components.visibleCountryFlag
+import co.znxdnd.echotalk.ui.components.visibleCountryName
+import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
+import co.znxdnd.echotalk.ui.theme.echoScreenBackground
+import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
+import co.znxdnd.echotalk.ui.theme.specialCardTint
+import co.znxdnd.echotalk.utils.ConversationSearchEngine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -49,552 +72,873 @@ fun DiscoverScreen(
     onStartDM: (User) -> Unit,
     onViewProfile: (User) -> Unit,
     onLaunchGameChallenge: (String, String) -> Unit,
-    onOpenCollections: () -> Unit = {},
-    onOpenLanguagePartners: () -> Unit = {},
-    onOpenMoments: (String?) -> Unit = {},
-    onOpenTopic: (String) -> Unit = {},
-    onOpenLetter: (String) -> Unit = {},
-    onOpenSafetyCenter: () -> Unit = {},
-    onOpenPrivacy: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val coroutineScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val experienceCoordinator = remember(context) { ExperienceCoordinator.getInstance(context) }
+    val personalizationManager = remember { PersonalizationManager.getInstance(context) }
+    val personalizationConfig by personalizationManager.config.collectAsState()
     val discoverRepo = remember { DiscoverRepository.getInstance() }
-    val experienceSettingsRepo = remember(context) { ExperienceSettingsRepository.getInstance(context) }
-    val experienceToggles by experienceSettingsRepo.toggles.collectAsState()
-    val showReasons = ExperienceFeatureRules.isEnabled(
-        experienceToggles,
-        ExperienceToggleKeys.DISCOVER_REASONS
-    )
+    val users by repository.users.collectAsState()
+    val currentUser by repository.currentUser.collectAsState()
+    val discoverScope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        experienceSettingsRepo.load()
-    }
-
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
     var deckResponse by remember { mutableStateOf<DiscoverDeckResponse?>(null) }
-    var remainingCards by remember { mutableStateOf<List<DiscoverCard>>(emptyList()) }
-    var initialDeckCount by remember { mutableIntStateOf(0) }
+    var isLoading by remember { mutableStateOf(true) }
+    var challengeTargetUser by remember { mutableStateOf<User?>(null) }
+    var isSendingChallenge by remember { mutableStateOf(false) }
+    var challengeErrorText by remember { mutableStateOf<String?>(null) }
 
-    var showInfoSheet by remember { mutableStateOf(false) }
-    var showLocalPrivacySheet by remember { mutableStateOf(false) }
-    var cardInteractionTick by remember { mutableIntStateOf(0) }
-
-    // Undo state for "Not for me"
-    var lastHiddenCard by remember { mutableStateOf<DiscoverCard?>(null) }
-    var undoSecondsRemaining by remember { mutableIntStateOf(0) }
-    var pendingHideJob by remember { mutableStateOf<Job?>(null) }
-
-    fun commitPendingHide() {
-        val card = lastHiddenCard ?: return
-        pendingHideJob?.cancel()
-        coroutineScope.launch {
-            discoverRepo.hide(card.userId)
-        }
-        lastHiddenCard = null
-        undoSecondsRemaining = 0
+    var selectedGender by remember {
+        mutableStateOf(if (personalizationConfig.personalizationEnabled) personalizationConfig.lastDiscoverGender else "All")
     }
+    var minAge by remember {
+        mutableFloatStateOf(if (personalizationConfig.personalizationEnabled) personalizationConfig.lastDiscoverMinAge else 18f)
+    }
+    var maxAge by remember {
+        mutableFloatStateOf(if (personalizationConfig.personalizationEnabled) personalizationConfig.lastDiscoverMaxAge else 35f)
+    }
+    var selectedCountry by remember {
+        mutableStateOf(if (personalizationConfig.personalizationEnabled) personalizationConfig.lastDiscoverCountry else "All")
+    }
+    var searchQuery by remember {
+        mutableStateOf(if (personalizationConfig.personalizationEnabled) personalizationConfig.lastDiscoverSearchQuery else "")
+    }
+    var showAgeFilterMenu by remember { mutableStateOf(false) }
+    var showTopicsDrawer by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var profileReminderDismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
-    fun loadDeck() {
-        coroutineScope.launch {
-            commitPendingHide()
+    fun loadServerDeck() {
+        discoverScope.launch {
             isLoading = true
-            errorMessage = null
             discoverRepo.getDeck()
                 .onSuccess { deck ->
                     deckResponse = deck
-                    remainingCards = deck.cards
-                    initialDeckCount = deck.cards.size
                     isLoading = false
                 }
-                .onFailure { err ->
-                    errorMessage = err.message ?: "Could not load Discover."
+                .onFailure {
                     isLoading = false
                 }
         }
     }
 
     LaunchedEffect(Unit) {
-        loadDeck()
+        loadServerDeck()
     }
 
+    LaunchedEffect(selectedGender, selectedCountry, minAge, maxAge) {
+        personalizationManager.setLastDiscoverFilters(selectedGender, selectedCountry, minAge, maxAge)
+    }
+
+    LaunchedEffect(searchQuery) {
+        personalizationManager.setLastDiscoverSearchQuery(searchQuery)
+        if (searchQuery.trim().length >= 2) {
+            delay(650L)
+            personalizationManager.recordDiscoverSearch(searchQuery)
+        }
+    }
+
+    val availableCountries = remember(users) {
+        listOf("All") + users
+            .filter { it.countryDeclared }
+            .mapNotNull { visibleCountryName(it) }
+            .distinct()
+            .sorted()
+    }
+
+    // Map server deck cards to User objects and apply filters
+    val deckCards = deckResponse?.cards.orEmpty()
+    val usersMap = remember(users) { users.associateBy { it.id } }
+
+    val mappedCandidates = remember(deckCards, usersMap, selectedGender, minAge, maxAge, selectedCountry, searchQuery) {
+        val ageFilterAtDefault = minAge == 18f && maxAge == 35f
+        deckCards.mapNotNull { card ->
+            val user = usersMap[card.userId] ?: User(
+                id = card.userId,
+                name = card.name.ifBlank { "Explorer" },
+                handle = "@${card.userId.take(8)}",
+                avatarUrl = card.avatarUrl
+            )
+            val genderOk = selectedGender == "All" || user.gender.equals(selectedGender, ignoreCase = true)
+            val ageOk = if (user.ageDeclared) {
+                user.age in minAge.toInt()..maxAge.toInt()
+            } else {
+                ageFilterAtDefault
+            }
+            val countryOk = selectedCountry == "All" ||
+                (user.countryDeclared && visibleCountryName(user).equals(selectedCountry, ignoreCase = true))
+            if (genderOk && ageOk && countryOk) {
+                val hint = if (DiscoverRules.isExploreCard(card)) {
+                    DiscoverRules.EXPLORE_LABEL
+                } else {
+                    DiscoverRules.getVisibleReasons(card).firstOrNull()
+                }
+                user to hint
+            } else {
+                null
+            }
+        }
+    }
+
+    val filteredPairs = remember(mappedCandidates, searchQuery) {
+        if (searchQuery.isBlank()) {
+            mappedCandidates
+        } else {
+            val searched = ConversationSearchEngine.searchUsers(
+                mappedCandidates.map { it.first },
+                searchQuery,
+                onlineFirst = true
+            )
+            val hintMap = mappedCandidates.toMap()
+            searched.map { user -> user to hintMap[user] }
+        }
+    }
+
+    val filteredUsers = filteredPairs.map { it.first }
+    val hintByUserId = filteredPairs.mapNotNull { (user, hint) -> hint?.let { user.id to it } }.toMap()
+
+    val initialGridPos = remember { repository.getScrollPosition("tab:discover") }
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = initialGridPos.first,
+        initialFirstVisibleItemScrollOffset = initialGridPos.second
+    )
+    LaunchedEffect(Unit) {
+        repository.scrollToTopEvents.collect { tabId ->
+            if (tabId == NavTab.DISCOVER.id) {
+                gridState.animateScrollToItem(0)
+            }
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
-            commitPendingHide()
+            repository.saveScrollPosition(
+                "tab:discover",
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset
+            )
         }
     }
 
-    Scaffold(
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Discover",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("discover_header_title")
-                        )
-                        Text(
-                            text = "A few people picked for you today.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("discover_header_subtitle")
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { showInfoSheet = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("discover_info_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "Discover information",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            // 5-second Undo Banner
-            if (lastHiddenCard != null && undoSecondsRemaining > 0) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.inverseSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .testTag("discover_undo_banner")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Hidden from Discover (${undoSecondsRemaining}s)",
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        TextButton(
-                            onClick = {
-                                val card = lastHiddenCard
-                                if (card != null) {
-                                    pendingHideJob?.cancel()
-                                    remainingCards = listOf(card) + remainingCards
-                                    lastHiddenCard = null
-                                    undoSecondsRemaining = 0
-                                }
-                            },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("discover_undo_btn")
-                        ) {
-                            Text(
-                                text = "Undo",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.inversePrimary
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-        modifier = modifier.testTag("discover_screen")
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                isLoading -> {
-                    DiscoverSkeletonCard()
-                }
-
-                errorMessage != null -> {
-                    DiscoverMessageState(
-                        title = "Something went wrong",
-                        message = errorMessage ?: "Could not load Discover.",
-                        actionLabel = "Retry",
-                        onAction = { loadDeck() },
-                        testTag = "discover_error_state"
-                    )
-                }
-
-                deckResponse?.enabled == false || deckResponse?.reason == "paused" -> {
-                    DiscoverMessageState(
-                        title = "Discover is resting",
-                        message = "Discover is resting right now. Your friends and messages are not affected.",
-                        icon = Icons.Default.NightsStay,
-                        actionLabel = "Refresh",
-                        onAction = { loadDeck() },
-                        testTag = "discover_paused_state"
-                    )
-                }
-
-                deckResponse?.reason == "hidden" -> {
-                    DiscoverMessageState(
-                        title = "You're hidden",
-                        message = "You're hidden from Discover. Turn it on in Privacy.",
-                        icon = Icons.Default.Lock,
-                        actionLabel = "Privacy",
-                        onAction = {
-                            onOpenPrivacy()
-                            showLocalPrivacySheet = true
-                        },
-                        testTag = "discover_hidden_state"
-                    )
-                }
-
-                deckResponse?.reason == "caught_up" || remainingCards.isEmpty() -> {
-                    DiscoverMessageState(
-                        title = "All caught up",
-                        message = "You've seen today's people. New people tomorrow.",
-                        icon = Icons.Default.Refresh,
-                        actionLabel = "Check again",
-                        onAction = { loadDeck() },
-                        testTag = "discover_caught_up_state"
-                    )
-                }
-
-                else -> {
-                    val currentCard = remainingCards.first()
-                    val cardIndex = (initialDeckCount - remainingCards.size).coerceAtLeast(0)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(currentCard.userId) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        awaitPointerEvent(PointerEventPass.Initial)
-                                        cardInteractionTick++
-                                    }
-                                }
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        AnimatedContent(
-                            targetState = currentCard,
-                            transitionSpec = {
-                                fadeIn(animationSpec = tween(200)) togetherWith
-                                    fadeOut(animationSpec = tween(200))
-                            },
-                            label = "DiscoverCardSlide"
-                        ) { card ->
-                            DiscoverCardView(
-                                card = card,
-                                cardsLeft = remainingCards.size,
-                                totalCards = initialDeckCount.coerceAtLeast(remainingCards.size),
-                                showReasons = showReasons,
-                                onSayHello = {
-                                    commitPendingHide()
-                                    cardInteractionTick++
-                                    remainingCards = remainingCards.drop(1)
-                                    val user = User(
-                                        id = card.userId,
-                                        name = card.name,
-                                        avatarUrl = card.avatarUrl
-                                    )
-                                    onStartDM(user)
-                                },
-                                onNotForMe = {
-                                    commitPendingHide()
-                                    cardInteractionTick++
-                                    val targetCard = card
-                                    remainingCards = remainingCards.drop(1)
-                                    lastHiddenCard = targetCard
-                                    undoSecondsRemaining = DiscoverRules.UNDO_WINDOW_SECONDS
-
-                                    pendingHideJob = coroutineScope.launch {
-                                        for (s in DiscoverRules.UNDO_WINDOW_SECONDS downTo 1) {
-                                            undoSecondsRemaining = s
-                                            delay(1000L)
-                                        }
-                                        commitPendingHide()
-                                    }
-                                }
-                            )
-                        }
-                        DiscoverIdleFrostOverlay(
-                            cardIndex = cardIndex,
-                            interactionKey = "${currentCard.userId}_$cardInteractionTick"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showInfoSheet) {
-        DiscoverInfoSheet(onDismiss = { showInfoSheet = false })
-    }
-
-    if (showLocalPrivacySheet) {
-        LocalPrivacyToggleSheet(
-            onDismiss = { showLocalPrivacySheet = false },
-            onChanged = { loadDeck() }
-        )
-    }
-}
-
-@Composable
-private fun DiscoverSkeletonCard() {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .testTag("discover_skeleton_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(100.dp)
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(136.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-
-            Box(
-                modifier = Modifier
-                    .width(160.dp)
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-
-            Box(
-                modifier = Modifier
-                    .width(200.dp)
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiscoverMessageState(
-    title: String,
-    message: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    testTag: String = "discover_message_state"
-) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp)
-            .testTag(testTag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = modifier
+            .fillMaxSize()
+            .echoScreenBackground()
     ) {
-        if (icon != null) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-        }
+        val focusManager = LocalFocusManager.current
+        var isSearchFocused by remember { mutableStateOf(false) }
 
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            lineHeight = 22.sp
-        )
-
-        if (actionLabel != null && onAction != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onAction,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("${testTag}_action_btn")
-            ) {
-                Text(text = actionLabel, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LocalPrivacyToggleSheet(
-    onDismiss: () -> Unit,
-    onChanged: () -> Unit
-) {
-    val coroutineScope = rememberCoroutineScope()
-    val state by ExperienceStore.state.collectAsState()
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.testTag("discover_local_privacy_sheet")
-    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 36.dp, top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Privacy Preferences",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp),
+                    .heightIn(min = 36.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Show me in Discover",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "Discover",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
                     )
-                    Text(
-                        text = "When this is off, people won't see you in Discover. You can still message and be messaged.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = state.shareInterestsForDiscovery,
-                    onCheckedChange = { isChecked ->
-                        coroutineScope.launch {
-                            ExperienceStore.setShareInterestsForDiscovery(isChecked)
-                            onChanged()
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF10B981).copy(alpha = 0.16f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF10B981))
+                            )
+                            Text(
+                                text = "${filteredUsers.count { it.online }} Online",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF10B981),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
-                    },
-                    modifier = Modifier.testTag("discover_privacy_sheet_switch")
-                )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { loadServerDeck() },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh Deck",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                selectedGender = "All"
+                                selectedCountry = "All"
+                                minAge = 18f
+                                maxAge = 35f
+                                searchQuery = ""
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                        ) {
+                            Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
 
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
+            // Slim Search Bar
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSearchFocused) {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                },
+                border = specialBorderOrNull(
+                    BorderStroke(
+                        width = 1.dp,
+                        color = if (isSearchFocused) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                        } else {
+                            Color.Transparent
+                        }
+                    )
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .registerPhysicsSurface(
+                        surfaceId = "discover_search_bar_surface",
+                        material = SurfaceMaterial.WALKABLE_BAR,
+                        shape = SurfaceShape.ROUNDED_BAR
+                    )
             ) {
-                Text("Done", fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = if (isSearchFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { focusManager.clearFocus() }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onFocusChanged { isSearchFocused = it.isFocused }
+                            .testTag("discover_search_input"),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search name, handle, country...",
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                }
+            }
+
+            if (personalizationConfig.personalizationEnabled &&
+                personalizationConfig.recentDiscoverSearches.isNotEmpty() &&
+                searchQuery.isBlank()
+            ) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(personalizationConfig.recentDiscoverSearches, key = { it }) { recentTerm ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { searchQuery = recentTerm }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.History,
+                                    contentDescription = "Recent search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = recentTerm,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        TextButton(
+                            onClick = { personalizationManager.clearDiscoverRecentSearches() },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(24.dp)
+                        ) {
+                            Text("Clear", fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter Strip
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val genderOptions = listOf("All", "Male", "Female", "Non-Binary")
+                genderOptions.forEach { gender ->
+                    val isSelected = selectedGender == gender
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { selectedGender = gender },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = specialBorderOrNull(
+                            BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            )
+                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = when (gender) {
+                                    "Male" -> "\u2642\uFE0F Male"
+                                    "Female" -> "\u2640\uFE0F Female"
+                                    "Non-Binary" -> "\u2728 Non-Binary"
+                                    else -> "All Genders"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable {
+                            InteractionPriorityManager.instance.notifyUserTouchedElement("discover_age_filter_chip")
+                            showAgeFilterMenu = !showAgeFilterMenu
+                        },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    border = specialBorderOrNull(
+                        BorderStroke(
+                            1.dp,
+                            if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        )
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = "Age Range", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = "Age: ${minAge.toInt()}–${maxAge.toInt()}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                if (personalizationConfig.personalizationEnabled) {
+                    val selectedTopicCount = personalizationConfig.selectedInterests.size
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { showTopicsDrawer = !showTopicsDrawer },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = specialBorderOrNull(
+                            BorderStroke(
+                                1.dp,
+                                if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            )
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = "Topics", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = if (selectedTopicCount > 0) "Topics ($selectedTopicCount)" else "Topics",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showTopicsDrawer && personalizationConfig.personalizationEnabled) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    tonalElevation = 2.dp
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Pick topics you enjoy",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (personalizationConfig.selectedInterests.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { personalizationManager.setSelectedInterests(emptyList()) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                ) {
+                                    Text("Clear", fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(InterestGraphRepository.CURATED_TOPICS, key = { it }) { topic ->
+                                val active = personalizationConfig.selectedInterests.any { it.equals(topic, ignoreCase = true) }
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { experienceCoordinator.interestGraphRepository.toggleInterest(topic) },
+                                    label = {
+                                        Text(
+                                            text = topic,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showAgeFilterMenu) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    tonalElevation = 3.dp
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Target Age Range: ${minAge.toInt()} to ${maxAge.toInt()} years",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            TextButton(
+                                onClick = {
+                                    minAge = 18f
+                                    maxAge = 35f
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) {
+                                Text("Reset Age", fontSize = 10.sp)
+                            }
+                        }
+
+                        RangeSlider(
+                            value = minAge..maxAge,
+                            onValueChange = { range ->
+                                minAge = range.start
+                                maxAge = range.endInclusive
+                            },
+                            valueRange = 18f..45f,
+                            steps = 26,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                }
+            }
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(availableCountries, key = { it }) { country ->
+                    val isSelected = selectedCountry == country
+                    val flag = if (country == "All") {
+                        "\uD83C\uDF10"
+                    } else {
+                        users.firstOrNull {
+                            it.countryDeclared && visibleCountryName(it).equals(country, ignoreCase = true)
+                        }?.let { visibleCountryFlag(it) }.orEmpty()
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { selectedCountry = country },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        border = specialBorderOrNull(
+                            BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            )
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (flag.isNotBlank()) {
+                                Text(text = flag, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            }
+                            Text(
+                                text = country,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), thickness = 0.5.dp)
+        }
+
+        val showIdentityPrompt = !profileReminderDismissed &&
+            currentUser.id.isNotBlank() &&
+            (!currentUser.ageDeclared || !currentUser.countryDeclared)
+        AnimatedVisibility(visible = showIdentityPrompt) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showEditProfileDialog = true }
+                    .testTag("discover_complete_identity_card"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                border = specialBorderOrNull(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Set your age and country to complete your profile.",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    IconButton(
+                        onClick = { profileReminderDismissed = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("discover_complete_identity_dismiss")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Dismiss profile reminder",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = floatingBottomClearance),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else if (filteredUsers.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = floatingBottomClearance),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(specialCardTint())
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = "\uD83D\uDD0D", fontSize = 42.sp)
+                        Text(
+                            text = deckResponse?.reason == "caught_up" ? "You're All Caught Up!" : "No Profiles Match Filters",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (deckResponse?.reason == "caught_up") {
+                                "Check back tomorrow for a fresh daily deck of recommendations."
+                            } else {
+                                "Try adjusting your gender, country, or age sliders to discover more members."
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            val adaptiveLayout = rememberAdaptiveLayoutState()
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(adaptiveLayout.gridColumns),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = floatingBottomClearance + 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                itemsIndexed(
+                    filteredUsers,
+                    key = { _, user -> user.id },
+                    contentType = { _, _ -> "discover_profile_card" }
+                ) { index, user ->
+                    Box(
+                        modifier = Modifier
+                            .animateItem()
+                            .viewportFadeIn(staggerIndex = index % 6, key = user.id)
+                    ) {
+                        DiscoverProfileCard(
+                            user = user,
+                            subtleHint = hintByUserId[user.id],
+                            onCardClick = { onViewProfile(user) },
+                            onLikeClick = { repository.toggleLikeUser(user.id) },
+                            onAddFriendClick = { repository.sendFriendRequest(user.id) },
+                            onChallengeClick = {
+                                challengeErrorText = null
+                                challengeTargetUser = user
+                            }
+                        )
+                    }
+                }
             }
         }
     }
-}
 
-@Composable
-fun DiscoverProfileCard(
-    user: User,
-    onCardClick: () -> Unit = {},
-    onLikeClick: () -> Unit = {},
-    onAddFriendClick: () -> Unit = {},
-    onChallengeClick: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    DiscoverCardView(
-        card = DiscoverCard(
-            userId = user.id,
-            name = user.name,
-            avatarUrl = user.avatarUrl,
-            kind = "match",
-            reasons = emptyList()
-        ),
-        cardsLeft = 1,
-        totalCards = 1,
-        onSayHello = onCardClick,
-        onNotForMe = {},
-        modifier = modifier
-    )
-}
+    if (showEditProfileDialog) {
+        EditProfileDialog(
+            currentUser = currentUser,
+            repository = repository,
+            onDismiss = { showEditProfileDialog = false }
+        )
+    }
 
+    val targetUser = challengeTargetUser
+    if (targetUser != null) {
+        co.znxdnd.echotalk.ui.components.ChessChallengeComposerDialog(
+            targetTitle = "Challenge ${targetUser.name}",
+            subtitle = "Casual 1v1 invite • Sent directly via DM & push",
+            isSubmitting = isSendingChallenge,
+            errorText = challengeErrorText,
+            confirmLabel = "Send Challenge",
+            onDismiss = { challengeTargetUser = null },
+            onConfirm = { preset, colorPref ->
+                isSendingChallenge = true
+                challengeErrorText = null
+                discoverScope.launch {
+                    val onlineRepo = co.znxdnd.echotalk.data.remote.ChessOnlineRepository.getInstance()
+                    val onlineReady = co.znxdnd.echotalk.data.remote.SupabaseConfig.isConfigured &&
+                        !repository.isPreSignInPreviewSession.value &&
+                        !repository.isOffline.value &&
+                        onlineRepo.currentUserId() != null
+                    val created = if (onlineReady) {
+                        onlineRepo.createChallenge(
+                            kind = "friend",
+                            toUserId = targetUser.id,
+                            baseSeconds = preset.baseSeconds,
+                            incSeconds = preset.incrementSeconds,
+                            colorPref = colorPref
+                        ).getOrNull()
+                    } else null
+
+                    repository.sendDM(
+                        recipientId = targetUser.id,
+                        text = "Sent a ${preset.label} chess challenge!",
+                        challengeData = co.znxdnd.echotalk.data.model.GameChallengeData(
+                            gameId = "chess",
+                            gameTitle = "Grandmaster Chess",
+                            challenger = currentUser.name,
+                            opponent = targetUser.name,
+                            status = "pending",
+                            challengeId = created?.id.orEmpty(),
+                            challengeCode = created?.code.orEmpty(),
+                            timeControlLabel = preset.label,
+                            preferredColor = colorPref,
+                            expiresAtMs = System.currentTimeMillis() + 5 * 60_000L,
+                            kind = "friend"
+                        )
+                    )
+                    if (created != null) {
+                        onlineRepo.setPendingNavigation(
+                            co.znxdnd.echotalk.data.remote.PendingChessNavigation(
+                                challengeId = created.id,
+                                opponentName = targetUser.name
+                            )
+                        )
+                    }
+                    isSendingChallenge = false
+                    challengeTargetUser = null
+                    onLaunchGameChallenge("chess", targetUser.name)
+                }
+            }
+        )
+    }
+}

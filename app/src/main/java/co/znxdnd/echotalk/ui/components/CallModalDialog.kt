@@ -36,7 +36,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SignalWifiStatusbarConnectedNoInternet4
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -502,7 +502,7 @@ fun CallModalDialog(
                             // 2. Audio Output Route (Earpiece / Speaker / Bluetooth / Headset)
                             Box {
                                 val audioIcon = when (uiState.activeAudioRoute) {
-                                    AudioOutputRoute.SPEAKERPHONE -> Icons.Default.VolumeUp
+                                    AudioOutputRoute.SPEAKERPHONE -> Icons.AutoMirrored.Filled.VolumeUp
                                     AudioOutputRoute.BLUETOOTH -> Icons.Default.BluetoothAudio
                                     AudioOutputRoute.WIRED_HEADSET -> Icons.Default.Headset
                                     AudioOutputRoute.EARPIECE -> Icons.Default.Hearing

@@ -1,6 +1,5 @@
 package co.znxdnd.echotalk.ui.screens.search
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,17 +17,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,6 +71,7 @@ fun SearchScreen(
     val recentQueries by repo.recentSearchesFlow(context).collectAsState(initial = emptyList())
 
     var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("all") }
     var loading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var groups by remember { mutableStateOf<List<SearchResultGroup>>(emptyList()) }
@@ -106,6 +101,10 @@ fun SearchScreen(
         }
     }
 
+    val displayedGroups = remember(groups, selectedCategory) {
+        if (selectedCategory == "all") groups else groups.filter { it.kind == selectedCategory }
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -120,13 +119,15 @@ fun SearchScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("search_back_button")
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("search_back_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
                 }
@@ -134,14 +135,15 @@ fun SearchScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search people, discussions, moments...") },
+                    placeholder = { Text("Search people, rooms, discussions, games…") },
                     singleLine = true,
-                    leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null)
-                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
+                            IconButton(
+                                onClick = { query = "" },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
                                 Icon(Icons.Filled.Close, contentDescription = "Clear search")
                             }
                         }
@@ -153,27 +155,19 @@ fun SearchScreen(
                 )
             }
 
+            SearchCategoryChips(
+                selectedCategory = selectedCategory,
+                onSelectCategory = { selectedCategory = it }
+            )
+
             when {
                 !SearchRules.isSearchableQuery(query) -> {
-                    if (recentQueries.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Type at least 2 characters to search.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (recentQueries.isNotEmpty()) {
                             item(key = "recent_header") {
                                 Text(
                                     text = "Recent searches",
@@ -209,7 +203,8 @@ fun SearchScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(
-                                            onClick = { scope.launch { repo.removeRecentSearch(context, item) } }
+                                            onClick = { scope.launch { repo.removeRecentSearch(context, item) } },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
@@ -218,6 +213,44 @@ fun SearchScreen(
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        item(key = "quick_explore_header") {
+                            Text(
+                                text = "Quick explore",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                            )
+                        }
+                        items(listOf("Grandmaster Chess", "General Voice Lounge", "Discussions", "Communities", "Ambient Soundscapes")) { suggestion ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { query = suggestion }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = suggestion,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }
@@ -246,14 +279,14 @@ fun SearchScreen(
                             )
                             Button(
                                 onClick = { searchTrigger++ },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 48.dp)
                             ) {
                                 Text("Retry")
                             }
                         }
                     }
                 }
-                groups.isEmpty() -> {
+                displayedGroups.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -261,7 +294,7 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No results found.",
+                            text = if (selectedCategory != "all") "No results in this category." else "No results found.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -273,7 +306,7 @@ fun SearchScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        groups.forEach { group ->
+                        displayedGroups.forEach { group ->
                             item(key = "header_${group.kind}") {
                                 Text(
                                     text = group.label,
@@ -283,60 +316,13 @@ fun SearchScreen(
                                 )
                             }
                             items(group.items, key = { "${it.kind}:${it.ref}" }) { item ->
-                                val icon = when (item.kind) {
-                                    "person" -> Icons.Filled.Person
-                                    "topic" -> Icons.Filled.Forum
-                                    "community" -> Icons.Filled.Groups
-                                    "room" -> Icons.Filled.RecordVoiceOver
-                                    else -> Icons.Filled.AutoAwesome
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 52.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .clickable {
-                                            scope.launch { repo.recordRecentSearch(context, query) }
-                                            onOpenResult(item)
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.title.ifBlank { item.kind },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (item.subtitle.isNotBlank()) {
-                                                Text(
-                                                    text = item.subtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
+                                SearchResultCard(
+                                    item = item,
+                                    onClick = {
+                                        scope.launch { repo.recordRecentSearch(context, query) }
+                                        onOpenResult(item)
                                     }
-                                }
+                                )
                             }
                         }
                     }

@@ -44,10 +44,11 @@ class SearchRepository private constructor() {
                 return@withContext Result.success(emptyList())
             }
             val client = SupabaseClientProvider.getClientOrNull()
-                ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
-            currentUid() ?: return@withContext Result.failure(IllegalStateException("Please sign in first."))
+            if (client == null || currentUid() == null) {
+                return@withContext Result.success(SearchRules.groupResults(emptyList(), clean))
+            }
 
-            ResilienceGuardian.executeSupabaseCall("searchEverything", maxTransientRetries = 1) {
+            val rpcResult = ResilienceGuardian.executeSupabaseCall("searchEverything", maxTransientRetries = 1) {
                 val items = client.postgrest.rpc(
                     function = "search_everything",
                     parameters = buildJsonObject {
@@ -55,7 +56,13 @@ class SearchRepository private constructor() {
                         put("p_limit", limit)
                     }
                 ).decodeList<SearchResultItem>()
-                SearchRules.groupResults(items)
+                SearchRules.groupResults(items, clean)
+            }
+            if (rpcResult.isSuccess) {
+                rpcResult
+            } else {
+                val fallback = SearchRules.groupResults(emptyList(), clean)
+                if (fallback.isNotEmpty()) Result.success(fallback) else rpcResult
             }
         }
 

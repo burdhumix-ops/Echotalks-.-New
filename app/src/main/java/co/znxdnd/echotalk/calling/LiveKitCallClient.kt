@@ -132,6 +132,7 @@ class LiveKitRoomCallClient(
                         AudioDevice.Speakerphone::class.java
                     )
                 }
+                @Suppress("DEPRECATION")
                 audioDeviceChangeListener = { devices, selected ->
                     syncAudioDeviceState(devices, selected)
                 }
@@ -343,6 +344,7 @@ class LiveKitRoomCallClient(
         val handler = audioHandler
         audioHandler = null
         runCatching {
+            @Suppress("DEPRECATION")
             handler?.audioDeviceChangeListener = null
             handler?.stop()
         }

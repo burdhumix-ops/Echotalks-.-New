@@ -31,4 +31,12 @@ class SearchRulesTest {
             assertEquals(5, group.items.size)
         }
     }
+
+    @Test
+    fun arcadeGamesDiscoveredWhenQueryMatches() {
+        val grouped = SearchRules.groupResults(emptyList(), query = "chess")
+        assertTrue(grouped.any { it.kind == "game" })
+        val gameGroup = grouped.first { it.kind == "game" }
+        assertTrue(gameGroup.items.any { it.ref == "chess" })
+    }
 }
