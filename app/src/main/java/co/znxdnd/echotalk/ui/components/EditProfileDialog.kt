@@ -263,32 +263,30 @@ fun EditProfileDialog(
 
     val targetEditIdx = editingPhotoIndex
     if (targetEditIdx != null && targetEditIdx in photos.indices) {
-        PhotoEditorDialog(
-            initialImageUri = android.net.Uri.parse(photos[targetEditIdx]),
+        co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+            initialUri = android.net.Uri.parse(photos[targetEditIdx]),
+            mediaKind = co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO,
+            purpose = "profile",
             primaryActionLabel = "Save Edit",
-            allowViewOnceToggle = false,
-            onSend = { _ -> },
-            onSendRendered = { _, renderedPath ->
+            onExportComplete = { renderedPath, _, _ ->
                 editingPhotoIndex = null
-                if (!renderedPath.isNullOrBlank()) {
-                    isUploadingPhoto = true
-                    uploadProgressText = "Saving edit..."
-                    scope.launch {
-                        val res = supabaseRepo.uploadCompressedProfileImage(
-                            context = context,
-                            uri = android.net.Uri.fromFile(java.io.File(renderedPath)),
-                            folderTag = "carousel_${targetEditIdx}_edit"
-                        )
-                        isUploadingPhoto = false
-                        uploadProgressText = null
-                        res.onSuccess { publicUrl ->
-                            if (targetEditIdx in photos.indices) {
-                                photos[targetEditIdx] = publicUrl
-                            }
-                            Toast.makeText(context, "Photo updated!", Toast.LENGTH_SHORT).show()
-                        }.onFailure { err ->
-                            Toast.makeText(context, err.message ?: "Could not update photo.", Toast.LENGTH_LONG).show()
+                isUploadingPhoto = true
+                uploadProgressText = "Saving edit..."
+                scope.launch {
+                    val res = supabaseRepo.uploadCompressedProfileImage(
+                        context = context,
+                        uri = android.net.Uri.fromFile(java.io.File(renderedPath)),
+                        folderTag = "carousel_${targetEditIdx}_edit"
+                    )
+                    isUploadingPhoto = false
+                    uploadProgressText = null
+                    res.onSuccess { publicUrl ->
+                        if (targetEditIdx in photos.indices) {
+                            photos[targetEditIdx] = publicUrl
                         }
+                        Toast.makeText(context, "Photo updated!", Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Could not update photo.", Toast.LENGTH_LONG).show()
                     }
                 }
             },

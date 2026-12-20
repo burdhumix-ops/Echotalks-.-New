@@ -2541,9 +2541,59 @@ fun DMsScreen(
             )
 
             // PHOTO EDITOR DIALOG
-            if (showPhotoEditorDialog) {
+            if (showPhotoEditorDialog && editorInitialUri != null) {
+                val initUri = editorInitialUri!!
+                co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+                    initialUri = initUri,
+                    mediaKind = co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO,
+                    purpose = "chat",
+                    primaryActionLabel = "Send",
+                    onExportComplete = { renderedPath, _, _ ->
+                        showPhotoEditorDialog = false
+                        editorInitialUri = null
+                        coroutineScope.launch {
+                            val intake = repository.uploadChatImageWithSafetyIntake(
+                                context = context,
+                                localPathOrUri = renderedPath,
+                                sourceKind = "dm",
+                                partnerId = activePartner.id
+                            )
+                            intake.onSuccess { res ->
+                                if (res.blocked) {
+                                    sendErrorMessage = res.message ?: "Delivery blocked due to safety policy."
+                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                } else {
+                                    val (ok, err) = repository.sendDM(
+                                        recipientId = activePartner.id,
+                                        text = "Studio Edited Photo",
+                                        mediaUrl = res.mediaUrl ?: renderedPath,
+                                        isViewOnce = false,
+                                        safetyCaseId = res.caseId,
+                                        safetyBlurred = res.blurred
+                                    )
+                                    if (ok) {
+                                        EchoHapticManager.getInstance(context).performMessageSent(view)
+                                        SoundEffectManager.getInstance(context).playSendMessage()
+                                        sendErrorMessage = null
+                                    } else {
+                                        sendErrorMessage = err ?: "Could not send photo."
+                                        EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                    }
+                                }
+                            }.onFailure { err ->
+                                sendErrorMessage = err.message ?: "Could not upload image."
+                                EchoHapticManager.getInstance(context).performAlertReceived(view)
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        showPhotoEditorDialog = false
+                        editorInitialUri = null
+                    }
+                )
+            } else if (showPhotoEditorDialog) {
                 PhotoEditorDialog(
-                    initialImageUri = editorInitialUri,
+                    initialImageUri = null,
                     onSend = { viewOnce ->
                         val (ok, err) = repository.sendDM(
                             recipientId = activePartner.id,

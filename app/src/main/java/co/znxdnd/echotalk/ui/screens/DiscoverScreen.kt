@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,6 +36,7 @@ import co.znxdnd.echotalk.data.experience.ExperienceToggleKeys
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.discover.DiscoverCardView
+import co.znxdnd.echotalk.ui.components.discover.DiscoverIdleFrostOverlay
 import co.znxdnd.echotalk.ui.components.discover.DiscoverInfoSheet
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,6 +80,7 @@ fun DiscoverScreen(
 
     var showInfoSheet by remember { mutableStateOf(false) }
     var showLocalPrivacySheet by remember { mutableStateOf(false) }
+    var cardInteractionTick by remember { mutableIntStateOf(0) }
 
     // Undo state for "Not for me"
     var lastHiddenCard by remember { mutableStateOf<DiscoverCard?>(null) }
@@ -274,44 +278,65 @@ fun DiscoverScreen(
 
                 else -> {
                     val currentCard = remainingCards.first()
-                    AnimatedContent(
-                        targetState = currentCard,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(200)) togetherWith
-                                fadeOut(animationSpec = tween(200))
-                        },
-                        label = "DiscoverCardSlide"
-                    ) { card ->
-                        DiscoverCardView(
-                            card = card,
-                            cardsLeft = remainingCards.size,
-                            totalCards = initialDeckCount.coerceAtLeast(remainingCards.size),
-                            showReasons = showReasons,
-                            onSayHello = {
-                                commitPendingHide()
-                                remainingCards = remainingCards.drop(1)
-                                val user = User(
-                                    id = card.userId,
-                                    name = card.name,
-                                    avatarUrl = card.avatarUrl
-                                )
-                                onStartDM(user)
-                            },
-                            onNotForMe = {
-                                commitPendingHide()
-                                val targetCard = card
-                                remainingCards = remainingCards.drop(1)
-                                lastHiddenCard = targetCard
-                                undoSecondsRemaining = DiscoverRules.UNDO_WINDOW_SECONDS
-
-                                pendingHideJob = coroutineScope.launch {
-                                    for (s in DiscoverRules.UNDO_WINDOW_SECONDS downTo 1) {
-                                        undoSecondsRemaining = s
-                                        delay(1000L)
+                    val cardIndex = (initialDeckCount - remainingCards.size).coerceAtLeast(0)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(currentCard.userId) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Initial)
+                                        cardInteractionTick++
                                     }
-                                    commitPendingHide()
                                 }
-                            }
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AnimatedContent(
+                            targetState = currentCard,
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(200)) togetherWith
+                                    fadeOut(animationSpec = tween(200))
+                            },
+                            label = "DiscoverCardSlide"
+                        ) { card ->
+                            DiscoverCardView(
+                                card = card,
+                                cardsLeft = remainingCards.size,
+                                totalCards = initialDeckCount.coerceAtLeast(remainingCards.size),
+                                showReasons = showReasons,
+                                onSayHello = {
+                                    commitPendingHide()
+                                    cardInteractionTick++
+                                    remainingCards = remainingCards.drop(1)
+                                    val user = User(
+                                        id = card.userId,
+                                        name = card.name,
+                                        avatarUrl = card.avatarUrl
+                                    )
+                                    onStartDM(user)
+                                },
+                                onNotForMe = {
+                                    commitPendingHide()
+                                    cardInteractionTick++
+                                    val targetCard = card
+                                    remainingCards = remainingCards.drop(1)
+                                    lastHiddenCard = targetCard
+                                    undoSecondsRemaining = DiscoverRules.UNDO_WINDOW_SECONDS
+
+                                    pendingHideJob = coroutineScope.launch {
+                                        for (s in DiscoverRules.UNDO_WINDOW_SECONDS downTo 1) {
+                                            undoSecondsRemaining = s
+                                            delay(1000L)
+                                        }
+                                        commitPendingHide()
+                                    }
+                                }
+                            )
+                        }
+                        DiscoverIdleFrostOverlay(
+                            cardIndex = cardIndex,
+                            interactionKey = "${currentCard.userId}_$cardInteractionTick"
                         )
                     }
                 }

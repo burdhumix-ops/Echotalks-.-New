@@ -282,18 +282,18 @@ fun MediaStagingOverlayHost(
     val editingItem = state.items.firstOrNull { it.id == editingItemId }
 
     if (editingItem != null) {
-        PhotoEditorDialog(
-            initialImageUri = editingItem.activeUri,
+        val kind = if (editingItem.kind == MediaKind.VIDEO) {
+            co.znxdnd.echotalk.data.editor.EditorMediaKind.VIDEO
+        } else {
+            co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO
+        }
+        co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+            initialUri = editingItem.activeUri,
+            mediaKind = kind,
+            purpose = "chat",
             primaryActionLabel = "Apply",
-            allowViewOnceToggle = coordinator.config.allowViewOnce,
-            onSend = { _ -> },
-            onSendRendered = { isViewOnce, renderedPath ->
-                if (renderedPath != null) {
-                    coordinator.applyEditedImage(editingItem.id, renderedPath)
-                }
-                if (coordinator.config.allowViewOnce && isViewOnce != editingItem.isViewOnce) {
-                    coordinator.toggleViewOnce(editingItem.id)
-                }
+            onExportComplete = { renderedPath, _, _ ->
+                coordinator.applyEditedImage(editingItem.id, renderedPath)
                 editingItemId = null
             },
             onDismiss = { editingItemId = null }

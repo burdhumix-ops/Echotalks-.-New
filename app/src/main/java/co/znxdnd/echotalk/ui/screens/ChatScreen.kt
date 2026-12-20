@@ -1199,19 +1199,20 @@ fun ChatScreen(
     )
 
     if (showPhotoEditor) {
-        PhotoEditorDialog(
-            initialImageUri = photoEditorInitialUri,
-            onSend = { _ -> showPhotoEditor = false },
-            onSendRendered = { viewOnce, renderedPath ->
-                showPhotoEditor = false
-                if (!renderedPath.isNullOrBlank()) {
-                    val caption = messageText.trim().ifBlank {
-                        if (viewOnce) "View-Once Studio Photo" else "Studio Photo"
-                    }
+        val initialUri = photoEditorInitialUri
+        if (initialUri != null) {
+            co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+                initialUri = initialUri,
+                mediaKind = co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO,
+                purpose = "chat",
+                primaryActionLabel = "Send",
+                onExportComplete = { renderedPath, _, _ ->
+                    showPhotoEditor = false
+                    val caption = messageText.trim().ifBlank { "Studio Photo" }
                     val (ok, err) = repository.sendDM(
                         recipientId = recipientId,
                         text = caption,
-                        isViewOnce = viewOnce,
+                        isViewOnce = false,
                         mediaUrl = renderedPath
                     )
                     if (ok) {
@@ -1222,13 +1223,44 @@ fun ChatScreen(
                     } else if (!err.isNullOrBlank()) {
                         coroutineScope.launch { snackbarHostState.showSnackbar(err) }
                     }
+                },
+                onDismiss = {
+                    showPhotoEditor = false
+                    photoEditorInitialUri = null
                 }
-            },
-            onDismiss = {
-                showPhotoEditor = false
-                photoEditorInitialUri = null
-            }
-        )
+            )
+        } else {
+            PhotoEditorDialog(
+                initialImageUri = null,
+                onSend = { _ -> showPhotoEditor = false },
+                onSendRendered = { viewOnce, renderedPath ->
+                    showPhotoEditor = false
+                    if (!renderedPath.isNullOrBlank()) {
+                        val caption = messageText.trim().ifBlank {
+                            if (viewOnce) "View-Once Studio Photo" else "Studio Photo"
+                        }
+                        val (ok, err) = repository.sendDM(
+                            recipientId = recipientId,
+                            text = caption,
+                            isViewOnce = viewOnce,
+                            mediaUrl = renderedPath
+                        )
+                        if (ok) {
+                            hapticManager.performMessageSent(view)
+                            soundEffectManager.playSendMessage()
+                            messageText = ""
+                            photoEditorInitialUri = null
+                        } else if (!err.isNullOrBlank()) {
+                            coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                        }
+                    }
+                },
+                onDismiss = {
+                    showPhotoEditor = false
+                    photoEditorInitialUri = null
+                }
+            )
+        }
     }
 
     if (showSketchDialog) {

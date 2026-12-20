@@ -47,4 +47,12 @@
     <string name="vault_appeals_empty">No pending appeals.</string>
     <string name="vault_appeal_accept">Accept &amp; Restore</string>
     <string name="vault_appeal_reject">Reject Appeal</string>
+    <string name="editor_title">Media Studio</string>
+    <string name="editor_preparing">Preparing your file…</string>
+    <string name="editor_uploading">Uploading…</string>
+    <string name="editor_no_drafts">No drafts yet</string>
+    <string name="editor_no_music">No music yet</string>
+    <string name="editor_no_captions">No captions yet</string>
+    <string name="editor_playback_failed">We can\'t play this file on this phone. Try again, or save it again as MP4.</string>
+    <string name="editor_prepare_failed">We couldn\'t prepare this file. Try saving it again.</string>
 </resources>

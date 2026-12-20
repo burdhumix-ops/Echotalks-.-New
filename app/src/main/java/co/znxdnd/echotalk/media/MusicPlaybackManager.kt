@@ -900,7 +900,7 @@ class MusicPlaybackManager private constructor() {
         if (state.activeEngine != PlaybackEngine.YOUTUBE_IFRAME) return
         val track = state.activeTrack ?: return
         val generation = playbackGeneration
-        Log.w(TAG, "YouTube host error $errorCode for ${track.videoId}")
+        Log.w(TAG, "YouTube host error $errorCode")
 
         val retryable = errorCode == 5 || errorCode == 152 || errorCode == 153
         if (retryable && hostRetryCount < 1) {

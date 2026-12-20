@@ -439,16 +439,19 @@ fun StoryComposerSheet(
 
     val editDraft = drafts.firstOrNull { it.id == editingDraftId }
     if (editDraft != null) {
-        PhotoEditorDialog(
-            initialImageUri = editDraft.uri,
+        val kind = if (editDraft.isVideo) {
+            co.znxdnd.echotalk.data.editor.EditorMediaKind.VIDEO
+        } else {
+            co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO
+        }
+        co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+            initialUri = editDraft.uri,
+            mediaKind = kind,
+            purpose = "story",
             primaryActionLabel = "Apply",
-            allowViewOnceToggle = false,
-            onSend = { _ -> },
-            onSendRendered = { _, renderedPath ->
-                if (!renderedPath.isNullOrBlank()) {
-                    val editedUri = Uri.fromFile(File(renderedPath))
-                    prepareSingleDraft(editDraft.id, editedUri, false, editDraft.quality, editDraft.removeLocation)
-                }
+            onExportComplete = { renderedPath, _, _ ->
+                val editedUri = Uri.fromFile(File(renderedPath))
+                prepareSingleDraft(editDraft.id, editedUri, editDraft.isVideo, editDraft.quality, editDraft.removeLocation)
                 editingDraftId = null
             },
             onDismiss = { editingDraftId = null }

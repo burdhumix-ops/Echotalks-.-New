@@ -977,16 +977,14 @@ private fun CreateAccountFlow(
     }
 
     if (showAvatarEditor && uiState.selectedPhotoUri != null) {
-        co.znxdnd.echotalk.ui.components.PhotoEditorDialog(
-            initialImageUri = uiState.selectedPhotoUri,
+        co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+            initialUri = uiState.selectedPhotoUri,
+            mediaKind = co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO,
+            purpose = "profile",
             primaryActionLabel = "Use Photo",
-            allowViewOnceToggle = false,
-            onSend = { _ -> showAvatarEditor = false },
-            onSendRendered = { _, renderedPath ->
+            onExportComplete = { renderedPath, _, _ ->
                 showAvatarEditor = false
-                if (!renderedPath.isNullOrBlank()) {
-                    onPhotoPicked(android.net.Uri.fromFile(java.io.File(renderedPath)))
-                }
+                onPhotoPicked(android.net.Uri.fromFile(java.io.File(renderedPath)))
             },
             onDismiss = { showAvatarEditor = false }
         )

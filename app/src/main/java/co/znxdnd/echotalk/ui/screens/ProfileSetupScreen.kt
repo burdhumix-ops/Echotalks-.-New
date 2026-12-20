@@ -199,18 +199,16 @@ fun ProfileSetupScreen(
                 }
 
                 if (showAvatarEditor) {
-                    PhotoEditorDialog(
-                        initialImageUri = lastPickedUri ?: android.net.Uri.parse(avatarUrl),
+                    co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
+                        initialUri = lastPickedUri ?: android.net.Uri.parse(avatarUrl),
+                        mediaKind = co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO,
+                        purpose = "profile",
                         primaryActionLabel = "Use Photo",
-                        allowViewOnceToggle = false,
-                        onSend = { _ -> showAvatarEditor = false },
-                        onSendRendered = { _, renderedPath ->
+                        onExportComplete = { renderedPath, _, _ ->
                             showAvatarEditor = false
-                            if (!renderedPath.isNullOrBlank()) {
-                                val editedUri = android.net.Uri.fromFile(java.io.File(renderedPath))
-                                lastPickedUri = editedUri
-                                uploadAvatarUri(editedUri)
-                            }
+                            val editedUri = android.net.Uri.fromFile(java.io.File(renderedPath))
+                            lastPickedUri = editedUri
+                            uploadAvatarUri(editedUri)
                         },
                         onDismiss = { showAvatarEditor = false }
                     )
