@@ -138,7 +138,7 @@ fun ViewOnceViewerDialog(
         onDismiss()
     }
 
-    val reducedMotion = EchoAnimations.isMotionReduced() || EchoAnimations.liteModeGlobal
+    val reducedMotion = EchoAnimations.isMotionReduced() || EchoAnimations.liteModeGlobal || MotionTestHooks.isMotionPaused
     val entranceProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
 
     LaunchedEffect(Unit) {
@@ -152,9 +152,9 @@ fun ViewOnceViewerDialog(
     }
 
     val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
-    LaunchedEffect(timer, isRobolectric) {
+    LaunchedEffect(timer, isRobolectric, MotionTestHooks.isMotionPaused) {
         timer.startIfNeeded()
-        if (isRobolectric) return@LaunchedEffect
+        if (isRobolectric || MotionTestHooks.isMotionPaused) return@LaunchedEffect
         while (true) {
             val now = System.currentTimeMillis()
             val sec = timer.secondsLeft(now)

@@ -25,6 +25,7 @@ import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.physics.KinematicsSanitizer
 import co.znxdnd.echotalk.companion.rig.CharacterRigPose
 import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
 import co.znxdnd.echotalk.utils.PerformanceManager
 import co.znxdnd.echotalk.utils.PerformanceProfile
 import kotlin.math.PI
@@ -49,8 +50,10 @@ fun LivingCharacterCanvas(
 
     val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
 
-    LaunchedEffect(controller, isPaused, isRobolectric) {
-        if (isPaused || isRobolectric) return@LaunchedEffect
+    LaunchedEffect(controller, isPaused, isRobolectric, MotionTestHooks.isMotionPaused) {
+        if (isPaused || isRobolectric || MotionTestHooks.isMotionPaused || EchoAnimations.isMotionReduced()) {
+            return@LaunchedEffect
+        }
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->

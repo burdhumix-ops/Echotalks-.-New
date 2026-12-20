@@ -49,7 +49,11 @@ object EchoAnimations {
         android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
     }
 
-    fun isMotionReduced(): Boolean = reduceMotionGlobal || animationLevelGlobal == AnimationLevel.OFF || isRobolectricEnv
+    fun isMotionReduced(): Boolean =
+        reduceMotionGlobal ||
+            animationLevelGlobal == AnimationLevel.OFF ||
+            isRobolectricEnv ||
+            MotionTestHooks.isMotionPaused
 
     @Composable
     fun isAmbientAnimationAllowed(): Boolean {

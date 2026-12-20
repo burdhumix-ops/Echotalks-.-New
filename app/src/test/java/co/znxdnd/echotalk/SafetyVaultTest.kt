@@ -45,20 +45,18 @@ class SafetyVaultTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
     @Before
     fun setUp() {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        EchoTalkRepository.getInstance().resetForTesting()
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
         EchoTalkRepository.getInstance().updateReduceAnimations(true)
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
     }
 
     @org.junit.After
     fun tearDown() {
         EchoTalkRepository.getInstance().updateReduceAnimations(false)
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        EchoTalkRepository.getInstance().resetForTesting()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

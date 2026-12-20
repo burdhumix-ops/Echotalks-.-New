@@ -50,17 +50,25 @@ import java.io.File
 @Config(sdk = [36], application = EchoTalkApplication::class)
 class MainActivityLaunchTest {
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
+    @org.junit.Before
+    fun setUp() {
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
+    }
+
     @After
     fun tearDown() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        LivingCompanionController.getInstance(app).onAppBackgrounded()
-        AppLockManager.getInstance(app).onAppBackgrounded()
-        SupabaseSocialRepository.getInstance().stopAllRealtimeAndReset()
-        EchoTalkRepository.getInstance().resetForTesting()
-        DatabaseModule.resetForTesting()
-        FirebaseAuthManager.resetForTesting()
-        FirebaseApp.clearInstancesForTest()
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        try {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            LivingCompanionController.getInstance(app).onAppBackgrounded()
+            AppLockManager.getInstance(app).onAppBackgrounded()
+            SupabaseSocialRepository.getInstance().stopAllRealtimeAndReset()
+            DatabaseModule.resetForTesting()
+            FirebaseApp.clearInstancesForTest()
+        } finally {
+            RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
+        }
     }
 
     @Test
@@ -73,7 +81,6 @@ class MainActivityLaunchTest {
         assertNotNull(activity)
 
         controller.pause().stop().destroy()
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test
@@ -305,7 +312,7 @@ class MainActivityLaunchTest {
     @Test
     fun supabaseMappers_formatDisplayTime_isThreadSafeUnderConcurrentCalls() = runBlocking {
         val jobs = (0 until 64).map { idx ->
-            async(Dispatchers.Default) {
+            async(co.znxdnd.echotalk.utils.AppDispatchers.default) {
                 val formatted = SupabaseMappers.formatDisplayTime("2026-12-01T14:30:00Z")
                 assertTrue("Expected formatted time for $idx, got '$formatted'", formatted.isNotBlank())
                 formatted

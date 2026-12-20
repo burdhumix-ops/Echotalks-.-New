@@ -6,7 +6,9 @@ import android.media.AudioTrack
 import android.util.Log
 import co.znxdnd.echotalk.BuildConfig
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -22,6 +24,11 @@ object PoliteSoundSynthesizer {
 
     private const val TAG = "PoliteSoundSynth"
     private const val SAMPLE_RATE = 44100
+    private val synthScope = CoroutineScope(SupervisorJob() + AppDispatchers.default)
+
+    internal fun resetForTesting() {
+        synthScope.coroutineContext[Job]?.cancelChildren()
+    }
 
     // Pre-computed PCM buffers for instantaneous playback (<1ms trigger time)
     private val sendSoundBuffer: ShortArray by lazy { generateSendTone() }
@@ -272,7 +279,7 @@ object PoliteSoundSynthesizer {
         var activeTrack: AudioTrack? = null
         var isPlaying = true
 
-        val job = CoroutineScope(Dispatchers.Default).launch {
+        val job = synthScope.launch {
             try {
                 val bufferSize = buffer.size * 2
                 val track = AudioTrack.Builder()
@@ -342,7 +349,7 @@ object PoliteSoundSynthesizer {
     }
 
     private fun playPcmBuffer(buffer: ShortArray) {
-        CoroutineScope(Dispatchers.Default).launch {
+        synthScope.launch {
             try {
                 val bufferSize = buffer.size * 2
                 val audioTrack = AudioTrack.Builder()

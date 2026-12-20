@@ -50,8 +50,8 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.EchoHapticManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -617,7 +617,7 @@ fun DoodleCanvasDialog(
                             isExporting = true
                             val snapshotPaths = paths.toList()
                             scope.launch {
-                                val filePath = withContext(Dispatchers.Default) {
+                                val filePath = withContext(AppDispatchers.default) {
                                     val bmp = exportDoodleBitmap(snapshotPaths, activeBackdrop, canvasSize)
                                     val saved = ProImageEngine.saveBitmapToCache(context, bmp, prefix = "echotalk_doodle_").getOrNull()
                                     bmp.recycle()

@@ -55,19 +55,16 @@ class EchoTalkUpgradeVerificationTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
     @Before
     fun setUp() {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        EchoTalkRepository.getInstance().resetForTesting()
-        ThemeManager.setTheme(AppTheme.IOS_GLASS)
-        EchoAnimations.reduceMotionGlobal = true
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
     }
 
     @After
     fun tearDown() {
-        EchoTalkRepository.getInstance().resetForTesting()
-        EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

@@ -79,22 +79,16 @@ class LivingCharacterEmotionInteractionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
     @Before
     fun setUp() {
-        SurfaceRegistry.instance.clear()
-        InteractiveElementRegistry.instance.clear()
-        ElasticInteractionController.instance.clear()
-        InteractionPriorityManager.instance.clear()
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
     }
 
     @After
     fun tearDown() {
-        SurfaceRegistry.instance.clear()
-        InteractiveElementRegistry.instance.clear()
-        ElasticInteractionController.instance.clear()
-        InteractionPriorityManager.instance.clear()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

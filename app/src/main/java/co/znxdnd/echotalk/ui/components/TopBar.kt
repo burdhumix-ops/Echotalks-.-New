@@ -42,9 +42,12 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.res.stringResource
 import co.znxdnd.echotalk.BuildConfig
+import co.znxdnd.echotalk.R
 
 @Composable
 fun TopBar(
@@ -56,6 +59,7 @@ fun TopBar(
     notificationUnreadTotal: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    onOpenExploreHub: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -210,74 +214,115 @@ fun TopBar(
                 )
             }
 
-            // Right Zone: Ambient Soundscapes, Clean Profile Pill, and Settings
+            // Right Zone: Hub, Ambient Soundscapes, Search, Notifications, Profile Pill, and Settings
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isCoverScreen) 4.dp else 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isCoverScreen) 0.dp else 2.dp)
             ) {
+                val visualBoxSize = if (isCoverScreen) 32.dp else 36.dp
+                val iconSize = if (isCoverScreen) 15.dp else 17.dp
+
+                if (onOpenExploreHub != null) {
+                    IconButton(
+                        onClick = onOpenExploreHub,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("top_bar_explore_hub_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(visualBoxSize)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(pillColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.GridView,
+                                contentDescription = stringResource(R.string.nav_hub_open),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(iconSize)
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = onOpenSoundscapes,
-                    modifier = Modifier
-                        .size(if (isCoverScreen) 32.dp else 36.dp)
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(pillColor)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Ambient Soundscapes",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(visualBoxSize)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pillColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = "Ambient Soundscapes",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(iconSize)
+                        )
+                    }
                 }
 
                 IconButton(
                     onClick = onOpenSearch,
                     modifier = Modifier
-                        .size(if (isCoverScreen) 32.dp else 36.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(pillColor)
                         .testTag("top_bar_search_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(visualBoxSize)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pillColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(iconSize)
+                        )
+                    }
                 }
 
                 Box(contentAlignment = Alignment.TopEnd) {
                     IconButton(
                         onClick = onOpenNotifications,
                         modifier = Modifier
-                            .size(if (isCoverScreen) 32.dp else 36.dp)
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(pillColor)
                             .testTag("top_bar_notifications_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = "Notifications",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(visualBoxSize)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(pillColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = "Notifications",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(iconSize)
+                            )
+                        }
                     }
                     if (notificationUnreadTotal > 0) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFFF3B30),
+                            color = MaterialTheme.colorScheme.error,
                             modifier = Modifier
-                                .offset(x = 4.dp, y = (-3).dp)
-                                .size(if (isCoverScreen) 12.dp else 14.dp)
+                                .offset(x = (-2).dp, y = 4.dp)
+                                .size(if (isCoverScreen) 14.dp else 16.dp)
                                 .testTag("top_bar_notifications_badge")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = if (notificationUnreadTotal > 9) "9+" else "$notificationUnreadTotal",
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onError,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -325,18 +370,22 @@ fun TopBar(
 
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(if (isCoverScreen) 32.dp else 36.dp)
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else pillColor)
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        tint = if (isAuroraPulse) AuroraPulseRoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (isCoverScreen) 14.dp else 16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(if (isCoverScreen) 32.dp else 36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else pillColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Settings",
+                            tint = if (isAuroraPulse) AuroraPulseRoyalBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(if (isCoverScreen) 15.dp else 17.dp)
+                        )
+                    }
                 }
             }
         }

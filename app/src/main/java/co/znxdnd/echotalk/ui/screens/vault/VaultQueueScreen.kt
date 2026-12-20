@@ -36,11 +36,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import co.znxdnd.echotalk.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +67,8 @@ fun VaultQueueScreen(
         onSelectStatus = vaultViewModel::setStatusFilter,
         onRefresh = { vaultViewModel.refreshQueue() },
         onOpenCase = onOpenCase,
+        onAcceptAppeal = { id, note -> vaultViewModel.decideAppeal(id, "accepted", note) },
+        onRejectAppeal = { id, note -> vaultViewModel.decideAppeal(id, "rejected", note) },
         onClose = onClose
     )
 }
@@ -79,6 +83,8 @@ fun VaultQueueScreenContent(
     onSelectStatus: (String?) -> Unit,
     onRefresh: () -> Unit,
     onOpenCase: (String) -> Unit,
+    onAcceptAppeal: (appealId: String, note: String) -> Unit = { _, _ -> },
+    onRejectAppeal: (appealId: String, note: String) -> Unit = { _, _ -> },
     onClose: () -> Unit
 ) {
     Scaffold(
@@ -155,6 +161,7 @@ fun VaultQueueScreenContent(
                         val title = when (tab) {
                             VaultQueueTab.PENDING -> "${tab.label} (${uiState.pendingCount})"
                             VaultQueueTab.SECOND_APPROVAL -> "${tab.label} (${uiState.secondApprovalCount})"
+                            VaultQueueTab.APPEALS -> if (uiState.pendingAppealsCount > 0) "${tab.label} (${uiState.pendingAppealsCount})" else tab.label
                             else -> tab.label
                         }
                         Tab(
@@ -212,6 +219,57 @@ fun VaultQueueScreenContent(
                             CircularProgressIndicator()
                         }
                     }
+                    uiState.selectedTab == VaultQueueTab.APPEALS && uiState.appeals.isNotEmpty() -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            item {
+                                Text(
+                                    text = "Pending Appeals",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            items(
+                                items = uiState.appeals,
+                                key = { "appeal_${it.id}" }
+                            ) { appeal ->
+                                VaultAppealCard(
+                                    appeal = appeal,
+                                    isSubmitting = uiState.isSubmittingDecision,
+                                    onAccept = { note -> onAcceptAppeal(appeal.id, note) },
+                                    onReject = { note -> onRejectAppeal(appeal.id, note) },
+                                    onOpenCase = { onOpenCase(appeal.caseId) }
+                                )
+                            }
+                            if (uiState.cases.isNotEmpty()) {
+                                item {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Related Cases",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                items(
+                                    items = uiState.cases,
+                                    key = { it.id }
+                                ) { item ->
+                                    VaultQueueRowCard(
+                                        caseItem = item,
+                                        onClick = { onOpenCase(item.id) }
+                                    )
+                                }
+                            }
+                            item {
+                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
+                    }
                     uiState.cases.isEmpty() -> {
                         Box(
                             modifier = Modifier
@@ -231,7 +289,11 @@ fun VaultQueueScreenContent(
                                     modifier = Modifier.size(44.dp)
                                 )
                                 Text(
-                                    text = "Nothing waiting. Nice work.",
+                                    text = if (uiState.selectedTab == VaultQueueTab.APPEALS) {
+                                        stringResource(R.string.vault_appeals_empty)
+                                    } else {
+                                        "Nothing waiting. Nice work."
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface

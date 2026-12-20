@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -62,6 +63,7 @@ fun AuroraPulseLivingBackground(
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val motionEnabled = lifecycleState.isAtLeast(Lifecycle.State.STARTED) &&
         !EchoAnimations.isMotionReduced() &&
+        !MotionTestHooks.isMotionPaused &&
         pConfig.animationLevel != AnimationLevel.OFF &&
         pConfig.performanceMode != co.znxdnd.echotalk.data.personalization.PerformanceMode.BATTERY_SAVER
 

@@ -44,14 +44,7 @@ import co.znxdnd.echotalk.ui.theme.*
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 
-val ORDERED_NAV_TABS = listOf(
-    NavTab.DISCOVER,
-    NavTab.ROOMS,
-    NavTab.DMS,
-    NavTab.AI,
-    NavTab.ARCADE,
-    NavTab.PROFILE
-)
+val ORDERED_NAV_TABS = NavTab.allTabs
 
 @Composable
 fun AdaptiveNavigationRail(
@@ -114,7 +107,13 @@ fun AdaptiveNavigationRail(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (isFlip) 6.dp else 12.dp, Alignment.CenterVertically)
             ) {
-            ORDERED_NAV_TABS.forEach { tab ->
+            ORDERED_NAV_TABS.forEachIndexed { idx, tab ->
+                if (idx == NavTab.mainTabs.size) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                }
                 val isSelected = tab == activeTab
                 val interactionSource = remember { MutableInteractionSource() }
 
@@ -133,6 +132,7 @@ fun AdaptiveNavigationRail(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(14.dp))
                         .background(backgroundColor)
                         .testTag("nav_rail_tab_${tab.id}")
@@ -200,8 +200,8 @@ fun AdaptiveNavigationRail(
 
                         if (tab == NavTab.DMS && dmBadgeCount > 0) {
                             Badge(
-                                containerColor = Color(0xFFFF3B30),
-                                contentColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
                                 modifier = Modifier
                                     .offset(x = 6.dp, y = (-4).dp)
                                     .size(if (isFlip) 14.dp else 16.dp)

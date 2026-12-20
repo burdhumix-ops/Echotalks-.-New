@@ -8,9 +8,11 @@ import co.znxdnd.echotalk.audio.UiSoundManager
 import co.znxdnd.echotalk.calling.CallController
 import co.znxdnd.echotalk.companion.model.CompanionSoundEvent
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.pow
@@ -24,10 +26,15 @@ import kotlin.math.sin
 object CompanionAudioBridge {
 
     private const val SAMPLE_RATE = 22050
-    private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val audioScope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
 
     @Volatile
     private var lastPlayedAtMs: Long = 0L
+
+    internal fun resetForTesting() {
+        audioScope.coroutineContext[Job]?.cancelChildren()
+        lastPlayedAtMs = 0L
+    }
 
     private val tapBuffer by lazy { synthHarmonicRamp(540.0, 810.0, 65, 0.058, overtoneMix = 0.25) }
     private val waveBuffer by lazy { synthArpeggio(doubleArrayOf(587.33, 739.99, 880.0), 42, 0.055) }

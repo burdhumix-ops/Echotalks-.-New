@@ -35,11 +35,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.companion.interaction.AnchorRole
 import co.znxdnd.echotalk.companion.interaction.ElasticInteractionController
 import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
@@ -539,6 +541,63 @@ fun BottomNavBar(
                             }
                         )
                     }
+                }
+            }
+        }
+
+        val canScrollRight by remember { derivedStateOf { scrollState.canScrollForward } }
+        val canScrollLeft by remember { derivedStateOf { scrollState.canScrollBackward } }
+
+        if (canScrollLeft) {
+            IconButton(
+                onClick = {
+                    coroutineScope.launch { scrollState.animateScrollTo(0) }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .minimumInteractiveComponentSize()
+                    .testTag("bottom_nav_scroll_left")
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    tonalElevation = 2.dp
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = stringResource(R.string.nav_scroll_main_tabs),
+                        tint = activeColor,
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .size(18.dp)
+                    )
+                }
+            }
+        }
+
+        if (canScrollRight) {
+            IconButton(
+                onClick = {
+                    coroutineScope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .minimumInteractiveComponentSize()
+                    .testTag("bottom_nav_scroll_right")
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    tonalElevation = 2.dp
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = stringResource(R.string.nav_scroll_more_tabs),
+                        tint = activeColor,
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .size(18.dp)
+                    )
                 }
             }
         }

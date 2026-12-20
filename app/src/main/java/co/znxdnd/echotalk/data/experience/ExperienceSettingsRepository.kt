@@ -3,10 +3,10 @@ package co.znxdnd.echotalk.data.experience
 import android.content.Context
 import android.content.SharedPreferences
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,7 +47,7 @@ class ExperienceSettingsRepository private constructor(context: Context) {
         _toggles.value = sanitized
     }
 
-    suspend fun load(): Result<Map<String, Boolean>> = withContext(Dispatchers.IO) {
+    suspend fun load(): Result<Map<String, Boolean>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success(_toggles.value)
 
@@ -60,7 +60,7 @@ class ExperienceSettingsRepository private constructor(context: Context) {
     }
 
     suspend fun save(changes: Map<String, Boolean>): Result<Map<String, Boolean>> =
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             val delta = ExperienceFeatureRules.changedKeys(_toggles.value, changes)
             if (delta.isEmpty()) return@withContext Result.success(_toggles.value)
 

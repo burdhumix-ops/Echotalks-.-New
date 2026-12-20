@@ -67,12 +67,17 @@ class CallingSystemTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
+    @org.junit.Before
+    fun setUp() {
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
+    }
+
     @org.junit.After
     fun tearDown() {
         runCatching { CallController.getInstance().stopIncomingCallListener() }
-        EchoTalkRepository.getInstance().clearSessionOnLogout()
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     private class FakeCallSignalingGateway : CallSignalingGateway {

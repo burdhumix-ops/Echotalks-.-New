@@ -26,16 +26,16 @@ class ViewOnceTimerPersistenceTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
     @org.junit.Before
     fun setUp() {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
     }
 
     @org.junit.After
     fun tearDown() {
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

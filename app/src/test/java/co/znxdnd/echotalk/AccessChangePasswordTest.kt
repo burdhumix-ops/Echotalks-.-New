@@ -36,6 +36,7 @@ class AccessChangePasswordTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
     private lateinit var context: Context
     private val repo = EchoTalkRepository.getInstance()
     private lateinit var authManager: FirebaseAuthManager
@@ -51,8 +52,8 @@ class AccessChangePasswordTest {
 
     @Before
     fun setUp() {
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
         context = ApplicationProvider.getApplicationContext()
-        FirebaseAuthManager.resetForTesting()
         authManager = FirebaseAuthManager.getInstance(context)
         repo.clearSessionOnLogout()
     }
@@ -60,9 +61,7 @@ class AccessChangePasswordTest {
     @After
     fun tearDown() {
         repo.clearSessionOnLogout()
-        FirebaseAuthManager.resetForTesting()
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

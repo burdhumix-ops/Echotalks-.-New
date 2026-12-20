@@ -7,111 +7,114 @@ This guide walks you step by step through connecting EchoTalks to a **100% free*
 ## 1. Create a Free Supabase Project
 
 1. Go to [https://supabase.com](https://supabase.com) and sign in with GitHub or email.
-2. Click **New project**.
-3. Choose the **Free** plan (`$0/month`).
-4. Enter a project name (for example `echotalks`) and choose a strong **Database Password**.
+2. Click **New project** and choose the **Free** plan (`$0/month`).
+3. Enter a project name (for example `echotalks`) and choose a strong **Database Password**.
    - **Important:** Keep your Database Password private. **Never** put it into the Android app, `.env`, or Git.
-5. Select the region closest to your users and click **Create new project** (takes ~2 minutes).
+4. Select the region closest to your users and click **Create new project**.
 
 ---
 
-## 2. Create the Database Schema, RLS Policies & Storage Bucket
+## 2. Create the Database Schema, RLS Policies & Storage Buckets
 
-1. In your Supabase Dashboard sidebar, open **SQL Editor**.
-2. Click **New query**.
-3. Open `supabase/migrations/0001_initial_schema.sql` from this repository, copy the entire file, paste it into the SQL Editor, and click **Run**.
-4. Then open `supabase/migrations/0002_admin_role_security.sql`, copy the entire file, paste it into a **New query** in the SQL Editor, and click **Run**. This locks down `profiles.role` against client `INSERT`/`UPSERT`/`UPDATE` escalation and installs the server-only `server_set_profile_role` function.
-5. Next, open `supabase/migrations/0003_voice_video_calls.sql`, copy the entire file, paste it into a **New query** in the SQL Editor, and click **Run**. This creates `public.call_sessions`, adds `user_preferences.allow_incoming_calls`, enables Realtime on `call_sessions`, and installs `create_call_invitation`.
-6. Open `supabase/migrations/0004_sync_updates_and_arcade.sql`, copy the entire file, paste it into a **New query** in the SQL Editor, and click **Run**. This adds Chess tournament slate persistence columns (`current_fen`, `move_history`, `white_time_ms`, `black_time_ms`, and last-move coordinates) to `arcade_sessions` and ensures Realtime/index coverage.
-7. Next, run `supabase/migrations/0005_security_and_performance_hardening.sql`, `0006_dm_server_expiration.sql`, `0007_fcm_rate_limits_and_cleanup.sql`, and `0008_username_login_and_reactivation.sql` in order in **New query** windows. Together these harden column updates, add DM expiration, rate limits, unique case-insensitive `lower(username)` index (when no duplicates exist), and server-side reactivation/deletion helpers.
-8. Verify all migrations finish with no errors. This creates:
-   - Tables (`profiles`, `user_blocks`, `profile_likes`, `friendships`, `rooms`, `room_kicks`, `room_messages`, `direct_conversations`, `conversation_participants`, `direct_messages`, `user_preferences`, `device_tokens`, `arcade_sessions`, `call_sessions`)
-   - Row-Level Security (**Zero-Trust RLS**) and column-level role protections on every table
-   - RPC helpers (`get_or_create_direct_conversation`, `prune_expired_room_messages`, `cleanup_room_messages`, `admin_set_profile_verification`, `create_call_invitation`)
-   - Realtime publication for `room_messages`, `direct_messages`, and `call_sessions`
-   - Public `profile-images` storage bucket capped at **1 MB** per upload (`image/jpeg`, `image/png`, `image/webp`)
-8. To promote your own account to `owner` or `admin` safely on the server, sign into the app once to create your `auth.users` / `profiles` row, then run `supabase/scripts/promote_user_role.sql` in the **Supabase Dashboard SQL Editor** with your email.
-9. *(Optional)* Run `supabase/tests/rls_security_test.sql` in the SQL Editor (or via `supabase db test`) to verify RLS isolation and role-escalation protection pass.
+Run the migrations in `supabase/migrations/` **in strict numerical order** (via `supabase db push` or in separate **New query** windows in the Supabase Dashboard SQL Editor):
+
+| Migration | Purpose |
+|---|---|
+| `0001_initial_schema.sql` | Core tables, 4 seeded rooms, Zero-Trust RLS, `profile-images` bucket |
+| `0002_admin_role_security.sql` | Role helpers, column-level `profiles` allowlist, `server_set_profile_role()` |
+| `0003_voice_video_calls.sql` | `call_sessions`, incoming-call prefs, `create_call_invitation()`, Realtime |
+| `0004_sync_updates_and_arcade.sql` | Extended `arcade_sessions` Chess slate columns, indexes |
+| `0005_security_and_performance_hardening.sql` | Column update guards, composite indexes |
+| `0006_chess_online_backend.sql` | 9 `chess_*` tables, SELECT-only RLS, `service_role` match/finish RPCs |
+| `0007_direct_message_expiration.sql` | Server-enforced 24h `direct_messages.expires_at` & pruning |
+| `0008_username_login_and_reactivation.sql` | Expanded username regex, case-insensitive unique index, soft deactivation, login rate limits |
+| `0009_safety_review_vault.sql` | `account_state`, Safety Vault tables, append-only audit log, reviewer RPCs, `review-vault` bucket |
+| `0010_owner_zavier_account.sql` | `is_official_owner`, single-owner constraint, `owner_audit_log`, transfer/preview RPCs |
+| `0011_owner_zavier_and_backend_sync.sql` | Single-owner role sync & sanction immunity checks |
+| `0012_message_idempotency_full_index.sql` | Full unique idempotency indexes on `room_messages` and `direct_messages` |
+| `0013`–`0018` | Archived / omitted from bundle; identity prerequisites are reconciled idempotently in `0023` |
+| `0019_identity_one_change.sql` | `enforce_identity_change_limits()` (one post-setup age/country change) |
+| `0020_appeals.sql` | `moderation_appeals`, `my_active_restriction()`, `submit_appeal()` |
+| `0021_discovery_matching.sql` | Discovery preference columns, `discovery_dismissals`, `discover_candidates()` |
+| `0022_communities_feed_polls_events.sql` | Communities, posts, comments, polls, events, rate limits, `community-media` bucket |
+| `0023_schema_reconciliation_and_appeals.sql` | Idempotent `0013`–`0018` reconciliation, `profiles` discovery `GRANT`s, `search_path` fix, `vault_list_appeals()` & `vault_decide_appeal()` |
+
+- To link an **already-registered** owner account, sign up via Supabase Auth first, replace the email placeholder in `supabase/scripts/link_zavier_owner.sql`, and run it in the SQL Editor. Never commit passwords or static credentials to SQL scripts.
+- To promote another account to `owner` or `admin`, use `supabase/scripts/promote_user_role.sql` in the SQL Editor.
+- *(Optional)* Run `supabase/tests/rls_security_test.sql` in the SQL Editor to verify RLS isolation and role-escalation protection.
 
 ---
 
 ## 3. Configure Authentication (Email + Google Sign-In)
 
-1. In your Supabase Dashboard, open **Authentication → Providers**.
-2. Ensure **Email** is enabled.
-   - *Free-tier tip:* Supabase's built-in default SMTP is rate-limited (~2–4 emails/hour). During testing, you can temporarily toggle off **Confirm email** under **Authentication → Providers → Email** if you hit rate limits, or connect a free custom SMTP later.
-3. Expand **Google** and enable it:
-   - In Google Cloud Console (**APIs & Services → Credentials**), create an **OAuth 2.0 Web Client ID** and add your Android app SHA-1 + package name `co.znxdnd.echotalk`.
-   - Paste your Google **Client ID** and **Client Secret** into the Supabase Google provider settings and save.
+1. In Supabase Dashboard → **Authentication → Providers**, ensure **Email** is enabled.
+2. Expand **Google** and enable it:
+   - In Google Cloud Console (**APIs & Services → Credentials**), create an **OAuth 2.0 Web Client ID** and add your Android SHA-1 + package name `co.znxdnd.echotalk`.
+   - Paste your Google **Client ID** and **Client Secret** into the Supabase Google provider settings.
    - Add `default_web_client_id` to `google-services.json` / `app/src/main/res/values/strings.xml` so Android Credential Manager can request Google ID Tokens.
-4. Under **Authentication → URL Configuration**, add your app redirect URI if needed (`co.znxdnd.echotalk://auth-callback`).
+3. Under **Authentication → URL Configuration**, add `co.znxdnd.echotalk://auth-callback`.
 
 ---
 
 ## 4. Set Up Free Firebase Cloud Messaging (FCM Only — Spark Plan)
 
-EchoTalks uses Firebase **only** for free Android push notifications (FCM), while all database, auth, realtime, and storage stay on Supabase Free.
-
-1. Go to [https://console.firebase.google.com](https://console.firebase.google.com) and create or open your **Spark (Free)** project. **Do not upgrade to Blaze.**
-2. Add an Android app with package name `co.znxdnd.echotalk`, download `google-services.json`, and place it in `app/google-services.json`.
-3. In Firebase Console → **Project Settings → Service Accounts**, click **Generate new private key** to download a Firebase Admin JSON file.
-   - **CRITICAL SECURITY RULE:** Keep this JSON file completely off the Android app and out of Git! It belongs **only** inside Supabase Edge Function Secrets.
+1. Open [https://console.firebase.google.com](https://console.firebase.google.com) on the **Spark (Free)** plan.
+2. Add Android app `co.znxdnd.echotalk` and place `google-services.json` in `app/google-services.json`.
+3. Under **Project Settings → Service Accounts**, generate a Firebase Admin JSON key.
+   - **CRITICAL:** Keep this JSON file completely off Android and out of Git — store it only in Supabase Edge Function Secrets.
 
 ---
 
-## 5. Set Up LiveKit Cloud — Build ($0 Free) Plan & Deploy Edge Functions
+## 5. Set Up LiveKit Cloud (Build $0 Free) & Deploy All 19 Edge Functions
 
-EchoTalks uses **LiveKit Cloud Build ($0/month Free Plan)** for real-time 1-to-1 WebRTC voice and video media transport.
-- **Verified Build Plan Limits:** `$0/month`, `5,000` WebRTC participant-minutes/month, `50 GB/month` downstream data transfer, `100` concurrent connections. Do **not** add billing details or upgrade to Ship/Scale.
-- **Zero-Secret Rule:** `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` must ONLY be stored in Supabase Edge Function secrets — NEVER inside Android source code or `.env`.
+- **LiveKit Build Limits:** `$0/month`, `5,000` participant-minutes/month, `50 GB/month` transfer, `100` concurrent connections.
+- **Zero-Secret Rule:** `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `VAULT_PURGE_SECRET` live only in Supabase Edge Function secrets.
 
-1. Sign up/in at [https://cloud.livekit.io](https://cloud.livekit.io) and select the **Build ($0 Free)** plan.
-2. Create a project and copy its **WebSocket URL** (`wss://your-project.livekit.cloud`), **API Key**, and **API Secret**.
-3. Install the Supabase CLI and link your project (`tifdmhqhoeiqcbqjcchu`):
-   ```bash
-   npm install -g supabase
-   supabase login
-   supabase link --project-ref tifdmhqhoeiqcbqjcchu
-   ```
-4. Store your Firebase Service Account JSON and LiveKit credentials as Supabase Edge Function secrets:
-   ```bash
-   supabase secrets set FCM_SERVICE_ACCOUNT_JSON="$(cat path/to/firebase-service-account.json)"
-   supabase secrets set LIVEKIT_URL="wss://YOUR-PROJECT.livekit.cloud" LIVEKIT_API_KEY="YOUR_KEY" LIVEKIT_API_SECRET="YOUR_SECRET"
-   ```
-5. Deploy the Edge Functions:
-   ```bash
-   supabase functions deploy send-push-notification
-   supabase functions deploy livekit-token
-   supabase functions deploy login-with-username
-   supabase functions deploy request-password-reset
-   supabase functions deploy delete-account
-   ```
+```bash
+supabase login
+supabase link --project-ref tifdmhqhoeiqcbqjcchu
+
+supabase secrets set FCM_SERVICE_ACCOUNT_JSON="$(cat path/to/firebase-service-account.json)"
+supabase secrets set LIVEKIT_URL="wss://YOUR-PROJECT.livekit.cloud" LIVEKIT_API_KEY="YOUR_KEY" LIVEKIT_API_SECRET="YOUR_SECRET"
+supabase secrets set VAULT_PURGE_SECRET="YOUR_RANDOM_32_BYTE_SECRET"
+```
+
+Deploy all **19 Edge Functions** (all declared in `supabase/config.toml`):
+
+**Core Auth, Calling, Account, Push & Safety Vault (7):**
+```bash
+supabase functions deploy send-push-notification
+supabase functions deploy livekit-token
+supabase functions deploy login-with-username
+supabase functions deploy request-password-reset
+supabase functions deploy delete-account
+supabase functions deploy vault-image-intake
+supabase functions deploy vault-purge
+```
+
+**Online Chess (12 — all enforce `verify_jwt = true`):**
+```bash
+supabase functions deploy abort accept_challenge accept_draw claim_timeout \
+  create_challenge join_queue leave_queue offer_draw \
+  owner_correct_result report_game resign submit_move
+```
+
+Note: `login-with-username`, `request-password-reset`, and `vault-purge` intentionally set `verify_jwt = false` in `supabase/config.toml` and enforce their own rate limits / service-role or purge-secret header validation.
 
 ---
 
 ## 6. Connect the Android App via AI Studio Secrets
 
-Only **two public client-safe values** are placed into the Android app configuration:
+Only **two public client-safe values** are placed into AI Studio Secrets (or untracked local `.env`):
+- `SUPABASE_URL=https://tifdmhqhoeiqcbqjcchu.supabase.co`
+- `SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY`
 
-1. In Supabase Dashboard → **Project Settings → API**, copy:
-   - **Project URL** (`https://tifdmhqhoeiqcbqjcchu.supabase.co`)
-   - **Publishable / anon key** (public key protected by RLS — **NEVER** use the `service_role` secret key in Android!)
-2. Open the **Secrets** panel in AI Studio (or create an untracked `.env` file locally from `.env.example`) and add:
-   - `SUPABASE_URL=https://tifdmhqhoeiqcbqjcchu.supabase.co`
-   - `SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY`
-3. Rebuild and run the app. Offline queued messages, rooms, DMs, profile photo uploads, FCM pushes, and 1-to-1 voice/video calls will sync live.
+**Never** place the `service_role` key inside Android code or `.env`.
 
 ---
 
-## 7. Free-Tier Guardrails Built Into EchoTalks
+## 7. Free-Tier Guardrails
 
-- **Calling Free-Plan Protection:**
-  - `livekit-token` tracks monthly participant-minutes and stops issuing tokens at **5,000 participant-minutes/month** (`429 free_limit_reached`), displaying an explicit allowance notice without triggering billing upgrades.
-  - Recording (`roomRecord: false`), transcription, SIP, and AI agent features are explicitly disabled in every minted token.
-  - Video uses adaptive stream, Dynacast, and 540p (`VideoPreset169.H540`) capture defaults to protect bandwidth and lower-powered devices.
-- **Storage Protection:** All gallery photos selected via Android Photo Picker are automatically compressed on-device (`<= 720px` longest edge, `<= 300 KB` JPEG) before uploading to `profile-images/{uid}/...` (enforced by a strict 1 MB bucket cap).
-- **Database Protection:**
-  - DM threads load in pages of **30 messages** with a **"Load older messages"** button.
-  - Public room messages automatically expire (**24 hours** for standard rooms, **48 hours** for Special VIP Lounge) and are pruned lazily via `prune_expired_room_messages`.
-  - Presence heartbeats are throttled to once every **25 seconds**.
-  - Idempotent `client_msg_id` keys prevent duplicate sends when reconnecting from offline mode.
+- **Calling:** `livekit-token` enforces the 5,000 participant-minutes/month cap (`429 free_limit_reached`), disables recording/transcription/SIP, and defaults video to 540p.
+- **Storage:** Images uploaded via Android Photo Picker are compressed on-device (`<= 720px`, `<= 300 KB` JPEG) under a strict 1 MB bucket cap.
+- **Database:** DM threads paginate in pages of 30 messages; room messages expire server-side; presence heartbeats throttle to 25s; `client_msg_id` guarantees idempotent retries.

@@ -45,18 +45,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ExampleRobolectricTest {
 
+  private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
   @org.junit.Before
   fun setUpState() {
-    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-    EchoTalkRepository.getInstance().resetForTesting()
-    ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
+    RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
   }
 
   @org.junit.After
   fun tearDownState() {
-    EchoTalkRepository.getInstance().resetForTesting()
-    co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
   }
 
   @Test

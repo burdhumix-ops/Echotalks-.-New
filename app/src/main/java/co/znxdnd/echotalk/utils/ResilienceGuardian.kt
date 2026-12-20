@@ -11,8 +11,9 @@ import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,7 +70,7 @@ object ResilienceGuardian {
     private val refreshMutex = Mutex()
     private val repairMutex = Mutex()
     private val guardianScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + safeScopeExceptionHandler("ResilienceGuardian")
+        SupervisorJob() + AppDispatchers.io + safeScopeExceptionHandler("ResilienceGuardian")
     )
 
     private val _status = MutableStateFlow(ResilienceStatus())
@@ -403,6 +404,9 @@ object ResilienceGuardian {
     }
 
     fun resetForTesting() {
+        guardianScope.coroutineContext[Job]?.cancelChildren()
+        crashShieldInstalled.set(false)
+        appContext = null
         schemaOpenedAtMs.set(0L)
         _status.value = ResilienceStatus()
     }

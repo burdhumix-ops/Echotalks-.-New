@@ -16,6 +16,7 @@ import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ErrorCategory
 import co.znxdnd.echotalk.utils.ErrorRecoveryManager
 import co.znxdnd.echotalk.utils.ResilienceGuardian
@@ -25,9 +26,10 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +110,14 @@ class OfflineQueueManager private constructor(
             }
         }
 
+        fun resetForTesting() {
+            synchronized(this) {
+                instance?.unregisterNetworkCallback()
+                instance?.scope?.coroutineContext?.get(Job)?.cancelChildren()
+                instance = null
+            }
+        }
+
         fun createForTesting(
             context: Context,
             dao: PendingQueueDao,
@@ -176,10 +186,12 @@ class OfflineQueueManager private constructor(
     }
 
     private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
     )
     private val flushMutex = Mutex()
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    @Volatile
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val _isConnected = MutableStateFlow(checkInitialConnectivity())
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -241,30 +253,37 @@ class OfflineQueueManager private constructor(
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
 
-            connectivityManager?.registerNetworkCallback(
-                request,
-                object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        Log.i(TAG, "Network connection restored. Auto-healing realtime and pending queue...")
-                        _isConnected.value = true
-                        ResilienceGuardian.onNetworkRestored()
-                        val ownerId = resolveActiveOwnerId()?.takeIf { isValidAccountOwner(it) }
-                        if (ownerId != null && SupabaseConfig.isConfigured) {
-                            scope.launch {
-                                dao.clearRetryDelaysForOwner(ownerId)
-                                flushQueue()
-                            }
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    Log.i(TAG, "Network connection restored. Auto-healing realtime and pending queue...")
+                    _isConnected.value = true
+                    ResilienceGuardian.onNetworkRestored()
+                    val ownerId = resolveActiveOwnerId()?.takeIf { isValidAccountOwner(it) }
+                    if (ownerId != null && SupabaseConfig.isConfigured) {
+                        scope.launch {
+                            dao.clearRetryDelaysForOwner(ownerId)
+                            flushQueue()
                         }
                     }
-
-                    override fun onLost(network: Network) {
-                        Log.w(TAG, "Network connection lost. Offline queuing active.")
-                        _isConnected.value = false
-                    }
                 }
-            )
+
+                override fun onLost(network: Network) {
+                    Log.w(TAG, "Network connection lost. Offline queuing active.")
+                    _isConnected.value = false
+                }
+            }
+            networkCallback = callback
+            connectivityManager?.registerNetworkCallback(request, callback)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to register NetworkCallback: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        runCatching {
+            connectivityManager?.unregisterNetworkCallback(cb)
         }
     }
 

@@ -18,7 +18,7 @@ import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.Dispatchers
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -119,7 +119,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun restoreSession(): SupabaseAuthUser? = withContext(Dispatchers.IO) {
+    suspend fun restoreSession(): SupabaseAuthUser? = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext null
         try {
             client.auth.awaitInitialization()
@@ -149,7 +149,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun refreshSessionIfNeeded(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun refreshSessionIfNeeded(): Boolean = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext false
         return@withContext try {
             client.auth.awaitInitialization()
@@ -175,7 +175,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun signInWithEmail(email: String, password: String): Result<SupabaseAuthUser> = withContext(Dispatchers.IO) {
+    suspend fun signInWithEmail(email: String, password: String): Result<SupabaseAuthUser> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
@@ -208,7 +208,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
     }
 
     @OptIn(kotlin.time.ExperimentalTime::class)
-    suspend fun signInWithUsername(username: String, password: String): Result<SupabaseAuthUser> = withContext(Dispatchers.IO) {
+    suspend fun signInWithUsername(username: String, password: String): Result<SupabaseAuthUser> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         val cleanUsername = UsernameValidator.normalize(username)
@@ -278,7 +278,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         email: String,
         password: String,
         displayName: String
-    ): Result<SupabaseAuthUser> = withContext(Dispatchers.IO) {
+    ): Result<SupabaseAuthUser> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
@@ -313,7 +313,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun verifyEmailCode(email: String, code: String): Result<SupabaseAuthUser> = withContext(Dispatchers.IO) {
+    suspend fun verifyEmailCode(email: String, code: String): Result<SupabaseAuthUser> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
@@ -334,7 +334,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun resendEmailCode(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun resendEmailCode(email: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
@@ -358,7 +358,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         idToken: String,
         fallbackEmail: String? = null,
         fallbackName: String? = null
-    ): Result<SupabaseAuthUser> = withContext(Dispatchers.IO) {
+    ): Result<SupabaseAuthUser> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
@@ -383,7 +383,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
     suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
         sendPasswordResetForIdentifier(email)
 
-    suspend fun sendPasswordResetForIdentifier(identifier: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun sendPasswordResetForIdentifier(identifier: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(
                 IllegalStateException("Password reset requires a configured Supabase project with email delivery enabled.")
@@ -438,7 +438,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun updatePassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updatePassword(newPassword: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(
                 IllegalStateException("Backend is not configured. Password change requires an active Supabase session.")
@@ -462,7 +462,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
      * Re-authenticates the active Supabase user by verifying their password before sensitive actions
      * like changing the password or permanent account deletion. Never logs or retains the password.
      */
-    suspend fun reauthenticateWithPassword(password: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun reauthenticateWithPassword(password: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         if (isGoogleProviderSession()) {
@@ -493,7 +493,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun signOut() = withContext(Dispatchers.IO) {
+    suspend fun signOut() = withContext(AppDispatchers.io) {
         try {
             SupabaseClientProvider.getClientOrNull()?.auth?.signOut()
         } catch (e: Exception) {

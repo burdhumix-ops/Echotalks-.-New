@@ -85,6 +85,7 @@ import co.znxdnd.echotalk.ui.components.ChessPieceSet
 import co.znxdnd.echotalk.ui.components.ChessPlayerHudBar
 import co.znxdnd.echotalk.ui.components.ChessVectorPiece
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
 import co.znxdnd.echotalk.ui.components.PawnPromotionDialog
 import co.znxdnd.echotalk.ui.components.TournamentChessBoard
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
@@ -99,10 +100,10 @@ import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PerformanceManager
 import co.znxdnd.echotalk.utils.PerformanceProfile
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -989,8 +990,9 @@ fun ChessGameView(
     // Gentle 45-minute break reminder (only shown when explicitly enabled in Chess Settings)
     val sessionStartMs = remember { System.currentTimeMillis() }
     var showBreakReminder by remember { mutableStateOf(false) }
-    LaunchedEffect(breakRemindersEnabled) {
-        if (!breakRemindersEnabled) {
+    val motionPaused = MotionTestHooks.isMotionPaused
+    LaunchedEffect(breakRemindersEnabled, motionPaused) {
+        if (!breakRemindersEnabled || motionPaused) {
             showBreakReminder = false
             return@LaunchedEffect
         }
@@ -1033,8 +1035,9 @@ fun ChessGameView(
 
     // Live Match Clock Tick (starts once opening move is played; skipped in puzzle/no_clock mode or Robolectric)
     val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
-    LaunchedEffect(currentMode, turn, winner, pendingPromotion, moveHistory.size, selectedClockPreset, isRobolectric) {
+    LaunchedEffect(currentMode, turn, winner, pendingPromotion, moveHistory.size, selectedClockPreset, isRobolectric, motionPaused) {
         if (!isRobolectric &&
+            !motionPaused &&
             currentMode != "puzzle" &&
             selectedClockPreset != ChessTimeControlPreset.NO_CLOCK &&
             winner == null &&
@@ -1086,7 +1089,7 @@ fun ChessGameView(
         val movesSnapshot = playedMoves.toList()
         val initFen = initialMatchFen
         if (movesSnapshot.isNotEmpty()) {
-            val summary = withContext(Dispatchers.Default) {
+            val summary = withContext(AppDispatchers.default) {
                 ChessAccuracyAnalyzer.analyze(initFen, movesSnapshot)
             }
             lastAccuracySummary = summary

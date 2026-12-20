@@ -26,6 +26,7 @@ import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.repository.SessionMode
 import co.znxdnd.echotalk.data.storage.DriveManager
 import co.znxdnd.echotalk.fcm.FcmNotificationManager
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import co.znxdnd.echotalk.worker.BackgroundExperienceWorker
 import co.znxdnd.echotalk.worker.SyncWorker
@@ -259,7 +260,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
     suspend fun signInWithGoogle(
         activityContext: Context,
         onRestorePromptNeeded: ((Boolean) -> Unit)? = null
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(AppDispatchers.io) {
         _isLoading.value = true
         _authError.value = null
 
@@ -298,7 +299,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                         .also { _authError.value = it.message }
                 )
 
-            withContext(Dispatchers.Main) {
+            withContext(AppDispatchers.main) {
                 try {
                     credManager.getCredential(
                         request = request,
@@ -438,7 +439,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
      * Unified sign-in accepting either a username (with or without leading @) or an email address.
      * Never exposes whether the account exists on invalid credentials.
      */
-    suspend fun signInWithIdentifier(identifier: String, password: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun signInWithIdentifier(identifier: String, password: String): Result<String> = withContext(AppDispatchers.io) {
         when (val parsed = AuthIdentifierParser.parse(identifier)) {
             is ParsedIdentifier.Empty -> {
                 val msg = "Enter your username or email."
@@ -526,7 +527,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
     /**
      * Signs in with email and password via Supabase Auth (primary) or Firebase Auth if configured.
      */
-    suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser?> = withContext(Dispatchers.IO) {
+    suspend fun signInWithEmail(email: String, password: String): Result<FirebaseUser?> = withContext(AppDispatchers.io) {
         _isLoading.value = true
         _authError.value = null
         try {
@@ -642,7 +643,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         userId: String,
         username: String,
         avatarUri: Uri?
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val cleanUsername = UsernameValidator.normalize(username)
         val validationError = UsernameValidator.validationErrorOrNull(cleanUsername)
         if (validationError != null) {
@@ -711,7 +712,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         }
     }
 
-    suspend fun verifySignUpEmailCode(email: String, code: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun verifySignUpEmailCode(email: String, code: String): Result<String> = withContext(AppDispatchers.io) {
         _authError.value = null
         val res = supabaseAuth.verifyEmailCode(email, code)
         res.fold(
@@ -740,7 +741,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         )
     }
 
-    suspend fun resendSignUpEmailCode(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun resendSignUpEmailCode(email: String): Result<Unit> = withContext(AppDispatchers.io) {
         _authError.value = null
         val res = supabaseAuth.resendEmailCode(email)
         if (res.isFailure) {
@@ -759,7 +760,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         email: String,
         password: String,
         displayName: String
-    ): Result<FirebaseUser?> = withContext(Dispatchers.IO) {
+    ): Result<FirebaseUser?> = withContext(AppDispatchers.io) {
         _isLoading.value = true
         _authError.value = null
         try {
@@ -872,7 +873,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
      * Dispatches a password reset request for either a username or email.
      * Never exposes account existence to callers.
      */
-    suspend fun sendPasswordResetForIdentifier(identifier: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun sendPasswordResetForIdentifier(identifier: String): Result<Unit> = withContext(AppDispatchers.io) {
         _isLoading.value = true
         _authError.value = null
         try {
@@ -932,7 +933,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         currentPassword: String,
         newPassword: String,
         confirmPassword: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val repo = EchoTalkRepository.getInstance()
         if (repo.isPreSignInPreviewSession.value) {
             return@withContext Result.failure(
@@ -1016,7 +1017,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
     /**
      * Updates the signed-in user's password via Supabase Auth (primary) or Firebase Auth.
      */
-    suspend fun updatePassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updatePassword(newPassword: String): Result<Unit> = withContext(AppDispatchers.io) {
         if (newPassword.length < AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH) {
             return@withContext Result.failure(
                 IllegalArgumentException("Password must be at least ${AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH} characters.")
@@ -1086,7 +1087,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
     suspend fun performFullLogout(
         targetContext: Context = context,
         clearUserLocalData: Boolean = true
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val appContext = targetContext.applicationContext
         val previousUids = listOfNotNull(
             resolveActiveUserId()?.takeIf { it.isNotBlank() },
@@ -1188,7 +1189,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
     /**
      * Reversible account deactivation: hides profile on server while keeping data, then runs full logout.
      */
-    suspend fun deactivateAccountSuspend(targetContext: Context = context): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deactivateAccountSuspend(targetContext: Context = context): Result<Unit> = withContext(AppDispatchers.io) {
         if (!isRobolectricEnvironment() && SupabaseConfig.isConfigured) {
             val res = SupabaseSocialRepository.getInstance().deactivateOwnProfile()
             if (res.isFailure) {
@@ -1208,7 +1209,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         targetContext: Context = context,
         password: String?,
         activity: Activity?
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val appContext = targetContext.applicationContext
         val isGoogleOnly = isGoogleAccountSession()
 
@@ -1308,7 +1309,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 .build()
             val credManager = credentialManager
                 ?: return Result.failure(IllegalStateException("Google verification is unavailable on this device."))
-            val response = withContext(Dispatchers.Main) {
+            val response = withContext(AppDispatchers.main) {
                 try {
                     credManager.getCredential(request = request, context = activity)
                 } catch (primaryErr: GetCredentialException) {
@@ -1354,7 +1355,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
     fun signOut() {
         clearLocalAndRealtimeSessionState()
         CoroutineScope(
-            SupervisorJob() + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+            SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
         ).launch {
             runCatching { supabaseAuth.signOut() }
         }

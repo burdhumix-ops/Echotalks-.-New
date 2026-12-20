@@ -29,19 +29,16 @@ class PhotoEditorAndViewOnceUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
     @Before
     fun resetTheme() {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        ThemeManager.setTheme(AppTheme.IOS_GLASS)
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
     }
 
     @org.junit.After
     fun tearDown() {
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test
@@ -55,7 +52,7 @@ class PhotoEditorAndViewOnceUiTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
 
         // Apply an edit (Rotate 90 in Crop tab)
         composeRule.onNodeWithTag("photo_editor_tab_crop").performClick()
@@ -85,7 +82,7 @@ class PhotoEditorAndViewOnceUiTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
 
         composeRule.onNodeWithTag("photo_editor_tab_adjust").performClick()
         composeRule.onNodeWithTag("photo_editor_adjust_chips").performScrollToNode(hasText("Brightness"))
@@ -93,6 +90,7 @@ class PhotoEditorAndViewOnceUiTest {
         composeRule.onNodeWithTag("photo_editor_adjust_chips").performScrollToNode(hasText("Fade"))
         composeRule.onNodeWithText("Fade").performClick()
         composeRule.onNodeWithTag("photo_editor_auto_enhance").performClick()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
         composeRule.onNodeWithText("100%").assertIsDisplayed()
     }
 

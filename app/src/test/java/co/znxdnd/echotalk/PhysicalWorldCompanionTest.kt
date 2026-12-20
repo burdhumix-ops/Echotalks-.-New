@@ -64,24 +64,18 @@ class PhysicalWorldCompanionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
     private lateinit var registry: SurfaceRegistry
 
     @Before
     fun setUp() {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
         registry = SurfaceRegistry()
-        SurfaceRegistry.instance.clear()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
     }
 
     @After
     fun tearDown() {
-        SurfaceRegistry.instance.clear()
-        co.znxdnd.echotalk.companion.interaction.InteractiveElementRegistry.instance.clear()
-        co.znxdnd.echotalk.companion.interaction.ElasticInteractionController.instance.clear()
-        co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager.instance.clear()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

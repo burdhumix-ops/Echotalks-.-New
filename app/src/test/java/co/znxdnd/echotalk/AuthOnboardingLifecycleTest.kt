@@ -50,12 +50,16 @@ class AuthOnboardingLifecycleTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
+    @org.junit.Before
+    fun setUp() {
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
+    }
+
     @org.junit.After
     fun tearDown() {
-        EchoTalkRepository.getInstance().resetForTesting()
-        FirebaseAuthManager.resetForTesting()
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

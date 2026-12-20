@@ -20,14 +20,20 @@ import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseMappers
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.ui.screens.vault.ImageIntakeResult
+import co.znxdnd.echotalk.auth.OnboardingManager
+import co.znxdnd.echotalk.companion.controller.CompanionAudioBridge
+import co.znxdnd.echotalk.data.stories.StoryUploader
+import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.utils.PerformanceManager
+import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import co.znxdnd.echotalk.utils.RateLimiter
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import co.znxdnd.echotalk.BuildConfig
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -269,16 +275,16 @@ class EchoTalkRepository private constructor() {
     private var _preferencesLastUpdatedIso: String = "2026-01-01T00:00:00.000Z"
 
     private val repositoryScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Main + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoMain")
+        SupervisorJob() + AppDispatchers.main + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoMain")
     )
     private val ioScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoIO")
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoIO")
     )
     @Volatile
     private var sessionJob: CompletableJob = SupervisorJob()
     @Volatile
     private var sessionIoScope: CoroutineScope = CoroutineScope(
-        sessionJob + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoSessionIO")
+        sessionJob + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoSessionIO")
     )
     private var settingsDataStore: SettingsDataStore? = null
     @Volatile
@@ -291,7 +297,7 @@ class EchoTalkRepository private constructor() {
         val next = SupervisorJob()
         sessionJob = next
         sessionIoScope = CoroutineScope(
-            next + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoSessionIO")
+            next + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoSessionIO")
         )
     }
 
@@ -1605,6 +1611,8 @@ class EchoTalkRepository private constructor() {
         settingsObserverJob?.cancel()
         settingsObserverJob = null
         settingsDataStore = null
+        resetSessionScope()
+        ioScope.coroutineContext[Job]?.cancelChildren()
         clearSessionOnLogout()
         roomDatabase = null
         offlineQueueManager = null
@@ -1613,6 +1621,14 @@ class EchoTalkRepository private constructor() {
         _chatBackground.value = ChatBackgroundPreset.DEFAULT
         _lastDriveBackupStatus.value = "Not backed up to Google Drive yet"
         _preferencesLastUpdatedIso = "2026-01-01T00:00:00.000Z"
+        SupabaseSocialRepository.getInstance().resetForTesting()
+        OnboardingManager.resetForTesting()
+        OfflineQueueManager.resetForTesting()
+        PerformanceManager.resetForTesting()
+        ResilienceGuardian.resetForTesting()
+        CompanionAudioBridge.resetForTesting()
+        StoryUploader.resetForTesting()
+        PoliteSoundSynthesizer.resetForTesting()
         RateLimiter.resetForTesting()
     }
 
@@ -1726,7 +1742,7 @@ class EchoTalkRepository private constructor() {
     suspend fun clearSignedInUserLocalDataSuspend(ownerAccountId: String) {
         val cleanOwner = ownerAccountId.trim()
         if (cleanOwner.isBlank()) return
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             runCatching {
                 roomDatabase?.chatMessageDao()?.clearAllMessagesForOwner(cleanOwner)
             }
@@ -1740,7 +1756,7 @@ class EchoTalkRepository private constructor() {
      * Wipes all Room database tables strictly after server-confirmed permanent account deletion.
      */
     suspend fun wipeAllDatabaseTablesForAccountDeletionSuspend() {
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             runCatching {
                 roomDatabase?.clearAllTables()
             }.onFailure {
@@ -2645,7 +2661,7 @@ class EchoTalkRepository private constructor() {
         }
     }
 
-    suspend fun acceptRequestSuspend(userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun acceptRequestSuspend(userId: String): Result<Unit> = withContext(AppDispatchers.io) {
         if (!guardWritable("Accepting message requests")) {
             return@withContext Result.failure(IllegalStateException("Read-only session"))
         }
@@ -2963,7 +2979,7 @@ class EchoTalkRepository private constructor() {
         if (!_settings.value.typingIndicators) return
         val expectedOwner = resolveCanonicalAccountId()
         CoroutineScope(
-            sessionJob + Dispatchers.Main + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoTyping")
+            sessionJob + AppDispatchers.main + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoTyping")
         ).launch {
             setParticipantTyping(partnerId, true)
             kotlinx.coroutines.delay(durationMs)

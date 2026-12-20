@@ -7,11 +7,13 @@ import co.znxdnd.echotalk.EchoTalkApplication
 import co.znxdnd.echotalk.data.remote.StoryInsertDto
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.data.remote.SupabaseMappers
+import co.znxdnd.echotalk.utils.AppDispatchers
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +35,7 @@ sealed interface UploadState {
 }
 
 object StoryUploader {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
     private val mutex = Mutex()
     private const val PREFS_NAME = "story_upload_pending"
     private var appContext: Context? = null
@@ -78,6 +80,12 @@ object StoryUploader {
     }
 
     fun resetState() {
+        _state.value = UploadState.Idle
+    }
+
+    internal fun resetForTesting() {
+        scope.coroutineContext[Job]?.cancelChildren()
+        appContext = null
         _state.value = UploadState.Idle
     }
 

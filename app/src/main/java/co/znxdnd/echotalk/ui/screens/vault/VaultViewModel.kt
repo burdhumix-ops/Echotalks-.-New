@@ -28,7 +28,11 @@ data class VaultUiState(
     val isRevealingItem: Boolean = false,
     val isSubmittingDecision: Boolean = false,
     val decisionError: String? = null,
-    val actionFeedbackMessage: String? = null
+    val actionFeedbackMessage: String? = null,
+    val appeals: List<VaultAppealItem> = emptyList(),
+    val pendingAppealsCount: Int = 0,
+    val isLoadingAppeals: Boolean = false,
+    val appealsError: String? = null
 )
 
 class VaultViewModel(
@@ -100,6 +104,78 @@ class VaultViewModel(
                     it.copy(
                         isLoadingQueue = false,
                         queueError = err.message ?: "Unable to load review queue."
+                    )
+                }
+            }
+        }
+        if (state.selectedTab == VaultQueueTab.APPEALS) {
+            refreshAppeals(page)
+        }
+    }
+
+    fun refreshAppeals(page: Int = 0) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingAppeals = true, appealsError = null) }
+            val result = socialRepo.vaultListAppeals(status = "pending", page = page)
+            result.onSuccess { resp ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingAppeals = false,
+                        appeals = resp.appeals,
+                        pendingAppealsCount = resp.pendingCount,
+                        appealsError = null
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingAppeals = false,
+                        appealsError = err.message ?: "Appeals queue unavailable."
+                    )
+                }
+            }
+        }
+    }
+
+    fun decideAppeal(
+        appealId: String,
+        decision: String,
+        note: String,
+        onComplete: () -> Unit = {}
+    ) {
+        val cleanNote = note.trim()
+        if (cleanNote.isEmpty() || cleanNote.length > 500) {
+            _uiState.update {
+                it.copy(decisionError = "A decision note (1-500 characters) is required.")
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingDecision = true, decisionError = null) }
+            socialRepo.vaultDecideAppeal(
+                appealId = appealId,
+                decision = decision,
+                note = cleanNote
+            ).onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isSubmittingDecision = false,
+                        decisionError = null,
+                        actionFeedbackMessage = if (decision == "accepted") {
+                            "Appeal accepted and account restored."
+                        } else {
+                            "Appeal rejected."
+                        }
+                    )
+                }
+                refreshAppeals()
+                refreshQueue()
+                onComplete()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isSubmittingDecision = false,
+                        decisionError = err.message ?: "Could not decide appeal."
                     )
                 }
             }

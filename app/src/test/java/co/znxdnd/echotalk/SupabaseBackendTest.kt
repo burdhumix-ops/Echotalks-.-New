@@ -92,23 +92,16 @@ class SupabaseBackendTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
     @org.junit.Before
     fun setUp() {
-        FirebaseAuthManager.resetForTesting()
-        SupabaseClientProvider.resetForTesting()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = true
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
     }
 
     @org.junit.After
     fun tearDown() {
-        FirebaseAuthManager.resetForTesting()
-        SupabaseClientProvider.resetForTesting()
-        co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().resetForTesting()
-        co.znxdnd.echotalk.ui.theme.ThemeManager.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test
@@ -924,7 +917,7 @@ class SupabaseBackendTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
 
         // Histogram starts hidden; toggle on/off via More menu
         composeRule.onNodeWithTag("photo_editor_histogram_hud").assertDoesNotExist()
@@ -939,6 +932,7 @@ class SupabaseBackendTest {
         composeRule.onNodeWithTag("photo_editor_tab_adjust").performClick()
         composeRule.onAllNodesWithText("Exposure").onFirst().assertIsDisplayed()
         composeRule.onNodeWithTag("photo_editor_auto_enhance").performClick()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
         composeRule.onNodeWithTag("photo_editor_tab_crop").performClick()
         composeRule.onNodeWithText("Reset Crop").assertIsDisplayed()
         composeRule.onNodeWithTag("photo_editor_tab_draw").performClick()
@@ -949,7 +943,7 @@ class SupabaseBackendTest {
         composeRule.onNodeWithTag("photo_editor_add_text").performClick()
         composeRule.onNodeWithTag("photo_editor_text_input").performTextInput("Studio Shot")
         composeRule.onNodeWithTag("photo_editor_text_confirm").performClick()
-        composeRule.waitForIdle()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
         composeRule.onNodeWithText("Studio Shot").assertIsDisplayed()
 
         // Toggle View-Once cleanly
@@ -975,7 +969,7 @@ class SupabaseBackendTest {
                 )
             }
         }
-        composeRule.waitForIdle()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
 
         composeRule.onNodeWithText("Pro Sketch Studio").assertIsDisplayed()
         composeRule.onNodeWithTag("doodle_brush_neon").performClick()
@@ -985,6 +979,7 @@ class SupabaseBackendTest {
         composeRule.onNodeWithText("View-Once: ON").assertIsDisplayed()
 
         composeRule.onNodeWithTag("doodle_send_button").performClick()
+        RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
         composeRule.waitUntil(timeoutMillis = 5_000) { sendInvoked }
         assertTrue(capturedViewOnce)
     }

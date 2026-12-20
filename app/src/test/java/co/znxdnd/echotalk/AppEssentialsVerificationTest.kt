@@ -35,11 +35,13 @@ class AppEssentialsVerificationTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
     private lateinit var context: Context
     private lateinit var appLockManager: AppLockManager
 
     @Before
     fun setUp() {
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
         context = ApplicationProvider.getApplicationContext()
         appLockManager = AppLockManager.getInstance(context)
         appLockManager.resetForTesting()
@@ -48,9 +50,7 @@ class AppEssentialsVerificationTest {
     @After
     fun tearDown() {
         appLockManager.resetForTesting()
-        EchoTalkRepository.getInstance().clearSessionOnLogout()
-        co.znxdnd.echotalk.ui.components.EchoAnimations.reduceMotionGlobal = false
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test

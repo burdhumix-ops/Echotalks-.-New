@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
 
         // Defer non-first-frame audio SoundPool preloads, WorkManager schedules, FCM, CallController,
         // ExperienceCoordinator, and startup self-repair off the synchronous onCreate critical path.
-        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+        lifecycleScope.launch(co.znxdnd.echotalk.utils.AppDispatchers.default) {
             co.znxdnd.echotalk.utils.ResilienceGuardian.runStartupSelfRepair(applicationContext, repository, queueMgr)
             co.znxdnd.echotalk.calling.CallController.initialize(applicationContext)
             co.znxdnd.echotalk.fcm.FcmNotificationManager.initialize(applicationContext)
@@ -187,7 +187,9 @@ class MainActivity : ComponentActivity() {
             co.znxdnd.echotalk.audio.UiSoundManager.getInstance(applicationContext)
             co.znxdnd.echotalk.audio.ChessSoundManager.getInstance(applicationContext)
             soundManagersReady.set(true)
-            applyFeedbackSettings(repository.settings.value, personalizationManager.config.value)
+            kotlinx.coroutines.withContext(co.znxdnd.echotalk.utils.AppDispatchers.main) {
+                applyFeedbackSettings(repository.settings.value, personalizationManager.config.value)
+            }
             performanceManager.refreshMetrics()
         }
 
@@ -265,6 +267,7 @@ class MainActivity : ComponentActivity() {
             var showRestrictionAppeal by rememberSaveable { mutableStateOf(false) }
             var restrictionAppealAccountState by rememberSaveable { mutableStateOf("warned") }
             var showPrivacyDataScreen by rememberSaveable { mutableStateOf(false) }
+            var showQuickExploreSheet by rememberSaveable { mutableStateOf(false) }
             var settingsDeleteRequestKey by rememberSaveable { mutableIntStateOf(0) }
 
             var preferredLightTheme by remember {
@@ -397,12 +400,14 @@ class MainActivity : ComponentActivity() {
                 showSupportScreen ||
                 showSafetyCenterScreen ||
                 showRestrictionAppeal ||
-                showPrivacyDataScreen
+                showPrivacyDataScreen ||
+                showQuickExploreSheet
 
             BackHandler(
                 enabled = hasRootOverlay || (!isImmersive && !showSettingsDialog && currentTab != NavTab.DISCOVER)
             ) {
                 when {
+                    showQuickExploreSheet -> showQuickExploreSheet = false
                     showRestrictionAppeal -> showRestrictionAppeal = false
                     showSafetyCenterScreen -> showSafetyCenterScreen = false
                     showPrivacyDataScreen -> showPrivacyDataScreen = false
@@ -1021,6 +1026,7 @@ class MainActivity : ComponentActivity() {
                                                     notificationUnreadTotal = notificationUnreadTotal,
                                                     onOpenNotifications = { showNotificationCenter = true },
                                                     onOpenSearch = { showSearchOverlay = true },
+                                                    onOpenExploreHub = { showQuickExploreSheet = true },
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
@@ -1271,6 +1277,7 @@ class MainActivity : ComponentActivity() {
                                     showSafetyCenterScreen ||
                                     showRestrictionAppeal ||
                                     showPrivacyDataScreen ||
+                                    showQuickExploreSheet ||
                                     selectedProfileUser != null ||
                                     callUiState.isIncomingVisible ||
                                     callUiState.isModalVisible
@@ -1340,6 +1347,28 @@ class MainActivity : ComponentActivity() {
                         onDeleteEntry = { id -> repository.deleteVaultEntry(id) },
                         onClearAll = { repository.clearVault() },
                         onDismiss = { showVaultDialog = false }
+                    )
+                }
+
+                if (showQuickExploreSheet) {
+                    QuickExploreSheet(
+                        actions = QuickExploreActions(
+                            onOpenCommunities = { showCommunitiesOverlay = true },
+                            onOpenForums = { showForumsOverlay = true },
+                            onOpenMoments = { showMomentsOverlay = true },
+                            onOpenLetters = { showLettersOverlay = true },
+                            onOpenCollections = { showCollectionsOverlay = true },
+                            onOpenLanguagePartners = { showLanguagePartnersOverlay = true },
+                            onOpenDrafts = { showDraftsOverlay = true },
+                            onOpenSoundscapes = { showSoundscapeDialog = true },
+                            onOpenCompanionStudio = { showCompanionStudio = true },
+                            onOpenLanguageSettings = { showLanguageSettingsOverlay = true },
+                            onOpenUserGuide = { showUserGuideScreen = true },
+                            onOpenSafetyCenter = { showSafetyCenterScreen = true },
+                            onOpenPrivacyData = { showPrivacyDataScreen = true },
+                            onOpenSupport = { showSupportScreen = true }
+                        ),
+                        onDismiss = { showQuickExploreSheet = false }
                     )
                 }
 

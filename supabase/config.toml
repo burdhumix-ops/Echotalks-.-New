@@ -13,6 +13,7 @@ major_version = 15
 enabled = true
 enable_signup = true
 
+# Core Auth, Push, Calling, Account & Vault Edge Functions
 [functions.send-push-notification]
 verify_jwt = true
 
@@ -33,3 +34,40 @@ verify_jwt = true
 
 [functions.vault-purge]
 verify_jwt = false
+
+# Authoritative Online Chess Edge Functions (all enforce requireAuth)
+[functions.abort]
+verify_jwt = true
+
+[functions.accept_challenge]
+verify_jwt = true
+
+[functions.accept_draw]
+verify_jwt = true
+
+[functions.claim_timeout]
+verify_jwt = true
+
+[functions.create_challenge]
+verify_jwt = true
+
+[functions.join_queue]
+verify_jwt = true
+
+[functions.leave_queue]
+verify_jwt = true
+
+[functions.offer_draw]
+verify_jwt = true
+
+[functions.owner_correct_result]
+verify_jwt = true
+
+[functions.report_game]
+verify_jwt = true
+
+[functions.resign]
+verify_jwt = true
+
+[functions.submit_move]
+verify_jwt = true

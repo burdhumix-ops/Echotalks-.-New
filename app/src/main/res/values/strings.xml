@@ -36,4 +36,15 @@
     <string name="change_password_success">Password updated successfully.</string>
     <string name="change_password_google_notice">Your account uses Google Sign-In. Manage your password in your Google Account.</string>
     <string name="cd_toggle_password_visibility">Toggle password visibility</string>
+    <string name="nav_scroll_more_tabs">Show more tabs</string>
+    <string name="nav_scroll_main_tabs">Back to main tabs</string>
+    <string name="nav_hub_open">Explore EchoTalk spaces</string>
+    <string name="nav_hub_title">EchoTalk Hub</string>
+    <string name="nav_hub_subtitle">Jump directly to communities, tools, and safety</string>
+    <string name="nav_hub_section_community">Community &amp; Social</string>
+    <string name="nav_hub_section_tools">Tools &amp; Spaces</string>
+    <string name="nav_hub_section_safety">Safety &amp; Support</string>
+    <string name="vault_appeals_empty">No pending appeals.</string>
+    <string name="vault_appeal_accept">Accept &amp; Restore</string>
+    <string name="vault_appeal_reject">Reject Appeal</string>
 </resources>

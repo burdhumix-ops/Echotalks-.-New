@@ -8,8 +8,9 @@ import android.util.Log
 import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.ui.components.EchoAnimations
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,10 +35,17 @@ class PerformanceManager private constructor(private val context: Context) {
                 instance ?: PerformanceManager(context.applicationContext).also { instance = it }
             }
         }
+
+        fun resetForTesting() {
+            synchronized(this) {
+                instance?.scope?.coroutineContext?.get(Job)?.cancelChildren()
+                instance = null
+            }
+        }
     }
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.default)
 
     private val _activeProfile = MutableStateFlow(loadSavedProfile())
     val activeProfile: StateFlow<PerformanceProfile> = _activeProfile.asStateFlow()

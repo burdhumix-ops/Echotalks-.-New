@@ -11,6 +11,7 @@ import co.znxdnd.echotalk.data.model.ChatRoom
 import co.znxdnd.echotalk.data.model.GameChallengeData
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.remote.SupabaseMappers.toDomain
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.functions
@@ -33,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +48,8 @@ import android.util.Base64
 import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.UsernameValidator
 import co.znxdnd.echotalk.ui.screens.vault.ImageIntakeResult
+import co.znxdnd.echotalk.ui.screens.vault.VaultAppealDecisionResult
+import co.znxdnd.echotalk.ui.screens.vault.VaultAppealsResponse
 import co.znxdnd.echotalk.ui.screens.vault.VaultCaseDetail
 import co.znxdnd.echotalk.ui.screens.vault.VaultListResponse
 import co.znxdnd.echotalk.ui.screens.vault.VaultRevealResult
@@ -194,7 +198,7 @@ class SupabaseSocialRepository private constructor() {
     }
 
     private val ioScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
     )
 
     private val _onlineUserIds = MutableStateFlow<Set<String>>(emptySet())
@@ -252,7 +256,7 @@ class SupabaseSocialRepository private constructor() {
     // 1. PROFILES & CREW DISCOVERY
     // =========================================================================
 
-    suspend fun fetchCurrentProfile(): Result<User?> = withContext(Dispatchers.IO) {
+    suspend fun fetchCurrentProfile(): Result<User?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -268,7 +272,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun checkUsernameAvailability(username: String, currentUserId: String?): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun checkUsernameAvailability(username: String, currentUserId: String?): Result<Boolean> = withContext(AppDispatchers.io) {
         val clean = username.removePrefix("@").trim().lowercase()
         if (clean.length < 3) return@withContext Result.success(false)
         val client = SupabaseClientProvider.getClientOrNull()
@@ -310,7 +314,7 @@ class SupabaseSocialRepository private constructor() {
     suspend fun isUsernameAvailable(username: String, currentUserId: String?): Boolean =
         checkUsernameAvailability(username, currentUserId).getOrDefault(true)
 
-    suspend fun fetchProfileIdentityLimits(): Result<ProfileIdentityLimits?> = withContext(Dispatchers.IO) {
+    suspend fun fetchProfileIdentityLimits(): Result<ProfileIdentityLimits?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -335,7 +339,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun upsertProfile(user: User, settings: EchoSettings? = null): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun upsertProfile(user: User, settings: EchoSettings? = null): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -375,7 +379,7 @@ class SupabaseSocialRepository private constructor() {
         settings: EchoSettings? = null,
         changedAge: Int? = null,
         changedCountryCode: String? = null
-    ): Result<User?> = withContext(Dispatchers.IO) {
+    ): Result<User?> = withContext(AppDispatchers.io) {
         if (changedAge != null && changedAge !in 18..120) {
             return@withContext Result.failure(
                 IllegalArgumentException(mapIdentitySaveErrorMessage("Age must be between 18 and 120"))
@@ -431,7 +435,7 @@ class SupabaseSocialRepository private constructor() {
         )
     }
 
-    suspend fun fetchDiscoverCrew(): Result<List<User>> = withContext(Dispatchers.IO) {
+    suspend fun fetchDiscoverCrew(): Result<List<User>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -493,7 +497,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun toggleProfileLike(targetUserId: String, currentlyLiked: Boolean): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun toggleProfileLike(targetUserId: String, currentlyLiked: Boolean): Result<Boolean> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -516,7 +520,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun sendOrAcceptFriendship(partnerId: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun sendOrAcceptFriendship(partnerId: String): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -558,7 +562,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun respondToFriendship(partnerId: String, accept: Boolean): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun respondToFriendship(partnerId: String, accept: Boolean): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -595,7 +599,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchBlockedUserIds(): Result<Set<String>> = withContext(Dispatchers.IO) {
+    suspend fun fetchBlockedUserIds(): Result<Set<String>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -611,7 +615,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun blockUser(targetId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun blockUser(targetId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -622,7 +626,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun unblockUser(targetId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun unblockUser(targetId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -638,7 +642,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun deactivateOwnProfile(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deactivateOwnProfile(): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -648,7 +652,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun reactivateOwnProfileIfDeactivated(): Result<Boolean> = withContext(Dispatchers.IO) {
+    suspend fun reactivateOwnProfileIfDeactivated(): Result<Boolean> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success(false)
         currentUid() ?: return@withContext Result.success(false)
@@ -670,7 +674,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun deleteAccountOnServer(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deleteAccountOnServer(): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid()
@@ -736,7 +740,7 @@ class SupabaseSocialRepository private constructor() {
         return stateUserId ?: presenceKey
     }
 
-    suspend fun updatePresenceHeartbeat(online: Boolean, ghostMode: Boolean, force: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun updatePresenceHeartbeat(online: Boolean, ghostMode: Boolean, force: Boolean = false) = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext
         val uid = currentUid() ?: return@withContext
         if (ResilienceGuardian.isSchemaCircuitOpen()) return@withContext
@@ -759,7 +763,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun setPresenceSharingEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun setPresenceSharingEnabled(enabled: Boolean) = withContext(AppDispatchers.io) {
         val uid = currentUid() ?: return@withContext
         val ch = presenceChannel ?: return@withContext
         try {
@@ -934,12 +938,21 @@ class SupabaseSocialRepository private constructor() {
         stopGlobalPresence()
         stopRoomRealtime()
         stopDirectConversationRealtime()
+        clearPresenceTrackerForTesting()
+        lastPresenceHeartbeatMs = 0L
+        lastRoomCleanupMs = 0L
+        lastDmCleanupMs = 0L
+    }
+
+    internal fun resetForTesting() {
+        stopAllRealtimeAndReset()
+        ioScope.coroutineContext[Job]?.cancelChildren()
     }
 
     suspend fun syncPreferences(
         settings: EchoSettings,
         extraJsonOverride: JsonObject? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -979,7 +992,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchUserPreferences(): Result<UserPreferencesDto?> = withContext(Dispatchers.IO) {
+    suspend fun fetchUserPreferences(): Result<UserPreferencesDto?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -993,7 +1006,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchCurrentProfilePrivacy(): Result<ProfileDto?> = withContext(Dispatchers.IO) {
+    suspend fun fetchCurrentProfilePrivacy(): Result<ProfileDto?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -1011,7 +1024,7 @@ class SupabaseSocialRepository private constructor() {
     // 3. PUBLIC ROOMS, REALTIME & 24h / 48h LAZY EXPIRATION
     // =========================================================================
 
-    suspend fun fetchRoomsAndActiveMessages(): Result<List<ChatRoom>> = withContext(Dispatchers.IO) {
+    suspend fun fetchRoomsAndActiveMessages(): Result<List<ChatRoom>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         ResilienceGuardian.executeSupabaseCall("fetchRoomsAndActiveMessages") {
@@ -1070,7 +1083,7 @@ class SupabaseSocialRepository private constructor() {
         replyToId: String? = null,
         replyToSender: String? = null,
         replyToText: String? = null
-    ): Result<ChatMessage> = withContext(Dispatchers.IO) {
+    ): Result<ChatMessage> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -1122,7 +1135,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun updateRoomModeration(roomId: String, locked: Boolean? = null, isOpen: Boolean? = null): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updateRoomModeration(roomId: String, locked: Boolean? = null, isOpen: Boolean? = null): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         ResilienceGuardian.executeSupabaseCall("updateRoomModeration", maxTransientRetries = 1) {
@@ -1135,7 +1148,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun cleanupRoomMessagesAdmin(roomId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun cleanupRoomMessagesAdmin(roomId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         ResilienceGuardian.executeSupabaseCall("cleanupRoomMessagesAdmin", maxTransientRetries = 1) {
@@ -1147,7 +1160,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun adminSetProfileVerification(targetUserId: String, approved: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun adminSetProfileVerification(targetUserId: String, approved: Boolean): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(targetUserId)) return@withContext Result.success(Unit)
@@ -1167,7 +1180,7 @@ class SupabaseSocialRepository private constructor() {
         messageId: String,
         reactions: Map<String, Int>,
         userReactions: Map<String, List<String>>
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(messageId)) return@withContext Result.success(Unit)
@@ -1184,7 +1197,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun kickUserFromRoom(roomId: String, targetUserId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun kickUserFromRoom(roomId: String, targetUserId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
@@ -1204,7 +1217,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun deleteRoomMessage(messageId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun deleteRoomMessage(messageId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(messageId)) return@withContext Result.success(Unit)
@@ -1287,7 +1300,7 @@ class SupabaseSocialRepository private constructor() {
     // 4. DIRECT MESSAGES, PAGINATION, REALTIME & IDEMPOTENCY
     // =========================================================================
 
-    suspend fun getOrCreateConversationId(partnerId: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun getOrCreateConversationId(partnerId: String): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         ResilienceGuardian.executeSupabaseCall("getOrCreateConversationId", maxTransientRetries = 1) {
@@ -1317,7 +1330,7 @@ class SupabaseSocialRepository private constructor() {
         partnerId: String,
         beforeIso: String? = null,
         limit: Int = SupabaseConfig.DM_PAGE_SIZE
-    ): Result<Pair<String, List<ChatMessage>>> = withContext(Dispatchers.IO) {
+    ): Result<Pair<String, List<ChatMessage>>> = withContext(AppDispatchers.io) {
         val convResult = getOrCreateConversationId(partnerId)
         val convId = convResult.getOrElse { return@withContext Result.failure(it) }
         val client = SupabaseClientProvider.requireClient()
@@ -1350,7 +1363,7 @@ class SupabaseSocialRepository private constructor() {
         senderName: String,
         message: ChatMessage,
         clientMsgId: String = message.id.ifBlank { UUID.randomUUID().toString() }
-    ): Result<ChatMessage> = withContext(Dispatchers.IO) {
+    ): Result<ChatMessage> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -1470,7 +1483,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun unsendDirectMessage(messageId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun unsendDirectMessage(messageId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(messageId)) return@withContext Result.success(Unit)
@@ -1484,7 +1497,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun editDirectMessage(messageId: String, newText: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun editDirectMessage(messageId: String, newText: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(messageId)) return@withContext Result.success(Unit)
@@ -1501,7 +1514,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun markDirectMessageViewed(messageId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun markDirectMessageViewed(messageId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(messageId)) return@withContext Result.success(Unit)
@@ -1518,7 +1531,7 @@ class SupabaseSocialRepository private constructor() {
     suspend fun updateDirectMessageReactions(
         messageId: String,
         reactions: Map<String, Int>
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!isUuid(messageId)) return@withContext Result.success(Unit)
@@ -1532,7 +1545,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchConversationFlags(): Result<Pair<Set<String>, Set<String>>> = withContext(Dispatchers.IO) {
+    suspend fun fetchConversationFlags(): Result<Pair<Set<String>, Set<String>>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
@@ -1578,7 +1591,7 @@ class SupabaseSocialRepository private constructor() {
         partnerId: String,
         pinned: Boolean? = null,
         archived: Boolean? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         if (pinned == null && archived == null) return@withContext Result.success(Unit)
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
@@ -1715,7 +1728,7 @@ class SupabaseSocialRepository private constructor() {
         context: Context,
         uri: Uri,
         folderTag: String = "avatar"
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(
                 IllegalStateException("Configure Supabase first to upload photos to cloud storage.")
@@ -1740,7 +1753,7 @@ class SupabaseSocialRepository private constructor() {
     // 6. FCM DEVICE TOKENS & EDGE FUNCTION PUSH DISPATCH
     // =========================================================================
 
-    suspend fun registerDeviceToken(fcmToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun registerDeviceToken(fcmToken: String): Result<Unit> = withContext(AppDispatchers.io) {
         if (fcmToken.isBlank()) return@withContext Result.success(Unit)
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext Result.success(Unit)
         val uid = currentUid() ?: return@withContext Result.success(Unit)
@@ -1759,7 +1772,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun unregisterDeviceToken(fcmToken: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun unregisterDeviceToken(fcmToken: String? = null): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext Result.success(Unit)
         val uid = currentUid() ?: return@withContext Result.success(Unit)
         return@withContext try {
@@ -1788,7 +1801,7 @@ class SupabaseSocialRepository private constructor() {
         callId: String? = null,
         callType: String? = null,
         notificationType: String = "dm"
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext
         currentUid() ?: return@withContext
         if (!isUuid(recipientId)) return@withContext
@@ -1820,7 +1833,7 @@ class SupabaseSocialRepository private constructor() {
         gameState: ArcadeGameState,
         challengerId: String? = null,
         opponentId: String? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         currentUid()
@@ -1853,7 +1866,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchArcadeSession(gameId: String): Result<ArcadeGameState?> = withContext(Dispatchers.IO) {
+    suspend fun fetchArcadeSession(gameId: String): Result<ArcadeGameState?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (currentUid() == null) return@withContext Result.success(null)
@@ -1921,7 +1934,7 @@ class SupabaseSocialRepository private constructor() {
     // 8. ECHOTALKS SAFETY VAULT (ACCOUNT STATES, IMAGE INTAKE, REPORTS, REVIEW)
     // =========================================================================
 
-    suspend fun checkMyAccountState(): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun checkMyAccountState(): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success("active")
         currentUid() ?: return@withContext Result.success("active")
@@ -1938,7 +1951,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchMyActiveRestriction(): Result<ActiveRestrictionInfo> = withContext(Dispatchers.IO) {
+    suspend fun fetchMyActiveRestriction(): Result<ActiveRestrictionInfo> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -1948,7 +1961,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun submitAppeal(caseId: String, message: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun submitAppeal(caseId: String, message: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -1971,7 +1984,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun fetchSafetyReviewerRole(): Result<String?> = withContext(Dispatchers.IO) {
+    suspend fun fetchSafetyReviewerRole(): Result<String?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success(null)
         currentUid() ?: return@withContext Result.success(null)
@@ -2002,7 +2015,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun resolveProfileIdByHandleOrName(query: String): String? = withContext(Dispatchers.IO) {
+    suspend fun resolveProfileIdByHandleOrName(query: String): String? = withContext(AppDispatchers.io) {
         val clean = query.trim().removePrefix("@").lowercase()
         if (clean.isBlank()) return@withContext null
         if (isUuid(clean)) return@withContext clean
@@ -2024,7 +2037,7 @@ class SupabaseSocialRepository private constructor() {
         sourceKind: String,
         partnerId: String? = null,
         roomId: String? = null
-    ): Result<ImageIntakeResult> = withContext(Dispatchers.IO) {
+    ): Result<ImageIntakeResult> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         val uid = currentUid()
@@ -2101,7 +2114,7 @@ class SupabaseSocialRepository private constructor() {
 
     suspend fun uploadChatVideoFile(
         localFilePath: String
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         val uid = currentUid()
@@ -2133,7 +2146,7 @@ class SupabaseSocialRepository private constructor() {
         messageId: String? = null,
         partnerId: String? = null,
         roomId: String? = null
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Sign in required to submit a report."))
@@ -2167,7 +2180,7 @@ class SupabaseSocialRepository private constructor() {
         status: String? = "pending",
         category: String? = null,
         page: Int = 0
-    ): Result<VaultListResponse> = withContext(Dispatchers.IO) {
+    ): Result<VaultListResponse> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2183,7 +2196,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun vaultGetCase(caseId: String): Result<VaultCaseDetail> = withContext(Dispatchers.IO) {
+    suspend fun vaultGetCase(caseId: String): Result<VaultCaseDetail> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2197,7 +2210,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun vaultRevealItem(caseId: String): Result<VaultRevealResult> = withContext(Dispatchers.IO) {
+    suspend fun vaultRevealItem(caseId: String): Result<VaultRevealResult> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2234,7 +2247,7 @@ class SupabaseSocialRepository private constructor() {
         action: String,
         reasonCode: String,
         note: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2256,7 +2269,7 @@ class SupabaseSocialRepository private constructor() {
         caseId: String,
         reasonCode: String,
         note: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2276,7 +2289,7 @@ class SupabaseSocialRepository private constructor() {
     suspend fun vaultApproveBlock(
         caseId: String,
         note: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2295,7 +2308,7 @@ class SupabaseSocialRepository private constructor() {
     suspend fun vaultReverseDisable(
         caseId: String,
         note: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2311,7 +2324,45 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun ownerListPreviewUsers(): Result<List<User>> = withContext(Dispatchers.IO) {
+    suspend fun vaultListAppeals(
+        status: String? = "pending",
+        page: Int = 0
+    ): Result<VaultAppealsResponse> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
+        ResilienceGuardian.executeSupabaseCall("vaultListAppeals", maxTransientRetries = 1) {
+            client.postgrest.rpc(
+                function = "vault_list_appeals",
+                parameters = buildJsonObject {
+                    if (!status.isNullOrBlank()) put("p_status", status) else put("p_status", JsonNull)
+                    put("p_page", page)
+                }
+            ).decodeAs<VaultAppealsResponse>()
+        }
+    }
+
+    suspend fun vaultDecideAppeal(
+        appealId: String,
+        decision: String,
+        note: String
+    ): Result<VaultAppealDecisionResult> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
+        ResilienceGuardian.executeSupabaseCall("vaultDecideAppeal", maxTransientRetries = 0) {
+            client.postgrest.rpc(
+                function = "vault_decide_appeal",
+                parameters = buildJsonObject {
+                    put("p_appeal_id", appealId)
+                    put("p_decision", decision)
+                    put("p_note", note)
+                }
+            ).decodeAs<VaultAppealDecisionResult>()
+        }
+    }
+
+    suspend fun ownerListPreviewUsers(): Result<List<User>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2325,7 +2376,7 @@ class SupabaseSocialRepository private constructor() {
     suspend fun ownerLogPreviewAction(
         targetUserId: String?,
         action: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2341,7 +2392,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun ownerFetchAuditLog(limit: Int = 50): Result<List<OwnerAuditLogEntry>> = withContext(Dispatchers.IO) {
+    suspend fun ownerFetchAuditLog(limit: Int = 50): Result<List<OwnerAuditLogEntry>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2355,7 +2406,7 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    suspend fun ownerTransferOwnership(targetUserId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun ownerTransferOwnership(targetUserId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Authentication required."))
@@ -2379,7 +2430,7 @@ class SupabaseSocialRepository private constructor() {
         conversationStyles: List<String>,
         discoverable: Boolean,
         shareInterestsForDiscovery: Boolean
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success(Unit)
         val uid = currentUid()

@@ -96,8 +96,8 @@ import co.znxdnd.echotalk.ui.theme.EchoElevation
 import co.znxdnd.echotalk.ui.theme.EchoRadius
 import co.znxdnd.echotalk.ui.theme.EchoSpacing
 import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.EchoHapticManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -249,8 +249,8 @@ fun PhotoEditorDialog(
     }
 
     LaunchedEffect(selectedUri) {
-        val loaded = withContext(Dispatchers.IO) { loadEditorBitmap(context, selectedUri) }
-        val preview = withContext(Dispatchers.Default) {
+        val loaded = withContext(AppDispatchers.io) { loadEditorBitmap(context, selectedUri) }
+        val preview = withContext(AppDispatchers.default) {
             ProImageEngine.buildPreviewBitmap(loaded, maxLongSide = 1080)
         }
         sourceBitmap = loaded
@@ -259,7 +259,7 @@ fun PhotoEditorDialog(
 
     LaunchedEffect(fastPreviewBase) {
         val base = fastPreviewBase ?: return@LaunchedEffect
-        val thumbs = withContext(Dispatchers.Default) {
+        val thumbs = withContext(AppDispatchers.default) {
             FilterPreset.entries.associateWith { preset ->
                 ProImageEngine.renderFilterThumbnail(base, preset, sizePx = 120).asImageBitmap()
             }
@@ -307,7 +307,7 @@ fun PhotoEditorDialog(
             return@LaunchedEffect
         }
         val bmp = previewBitmap ?: return@LaunchedEffect
-        histogram = withContext(Dispatchers.Default) {
+        histogram = withContext(AppDispatchers.default) {
             val maxSide = 96f
             val scale = min(maxSide / bmp.width.coerceAtLeast(1), maxSide / bmp.height.coerceAtLeast(1)).coerceAtMost(1f)
             val w = (bmp.width * scale).roundToInt().coerceAtLeast(16)
@@ -357,7 +357,7 @@ fun PhotoEditorDialog(
         exportError = null
         isExporting = true
         scope.launch {
-            val renderResult = withContext(Dispatchers.Default) {
+            val renderResult = withContext(AppDispatchers.default) {
                 runCatching {
                     val finalBmp = ProImageEngine.renderFinalBitmap(
                         source = src,
@@ -396,7 +396,7 @@ fun PhotoEditorDialog(
         exportError = null
         isExporting = true
         scope.launch {
-            val savedResult = withContext(Dispatchers.Default) {
+            val savedResult = withContext(AppDispatchers.default) {
                 runCatching {
                     val finalBmp = ProImageEngine.renderFinalBitmap(
                         source = src,
@@ -505,6 +505,12 @@ fun PhotoEditorDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Fit,
                                 colorFilter = if (isComparing) null else ColorFilter.colorMatrix(liveColorMatrix)
+                            )
+                        } else if (EchoAnimations.isMotionReduced()) {
+                            Text(
+                                text = "Loading photo…",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 13.sp
                             )
                         } else {
                             CircularProgressIndicator(color = cs.primary)

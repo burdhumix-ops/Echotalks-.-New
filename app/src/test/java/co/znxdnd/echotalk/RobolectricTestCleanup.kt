@@ -1,0 +1,148 @@
+package co.znxdnd.echotalk
+
+import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.companion.interaction.ElasticInteractionController
+import co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager
+import co.znxdnd.echotalk.companion.interaction.InteractiveElementRegistry
+import co.znxdnd.echotalk.companion.physics.ObjectRegistry
+import co.znxdnd.echotalk.companion.physics.SurfaceRegistry
+import co.znxdnd.echotalk.data.remote.SupabaseAuthService
+import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
+import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.utils.AppDispatchers
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.robolectric.Shadows
+
+/**
+ * Shared deterministic setup/teardown utilities for Robolectric + Compose UI tests.
+ * Swaps AppDispatchers IO/Default onto a controllable TestDispatcher while keeping
+ * Dispatchers.Main on Android's real Main Looper (preventing Lifecycle/Coil off-main crashes),
+ * pausing infinite Compose animation loops, and repairing static Compose
+ * AndroidUiDispatcher / GlobalSnapshotManager state across Robolectric test sandboxes.
+ */
+object RobolectricTestCleanup {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun createTestDispatcher(): TestDispatcher = UnconfinedTestDispatcher()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun setUpDeterministicTest(
+        dispatcher: TestDispatcher,
+        pauseMotion: Boolean = true,
+        reduceMotion: Boolean = true
+    ) {
+        AppDispatchers.setForTesting(dispatcher)
+        if (pauseMotion) {
+            MotionTestHooks.pause()
+        } else {
+            MotionTestHooks.reset()
+        }
+        EchoAnimations.reduceMotionGlobal = reduceMotion
+        EchoAnimations.liteModeGlobal = false
+        EchoAnimations.animationLevelGlobal = if (reduceMotion) {
+            co.znxdnd.echotalk.data.personalization.AnimationLevel.OFF
+        } else {
+            co.znxdnd.echotalk.data.personalization.AnimationLevel.NORMAL
+        }
+        ThemeManager.setTheme(AppTheme.IOS_GLASS)
+        resetAllSingletons()
+        repairComposeSnapshotPipeline()
+        runCatching { Shadows.shadowOf(Looper.getMainLooper()).idle() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun tearDownDeterministicTest(dispatcher: TestDispatcher) {
+        try {
+            runCatching { dispatcher.scheduler.advanceUntilIdle() }
+            runCatching { Shadows.shadowOf(Looper.getMainLooper()).idle() }
+            resetAllSingletons()
+        } finally {
+            MotionTestHooks.reset()
+            EchoAnimations.reduceMotionGlobal = false
+            EchoAnimations.liteModeGlobal = false
+            EchoAnimations.animationLevelGlobal = co.znxdnd.echotalk.data.personalization.AnimationLevel.NORMAL
+            repairComposeSnapshotPipeline()
+            runCatching { Shadows.shadowOf(Looper.getMainLooper()).idle() }
+            AppDispatchers.resetForTesting()
+        }
+    }
+
+    /**
+     * In Robolectric (forkEvery = 0), resetting the Looper MessageQueue between tests can drop
+     * AndroidUiDispatcher's queued dispatchCallback while leaving scheduledTrampolineDispatch=true
+     * and GlobalSnapshotManager.sent=true. That stalls Snapshot.sendApplyNotifications() forever
+     * and causes ComposeIdlingResource.isIdleNow() to spin for 60s (AppNotIdleException).
+     */
+    fun repairComposeSnapshotPipeline() {
+        runCatching {
+            val dispatcherCls = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher")
+            val delegateField = dispatcherCls.getDeclaredField("Main\$delegate").apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST")
+            val lazyDelegate = delegateField.get(null) as? Lazy<CoroutineContext>
+            if (lazyDelegate != null && lazyDelegate.isInitialized()) {
+                val mainCtx = lazyDelegate.value
+                val uiDispatcher = mainCtx[kotlin.coroutines.ContinuationInterceptor]
+                if (uiDispatcher != null && dispatcherCls.isInstance(uiDispatcher)) {
+                    val trampolineMethod = dispatcherCls.getDeclaredMethod(
+                        "access\$performTrampolineDispatch",
+                        dispatcherCls
+                    ).apply { isAccessible = true }
+                    trampolineMethod.invoke(null, uiDispatcher)
+
+                    val lockField = dispatcherCls.getDeclaredField("lock").apply { isAccessible = true }
+                    val lock = lockField.get(uiDispatcher)
+                    val schedField = dispatcherCls.getDeclaredField("scheduledTrampolineDispatch").apply { isAccessible = true }
+                    val schedFrameField = dispatcherCls.getDeclaredField("scheduledFrameDispatch").apply { isAccessible = true }
+                    synchronized(lock) {
+                        schedField.setBoolean(uiDispatcher, false)
+                        schedFrameField.setBoolean(uiDispatcher, false)
+                    }
+                }
+            }
+        }
+        runCatching {
+            val gsmCls = Class.forName("androidx.compose.ui.platform.GlobalSnapshotManager")
+            val sentField = gsmCls.getDeclaredField("sent").apply { isAccessible = true }
+            (sentField.get(null) as? AtomicBoolean)?.set(false)
+        }
+        runCatching { Snapshot.sendApplyNotifications() }
+    }
+
+    fun resetAllSingletons() {
+        SurfaceRegistry.instance.clear()
+        InteractiveElementRegistry.instance.clear()
+        ElasticInteractionController.instance.clear()
+        InteractionPriorityManager.instance.clear()
+        ObjectRegistry.instance.clear()
+        FirebaseAuthManager.resetForTesting()
+        SupabaseAuthService.resetForTesting()
+        SupabaseClientProvider.resetForTesting()
+        EchoTalkRepository.getInstance().resetForTesting()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun settleComposeAndCoroutines(
+        composeRule: ComposeContentTestRule,
+        dispatcher: TestDispatcher
+    ) {
+        repeat(3) {
+            dispatcher.scheduler.advanceUntilIdle()
+            repairComposeSnapshotPipeline()
+            composeRule.waitForIdle()
+        }
+        dispatcher.scheduler.advanceUntilIdle()
+        repairComposeSnapshotPipeline()
+        composeRule.waitForIdle()
+    }
+}

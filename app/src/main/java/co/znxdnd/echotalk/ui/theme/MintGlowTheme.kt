@@ -24,6 +24,7 @@ import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.data.personalization.PerformanceMode
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -79,6 +80,7 @@ fun MintGlowSmokeBackground(
 
     val motionEnabled = isLifecycleActive &&
         !EchoAnimations.isMotionReduced() &&
+        !MotionTestHooks.isMotionPaused &&
         pConfig.animationLevel != AnimationLevel.OFF &&
         pConfig.performanceMode != PerformanceMode.BATTERY_SAVER
 

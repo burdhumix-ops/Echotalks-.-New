@@ -11,6 +11,7 @@ import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.repository.SessionMode
 import co.znxdnd.echotalk.di.DatabaseModule
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.*
@@ -98,13 +99,19 @@ class OnboardingManager private constructor(private val context: Context) {
         }
 
         fun resetForTesting() {
-            instance = null
+            synchronized(this) {
+                instance?.evaluateJob?.cancel()
+                instance?.evaluateJob = null
+                instance?.scope?.coroutineContext?.get(Job)?.cancelChildren()
+                instance?.isCompletingGuard?.set(false)
+                instance = null
+            }
         }
     }
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
     )
     private val isCompletingGuard = AtomicBoolean(false)
     private var evaluateJob: Job? = null
@@ -284,7 +291,7 @@ class OnboardingManager private constructor(private val context: Context) {
     suspend fun completeOnboarding(
         userId: String,
         additionalData: Map<String, Any> = emptyMap()
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         if (!isCompletingGuard.compareAndSet(false, true)) {
             Log.w(TAG, "Completion already in progress for $userId. Suppressing duplicate call.")
             return@withContext Result.success(Unit)

@@ -57,6 +57,7 @@ import co.znxdnd.echotalk.data.personalization.PerformanceMode
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -228,7 +229,7 @@ fun SpecialArtworkBackground(
     val config by personalization.config.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val reduceMotion = EchoAnimations.reduceMotionGlobal || config.animationLevel == AnimationLevel.OFF
+    val reduceMotion = MotionTestHooks.isMotionPaused || EchoAnimations.isMotionReduced() || config.animationLevel == AnimationLevel.OFF
     val batterySaver = config.performanceMode == PerformanceMode.BATTERY_SAVER
     val mode = SpecialThemeMotion.motionMode.value
     val motionAllowed = SpecialThemeMotion.shouldListenToSensor(mode, reduceMotion, batterySaver)

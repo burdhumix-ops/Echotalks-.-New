@@ -181,6 +181,38 @@ data class ImageIntakeResult(
     val error: String? = null
 )
 
+@Serializable
+data class VaultAppealItem(
+    val id: String,
+    @SerialName("case_id") val caseId: String = "",
+    @SerialName("user_id") val userId: String = "",
+    val username: String = "Unknown",
+    @SerialName("account_state") val accountState: String = "active",
+    @SerialName("case_status") val caseStatus: String = "appealed",
+    @SerialName("reason_code") val reasonCode: String = "",
+    val message: String = "",
+    val status: String = "pending",
+    @SerialName("reviewer_id") val reviewerId: String? = null,
+    @SerialName("decision_note") val decisionNote: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("decided_at") val decidedAt: String? = null
+)
+
+@Serializable
+data class VaultAppealsResponse(
+    val appeals: List<VaultAppealItem> = emptyList(),
+    @SerialName("pending_count") val pendingCount: Int = 0
+)
+
+@Serializable
+data class VaultAppealDecisionResult(
+    @SerialName("appeal_id") val appealId: String = "",
+    @SerialName("case_id") val caseId: String = "",
+    val status: String = "",
+    @SerialName("case_status") val caseStatus: String = "",
+    @SerialName("account_state") val accountState: String = ""
+)
+
 object VaultFormatters {
     fun sortCases(cases: List<VaultCaseSummary>): List<VaultCaseSummary> {
         return cases.sortedWith(

@@ -25,6 +25,8 @@ import co.znxdnd.echotalk.companion.physics.CharacterCollider
 import co.znxdnd.echotalk.companion.physics.ClimbingState
 import co.znxdnd.echotalk.companion.physics.ContactResult
 import co.znxdnd.echotalk.companion.physics.SurfaceRegistry
+import co.znxdnd.echotalk.ui.components.EchoAnimations
+import co.znxdnd.echotalk.ui.components.MotionTestHooks
 
 /**
  * Interactive local-first Compose Canvas integrating [CharacterController], fixed-timestep
@@ -45,52 +47,62 @@ fun CharacterCanvas(
     var latestColliderBounds by remember { mutableStateOf(Rect.Zero) }
     var latestColliderContact by remember { mutableStateOf<ContactResult?>(null) }
 
-    LaunchedEffect(animationManager, controller, registry, isPaused) {
+    LaunchedEffect(animationManager, controller, registry, isPaused, MotionTestHooks.isMotionPaused) {
         if (isPaused) {
             controller.pause()
             return@LaunchedEffect
         }
         controller.resume()
+
+        fun evaluateFrame(dt: Float) {
+            val outcome = controller.stepFrame(dt, registry)
+            val bodyBounds = controller.collisionBody.bodyRect(outcome.x, outcome.y)
+            val colliderContact = CharacterCollider.evaluateCollisions(
+                characterX = outcome.x,
+                characterY = outcome.y,
+                body = controller.collisionBody,
+                registry = registry,
+                velocityY = outcome.velocity.vy
+            )
+            latestColliderBounds = bodyBounds
+            latestColliderContact = colliderContact
+            onColliderContact?.invoke(bodyBounds, colliderContact)
+            animationManager.updatePosition(outcome.x, outcome.y)
+
+            when (controller.climbingState) {
+                ClimbingState.CLIMBING_VERTICAL, ClimbingState.CLIMBING_SIDEWAYS ->
+                    animationManager.transitionTo(CharacterAnimState.CLIMB)
+                ClimbingState.HANGING, ClimbingState.PULLING_UP ->
+                    animationManager.transitionTo(CharacterAnimState.HANG)
+                else -> {
+                    if (!outcome.isGrounded) {
+                        animationManager.transitionTo(CharacterAnimState.AIRBORNE)
+                    } else if (controller.currentState == CharacterState.WALKING ||
+                        controller.currentState == CharacterState.RUNNING
+                    ) {
+                        animationManager.transitionTo(CharacterAnimState.WALK)
+                    } else if (animationManager.rigState.value.state == CharacterAnimState.AIRBORNE ||
+                        animationManager.rigState.value.state == CharacterAnimState.CLIMB ||
+                        animationManager.rigState.value.state == CharacterAnimState.HANG
+                    ) {
+                        animationManager.transitionTo(CharacterAnimState.IDLE)
+                    }
+                }
+            }
+            animationManager.update(dt)
+        }
+
+        if (MotionTestHooks.isMotionPaused || EchoAnimations.isMotionReduced()) {
+            evaluateFrame(0.016f)
+            return@LaunchedEffect
+        }
+
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
                 if (lastNanos != 0L) {
                     val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                    val outcome = controller.stepFrame(dt, registry)
-                    val bodyBounds = controller.collisionBody.bodyRect(outcome.x, outcome.y)
-                    val colliderContact = CharacterCollider.evaluateCollisions(
-                        characterX = outcome.x,
-                        characterY = outcome.y,
-                        body = controller.collisionBody,
-                        registry = registry,
-                        velocityY = outcome.velocity.vy
-                    )
-                    latestColliderBounds = bodyBounds
-                    latestColliderContact = colliderContact
-                    onColliderContact?.invoke(bodyBounds, colliderContact)
-                    animationManager.updatePosition(outcome.x, outcome.y)
-
-                    when (controller.climbingState) {
-                        ClimbingState.CLIMBING_VERTICAL, ClimbingState.CLIMBING_SIDEWAYS ->
-                            animationManager.transitionTo(CharacterAnimState.CLIMB)
-                        ClimbingState.HANGING, ClimbingState.PULLING_UP ->
-                            animationManager.transitionTo(CharacterAnimState.HANG)
-                        else -> {
-                            if (!outcome.isGrounded) {
-                                animationManager.transitionTo(CharacterAnimState.AIRBORNE)
-                            } else if (controller.currentState == CharacterState.WALKING ||
-                                controller.currentState == CharacterState.RUNNING
-                            ) {
-                                animationManager.transitionTo(CharacterAnimState.WALK)
-                            } else if (animationManager.rigState.value.state == CharacterAnimState.AIRBORNE ||
-                                animationManager.rigState.value.state == CharacterAnimState.CLIMB ||
-                                animationManager.rigState.value.state == CharacterAnimState.HANG
-                            ) {
-                                animationManager.transitionTo(CharacterAnimState.IDLE)
-                            }
-                        }
-                    }
-                    animationManager.update(dt)
+                    evaluateFrame(dt)
                 }
                 lastNanos = frameNanos
             }

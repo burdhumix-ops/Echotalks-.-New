@@ -37,11 +37,17 @@ class ThreeScreensPolishUiTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val testDispatcher = RobolectricTestCleanup.createTestDispatcher()
+
+    @org.junit.Before
+    fun setUp() {
+        RobolectricTestCleanup.setUpDeterministicTest(testDispatcher)
+    }
+
     @org.junit.After
     fun tearDown() {
         EchoTalkRepository.getInstance().updateReduceAnimations(false)
-        EchoTalkRepository.getInstance().clearSessionOnLogout()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        RobolectricTestCleanup.tearDownDeterministicTest(testDispatcher)
     }
 
     @Test
