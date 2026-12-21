@@ -1,10 +1,15 @@
 package co.znxdnd.echotalk
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import co.znxdnd.echotalk.data.discover.DiscoverRepository
 import co.znxdnd.echotalk.data.model.User
@@ -28,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
 class FriendStateTest {
 
     @get:Rule
@@ -72,15 +77,21 @@ class FriendStateTest {
 
         composeRule.setContent {
             EchoTalkTheme {
-                DiscoverScreen(
-                    repository = repo,
-                    onStartDM = {},
-                    onViewProfile = {},
-                    onLaunchGameChallenge = { _, _ -> }
-                )
+                Box(modifier = Modifier.width(360.dp).height(800.dp)) {
+                    DiscoverScreen(
+                        repository = repo,
+                        onStartDM = {},
+                        onViewProfile = {},
+                        onLaunchGameChallenge = { _, _ -> }
+                    )
+                }
             }
         }
         RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("discover_error_retry_button"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
 
         composeRule.onNodeWithTag("discover_error_retry_button").assertIsDisplayed()
         composeRule.onNodeWithText("Couldn't load Discover").assertIsDisplayed()

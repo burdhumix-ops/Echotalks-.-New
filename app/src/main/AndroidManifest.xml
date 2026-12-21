@@ -72,6 +72,15 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="co.znxdnd.echotalk.media.MusicPlaybackActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="co.znxdnd.echotalk.ACTION_MUSIC_TOGGLE" />
+                <action android:name="co.znxdnd.echotalk.ACTION_MUSIC_STOP" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

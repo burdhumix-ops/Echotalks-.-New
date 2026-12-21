@@ -97,7 +97,7 @@ class PasswordRuleTest {
     @Test
     fun authViewModel_advancesFromEmailOtpToStep2WithoutGettingStuck() {
         val vm = AuthViewModel(app, SavedStateHandle())
-        vm.setMode(AuthScreenMode.CREATE_ACCOUNT)
+        vm.switchMode(AuthScreenMode.CREATE_ACCOUNT)
         vm.onSignUpEmailChanged("newuser@example.com")
         vm.onSignUpPasswordChanged("StrongPass#2026")
 

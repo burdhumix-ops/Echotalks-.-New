@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import co.znxdnd.echotalk.media.MusicPlaybackManager
+import co.znxdnd.echotalk.media.PlaybackEngine
 import co.znxdnd.echotalk.media.PlayerHostCommand
 
 private const val TAG = "EmbeddedYouTubeAudioHost"
@@ -217,14 +218,23 @@ fun EmbeddedYouTubeAudioHost(
         val wv = webViewRef ?: return@LaunchedEffect
         if (!pageScriptsLoaded) return@LaunchedEffect
         playbackManager.playerCommands.collect { command ->
+            val nativeActive = playbackManager.playbackState.value.activeEngine == PlaybackEngine.NATIVE_STREAM
             val script = when (command) {
                 is PlayerHostCommand.LoadAndPlay -> {
-                    val safeId = command.videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
-                    "window.echoLoadTrack('$safeId', ${command.startSeconds});"
+                    if (nativeActive) {
+                        "window.echoStop();"
+                    } else {
+                        val safeId = command.videoId.replace(Regex("[^A-Za-z0-9_-]"), "")
+                        "window.echoLoadTrack('$safeId', ${command.startSeconds});"
+                    }
                 }
-                PlayerHostCommand.Play -> "window.echoPlay();"
+                PlayerHostCommand.Play -> {
+                    if (nativeActive) "window.echoStop();" else "window.echoPlay();"
+                }
                 PlayerHostCommand.Pause -> "window.echoPause();"
-                is PlayerHostCommand.SeekTo -> "window.echoSeekTo(${command.seconds});"
+                is PlayerHostCommand.SeekTo -> {
+                    if (nativeActive) return@collect else "window.echoSeekTo(${command.seconds});"
+                }
                 PlayerHostCommand.Stop -> "window.echoStop();"
             }
             wv.post {

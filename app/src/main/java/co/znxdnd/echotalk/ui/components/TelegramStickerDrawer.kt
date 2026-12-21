@@ -143,19 +143,18 @@ fun TelegramStickerDrawer(
                 }
 
                 IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    onClick = onDismiss
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -173,8 +172,7 @@ fun TelegramStickerDrawer(
                             val isPackSelected = pack.id == selectedPackId
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isPackSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                border = if (isPackSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                color = if (isPackSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable { selectedPackId = pack.id }
@@ -207,8 +205,7 @@ fun TelegramStickerDrawer(
                         if (!isDownloaded) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 8.dp)
@@ -493,8 +490,7 @@ fun TelegramStickerDrawer(
 
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(

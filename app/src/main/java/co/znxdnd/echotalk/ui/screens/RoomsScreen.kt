@@ -153,6 +153,7 @@ fun RoomsScreen(
     }
     var isMicMuted by remember { mutableStateOf(true) }
     var isHandRaised by remember { mutableStateOf(false) }
+    val raisedHandsQueue = remember(activeRoomId) { mutableStateListOf<String>() }
     var floatingReactions by remember { mutableStateOf<List<String>>(emptyList()) }
     var showVoiceRoomChat by remember { mutableStateOf(false) }
     var showVipPasscodeDialog by remember { mutableStateOf(false) }
@@ -523,8 +524,8 @@ fun RoomsScreen(
             AnimatedVisibility(visible = showAdminPanel && isUserAdminOrOwner) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, Color(0xFF0F172A)),
-                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.VIOLET) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh),
+                    tonalElevation = 1.dp
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -593,8 +594,7 @@ fun RoomsScreen(
             AnimatedVisibility(visible = showMembersDrawer) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -623,8 +623,7 @@ fun RoomsScreen(
                                             }
                                         ),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHighest)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1044,6 +1043,91 @@ fun RoomsScreen(
                             }
                         }
 
+                        // Speaker Hand-Raise Queue
+                        AnimatedVisibility(visible = raisedHandsQueue.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("room_hand_raise_queue")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Speaker Queue (${raisedHandsQueue.size})",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isHandRaised) {
+                                            val pos = raisedHandsQueue.indexOf(currentUser.name).takeIf { it >= 0 }?.plus(1)
+                                            if (pos != null) {
+                                                Text(
+                                                    text = "Your spot: #$pos",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        raisedHandsQueue.forEachIndexed { idx, speakerName ->
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(start = 10.dp, end = if (isUserAdminOrOwner) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "#${idx + 1} $speakerName",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    if (isUserAdminOrOwner) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                raisedHandsQueue.remove(speakerName)
+                                                                if (speakerName == currentUser.name) {
+                                                                    isHandRaised = false
+                                                                    if (isMicMuted) toggleVoiceRoomMic()
+                                                                }
+                                                            },
+                                                            modifier = Modifier.testTag("room_queue_dismiss_$idx")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = "Approve speaker",
+                                                                tint = Color(0xFF10B981),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Mic Toggle & Hand Raise
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1064,12 +1148,34 @@ fun RoomsScreen(
                                 Text(text = if (isMicMuted) "Unmute Mic" else "Mic Live", fontWeight = FontWeight.Bold)
                             }
 
-                            OutlinedButton(
-                                onClick = { isHandRaised = !isHandRaised },
+                            val queuePos = raisedHandsQueue.indexOf(currentUser.name).takeIf { it >= 0 }?.plus(1)
+                            FilledTonalButton(
+                                onClick = {
+                                    isHandRaised = !isHandRaised
+                                    if (isHandRaised) {
+                                        if (!raisedHandsQueue.contains(currentUser.name)) {
+                                            raisedHandsQueue.add(currentUser.name)
+                                        }
+                                    } else {
+                                        raisedHandsQueue.remove(currentUser.name)
+                                    }
+                                },
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = if (isHandRaised) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                ),
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.height(48.dp)
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("room_raise_hand_button")
                             ) {
-                                Text(text = if (isHandRaised) "✋ Raised" else "✋ Raise Hand", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = if (isHandRaised && queuePos != null) "✋ #$queuePos" else if (isHandRaised) "✋ Raised" else "✋ Raise Hand",
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -1457,9 +1563,8 @@ fun RoomsScreen(
                                 repository.setActiveRoom(recentRoomToResume.id)
                             },
                         shape = RoundedCornerShape(16.dp),
-                        color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN),
-                        border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN)
-                        else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh),
+                        tonalElevation = 1.dp
                     ) {
                         Row(
                             modifier = Modifier
@@ -1551,9 +1656,8 @@ fun RoomsScreen(
                             }
                         },
                     shape = RoundedCornerShape(24.dp),
-                    color = echoAdaptiveSurfaceColor(cardTint),
-                    border = if (isAuroraPulse) auroraGlassBorder(1f, cardTint) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    tonalElevation = if (isAuroraPulse) 0.dp else 3.dp
+                    color = echoAdaptiveSurfaceColor(cardTint, MaterialTheme.colorScheme.surfaceContainerHigh),
+                    tonalElevation = if (isAuroraPulse) 0.dp else 2.dp
                 ) {
                     Row(
                         modifier = Modifier

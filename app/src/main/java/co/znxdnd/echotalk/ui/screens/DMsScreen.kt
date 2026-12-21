@@ -1276,8 +1276,7 @@ fun DMsScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .testTag("dm_safety_note_banner"),
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Row(
                         modifier = Modifier
@@ -1476,8 +1475,8 @@ fun DMsScreen(
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, Color(0xFF0F172A)),
-                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
+                    tonalElevation = 1.dp
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -1526,8 +1525,7 @@ fun DMsScreen(
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { preferredColor = id },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 5.dp)) {
                                         Text(
@@ -2009,8 +2007,7 @@ fun DMsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(16.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.PINK, Color(0xFF1E1B2E)),
-                    border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.5f))
+                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.PINK, MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -4293,8 +4290,7 @@ fun DMsScreen(
                                 if (isCurrentlyPinned) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                     ) {
                                         Text(
                                             text = "PINNED",

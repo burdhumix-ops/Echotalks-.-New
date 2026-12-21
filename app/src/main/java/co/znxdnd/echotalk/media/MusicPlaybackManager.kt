@@ -17,6 +17,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.remote.ResolvedAudioStream
 import co.znxdnd.echotalk.data.remote.YouTubeMusicService
@@ -243,6 +244,11 @@ class MusicPlaybackManager private constructor() {
         private const val TAG = "MusicPlaybackManager"
         const val SYNC_DRIFT_TOLERANCE_SECONDS = 1.5f
         private const val WATCHDOG_TIMEOUT_MS = 10_000L
+        private const val MAX_STREAM_RECOVERIES_PER_WINDOW = 3
+        private const val STREAM_RECOVERY_WINDOW_MS = 60_000L
+        private const val PREMATURE_END_THRESHOLD_SECONDS = 10f
+        const val STREAM_RECOVERY_FAILED_MESSAGE =
+            "Couldn't keep this song playing. Tap play to continue from here."
 
         @Volatile
         private var instance: MusicPlaybackManager? = null
@@ -302,9 +308,18 @@ class MusicPlaybackManager private constructor() {
     private var appContext: Context? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var focusHeld = false
+    private var pausedByFocus = false
+    private var expectingNativePauseCallback = false
+    private var hasStartedPlayingForCurrentTrack = false
+    private val streamRecoveryTimestamps = mutableListOf<Long>()
+    private val recordedPauseReasonsForTests = mutableListOf<String>()
+    private var clockMsProvider: () -> Long = { System.currentTimeMillis() }
+
     private var nativePositionPollJob: Job? = null
     private var streamLoadJob: Job? = null
     private var watchdogJob: Job? = null
+    private var notificationSyncJob: Job? = null
 
     private var pendingCommandAfterReady: PlayerHostCommand? = null
     private var hostAvailable = true
@@ -327,6 +342,11 @@ class MusicPlaybackManager private constructor() {
     private var nativeBackend: NativeAudioBackend? = null
     private var customTestBackend: NativeAudioBackend? = null
 
+    private fun recordPauseReason(reason: String) {
+        recordedPauseReasonsForTests.add(reason)
+        Log.i(TAG, "pause reason=$reason")
+    }
+
     private val nativeCallbacks = object : NativeAudioCallbacks {
         override fun onNativeBuffering() {
             if (_playbackState.value.activeEngine != PlaybackEngine.NATIVE_STREAM) return
@@ -337,6 +357,12 @@ class MusicPlaybackManager private constructor() {
             if (_playbackState.value.activeEngine != PlaybackEngine.NATIVE_STREAM) return
             hostAliveForCurrentTrack = true
             watchdogJob?.cancel()
+            if (isPlaying) {
+                hasStartedPlayingForCurrentTrack = true
+                expectingNativePauseCallback = false
+            } else if (_playbackState.value.isPlaying && !expectingNativePauseCallback) {
+                recordPauseReason("STREAM_ERROR")
+            }
             _playbackState.update { state ->
                 state.copy(
                     isBuffering = false,
@@ -355,17 +381,38 @@ class MusicPlaybackManager private constructor() {
             if (_playbackState.value.activeEngine != PlaybackEngine.NATIVE_STREAM) return
             if (isPlaying) {
                 hostAliveForCurrentTrack = true
+                hasStartedPlayingForCurrentTrack = true
+                expectingNativePauseCallback = false
                 watchdogJob?.cancel()
                 _playbackState.update { it.copy(isPlaying = true, isBuffering = false, errorMessage = null) }
                 ensureNativePositionPolling()
             } else {
+                if (_playbackState.value.isPlaying && !expectingNativePauseCallback) {
+                    recordPauseReason("STREAM_ERROR")
+                }
                 _playbackState.update { it.copy(isPlaying = false) }
             }
         }
 
         override fun onNativeEnded() {
             if (_playbackState.value.activeEngine != PlaybackEngine.NATIVE_STREAM) return
+            val state = _playbackState.value
+            val backendPos = runCatching { nativeBackend?.currentPositionSeconds() }.getOrNull()
+            val pos = maxOf(backendPos ?: 0f, state.currentPositionSeconds)
+            val backendDur = runCatching { nativeBackend?.durationSeconds() }.getOrNull()
+            val dur = (backendDur?.takeIf { it > 0 } ?: state.durationSeconds).toFloat()
+
+            if (dur > 0f && (dur - pos) > PREMATURE_END_THRESHOLD_SECONDS) {
+                _playbackState.update { it.copy(currentPositionSeconds = pos) }
+                handleNativePlaybackFailure("Premature end")
+                return
+            }
+
             nativePositionPollJob?.cancel()
+            expectingNativePauseCallback = true
+            pausedByFocus = false
+            abandonAudioFocus()
+            recordPauseReason("TRACK_ENDED")
             _playbackState.update {
                 it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
             }
@@ -373,19 +420,39 @@ class MusicPlaybackManager private constructor() {
 
         override fun onNativeError(reason: String) {
             if (_playbackState.value.activeEngine != PlaybackEngine.NATIVE_STREAM) return
-            Log.w(TAG, "Native ExoPlayer error: $reason")
             handleNativePlaybackFailure(reason)
         }
     }
 
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                if (!_playbackState.value.isPlaying) {
+                    return@OnAudioFocusChangeListener
+                }
+                focusHeld = false
+                pausedByFocus = false
+                pauseInternal(fromSync = false, reason = "FOCUS_LOSS_PERMANENT")
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (_playbackState.value.isPlaying) {
-                    pause(fromSync = false)
+                if (!_playbackState.value.isPlaying) {
+                    return@OnAudioFocusChangeListener
+                }
+                focusHeld = false
+                pausedByFocus = true
+                pauseInternal(fromSync = false, reason = "FOCUS_LOSS_TRANSIENT")
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                if (!_playbackState.value.isPlaying && !pausedByFocus) {
+                    return@OnAudioFocusChangeListener
+                }
+                focusHeld = true
+                if (pausedByFocus) {
+                    pausedByFocus = false
+                    resume(fromSync = false)
                 }
             }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
         }
     }
 
@@ -393,15 +460,45 @@ class MusicPlaybackManager private constructor() {
         nativeCallbacks.onNativeReady(durationSeconds, isPlaying)
     }
 
+    internal fun onAudioFocusChangeForTests(focusChange: Int) {
+        focusChangeListener.onAudioFocusChange(focusChange)
+    }
+
+    internal fun setAudioFocusHeldForTests(held: Boolean) {
+        focusHeld = held
+    }
+
+    internal fun isFocusHeldForTests(): Boolean = focusHeld
+
+    internal fun isPausedByFocusForTests(): Boolean = pausedByFocus
+
+    internal fun onNativeErrorForTests(reason: String = "stream_error") {
+        nativeCallbacks.onNativeError(reason)
+    }
+
+    internal fun onNativeEndedForTests() {
+        nativeCallbacks.onNativeEnded()
+    }
+
+    internal fun onNativeIsPlayingChangedForTests(isPlaying: Boolean) {
+        nativeCallbacks.onNativeIsPlayingChanged(isPlaying)
+    }
+
+    internal fun getPauseReasonsForTests(): List<String> = recordedPauseReasonsForTests.toList()
+
+    internal fun streamRecoveryCountForTests(): Int = streamRecoveryTimestamps.size
+
     internal fun configureForTests(
         resolver: (suspend (String, Boolean) -> ResolvedAudioStream?)? = null,
         backend: NativeAudioBackend? = null,
-        isHostAvailable: Boolean = true
+        isHostAvailable: Boolean = true,
+        clockMs: (() -> Long)? = null
     ) {
         if (resolver != null) streamResolver = resolver
         customTestBackend = backend
         nativeBackend = backend
         hostAvailable = isHostAvailable
+        if (clockMs != null) clockMsProvider = clockMs
     }
 
     internal fun resetForTests() {
@@ -409,10 +506,17 @@ class MusicPlaybackManager private constructor() {
         streamResolver = { videoId, forceRefresh ->
             YouTubeMusicService.getInstance().resolveDirectAudioStream(videoId, forceRefresh)
         }
+        clockMsProvider = { System.currentTimeMillis() }
         customTestBackend = null
         nativeBackend?.release()
         nativeBackend = null
         hostAvailable = true
+        focusHeld = false
+        pausedByFocus = false
+        expectingNativePauseCallback = false
+        hasStartedPlayingForCurrentTrack = false
+        streamRecoveryTimestamps.clear()
+        recordedPauseReasonsForTests.clear()
         _listenTogetherState.value = ListenTogetherState()
         _playbackState.value = MusicPlaybackState()
     }
@@ -426,6 +530,14 @@ class MusicPlaybackManager private constructor() {
         if (appContext == null) {
             appContext = context.applicationContext
             audioManager = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        }
+        val ctx = appContext
+        if (ctx != null && notificationSyncJob?.isActive != true) {
+            notificationSyncJob = scope.launch {
+                _playbackState.collect { state ->
+                    MusicPlaybackNotificationController.update(ctx, state)
+                }
+            }
         }
         localUserIdProvider = currentUserIdProvider
         localUserNameProvider = currentUserNameProvider
@@ -474,12 +586,13 @@ class MusicPlaybackManager private constructor() {
                 resume()
             }
         } else {
+            val restartPos = if (sameSource) current.currentPositionSeconds.coerceAtLeast(0f) else 0f
             playTrack(
                 track = track,
                 messageId = messageId,
                 conversationId = conversationId,
                 isPreviewMode = isPreviewMode,
-                startPositionSeconds = 0f
+                startPositionSeconds = restartPos
             )
         }
     }
@@ -504,8 +617,14 @@ class MusicPlaybackManager private constructor() {
         nativeRefreshAttempted = false
         nativeFallbackAttempted = false
         youtubeFallbackAttempted = false
+        hasStartedPlayingForCurrentTrack = false
+        expectingNativePauseCallback = false
+        pausedByFocus = false
+        streamRecoveryTimestamps.clear()
 
-        requestAudioFocus()
+        if (!focusHeld) {
+            requestAudioFocus()
+        }
         val prevState = _playbackState.value
         val sameVideo = prevState.activeTrack?.videoId == track.videoId &&
             prevState.errorMessage == null &&
@@ -631,7 +750,6 @@ class MusicPlaybackManager private constructor() {
         runCatching {
             backend.loadAndPlay(stream, startSeconds)
         }.onFailure { err ->
-            Log.w(TAG, "ExoPlayer loadAndPlay threw: ${err.message}")
             handleNativePlaybackFailure(err.message ?: "Stream error")
         }
     }
@@ -660,10 +778,66 @@ class MusicPlaybackManager private constructor() {
         val state = _playbackState.value
         val track = state.activeTrack ?: return
         val generation = playbackGeneration
-        val resumePos = state.currentPositionSeconds
+        val backendPos = runCatching { nativeBackend?.currentPositionSeconds() }.getOrNull()
+        val resumePos = if (backendPos != null && backendPos > 0f) {
+            backendPos
+        } else {
+            state.currentPositionSeconds
+        }
+        _playbackState.update { it.copy(currentPositionSeconds = resumePos) }
+
+        if (hasStartedPlayingForCurrentTrack) {
+            val nowMs = clockMsProvider()
+            streamRecoveryTimestamps.removeAll { nowMs - it > STREAM_RECOVERY_WINDOW_MS }
+            streamRecoveryTimestamps.add(nowMs)
+
+            if (streamRecoveryTimestamps.size >= MAX_STREAM_RECOVERIES_PER_WINDOW) {
+                streamLoadJob?.cancel()
+                watchdogJob?.cancel()
+                nativePositionPollJob?.cancel()
+                expectingNativePauseCallback = true
+                pausedByFocus = false
+                abandonAudioFocus()
+                runCatching { nativeBackend?.pause() }
+                recordPauseReason("STREAM_RECOVERY_FAILED")
+                _playbackState.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        currentPositionSeconds = resumePos,
+                        errorMessage = STREAM_RECOVERY_FAILED_MESSAGE,
+                        canOpenExternalFallback = true
+                    )
+                }
+                return
+            }
+
+            recordPauseReason("STREAM_ERROR")
+            streamLoadJob?.cancel()
+            watchdogJob?.cancel()
+            streamLoadJob = scope.launch(Dispatchers.Main.immediate) {
+                val refreshed = runCatching { streamResolver(track.videoId, true) }.getOrNull()
+                if (playbackGeneration != generation || _playbackState.value.activeTrack?.videoId != track.videoId) {
+                    return@launch
+                }
+                if (refreshed != null) {
+                    startNativePlayback(track, refreshed, resumePos, generation)
+                } else if (!youtubeFallbackAttempted && hostAvailable) {
+                    youtubeFallbackAttempted = true
+                    startYouTubeIframePlayback(track, resumePos, generation)
+                } else {
+                    markFatalPlaybackError(
+                        message = "Couldn't play this song right now. Tap play to try again or open in YouTube.",
+                        pauseReason = "STREAM_RECOVERY_FAILED"
+                    )
+                }
+            }
+            return
+        }
 
         if (!nativeRefreshAttempted) {
             nativeRefreshAttempted = true
+            recordPauseReason("STREAM_ERROR")
             streamLoadJob?.cancel()
             streamLoadJob = scope.launch(Dispatchers.Main.immediate) {
                 val refreshed = runCatching { streamResolver(track.videoId, true) }.getOrNull()
@@ -676,7 +850,10 @@ class MusicPlaybackManager private constructor() {
                     youtubeFallbackAttempted = true
                     startYouTubeIframePlayback(track, resumePos, generation)
                 } else {
-                    markFatalPlaybackError("Couldn't stream this song ($reason). Tap play or open in YouTube.")
+                    markFatalPlaybackError(
+                        message = "Couldn't stream this song right now. Tap play or open in YouTube.",
+                        pauseReason = "STREAM_RECOVERY_FAILED"
+                    )
                 }
             }
             return
@@ -684,18 +861,35 @@ class MusicPlaybackManager private constructor() {
 
         if (!youtubeFallbackAttempted && hostAvailable) {
             youtubeFallbackAttempted = true
+            recordPauseReason("STREAM_ERROR")
             startYouTubeIframePlayback(track, resumePos, generation)
         } else {
-            markFatalPlaybackError("Couldn't play this song right now. Tap play to try again or open in YouTube.")
+            markFatalPlaybackError(
+                message = "Couldn't play this song right now. Tap play to try again or open in YouTube.",
+                pauseReason = "STREAM_RECOVERY_FAILED"
+            )
         }
     }
 
     fun pause(fromSync: Boolean = false) {
+        pauseInternal(
+            fromSync = fromSync,
+            reason = if (fromSync) "SYNC_PAUSE" else "USER_PAUSE"
+        )
+    }
+
+    private fun pauseInternal(fromSync: Boolean, reason: String) {
         val state = _playbackState.value
         if (state.activeTrack == null) return
         streamLoadJob?.cancel()
         watchdogJob?.cancel()
         nativePositionPollJob?.cancel()
+        expectingNativePauseCallback = true
+        if (reason != "FOCUS_LOSS_TRANSIENT") {
+            pausedByFocus = false
+            abandonAudioFocus()
+        }
+        recordPauseReason(reason)
         _playbackState.update {
             it.copy(isPlaying = false, isBuffering = false)
         }
@@ -729,7 +923,11 @@ class MusicPlaybackManager private constructor() {
             return
         }
 
-        requestAudioFocus()
+        pausedByFocus = false
+        expectingNativePauseCallback = false
+        if (!focusHeld) {
+            requestAudioFocus()
+        }
         _playbackState.update {
             it.copy(isPlaying = true, errorMessage = null, canOpenExternalFallback = false)
         }
@@ -780,6 +978,8 @@ class MusicPlaybackManager private constructor() {
     }
 
     fun stop(clearTrack: Boolean = true) {
+        val prev = _playbackState.value
+        val hadActiveMedia = prev.activeTrack != null || prev.isPlaying || prev.isBuffering
         playbackGeneration += 1L
         streamLoadJob?.cancel()
         streamLoadJob = null
@@ -788,13 +988,22 @@ class MusicPlaybackManager private constructor() {
         nativePositionPollJob?.cancel()
         nativePositionPollJob = null
         pendingCommandAfterReady = null
+        expectingNativePauseCallback = true
+        hasStartedPlayingForCurrentTrack = false
+        pausedByFocus = false
+        streamRecoveryTimestamps.clear()
         abandonAudioFocus()
+
+        if (hadActiveMedia) {
+            recordPauseReason("STOPPED")
+        }
 
         runCatching { nativeBackend?.stop() }
         dispatchHostCommand(PlayerHostCommand.Stop)
 
         if (clearTrack) {
             _playbackState.value = MusicPlaybackState(isPlayerReady = _playbackState.value.isPlayerReady)
+            appContext?.let { MusicPlaybackNotificationController.cancel(it) }
         } else {
             _playbackState.update {
                 it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
@@ -815,7 +1024,8 @@ class MusicPlaybackManager private constructor() {
 
     fun onVoiceRecordingOrCallStarted() {
         if (_playbackState.value.isPlaying || _playbackState.value.isBuffering) {
-            pause(fromSync = false)
+            pausedByFocus = false
+            pauseInternal(fromSync = false, reason = "VOICE_OR_CALL")
         }
     }
 
@@ -858,9 +1068,19 @@ class MusicPlaybackManager private constructor() {
                     )
                 }
             }
-            2 -> _playbackState.update { it.copy(isPlaying = false, isBuffering = false) }
+            2 -> {
+                if (_playbackState.value.isPlaying && !expectingNativePauseCallback) {
+                    recordPauseReason("HOST_PAUSED")
+                }
+                _playbackState.update { it.copy(isPlaying = false, isBuffering = false) }
+            }
             3 -> _playbackState.update { it.copy(isBuffering = true) }
-            0 -> _playbackState.update { it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f) }
+            0 -> {
+                pausedByFocus = false
+                abandonAudioFocus()
+                recordPauseReason("TRACK_ENDED")
+                _playbackState.update { it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f) }
+            }
         }
     }
 
@@ -905,7 +1125,9 @@ class MusicPlaybackManager private constructor() {
         if (state.activeEngine != PlaybackEngine.YOUTUBE_IFRAME) return
         val track = state.activeTrack ?: return
         val generation = playbackGeneration
-        Log.w(TAG, "YouTube host error $errorCode")
+        if (BuildConfig.DEBUG) {
+            Log.w(TAG, "YouTube host error $errorCode")
+        }
 
         val retryable = errorCode == 5 || errorCode == 152 || errorCode == 153
         if (retryable && hostRetryCount < 1) {
@@ -957,9 +1179,16 @@ class MusicPlaybackManager private constructor() {
         }
     }
 
-    private fun markFatalPlaybackError(message: String) {
+    private fun markFatalPlaybackError(
+        message: String,
+        pauseReason: String = "STREAM_ERROR"
+    ) {
         watchdogJob?.cancel()
         nativePositionPollJob?.cancel()
+        expectingNativePauseCallback = true
+        pausedByFocus = false
+        abandonAudioFocus()
+        recordPauseReason(pauseReason)
         _playbackState.update {
             it.copy(
                 isPlaying = false,
@@ -1132,7 +1361,7 @@ class MusicPlaybackManager private constructor() {
             }
             "pause" -> {
                 if (currentPlayback.isPlaying) {
-                    pause(fromSync = true)
+                    pauseInternal(fromSync = true, reason = "SYNC_PAUSE")
                 }
                 computeTargetSeekOnSync(
                     localPositionSeconds = currentPlayback.currentPositionSeconds,
@@ -1144,6 +1373,9 @@ class MusicPlaybackManager private constructor() {
                 }
             }
             "seek" -> {
+                if (!currentPlayback.isPlaying && currentPlayback.activeTrack != null) {
+                    recordPauseReason("SYNC_PAUSE")
+                }
                 computeTargetSeekOnSync(
                     localPositionSeconds = currentPlayback.currentPositionSeconds,
                     remotePositionSeconds = event.positionSeconds,
@@ -1217,30 +1449,39 @@ class MusicPlaybackManager private constructor() {
         }
     }
 
+    private fun getOrBuildAudioFocusRequest(): AudioFocusRequest {
+        return audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setWillPauseWhenDucked(false)
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(focusChangeListener)
+            .build()
+            .also { audioFocusRequest = it }
+    }
+
     private fun requestAudioFocus() {
+        if (focusHeld) return
         val am = audioManager ?: return
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setOnAudioFocusChangeListener(focusChangeListener)
-                    .build()
-                    .also { audioFocusRequest = it }
-                am.requestAudioFocus(req)
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                am.requestAudioFocus(getOrBuildAudioFocusRequest())
             } else {
                 @Suppress("DEPRECATION")
                 am.requestAudioFocus(focusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
             }
+            focusHeld = (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         }
     }
 
     private fun abandonAudioFocus() {
-        val am = audioManager ?: return
+        val am = audioManager
+        focusHeld = false
+        if (am == null) return
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }

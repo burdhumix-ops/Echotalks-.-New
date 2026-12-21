@@ -35,6 +35,7 @@ import co.znxdnd.echotalk.companion.engine.EmotionCategory
 import co.znxdnd.echotalk.companion.engine.EmotionController
 import co.znxdnd.echotalk.companion.engine.EmotionEvent
 import co.znxdnd.echotalk.companion.engine.EmotionTriggerContext
+import co.znxdnd.echotalk.companion.engine.MoodState
 import co.znxdnd.echotalk.companion.facial.FaceShape
 import co.znxdnd.echotalk.companion.facial.FacialGeometry
 import co.znxdnd.echotalk.companion.facial.JawStyle

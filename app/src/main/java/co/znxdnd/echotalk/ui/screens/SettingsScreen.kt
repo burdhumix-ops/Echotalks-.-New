@@ -410,8 +410,7 @@ fun SettingsScreen(
                     if (selectedCategory == null && canOpenOwnerCenter) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFE8A5C8).copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, Color(0xFFE8A5C8)),
+                            color = Color(0xFFE8A5C8).copy(alpha = 0.22f),
                             modifier = Modifier
                                 .padding(end = 12.dp)
                                 .clickable {
@@ -854,7 +853,11 @@ fun SettingsScreen(
                             } finally {
                                 isLoggingOut = false
                                 showLogoutConfirmDialog = false
-                                Toast.makeText(context, "Logged out of EchoTalks", Toast.LENGTH_SHORT).show()
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    runCatching {
+                                        Toast.makeText(context, "Logged out of EchoTalks", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                                 onDismiss()
                             }
                         }
@@ -1663,10 +1666,8 @@ private fun SettingsMainIngredientsPage(
                     .clip(RoundedCornerShape(20.dp))
                     .clickable { onSelectCategory("account") },
                 shape = RoundedCornerShape(20.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
-                border = specialBorderOrNull(
-                    if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                )
+                color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
+                tonalElevation = 1.dp
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -1729,8 +1730,7 @@ private fun SettingsMainIngredientsPage(
                     .clickable(onClick = onSignOut)
                     .testTag("settings_main_sign_out_button"),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.34f)
             ) {
                 Row(
                     modifier = Modifier
@@ -1969,10 +1969,7 @@ private fun SettingsIngredientCard(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        border = specialBorderOrNull(
-            if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-        )
+        color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -2239,8 +2236,7 @@ private fun SettingsAccountPage(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                border = BorderStroke(1.dp, semanticTokens.error.copy(alpha = 0.45f))
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f)
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -2480,8 +2476,7 @@ private fun SettingsPrivacyPage(
                                         onUpdateDmPermissions(option)
                                     },
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) semanticColors.blueConfirm.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) semanticColors.blueConfirm else Color.Transparent)
+                                color = if (isSelected) semanticColors.blueConfirm.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHighest
                             ) {
                                 Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                                     Text(
@@ -2858,8 +2853,7 @@ private fun SettingsChatsPage(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = semanticTokens.info.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, semanticTokens.info.copy(alpha = 0.4f))
+                color = semanticTokens.info.copy(alpha = 0.14f)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
@@ -3769,8 +3763,7 @@ private fun SettingsOwnerPage(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0x22E8A5C8),
-                border = BorderStroke(1.dp, Color(0xFFE8A5C8))
+                color = Color(0x28E8A5C8)
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3869,8 +3862,7 @@ private fun SettingsOwnerPage(
                         .fillMaxWidth()
                         .testTag("owner_preview_as_user_section"),
                     shape = RoundedCornerShape(14.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -4380,8 +4372,7 @@ fun AdminDiscoverSwitchCard(
             .fillMaxWidth()
             .testTag("admin_discover_card"),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier

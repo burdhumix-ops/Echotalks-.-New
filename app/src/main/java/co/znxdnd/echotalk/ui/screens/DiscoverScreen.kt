@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -117,6 +119,7 @@ fun DiscoverScreen(
     var showTopicsDrawer by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var profileReminderDismissed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showDeckInfoDialog by remember { mutableStateOf(false) }
 
     fun loadServerDeck() {
         discoverScope.launch {
@@ -255,55 +258,86 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Text(
-                        text = "Discover",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF10B981).copy(alpha = 0.16f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Text(
+                            text = "Discover",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("discover_header_title")
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF10B981).copy(alpha = 0.14f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981))
-                            )
-                            Text(
-                                text = "${filteredUsers.count { it.online }} Online",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF10B981),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10B981))
+                                )
+                                Text(
+                                    text = "${filteredUsers.count { it.online }} Online",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF10B981),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = "Daily deck",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("discover_header_subtitle")
+                    )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showDeckInfoDialog = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("discover_info_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "About Daily Deck",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(
                         onClick = { loadServerDeck() },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("discover_refresh_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Refresh Deck",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
@@ -316,7 +350,7 @@ fun DiscoverScreen(
                                 searchQuery = ""
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text("Reset", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
@@ -324,24 +358,15 @@ fun DiscoverScreen(
                 }
             }
 
-            // Slim Search Bar
+            // Slim Borderless Tonal Search Bar
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = if (isSearchFocused) {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 },
-                border = specialBorderOrNull(
-                    BorderStroke(
-                        width = 1.dp,
-                        color = if (isSearchFocused) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                        } else {
-                            Color.Transparent
-                        }
-                    )
-                ),
+                tonalElevation = if (isSearchFocused) 2.dp else 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
@@ -496,13 +521,7 @@ fun DiscoverScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { selectedGender = gender },
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = specialBorderOrNull(
-                            BorderStroke(
-                                1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                            )
-                        )
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -534,13 +553,7 @@ fun DiscoverScreen(
                             showAgeFilterMenu = !showAgeFilterMenu
                         },
                     shape = RoundedCornerShape(18.dp),
-                    color = if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    border = specialBorderOrNull(
-                        BorderStroke(
-                            1.dp,
-                            if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                        )
-                    )
+                    color = if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -567,13 +580,7 @@ fun DiscoverScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { showTopicsDrawer = !showTopicsDrawer },
                         shape = RoundedCornerShape(18.dp),
-                        color = if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = specialBorderOrNull(
-                            BorderStroke(
-                                1.dp,
-                                if (selectedTopicCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                            )
-                        )
+                        color = if (selectedTopicCount > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -718,13 +725,7 @@ fun DiscoverScreen(
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { selectedCountry = country },
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = specialBorderOrNull(
-                            BorderStroke(
-                                1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                            )
-                        )
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -746,7 +747,7 @@ fun DiscoverScreen(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), thickness = 0.5.dp)
+            Spacer(modifier = Modifier.height(2.dp))
         }
 
         val showIdentityPrompt = !profileReminderDismissed &&
@@ -757,12 +758,11 @@ fun DiscoverScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable { showEditProfileDialog = true }
                     .testTag("discover_complete_identity_card"),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                border = specialBorderOrNull(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)))
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Row(
                     modifier = Modifier
@@ -812,6 +812,7 @@ fun DiscoverScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = floatingBottomClearance),
                 contentAlignment = Alignment.Center
             ) {
@@ -1001,6 +1002,28 @@ fun DiscoverScreen(
                     isSendingChallenge = false
                     challengeTargetUser = null
                     onLaunchGameChallenge("chess", targetUser.name)
+                }
+            }
+        )
+    }
+
+    if (showDeckInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeckInfoDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("About Daily Deck", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "EchoTalk refreshes a curated deck of people daily. Use search, gender, age, country, or topic pills to narrow your view, and tap Refresh to reload the latest deck.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showDeckInfoDialog = false },
+                    modifier = Modifier.testTag("discover_info_dismiss_btn")
+                ) {
+                    Text("Got it", fontWeight = FontWeight.Bold)
                 }
             }
         )

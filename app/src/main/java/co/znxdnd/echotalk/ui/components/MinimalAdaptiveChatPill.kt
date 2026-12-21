@@ -276,7 +276,7 @@ fun MinimalAdaptiveChatPill(
                     modifier = trayModifier,
                     shape = RoundedCornerShape(22.dp),
                     color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.CYAN) else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    tonalElevation = if (isAuroraPulse) 0.dp else 2.dp,
                     shadowElevation = if (isAuroraPulse) 6.dp else 4.dp
                 ) {
                     Row(
@@ -345,7 +345,7 @@ fun MinimalAdaptiveChatPill(
                     .then(pillSurfaceModifier),
                 shape = pillShape,
                 color = if (isAuroraPulse) Color.Transparent else specialBarColor(pillBgColor),
-                border = BorderStroke(0.85.dp, specialPillBorderColor(pillBorderColor)),
+                tonalElevation = if (isAuroraPulse) 0.dp else 2.dp,
                 shadowElevation = if (isAuroraPulse) 4.dp else 2.dp
             ) {
                 val pillInnerBgModifier = if (isAuroraPulse) {

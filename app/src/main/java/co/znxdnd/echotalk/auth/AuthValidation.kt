@@ -186,7 +186,7 @@ object PasswordStrengthEvaluator {
     private fun buildScore(length: Int, varietyCount: Int): Int {
         var score = 1
         if (length >= 10 || varietyCount >= 2) score++
-        if (length >= 10 && varietyCount >= 3) score++
+        if ((length >= 10 && varietyCount >= 3) || (length >= 8 && varietyCount == 4)) score++
         if (length >= 12 && varietyCount >= 3 || (length >= 10 && varietyCount == 4)) score++
         return score.coerceIn(1, 4)
     }

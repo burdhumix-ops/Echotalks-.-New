@@ -71,6 +71,11 @@ class OnboardingGateTest {
         val manager = OnboardingManager.getInstance(context)
         manager.evaluateOnboarding(returningUid)
         testDispatcher.scheduler.advanceUntilIdle()
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (manager.state.value is OnboardingState.CheckingAccount && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20L)
+            testDispatcher.scheduler.advanceUntilIdle()
+        }
 
         assertEquals(OnboardingState.Completed(returningUid), manager.state.value)
         assertTrue(manager.isLocalOnboardingCompleted(returningUid))

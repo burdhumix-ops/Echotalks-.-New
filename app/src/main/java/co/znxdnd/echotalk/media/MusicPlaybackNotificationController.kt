@@ -1,0 +1,132 @@
+package co.znxdnd.echotalk.media
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import co.znxdnd.echotalk.MainActivity
+import co.znxdnd.echotalk.R
+
+/**
+ * Manages the ongoing lock-screen and notification-shade playback controls
+ * for EchoTalk music playback without requiring extra media-session artifacts.
+ */
+object MusicPlaybackNotificationController {
+    const val CHANNEL_ID = "echotalk_music_playback"
+    const val NOTIFICATION_ID = 4401
+
+    const val ACTION_TOGGLE_PLAY_PAUSE = "co.znxdnd.echotalk.ACTION_MUSIC_TOGGLE"
+    const val ACTION_STOP = "co.znxdnd.echotalk.ACTION_MUSIC_STOP"
+
+    @Volatile
+    private var lastSignature: String = ""
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Music Playback",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Lock screen and shade controls for EchoTalk music playback."
+            setShowBadge(false)
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun update(context: Context, state: MusicPlaybackState) {
+        val track = state.activeTrack
+        if (track == null || state.activeEngine == PlaybackEngine.NONE) {
+            cancel(context)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}"
+        if (signature == lastSignature) return
+        lastSignature = signature
+
+        runCatching {
+            ensureChannel(context)
+            val contentIntent = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val toggleIntent = PendingIntent.getBroadcast(
+                context,
+                1,
+                Intent(context, MusicPlaybackActionReceiver::class.java).apply {
+                    action = ACTION_TOGGLE_PLAY_PAUSE
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val stopIntent = PendingIntent.getBroadcast(
+                context,
+                2,
+                Intent(context, MusicPlaybackActionReceiver::class.java).apply {
+                    action = ACTION_STOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val subtitle = when {
+                state.isBuffering -> "Buffering • ${track.artist}"
+                else -> track.artist
+            }
+            val playPauseIcon = if (state.isPlaying) {
+                android.R.drawable.ic_media_pause
+            } else {
+                android.R.drawable.ic_media_play
+            }
+            val playPauseLabel = if (state.isPlaying) "Pause" else "Play"
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(track.title)
+                .setContentText(subtitle)
+                .setContentIntent(contentIntent)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setOngoing(state.isPlaying)
+                .setAutoCancel(false)
+                .addAction(playPauseIcon, playPauseLabel, toggleIntent)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
+
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancel(context: Context) {
+        if (lastSignature.isEmpty()) return
+        lastSignature = ""
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+    }
+}
