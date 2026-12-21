@@ -144,6 +144,17 @@ class ScheduledMessageStore private constructor(private val context: Context) {
         }
     }
 
+    suspend fun clearForSessionEnd() = withContext(Dispatchers.IO) {
+        val current = getAll()
+        val wm = runCatching { WorkManager.getInstance(appContext) }.getOrNull()
+        current.forEach { entry ->
+            runCatching { wm?.cancelUniqueWork(workName(entry.id)) }
+        }
+        runCatching {
+            appContext.scheduledMessagesDataStore.edit { it.clear() }
+        }
+    }
+
     private fun enqueueWork(entryId: String, delayMs: Long) {
         val req = OneTimeWorkRequestBuilder<ScheduledMessageWorker>()
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)

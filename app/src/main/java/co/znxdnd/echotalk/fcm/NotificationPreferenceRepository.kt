@@ -70,4 +70,9 @@ class NotificationPreferenceRepository private constructor(context: Context) {
     fun reloadForTesting() {
         _quietHours.value = loadConfig()
     }
+
+    fun clearForSessionEnd() {
+        prefs.edit { clear() }
+        _quietHours.value = loadConfig()
+    }
 }

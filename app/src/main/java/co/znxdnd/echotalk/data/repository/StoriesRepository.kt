@@ -645,6 +645,23 @@ class StoriesRepository(
         driveClient.clearEphemeralCache()
     }
 
+    fun clearSessionState() {
+        _storyGroups.value = emptyList()
+        _isLoadingStories.value = false
+        _lastStoriesError.value = null
+        synchronized(queueLock) {
+            queueStore.savePending(emptyList())
+            queueStore.saveTrackedOwn(emptyList())
+            _pendingCleanupCount.value = 0
+        }
+        runCatching {
+            if (driveClient is StoriesDriveClient) {
+                driveClient.clearSessionToken()
+            }
+            driveClient.clearEphemeralCache()
+        }
+    }
+
     private fun enqueuePendingCleanup(
         storyId: String,
         driveFileId: String,

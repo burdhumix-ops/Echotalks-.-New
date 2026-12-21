@@ -163,6 +163,13 @@ class LanguageRepository private constructor() {
         }
     }
 
+    suspend fun clearForSessionEnd(context: Context) {
+        runCatching {
+            context.applicationContext.languagesDataStore.edit { it.clear() }
+        }
+        _myLanguages.value = emptyList()
+    }
+
     private fun parseLanguageCodes(el: JsonElement?): List<String> = when (el) {
         null -> emptyList()
         is JsonArray -> el.mapNotNull { item ->

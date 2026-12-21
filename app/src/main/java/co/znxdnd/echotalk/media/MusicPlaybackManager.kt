@@ -808,6 +808,11 @@ class MusicPlaybackManager private constructor() {
         }
     }
 
+    fun resetForSessionEnd() {
+        _listenTogetherState.value = ListenTogetherState()
+        stop(clearTrack = true)
+    }
+
     fun onVoiceRecordingOrCallStarted() {
         if (_playbackState.value.isPlaying || _playbackState.value.isBuffering) {
             pause(fromSync = false)

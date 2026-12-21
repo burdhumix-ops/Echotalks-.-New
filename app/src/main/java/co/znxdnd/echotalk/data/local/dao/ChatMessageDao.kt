@@ -95,6 +95,9 @@ interface ChatMessageDao {
     @Query("DELETE FROM chat_messages WHERE ownerAccountId = :ownerAccountId")
     suspend fun clearAllMessagesForOwner(ownerAccountId: String)
 
+    @Query("DELETE FROM chat_messages WHERE ownerAccountId != :ownerAccountId")
+    suspend fun clearAllExceptOwner(ownerAccountId: String)
+
     @Query("DELETE FROM chat_messages WHERE expiresAtMillis > 0 AND expiresAtMillis <= :nowMs")
     suspend fun pruneExpiredMessages(nowMs: Long = System.currentTimeMillis()): Int
 

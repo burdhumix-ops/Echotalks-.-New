@@ -93,6 +93,7 @@ fun DiscoverScreen(
 
     var deckResponse by remember { mutableStateOf<DiscoverDeckResponse?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var deckError by remember { mutableStateOf<String?>(null) }
     var challengeTargetUser by remember { mutableStateOf<User?>(null) }
     var isSendingChallenge by remember { mutableStateOf(false) }
     var challengeErrorText by remember { mutableStateOf<String?>(null) }
@@ -120,12 +121,17 @@ fun DiscoverScreen(
     fun loadServerDeck() {
         discoverScope.launch {
             isLoading = true
+            deckError = null
             discoverRepo.getDeck()
                 .onSuccess { deck ->
                     deckResponse = deck
+                    deckError = null
                     isLoading = false
                 }
-                .onFailure {
+                .onFailure { err ->
+                    deckResponse = null
+                    deckError = err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not load Discover right now. Check your connection and try again."
                     isLoading = false
                 }
         }
@@ -801,6 +807,56 @@ fun DiscoverScreen(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator()
+            }
+        } else if (deckError != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = floatingBottomClearance),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(specialCardTint())
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WifiOff,
+                            contentDescription = "Connection error",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "Couldn't load Discover",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = deckError ?: "Check your connection and try again.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Button(
+                            onClick = { loadServerDeck() },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("discover_error_retry_button")
+                        ) {
+                            Text("Retry", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         } else if (filteredUsers.isEmpty()) {
             Box(

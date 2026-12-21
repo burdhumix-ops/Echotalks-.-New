@@ -456,7 +456,7 @@ fun AuthScreen(
                     },
                     onContinueWithGoogle = {
                         haptics.performPixelClick(view)
-                        authViewModel.signInWithGoogle(context.findActivity(), onAuthSuccess)
+                        authViewModel.signInWithGoogle(context.findActivity() ?: context, onAuthSuccess)
                     },
                     onSwitchToCreateAccount = {
                         haptics.performPixelClick(view)
@@ -486,7 +486,7 @@ fun AuthScreen(
                             isVerifyingCode = false
                             res.fold(
                                 onSuccess = { verifiedUid ->
-                                    onAuthSuccess(verifiedUid)
+                                    authViewModel.onEmailVerificationComplete(verifiedUid)
                                 },
                                 onFailure = { err ->
                                     codeStepError = err.message ?: "Couldn't verify the code. Please try again."

@@ -175,6 +175,20 @@ class CharacterPersonalityState private constructor(
         }
     }
 
+    fun clearAndReset() {
+        synchronized(lock) {
+            activityHistory.clear()
+            recentTargetElementIds.clear()
+            activityCooldownUntilMs.clear()
+            currentEmotion = EmotionCategory.CALMNESS
+            currentAttentionTargetId = null
+            currentActivity = PlayActivity.CALM_IDLE
+            totalPlayInteractions = 0
+            favoriteActivity = PlayActivity.SIT_AND_SWING_LEGS
+        }
+        prefs?.edit { clear() }
+    }
+
     companion object {
         private const val PREFS_NAME = "echotalk_companion_personality"
         private const val KEY_EMOTION = "personality_emotion"

@@ -80,6 +80,12 @@ class BehaviourContext private constructor(context: Context?) {
         }
     }
 
+    fun clearAndReset() {
+        prefs?.edit { clear() }
+        lastPersistMs = 0L
+        snapshot = BehaviourContextSnapshot()
+    }
+
     private fun loadFromPrefs(): BehaviourContextSnapshot {
         val store = prefs ?: return BehaviourContextSnapshot()
         return try {

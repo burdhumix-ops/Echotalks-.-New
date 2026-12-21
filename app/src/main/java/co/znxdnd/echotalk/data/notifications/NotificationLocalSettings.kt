@@ -204,4 +204,10 @@ class NotificationLocalSettings private constructor(context: Context) {
     fun setLastDailySummaryDay(dayKey: String) {
         prefs.edit { putString(KEY_DAILY_SUMMARY_LAST_DAY, dayKey) }
     }
+
+    fun clearForSessionEnd() {
+        prefs.edit { clear() }
+        _categorySettings.value = loadAllCategories()
+        _snoozedConversations.value = emptyList()
+    }
 }

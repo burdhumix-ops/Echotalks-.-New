@@ -219,15 +219,31 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             )
         }
         val clientId = if (resourceId != 0) {
-            targetContext.getString(resourceId).takeIf { !it.isNullOrBlank() }
+            targetContext.getString(resourceId).takeIf { it.isNotBlank() }
         } else null
-        return clientId ?: "172751640665-hekvg048lbjti2eslq9dn8a0hfonsmmk.apps.googleusercontent.com"
+        return clientId
+            ?: throw IllegalStateException("Google Sign-In is not configured: default_web_client_id not found.")
     }
 
     fun resolveActiveUserId(): String? {
         return _supabaseUserId.value
             ?: supabaseAuth.getCurrentUserIdOrNull()
             ?: _currentUser.value?.uid
+    }
+
+    private suspend fun activateSessionWithIsolation(
+        canonicalUid: String,
+        initialUser: User,
+        firebaseUid: String?
+    ) {
+        runCatching {
+            SessionIsolationCoordinator.prepareForAccountSession(context, canonicalUid)
+        }
+        EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+            canonicalUid = canonicalUid,
+            initialUser = initialUser,
+            firebaseUid = firebaseUid
+        )
     }
 
     private suspend fun checkAndRecordReactivationIfConfigured(): Result<Unit> {
@@ -269,7 +285,8 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             try {
                 getServerClientId()
             } catch (e: Exception) {
-                val msg = "Google Sign-In configuration missing: default_web_client_id not found"
+                val msg = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Google Sign-In is not configured: default_web_client_id not found."
                 Log.e(TAG, msg, e)
                 _authError.value = msg
                 _isLoading.value = false
@@ -357,23 +374,44 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 val email = googleIdTokenCredential.id
                 val displayName = googleIdTokenCredential.displayName
 
-                if (SupabaseConfig.isConfigured) {
+                val canonicalUid: String
+                if (!isRobolectricEnvironment()) {
+                    if (!SupabaseConfig.isConfigured) {
+                        val msg = "Backend is not configured yet. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."
+                        _supabaseUserId.value = null
+                        _isSignedIn.value = false
+                        _idToken.value = null
+                        _authError.value = msg
+                        return@withContext Result.failure(IllegalStateException(msg))
+                    }
                     val supaResult = supabaseAuth.signInWithGoogleIdToken(
                         idToken = token,
                         fallbackEmail = email,
                         fallbackName = displayName
                     )
-                    if (supaResult.isSuccess) {
-                        val supaUser = supaResult.getOrNull()
-                        if (supaUser != null) {
-                            _supabaseUserId.value = supaUser.id
-                        }
-                    } else {
-                        Log.w(TAG, "Supabase Google sign-in failed, proceeding with Firebase Auth: ${supaResult.exceptionOrNull()?.message}")
+                    val supaUser = supaResult.getOrNull()
+                    if (supaResult.isFailure || supaUser == null || supaUser.id.isBlank()) {
+                        val supaErr = supaResult.exceptionOrNull()
+                        val msg = supaErr?.message?.takeIf { it.isNotBlank() }
+                            ?: "Google sign-in with your EchoTalks account failed. Please try again."
+                        Log.w(TAG, "Supabase Google sign-in failed: $msg", supaErr)
+                        _supabaseUserId.value = null
+                        _isSignedIn.value = false
+                        _idToken.value = null
+                        _userEmail.value = null
+                        _userDisplayName.value = null
+                        _authError.value = msg
+                        return@withContext Result.failure(supaErr ?: IllegalStateException(msg))
                     }
+                    _supabaseUserId.value = supaUser.id
+                    canonicalUid = supaUser.id
+                } else {
+                    val roboUid = "robolectric-google-${email.hashCode()}"
+                    _supabaseUserId.value = roboUid
+                    canonicalUid = roboUid
                 }
 
-                // Sign into FirebaseAuth for compatibility
+                // Keep Firebase Auth aligned if available, without gating Supabase session
                 if (firebaseAuth != null) {
                     val firebaseCred = GoogleAuthProvider.getCredential(token, null)
                     try {
@@ -390,12 +428,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _idToken.value = token
                 _promptRestoreDialog.value = true
 
-                val canonicalUid = _supabaseUserId.value
-                    ?: _currentUser.value?.uid
-                    ?: "google-${email.hashCode().toString().replace("-", "n")}"
-
-                val repo = EchoTalkRepository.getInstance()
-                repo.activateAuthenticatedSessionSuspend(
+                activateSessionWithIsolation(
                     canonicalUid = canonicalUid,
                     initialUser = User(
                         id = canonicalUid,
@@ -457,7 +490,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                                 _isSignedIn.value = true
                                 _userEmail.value = supaUser.email
                                 _userDisplayName.value = supaUser.displayName
-                                EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                                activateSessionWithIsolation(
                                     canonicalUid = supaUser.id,
                                     initialUser = User(
                                         id = supaUser.id,
@@ -494,7 +527,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                         _supabaseUserId.value = testUid
                         _isSignedIn.value = true
                         _userDisplayName.value = parsed.normalized
-                        EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                        activateSessionWithIsolation(
                             canonicalUid = testUid,
                             initialUser = User(
                                 id = testUid,
@@ -538,7 +571,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                         _isSignedIn.value = true
                         _userEmail.value = supaUser.email ?: email.trim()
                         _userDisplayName.value = supaUser.displayName
-                        EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                        activateSessionWithIsolation(
                             canonicalUid = supaUser.id,
                             initialUser = User(
                                 id = supaUser.id,
@@ -579,7 +612,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _userEmail.value = cleanEmail
                 val resolvedName = _userDisplayName.value ?: "EchoTalker"
                 _userDisplayName.value = resolvedName
-                EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                activateSessionWithIsolation(
                     canonicalUid = testUid,
                     initialUser = User(id = testUid, name = resolvedName, role = "member"),
                     firebaseUid = _currentUser.value?.uid
@@ -594,7 +627,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _userEmail.value = user?.email ?: email
                 _userDisplayName.value = user?.displayName
                 if (user != null) {
-                    EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                    activateSessionWithIsolation(
                         canonicalUid = user.uid,
                         initialUser = User(
                             id = user.uid,
@@ -624,14 +657,32 @@ class FirebaseAuthManager private constructor(private val context: Context) {
      * Step 1 of 3-step account creation: registers with email & password (min 8 chars).
      */
     suspend fun signUpAccountStep1(email: String, password: String): Result<String> {
+        val cleanEmail = email.trim()
+        if (!AuthIdentifierParser.isValidEmailFormat(cleanEmail)) {
+            val msg = "Enter a valid email address (for example, name@example.com)."
+            _authError.value = msg
+            return Result.failure(IllegalArgumentException(msg))
+        }
         if (password.length < AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH) {
             val msg = "Password must be at least ${AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH} characters."
             _authError.value = msg
             return Result.failure(IllegalArgumentException(msg))
         }
-        val res = signUpWithEmail(email = email, password = password, displayName = "")
-        return res.map { fbUser ->
-            resolveActiveUserId() ?: fbUser?.uid ?: "user_${email.trim().hashCode()}"
+        val res = signUpWithEmail(email = cleanEmail, password = password, displayName = "")
+        if (res.isFailure) {
+            return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Could not create account."))
+        }
+        if (_pendingEmailVerification.value?.codeRequired == true) {
+            return Result.success("")
+        }
+        val activeUid = resolveActiveUserId()?.takeIf { it.isNotBlank() }
+            ?: res.getOrNull()?.uid?.takeIf { it.isNotBlank() }
+        return if (!activeUid.isNullOrBlank()) {
+            Result.success(activeUid)
+        } else {
+            val msg = "Your account was created, but we could not start your session. Please sign in."
+            _authError.value = msg
+            Result.failure(IllegalStateException(msg))
         }
     }
 
@@ -721,7 +772,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _isSignedIn.value = true
                 _userEmail.value = supaUser.email ?: email.trim()
                 _userDisplayName.value = supaUser.displayName
-                EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                activateSessionWithIsolation(
                     canonicalUid = supaUser.id,
                     initialUser = User(
                         id = supaUser.id,
@@ -779,7 +830,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                             _isSignedIn.value = true
                             _userEmail.value = supaUser.email ?: email.trim()
                             _userDisplayName.value = supaUser.displayName ?: displayName.trim()
-                            EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                            activateSessionWithIsolation(
                                 canonicalUid = supaUser.id,
                                 initialUser = User(
                                     id = supaUser.id,
@@ -814,7 +865,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _userEmail.value = cleanEmail
                 val resolvedName = displayName.ifBlank { "EchoTalker" }
                 _userDisplayName.value = resolvedName
-                EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                activateSessionWithIsolation(
                     canonicalUid = testUid,
                     initialUser = User(id = testUid, name = resolvedName, role = "member"),
                     firebaseUid = _currentUser.value?.uid
@@ -839,7 +890,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _userEmail.value = user?.email ?: email
                 _userDisplayName.value = displayName.ifBlank { user?.displayName }
                 if (user != null) {
-                    EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
+                    activateSessionWithIsolation(
                         canonicalUid = user.uid,
                         initialUser = User(
                             id = user.uid,
@@ -1058,11 +1109,14 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 AuthConstants.GENERIC_INVALID_CREDENTIALS
             raw.contains("email-already-in-use", ignoreCase = true) ||
                 raw.contains("already exists", ignoreCase = true) ->
-                "An account with this email already exists."
-            raw.contains("weak-password", ignoreCase = true) ->
-                "Password must be at least ${AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH} characters."
+                "An account with this email already exists. Sign in instead or use another email."
+            raw.contains("weak_password", ignoreCase = true) ||
+                raw.contains("weak-password", ignoreCase = true) ||
+                raw.contains("should be at least", ignoreCase = true) ||
+                raw.contains("Password should contain", ignoreCase = true) ->
+                PasswordRuleErrorMapper.mapServerWeakPasswordError(raw)
             raw.contains("invalid-email", ignoreCase = true) ->
-                "Please enter a valid email address."
+                "Enter a valid email address (for example, name@example.com)."
             raw.contains("offline", ignoreCase = true) ||
                 raw.contains("Unable to resolve host", ignoreCase = true) ||
                 raw.contains("network", ignoreCase = true) ||
@@ -1114,14 +1168,14 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             }
         }
 
-        // 3. Cancel user-specific background work
-        runCatching {
-            val wm = WorkManager.getInstance(appContext)
-            wm.cancelUniqueWork(SyncWorker.WORK_NAME)
-            wm.cancelUniqueWork(SyncWorker.IMMEDIATE_WORK_NAME)
-            wm.cancelUniqueWork(BackgroundExperienceWorker.PERIODIC_WORK_NAME)
-            wm.cancelUniqueWork(BackgroundExperienceWorker.IMMEDIATE_WORK_NAME)
-        }
+        // 3. Cancel user-specific background work and clear all user-owned stores/caches/companion memory
+        runCatching { EchoTalkRepository.getInstance().clearSessionOnLogout() }
+        SessionIsolationCoordinator.wipePreviousAccountStateSuspend(
+            context = appContext,
+            previousUids = previousUids,
+            retainActiveOwnerUid = null,
+            clearRoomData = clearUserLocalData
+        )
 
         // 4. Sign out of Supabase, Firebase, and Google Credential Manager
         runCatching {
@@ -1135,33 +1189,6 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 withTimeoutOrNull(1500L) {
                     credentialManager?.clearCredentialState(ClearCredentialStateRequest())
                 }
-            }
-        }
-
-        // 5. Clear in-memory repository state & Drive OAuth tokens (appDataFolder + Stories drive.file)
-        runCatching { DriveManager.getInstance(appContext).clearSessionToken() }
-        runCatching {
-            val storiesDrive = co.znxdnd.echotalk.data.repository.StoriesRepository.getInstance(appContext).driveClient
-            if (storiesDrive is co.znxdnd.echotalk.data.storage.StoriesDriveClient) {
-                storiesDrive.clearSessionToken()
-            }
-        }
-        runCatching { EchoTalkRepository.getInstance().clearSessionOnLogout() }
-
-        // 6. Clear signed-in user's local data (Room messages/queue/cache, per-user activity)
-        //    while preserving device-wide preferences like theme & sound.
-        if (clearUserLocalData) {
-            previousUids.forEach { uid ->
-                runCatching {
-                    EchoTalkRepository.getInstance().clearSignedInUserLocalDataSuspend(uid)
-                }
-            }
-            runCatching {
-                PersonalizationManager.getInstance(appContext).clearUserSessionActivityOnly()
-            }
-            runCatching {
-                appContext.getSharedPreferences("echotalk_notification_prefs", Context.MODE_PRIVATE)
-                    .edit().clear().apply()
             }
         }
 
@@ -1270,10 +1297,21 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         runCatching { OnboardingManager.getInstance(appContext).clearAllForAccountDeletion() }
 
         val prefsToWipe = listOf(
+            "echotalk_session_owner",
             "echotalk_onboarding_prefs",
             "echotalk_personalization_prefs",
             "echotalk_notification_prefs",
+            "echotalk_notification_local_settings",
             "echotalk_applock_prefs",
+            "echotalk_little_things_prefs",
+            "echotalk_saved_moments_prefs",
+            "echotalk_experience_prefs",
+            "echotalk_stories_cleanup",
+            "story_upload_pending",
+            "echotalk_sync_prefs",
+            "echotalk_companion_prefs",
+            "echotalk_companion_behaviour_context",
+            "echotalk_companion_personality",
             "echotalk_resilience_prefs",
             "echotalk_perf_prefs",
             "echotalk_sound_prefs"
@@ -1345,17 +1383,27 @@ class FirebaseAuthManager private constructor(private val context: Context) {
      * Deterministic suspend sign-out for UI flows that need Supabase/Firebase session revocation to settle.
      */
     suspend fun signOutSuspend() {
-        performFullLogout(targetContext = context, clearUserLocalData = false)
+        performFullLogout(targetContext = context, clearUserLocalData = true)
     }
 
     /**
-     * Signs out from Supabase + Firebase and clears DriveManager OAuth credentials.
+     * Signs out from Supabase + Firebase and clears all user session stores, drafts, notifications, and tokens.
      */
     fun signOut() {
+        val previousUids = listOfNotNull(
+            resolveActiveUserId()?.takeIf { it.isNotBlank() },
+            EchoTalkRepository.getInstance().resolveCanonicalAccountId()?.takeIf { it.isNotBlank() }
+        ).distinct()
         clearLocalAndRealtimeSessionState()
         CoroutineScope(
             SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
         ).launch {
+            SessionIsolationCoordinator.wipePreviousAccountStateSuspend(
+                context = context,
+                previousUids = previousUids,
+                retainActiveOwnerUid = null,
+                clearRoomData = true
+            )
             runCatching { supabaseAuth.signOut() }
         }
         try {
@@ -1363,17 +1411,10 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Firebase sign out warning: ${e.message}")
         }
-        Log.i(TAG, "Signed out, Supabase, realtime & DriveManager credentials cleared.")
+        Log.i(TAG, "Signed out and full session isolation wipe complete.")
     }
 
     private fun clearLocalAndRealtimeSessionState() {
-        DriveManager.getInstance(context).clearSessionToken()
-        runCatching {
-            val storiesDrive = co.znxdnd.echotalk.data.repository.StoriesRepository.getInstance(context).driveClient
-            if (storiesDrive is co.znxdnd.echotalk.data.storage.StoriesDriveClient) {
-                storiesDrive.clearSessionToken()
-            }
-        }
         EchoTalkRepository.getInstance().clearSessionOnLogout()
         runCatching {
             val callCtrl = co.znxdnd.echotalk.calling.CallController.getInstance()
@@ -1383,6 +1424,8 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 callCtrl.endCall("logout")
             }
         }
+        SessionIsolationCoordinator.clearSyncUserStores(context)
+        SessionOwnerStore(context).clear()
         runCatching {
             OnboardingManager.getInstance(context).resetToAuthenticationRequired()
         }

@@ -193,24 +193,28 @@ fun EditProfileDialog(
             scope.launch {
                 var added = 0
                 var lastErr: String? = null
-                chosen.forEachIndexed { idx, uri ->
-                    uploadProgressText = "Uploading ${idx + 1}/${chosen.size}..."
-                    val res = supabaseRepo.uploadCompressedProfileImage(
-                        context = context,
-                        uri = uri,
-                        folderTag = "carousel_${photos.size}"
-                    )
-                    res.onSuccess { publicUrl ->
-                        if (photos.size < 6) {
-                            photos.add(publicUrl)
-                            added++
+                try {
+                    chosen.forEachIndexed { idx, uri ->
+                        uploadProgressText = "Uploading ${idx + 1}/${chosen.size}..."
+                        val slotTag = if (photos.isEmpty()) "avatar" else "carousel_${photos.size}"
+                        val res = supabaseRepo.uploadCompressedProfileImage(
+                            context = context,
+                            uri = uri,
+                            folderTag = slotTag
+                        )
+                        res.onSuccess { publicUrl ->
+                            if (photos.size < 6) {
+                                photos.add(publicUrl)
+                                added++
+                            }
+                        }.onFailure { err ->
+                            lastErr = err.message?.takeIf { it.isNotBlank() } ?: "Photo upload failed."
                         }
-                    }.onFailure { err ->
-                        lastErr = err.message
                     }
+                } finally {
+                    isUploadingPhoto = false
+                    uploadProgressText = null
                 }
-                isUploadingPhoto = false
-                uploadProgressText = null
                 if (added > 0) {
                     val label = if (added == 1) "Photo uploaded!" else "$added photos uploaded!"
                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
@@ -273,20 +277,24 @@ fun EditProfileDialog(
                 isUploadingPhoto = true
                 uploadProgressText = "Saving edit..."
                 scope.launch {
-                    val res = supabaseRepo.uploadCompressedProfileImage(
-                        context = context,
-                        uri = android.net.Uri.fromFile(java.io.File(renderedPath)),
-                        folderTag = "carousel_${targetEditIdx}_edit"
-                    )
-                    isUploadingPhoto = false
-                    uploadProgressText = null
-                    res.onSuccess { publicUrl ->
-                        if (targetEditIdx in photos.indices) {
-                            photos[targetEditIdx] = publicUrl
+                    try {
+                        val editTag = if (targetEditIdx == 0) "avatar" else "carousel_${targetEditIdx}_edit"
+                        val res = supabaseRepo.uploadCompressedProfileImage(
+                            context = context,
+                            uri = android.net.Uri.fromFile(java.io.File(renderedPath)),
+                            folderTag = editTag
+                        )
+                        res.onSuccess { publicUrl ->
+                            if (targetEditIdx in photos.indices) {
+                                photos[targetEditIdx] = publicUrl
+                            }
+                            Toast.makeText(context, "Photo updated!", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Could not update photo. Previous photo kept.", Toast.LENGTH_LONG).show()
                         }
-                        Toast.makeText(context, "Photo updated!", Toast.LENGTH_SHORT).show()
-                    }.onFailure { err ->
-                        Toast.makeText(context, err.message ?: "Could not update photo.", Toast.LENGTH_LONG).show()
+                    } finally {
+                        isUploadingPhoto = false
+                        uploadProgressText = null
                     }
                 }
             },

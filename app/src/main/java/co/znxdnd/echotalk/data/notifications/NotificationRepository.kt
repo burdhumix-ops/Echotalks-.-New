@@ -142,18 +142,6 @@ class NotificationRepository private constructor() {
             ?.coerceAtLeast(1)
             ?: 0
 
-        _notifications.update { list ->
-            val nowIso = SupabaseMappers.formatIsoTimestamp(System.currentTimeMillis())
-            list.map { item ->
-                if (item.id == id && item.isUnread) {
-                    item.copy(readAt = nowIso, unreadCount = 0)
-                } else item
-            }
-        }
-        if (wasUnreadCount > 0) {
-            _unreadTotal.update { (it - wasUnreadCount).coerceAtLeast(0) }
-        }
-
         ResilienceGuardian.executeSupabaseCall("notificationsMarkRead", maxTransientRetries = 1) {
             client.postgrest.rpc(
                 function = "notifications_mark_read",
@@ -163,6 +151,17 @@ class NotificationRepository private constructor() {
             )
             Unit
         }.onSuccess {
+            val nowIso = SupabaseMappers.formatIsoTimestamp(System.currentTimeMillis())
+            _notifications.update { list ->
+                list.map { item ->
+                    if (item.id == id && item.isUnread) {
+                        item.copy(readAt = nowIso, unreadCount = 0)
+                    } else item
+                }
+            }
+            if (wasUnreadCount > 0) {
+                _unreadTotal.update { (it - wasUnreadCount).coerceAtLeast(0) }
+            }
             unreadTotal()
         }.recoverCatching { err ->
             throw IllegalStateException(sanitizeError(err, "Could not mark notification as read."))
@@ -213,7 +212,11 @@ class NotificationRepository private constructor() {
         currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Please sign in first."))
 
-        _notifications.update { list -> list.filterNot { it.id == id } }
+        val archivedUnread = _notifications.value.firstOrNull { it.id == id }
+            ?.takeIf { it.isUnread }
+            ?.unreadCount
+            ?.coerceAtLeast(1)
+            ?: 0
 
         ResilienceGuardian.executeSupabaseCall("notificationsArchive", maxTransientRetries = 1) {
             client.postgrest.rpc(
@@ -224,6 +227,10 @@ class NotificationRepository private constructor() {
             )
             Unit
         }.onSuccess {
+            _notifications.update { list -> list.filterNot { it.id == id } }
+            if (archivedUnread > 0) {
+                _unreadTotal.update { (it - archivedUnread).coerceAtLeast(0) }
+            }
             unreadTotal()
         }.recoverCatching { err ->
             throw IllegalStateException(sanitizeError(err, "Could not archive notification."))

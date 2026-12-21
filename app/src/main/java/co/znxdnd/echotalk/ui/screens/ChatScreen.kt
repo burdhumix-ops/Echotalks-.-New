@@ -144,8 +144,8 @@ import java.io.FileOutputStream
 @Composable
 fun ChatScreen(
     repository: EchoTalkRepository = EchoTalkRepository.getInstance(),
-    recipientId: String = "u-lucas",
-    recipientName: String = "Lucas Silva",
+    recipientId: String = "",
+    recipientName: String = "",
     recipientAvatar: String = "",
     onBack: (() -> Unit)? = null,
     onViewProfile: ((String) -> Unit)? = null,

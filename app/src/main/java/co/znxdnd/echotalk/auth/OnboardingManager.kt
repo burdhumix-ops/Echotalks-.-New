@@ -88,6 +88,18 @@ class OnboardingManager private constructor(private val context: Context) {
         private const val KEY_TOUR_PENDING_PREFIX = "tour_pending_"
         private const val KEY_TOUR_STEP_PREFIX = "tour_step_"
         const val TOUR_TOTAL_STEPS = 5
+        const val NEW_ACCOUNT_ONBOARDING_WINDOW_MS = 10L * 60L * 1000L
+
+        fun isNewAccountForOnboarding(
+            createdAtMillis: Long?,
+            onboardingCompleted: Boolean,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (onboardingCompleted) return false
+            if (createdAtMillis == null || createdAtMillis <= 0L) return false
+            val elapsedMs = nowMillis - createdAtMillis
+            return elapsedMs >= -60_000L && elapsedMs <= NEW_ACCOUNT_ONBOARDING_WINDOW_MS
+        }
 
         @Volatile
         private var instance: OnboardingManager? = null
@@ -196,6 +208,9 @@ class OnboardingManager private constructor(private val context: Context) {
                 _state.value = OnboardingState.AuthenticationRequired
                 return@launch
             }
+            runCatching {
+                SessionIsolationCoordinator.prepareForAccountSession(context, targetUid)
+            }
             if (restoredSupaUser != null) {
                 ResilienceGuardian.resetSchemaCircuitBreaker()
             }
@@ -212,17 +227,26 @@ class OnboardingManager private constructor(private val context: Context) {
                 return@launch
             }
 
-            // 2. Check Supabase profile for returning accounts
+            // 2. Check Supabase profile and creation timestamp for returning vs new account gating
             var cloudProfileDone = false
             var cloudGuideDone = false
-            if (SupabaseConfig.isConfigured && restoredSupaUser != null) {
+            var cloudCreatedAtMillis: Long? = null
+            var hasRemoteProfile = false
+            val activeSupaId = restoredSupaUser?.id ?: SupabaseAuthService.getInstance(context).getCurrentUserIdOrNull()
+            if (SupabaseConfig.isConfigured && activeSupaId != null) {
                 try {
                     val profile = SupabaseSocialRepository.getInstance().fetchCurrentProfile().getOrNull()
                     if (profile != null) {
+                        hasRemoteProfile = true
                         cloudProfileDone = profile.profileCompleted
                         cloudGuideDone = profile.onboardingCompleted
+                        cloudCreatedAtMillis = profile.createdAt
                         EchoTalkRepository.getInstance().setAuthoritativeCurrentUser(profile)
-                        if (cloudProfileDone && cloudGuideDone) {
+                        val isNewAccount = isNewAccountForOnboarding(
+                            createdAtMillis = profile.createdAt,
+                            onboardingCompleted = profile.onboardingCompleted
+                        )
+                        if (cloudGuideDone || !isNewAccount) {
                             setLocalProfileCompleted(targetUid, true)
                             setLocalGuideCompleted(targetUid, true)
                             syncTourStateForCompletedUser(targetUid)
@@ -240,9 +264,11 @@ class OnboardingManager private constructor(private val context: Context) {
                     if (firestore != null) {
                         val userDoc = firestore.collection("users").document(targetUid).get().await()
                         if (userDoc != null && userDoc.exists()) {
+                            hasRemoteProfile = true
                             cloudProfileDone = userDoc.getBoolean("profileCompleted") ?: false
                             cloudGuideDone = userDoc.getBoolean("onboardingCompleted") ?: false
-                            if (cloudProfileDone && cloudGuideDone) {
+                            cloudCreatedAtMillis = userDoc.getLong("createdAt")
+                            if (cloudGuideDone || (cloudCreatedAtMillis != null && !isNewAccountForOnboarding(cloudCreatedAtMillis, false))) {
                                 setLocalProfileCompleted(targetUid, true)
                                 setLocalGuideCompleted(targetUid, true)
                                 syncTourStateForCompletedUser(targetUid)
@@ -256,7 +282,25 @@ class OnboardingManager private constructor(private val context: Context) {
                 }
             }
 
-            // 3. Resolve deterministic step based on state consistency
+            if (!hasRemoteProfile) {
+                val hasLocalSignupProgress = prefs.contains(KEY_LAST_STEP_PREFIX + targetUid)
+                val fallbackCreatedAt = EchoTalkRepository.getInstance().currentUser.value
+                    .takeIf { it.id == targetUid }?.createdAt
+                val isKnownNewAccount = when {
+                    fallbackCreatedAt != null -> isNewAccountForOnboarding(fallbackCreatedAt, localGuideDone)
+                    hasLocalSignupProgress -> !localGuideDone
+                    else -> false
+                }
+                if (!isKnownNewAccount) {
+                    setLocalProfileCompleted(targetUid, true)
+                    setLocalGuideCompleted(targetUid, true)
+                    syncTourStateForCompletedUser(targetUid)
+                    _state.value = OnboardingState.Completed(targetUid)
+                    return@launch
+                }
+            }
+
+            // 3. Resolve deterministic onboarding step for genuinely new accounts
             val isProfileComplete = localProfileDone || cloudProfileDone
             if (!isProfileComplete) {
                 _state.value = OnboardingState.ProfileSetup(targetUid)

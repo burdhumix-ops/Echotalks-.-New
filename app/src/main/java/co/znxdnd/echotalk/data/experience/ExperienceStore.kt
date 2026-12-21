@@ -208,4 +208,10 @@ object ExperienceStore {
             immediate = true
         )
     }
+
+    /** Clears local experience preferences on logout/account switch without dispatching background sync. */
+    fun clearForSessionEnd() {
+        prefs?.edit()?.clear()?.apply()
+        _state.value = ExperienceState()
+    }
 }

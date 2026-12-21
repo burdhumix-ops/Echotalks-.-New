@@ -38,8 +38,6 @@ class DiscoverRepository private constructor() {
             }
             cachedDeck = deck
             deck
-        }.recoverCatching { err ->
-            cachedDeck ?: throw err
         }
     }
 

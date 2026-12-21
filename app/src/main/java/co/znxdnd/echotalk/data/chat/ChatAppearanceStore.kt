@@ -118,4 +118,8 @@ class ChatAppearanceStore private constructor(private val context: Context) {
             prefs[KEY_CONFIG] = SupabaseClientProvider.json.encodeToString(config)
         }
     }
+
+    suspend fun clearForSessionEnd() {
+        appContext.chatAppearanceDataStore.edit { it.clear() }
+    }
 }

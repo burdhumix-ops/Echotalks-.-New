@@ -83,6 +83,15 @@ object StoryUploader {
         _state.value = UploadState.Idle
     }
 
+    fun clearForSessionEnd(context: Context) {
+        scope.coroutineContext[Job]?.cancelChildren()
+        runCatching {
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().clear().apply()
+        }
+        _state.value = UploadState.Idle
+    }
+
     internal fun resetForTesting() {
         scope.coroutineContext[Job]?.cancelChildren()
         appContext = null

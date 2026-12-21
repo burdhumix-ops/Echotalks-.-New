@@ -67,7 +67,7 @@ enum class EchoQuickTask(
         title = "Icebreakers",
         icon = "\u2744\uFE0F",
         description = "Fresh conversation starters for Crew members",
-        prompt = "Give me 3 authentic, non-cringe conversation starters I can use to text someone in my EchoTalk crew like Lucas or Chloe."
+        prompt = "Give me 3 authentic, non-cringe conversation starters I can use to text someone in my EchoTalk crew."
     ),
     VIBE_CHECK(
         title = "Vibe & Tone Check",
@@ -157,7 +157,7 @@ class EchoBotViewModel(
               [ACTION:COPY_TEXT:exact message to copy]
             - To jump directly to a user's DM with a pre-filled draft:
               [ACTION:DM_USER:userId:exact message to send]
-              (For example: [ACTION:DM_USER:u-lucas:Hey Lucas, up for a quick Chess match in Arcade?])
+              (For example: [ACTION:DM_USER:<userId>:Hey, up for a quick Chess match in Arcade?])
             - To guide the user to an app screen:
               [ACTION:NAVIGATE:rooms] (Live Audio Rooms)
               [ACTION:NAVIGATE:dms] (Direct Messages)

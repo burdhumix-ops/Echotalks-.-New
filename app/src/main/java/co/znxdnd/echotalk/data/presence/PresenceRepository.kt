@@ -81,6 +81,10 @@ class PresenceRepository private constructor() {
     private val _myPresence = MutableStateFlow(PresenceState(online = true))
     val myPresence: StateFlow<PresenceState> = _myPresence.asStateFlow()
 
+    fun clearSessionState() {
+        _myPresence.value = PresenceState(online = false)
+    }
+
     private fun currentUid(): String? =
         runCatching { SupabaseClientProvider.getClientOrNull()?.auth?.currentUserOrNull()?.id }.getOrNull()
 

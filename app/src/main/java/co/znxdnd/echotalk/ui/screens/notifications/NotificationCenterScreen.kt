@@ -110,8 +110,8 @@ fun NotificationCenterScreen(
     onBack: () -> Unit,
     onOpenTarget: (NotificationRow) -> Unit,
     onOpenSettings: () -> Unit = {},
-    onAcceptRequest: (NotificationRow) -> Unit = {},
-    onDeclineRequest: (NotificationRow) -> Unit = {},
+    onAcceptRequest: suspend (NotificationRow) -> Result<Unit> = { Result.success(Unit) },
+    onDeclineRequest: suspend (NotificationRow) -> Result<Unit> = { Result.success(Unit) },
     onCallBack: (NotificationRow) -> Unit = {},
     onDismissCall: (NotificationRow) -> Unit = {},
     modifier: Modifier = Modifier
@@ -555,16 +555,30 @@ fun NotificationCenterScreen(
                                                 },
                                                 onAcceptRequest = { reqRow ->
                                                     scope.launch {
-                                                        repository.markRead(reqRow.id)
+                                                        onAcceptRequest(reqRow)
+                                                            .onSuccess {
+                                                                repository.markRead(reqRow.id)
+                                                            }
+                                                            .onFailure { err ->
+                                                                snackbarHostState.showSnackbar(
+                                                                    err.message ?: "Could not accept request right now."
+                                                                )
+                                                            }
                                                     }
-                                                    onAcceptRequest(reqRow)
                                                 },
                                                 onDeclineRequest = { reqRow ->
                                                     scope.launch {
-                                                        repository.markRead(reqRow.id)
-                                                        repository.archive(reqRow.id)
+                                                        onDeclineRequest(reqRow)
+                                                            .onSuccess {
+                                                                repository.markRead(reqRow.id)
+                                                                repository.archive(reqRow.id)
+                                                            }
+                                                            .onFailure { err ->
+                                                                snackbarHostState.showSnackbar(
+                                                                    err.message ?: "Could not decline request right now."
+                                                                )
+                                                            }
                                                     }
-                                                    onDeclineRequest(reqRow)
                                                 },
                                                 onCallBack = { callRow ->
                                                     scope.launch {

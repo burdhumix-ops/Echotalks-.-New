@@ -56,11 +56,11 @@ enum class RoomWaveVisualizerMode(val label: String) {
  * Speaker activity state for real-time visualization.
  */
 data class SpeakerActivityState(
-    val speakerName: String = "Chloe Martin",
-    val isSpeaking: Boolean = true,
-    val amplitude: Float = 0.82f, // 0.0f to 1.0f
-    val dBLevel: Int = -16, // e.g. -12 dB to -48 dB
-    val dominantFrequencyHz: Int = 340
+    val speakerName: String = "",
+    val isSpeaking: Boolean = false,
+    val amplitude: Float = 0.08f, // 0.0f to 1.0f
+    val dBLevel: Int = -48, // e.g. -12 dB to -48 dB
+    val dominantFrequencyHz: Int = 0
 )
 
 /**

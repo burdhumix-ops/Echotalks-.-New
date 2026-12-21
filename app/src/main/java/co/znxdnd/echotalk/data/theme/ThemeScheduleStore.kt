@@ -85,4 +85,8 @@ class ThemeScheduleStore private constructor(private val context: Context) {
             prefs[KEY_SUPPRESSED_DATE] = todayIso
         }
     }
+
+    suspend fun clearForSessionEnd() {
+        appContext.themeScheduleDataStore.edit { it.clear() }
+    }
 }

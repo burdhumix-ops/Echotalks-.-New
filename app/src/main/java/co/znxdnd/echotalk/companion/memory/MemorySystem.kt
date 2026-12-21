@@ -92,6 +92,8 @@ class SpatialMemory(private val maxZones: Int = 20) {
         zones.values.filter { it.hazardPenalty < 0.35f }.maxByOrNull { it.comfortScore + it.reliability * 0.3f }
 
     fun allZones(): List<SpatialZoneRecord> = zones.values.toList()
+
+    fun clear() = zones.clear()
 }
 
 class ExperienceMemory(private val maxEntries: Int = 36) {
@@ -123,6 +125,8 @@ class ExperienceMemory(private val maxEntries: Int = 36) {
 
     fun consecutiveFailures(actionTag: String, targetId: String): Int =
         experiences["$actionTag:$targetId"]?.consecutiveFailures ?: 0
+
+    fun clear() = experiences.clear()
 }
 
 class MemoryConsolidation {
@@ -195,5 +199,11 @@ class MemorySystem(
 
     fun stepConsolidation(nowMs: Long = System.currentTimeMillis()) {
         consolidation.consolidate(shortTerm, spatial, experience, nowMs)
+    }
+
+    fun clear() {
+        shortTerm.clear()
+        spatial.clear()
+        experience.clear()
     }
 }

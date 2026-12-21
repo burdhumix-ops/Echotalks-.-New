@@ -5,6 +5,7 @@ import android.util.Log
 import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.AuthIdentifierParser
 import co.znxdnd.echotalk.auth.ParsedIdentifier
+import co.znxdnd.echotalk.auth.PasswordRuleErrorMapper
 import co.znxdnd.echotalk.auth.RateLimitAuthException
 import co.znxdnd.echotalk.auth.UsernameValidator
 import io.github.jan.supabase.SupabaseClient
@@ -593,8 +594,10 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 raw.contains("different from the old password", ignoreCase = true) ->
                 "New password must be different from your current password."
             raw.contains("weak_password", ignoreCase = true) ||
-                raw.contains("should be at least", ignoreCase = true) ->
-                "Password must be at least ${AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH} characters."
+                raw.contains("weak-password", ignoreCase = true) ||
+                raw.contains("should be at least", ignoreCase = true) ||
+                raw.contains("Password should contain", ignoreCase = true) ->
+                PasswordRuleErrorMapper.mapServerWeakPasswordError(raw)
             raw.contains("Auth session missing", ignoreCase = true) ||
                 raw.contains("session_not_found", ignoreCase = true) ||
                 raw.contains("JWT expired", ignoreCase = true) ->

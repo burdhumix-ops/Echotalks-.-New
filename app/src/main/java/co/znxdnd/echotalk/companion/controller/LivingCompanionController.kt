@@ -2204,4 +2204,16 @@ class LivingCompanionController private constructor(context: Context?) {
             )
         }
     }
+
+    fun resetSessionMemoryAndContext() {
+        memorySystem.clear()
+        behaviourContext.clearAndReset()
+        personalityState.clearAndReset()
+        emotionController.restoreMood(MoodState())
+        livingWorldEngine.discoveryEngine.cooldown.clear()
+        lastPerceivedEnvTargetId = null
+        lastAppEventMs = 0L
+        consecutiveTapCount = 0
+        recoverToSafeIdle()
+    }
 }

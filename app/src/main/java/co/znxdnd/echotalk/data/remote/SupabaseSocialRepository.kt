@@ -551,13 +551,33 @@ class SupabaseSocialRepository private constructor() {
                     notificationType = "conn_req"
                 )
                 "pending"
-            } else {
+            } else if (existing.status == "accepted") {
+                "accepted"
+            } else if (existing.status == "pending" && existing.requesterId != uid) {
                 client.postgrest.from("friendships").update(
                     buildJsonObject { put("status", "accepted") }
                 ) {
                     filter { eq("id", fId) }
                 }
                 "accepted"
+            } else if (existing.status == "declined") {
+                client.postgrest.from("friendships").update(
+                    buildJsonObject {
+                        put("status", "pending")
+                        put("requester_id", uid)
+                    }
+                ) {
+                    filter { eq("id", fId) }
+                }
+                dispatchPushNotification(
+                    recipientId = partnerId,
+                    previewText = "Sent you a connection request",
+                    notificationType = "conn_req"
+                )
+                "pending"
+            } else {
+                // Outgoing request already pending; never auto-accept our own request.
+                "pending"
             }
         }
     }
@@ -567,7 +587,7 @@ class SupabaseSocialRepository private constructor() {
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
-        if (!isUuid(partnerId)) return@withContext Result.success(if (accept) "accepted" else "declined")
+        if (!isUuid(partnerId)) return@withContext Result.failure(IllegalArgumentException("Invalid partner ID."))
         val (a, b) = if (uid < partnerId) uid to partnerId else partnerId to uid
         val fId = "${a}_$b"
         val nextStatus = if (accept) "accepted" else "declined"
@@ -578,24 +598,47 @@ class SupabaseSocialRepository private constructor() {
                     limit(1)
                 }
                 .decodeSingleOrNull<FriendshipDto>()
-            if (existing != null) {
+                ?: throw IllegalStateException("Friend request no longer exists on the server.")
+
+            if (accept) {
+                if (existing.status == "accepted") {
+                    return@executeSupabaseCall "accepted"
+                }
+                if (existing.requesterId == uid) {
+                    throw IllegalStateException("You cannot accept your own outgoing friend request.")
+                }
+                if (existing.status != "pending") {
+                    throw IllegalStateException("This request is no longer pending (${existing.status}).")
+                }
                 client.postgrest.from("friendships").update(
-                    buildJsonObject { put("status", nextStatus) }
+                    buildJsonObject { put("status", "accepted") }
+                ) {
+                    filter {
+                        eq("id", fId)
+                        eq("status", "pending")
+                    }
+                }
+            } else {
+                if (existing.status == "declined") {
+                    return@executeSupabaseCall "declined"
+                }
+                client.postgrest.from("friendships").update(
+                    buildJsonObject { put("status", "declined") }
                 ) {
                     filter { eq("id", fId) }
                 }
-            } else if (accept) {
-                client.postgrest.from("friendships").upsert(
-                    FriendshipDto(
-                        id = fId,
-                        userA = a,
-                        userB = b,
-                        requesterId = partnerId,
-                        status = "accepted"
-                    )
-                )
             }
-            nextStatus
+
+            val confirmed = client.postgrest.from("friendships")
+                .select {
+                    filter { eq("id", fId) }
+                    limit(1)
+                }
+                .decodeSingleOrNull<FriendshipDto>()
+            if (confirmed?.status != nextStatus) {
+                throw IllegalStateException("Server did not confirm $nextStatus state.")
+            }
+            confirmed.status
         }
     }
 
@@ -1739,13 +1782,18 @@ class SupabaseSocialRepository private constructor() {
         val compressed = ImageCompressor.compressUri(context, uri)
             .getOrElse { return@withContext Result.failure(it) }
 
-        val objectPath = "$uid/${folderTag}_${System.currentTimeMillis()}.${compressed.extension}"
+        val objectPath = if (folderTag == "avatar") {
+            "$uid/avatar.${compressed.extension}"
+        } else {
+            "$uid/${folderTag}_${System.currentTimeMillis()}.${compressed.extension}"
+        }
         ResilienceGuardian.executeSupabaseCall("uploadProfileImage", bypassSchemaCircuit = true) {
             val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_PROFILE_IMAGES)
             bucket.upload(objectPath, compressed.bytes) {
                 upsert = true
             }
-            bucket.publicUrl(objectPath)
+            val baseUrl = bucket.publicUrl(objectPath)
+            if (folderTag == "avatar") "$baseUrl?v=${System.currentTimeMillis()}" else baseUrl
         }
     }
 

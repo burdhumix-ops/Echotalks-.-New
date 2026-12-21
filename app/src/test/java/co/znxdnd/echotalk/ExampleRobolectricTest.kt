@@ -222,7 +222,7 @@ class ExampleRobolectricTest {
     assertEquals(!wasLiked, isNowLiked)
     assertEquals(if (isNowLiked) initialLikes + 1 else initialLikes - 1, updatedLucas.likesCount)
 
-    // Friend request state machine (none -> pending -> accepted)
+    // Friend request state machine (none -> pending; never self-accept outgoing pending)
     val elena = repo.users.value.first { it.id == "u-elena" }
     assertEquals("none", elena.friendStatus)
 
@@ -231,9 +231,9 @@ class ExampleRobolectricTest {
     assertEquals("pending", pendingElena.friendStatus)
 
     repo.sendFriendRequest("u-elena")
-    val acceptedElena = repo.users.value.first { it.id == "u-elena" }
-    assertEquals("accepted", acceptedElena.friendStatus)
-    assertTrue(acceptedElena.isFriend)
+    val stillPendingElena = repo.users.value.first { it.id == "u-elena" }
+    assertEquals("pending", stillPendingElena.friendStatus)
+    assertFalse(stillPendingElena.isFriend)
     repo.clearSessionOnLogout()
   }
 

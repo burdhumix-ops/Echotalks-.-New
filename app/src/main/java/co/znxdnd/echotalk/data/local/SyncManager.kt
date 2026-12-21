@@ -143,4 +143,11 @@ class SyncManager private constructor(private val context: Context) {
             ConflictStrategy.LATEST_TIMESTAMP_WINS -> clientTimestamp >= serverTimestamp
         }
     }
+
+    fun clearForSessionEnd() {
+        prefs.edit().remove(KEY_LAST_SYNC_TIME).apply()
+        _lastSyncTimestamp.value = 0L
+        _syncState.value = SyncState.IDLE
+        _lastError.value = null
+    }
 }

@@ -47,6 +47,11 @@ class ExperienceSettingsRepository private constructor(context: Context) {
         _toggles.value = sanitized
     }
 
+    fun clearForSessionEnd() {
+        prefs.edit().clear().apply()
+        _toggles.value = readLocal()
+    }
+
     suspend fun load(): Result<Map<String, Boolean>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.success(_toggles.value)

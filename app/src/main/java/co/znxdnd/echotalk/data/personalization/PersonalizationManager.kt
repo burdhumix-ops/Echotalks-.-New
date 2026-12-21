@@ -756,12 +756,26 @@ class PersonalizationManager private constructor(context: Context) {
      * preserving device-wide theme, font, density, and motion preferences.
      */
     fun clearUserSessionActivityOnly() {
+        clearUserSessionDataOnLogoutOrSwitch()
+    }
+
+    /**
+     * Clears all account-owned personalization state (drafts, recents, search queries, interests,
+     * discover filters, and custom chat bubble/theme presets) while keeping device display toggles.
+     */
+    fun clearUserSessionDataOnLogoutOrSwitch() {
         runCatching {
             prefs.edit()
                 .remove("recent_room_ids")
                 .remove("room_visit_counts")
                 .remove("recent_conversation_ids")
+                .remove("selected_interests")
                 .remove("last_selected_tab_id")
+                .remove("last_room_category")
+                .remove("last_discover_gender")
+                .remove("last_discover_country")
+                .remove("last_discover_min_age")
+                .remove("last_discover_max_age")
                 .remove("dm_drafts")
                 .remove("room_drafts")
                 .remove("recent_discover_searches")
@@ -769,6 +783,11 @@ class PersonalizationManager private constructor(context: Context) {
                 .remove("last_discover_search_query")
                 .remove("last_dm_search_query")
                 .remove("last_dm_folder_tab")
+                .remove("custom_themes")
+                .remove("active_custom_theme_id")
+                .remove("personal_dm_bubble_color")
+                .remove("has_custom_dm_bubble_color")
+                .remove("chat_preset_id")
                 .apply()
             _config.value = loadConfig()
         }

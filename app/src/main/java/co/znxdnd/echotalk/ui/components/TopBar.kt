@@ -370,7 +370,9 @@ fun TopBar(
 
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("top_bar_settings_button")
                 ) {
                     Box(
                         modifier = Modifier

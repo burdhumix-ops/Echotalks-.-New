@@ -310,23 +310,35 @@ class AuthViewModel(
         }
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, bannerError = null)
-            val result = authManager.signInWithGoogle(targetContext)
-            result.fold(
-                onSuccess = {
-                    val uid = authManager.resolveActiveUserId()
-                        ?: authManager.currentUser.value?.uid
-                        ?: "user_google"
-                    _uiState.value = _uiState.value.copy(isLoading = false, bannerError = null)
-                    onAuthSuccess(uid)
-                },
-                onFailure = { err ->
-                    val cancelled = err is androidx.credentials.exceptions.GetCredentialCancellationException
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        bannerError = if (cancelled) null else (err.message ?: "Google Sign-In failed.")
-                    )
+            try {
+                val result = authManager.signInWithGoogle(targetContext)
+                result.fold(
+                    onSuccess = {
+                        val uid = authManager.resolveActiveUserId()?.takeIf { it.isNotBlank() }
+                            ?: authManager.currentUser.value?.uid?.takeIf { it.isNotBlank() }
+                        if (uid.isNullOrBlank()) {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                bannerError = "Google Sign-In did not return an account session. Please try again."
+                            )
+                        } else {
+                            _uiState.value = _uiState.value.copy(isLoading = false, bannerError = null)
+                            onAuthSuccess(uid)
+                        }
+                    },
+                    onFailure = { err ->
+                        val cancelled = err is androidx.credentials.exceptions.GetCredentialCancellationException
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            bannerError = if (cancelled) null else (err.message?.takeIf { it.isNotBlank() } ?: "Google Sign-In failed.")
+                        )
+                    }
+                )
+            } finally {
+                if (_uiState.value.isLoading) {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
                 }
-            )
+            }
         }
     }
 
@@ -456,26 +468,60 @@ class AuthViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, bannerError = null)
-            val result = authManager.signUpAccountStep1(cleanEmail, current.signUpPassword)
-            result.fold(
-                onSuccess = { uid ->
-                    savedStateHandle[KEY_SIGNUP_UID] = uid
-                    savedStateHandle[KEY_SIGNUP_STEP] = 2
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        signUpUid = uid,
-                        signUpStep = 2,
-                        bannerError = null
-                    )
-                },
-                onFailure = { err ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        bannerError = err.message ?: "Could not create account."
-                    )
+            try {
+                val result = authManager.signUpAccountStep1(cleanEmail, current.signUpPassword)
+                result.fold(
+                    onSuccess = { uid ->
+                        if (uid.isBlank() && authManager.pendingEmailVerification.value?.codeRequired == true) {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                signUpUid = "",
+                                signUpStep = 1,
+                                bannerError = null
+                            )
+                        } else if (uid.isBlank()) {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                bannerError = "Could not complete account setup. Please try signing in."
+                            )
+                        } else {
+                            savedStateHandle[KEY_SIGNUP_UID] = uid
+                            savedStateHandle[KEY_SIGNUP_STEP] = 2
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                signUpUid = uid,
+                                signUpStep = 2,
+                                bannerError = null
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        val msg = err.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not create account. Check your email and password and try again."
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            bannerError = msg
+                        )
+                    }
+                )
+            } finally {
+                if (_uiState.value.isLoading) {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
                 }
-            )
+            }
         }
+    }
+
+    fun onEmailVerificationComplete(verifiedUid: String) {
+        if (verifiedUid.isBlank()) return
+        savedStateHandle[KEY_SIGNUP_UID] = verifiedUid
+        savedStateHandle[KEY_SIGNUP_STEP] = 2
+        _uiState.value = _uiState.value.copy(
+            isLoading = false,
+            signUpUid = verifiedUid,
+            signUpStep = 2,
+            bannerError = null
+        )
     }
 
     fun onSignUpUsernameChanged(value: String) {
@@ -573,50 +619,67 @@ class AuthViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, bannerError = null)
-            // Verify availability one last time before committing if still unknown
-            if (!isRobolectricEnvironment() && SupabaseConfig.isConfigured && current.isUsernameAvailable == null) {
-                val availRes = SupabaseSocialRepository.getInstance()
-                    .checkUsernameAvailability(normalized, effectiveUid)
-                if (availRes.getOrNull() == false) {
-                    val suggestions = findAvailableSuggestions(normalized, effectiveUid)
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        isUsernameAvailable = false,
-                        signUpUsernameError = "Username is already taken",
-                        usernameSuggestions = suggestions
-                    )
-                    return@launch
+            try {
+                // Verify availability one last time before committing if still unknown
+                if (!isRobolectricEnvironment() && SupabaseConfig.isConfigured && current.isUsernameAvailable == null) {
+                    val availRes = runCatching {
+                        SupabaseSocialRepository.getInstance().checkUsernameAvailability(normalized, effectiveUid)
+                    }.getOrElse { Result.success(true) }
+                    if (availRes.getOrNull() == false) {
+                        val suggestions = findAvailableSuggestions(normalized, effectiveUid)
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            isUsernameAvailable = false,
+                            signUpUsernameError = "Username is already taken. Pick another or tap a suggestion.",
+                            usernameSuggestions = suggestions
+                        )
+                        return@launch
+                    }
+                }
+
+                val photoToUpload = if (skipPhoto) null else current.selectedPhotoUri
+                val res = authManager.completeSignUpStep2(
+                    userId = effectiveUid,
+                    username = normalized,
+                    avatarUri = photoToUpload
+                )
+                res.fold(
+                    onSuccess = {
+                        // Hand off seamlessly to existing OnboardingManager / OnboardingViewModel / OnboardingScreen
+                        onboardingManager.setLocalProfileCompleted(effectiveUid, true)
+                        onboardingManager.saveProgress(effectiveUid, OnboardingStep.BASIC_PROFILE)
+                        savedStateHandle[KEY_SIGNUP_STEP] = 1
+                        savedStateHandle[KEY_SIGNUP_UID] = ""
+                        savedStateHandle[KEY_SIGNUP_USERNAME] = ""
+                        savedStateHandle[KEY_MODE] = AuthScreenMode.SIGN_IN.name
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            mode = AuthScreenMode.SIGN_IN,
+                            signUpStep = 1,
+                            signUpUid = "",
+                            signUpEmail = "",
+                            signUpPassword = "",
+                            signUpUsername = "",
+                            isUsernameAvailable = null,
+                            usernameSuggestions = emptyList(),
+                            selectedPhotoUri = null,
+                            password = "",
+                            bannerError = null
+                        )
+                        onHandOffToOnboarding(effectiveUid)
+                    },
+                    onFailure = { err ->
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            bannerError = err.message ?: "Could not save your username or photo. Try again."
+                        )
+                    }
+                )
+            } finally {
+                if (_uiState.value.isLoading) {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
                 }
             }
-
-            val photoToUpload = if (skipPhoto) null else current.selectedPhotoUri
-            val res = authManager.completeSignUpStep2(
-                userId = effectiveUid,
-                username = normalized,
-                avatarUri = photoToUpload
-            )
-            res.fold(
-                onSuccess = {
-                    savedStateHandle[KEY_SIGNUP_STEP] = 3
-                    // Hand off seamlessly to existing OnboardingManager / OnboardingViewModel / OnboardingScreen
-                    onboardingManager.setLocalProfileCompleted(effectiveUid, true)
-                    onboardingManager.saveProgress(effectiveUid, OnboardingStep.BASIC_PROFILE)
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        signUpStep = 3,
-                        signUpPassword = "",
-                        password = "",
-                        bannerError = null
-                    )
-                    onHandOffToOnboarding(effectiveUid)
-                },
-                onFailure = { err ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        bannerError = err.message ?: "Could not save profile step."
-                    )
-                }
-            )
         }
     }
 

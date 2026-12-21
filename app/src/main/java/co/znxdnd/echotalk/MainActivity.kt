@@ -1412,21 +1412,19 @@ class MainActivity : ComponentActivity() {
                         onOpenTarget = { handleNotificationTarget(it) },
                         onOpenSettings = { showNotificationSettings = true },
                         onAcceptRequest = { row ->
-                            coroutineScope.launch {
-                                val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
-                                if (act.isNotBlank()) {
-                                    repository.acceptRequest(act)
-                                    notificationRepo.markRead(row.id)
-                                }
+                            val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                            if (act.isNotBlank()) {
+                                repository.acceptRequestSuspend(act)
+                            } else {
+                                Result.failure(IllegalStateException("Invalid friend request."))
                             }
                         },
                         onDeclineRequest = { row ->
-                            coroutineScope.launch {
-                                val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
-                                if (act.isNotBlank()) {
-                                    repository.declineRequest(act)
-                                    notificationRepo.markRead(row.id)
-                                }
+                            val act = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                            if (act.isNotBlank()) {
+                                repository.declineRequestSuspend(act)
+                            } else {
+                                Result.failure(IllegalStateException("Invalid friend request."))
                             }
                         },
                         onCallBack = { row ->

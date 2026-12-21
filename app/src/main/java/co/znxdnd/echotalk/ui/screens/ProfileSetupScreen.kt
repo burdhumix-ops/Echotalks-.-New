@@ -70,20 +70,30 @@ fun ProfileSetupScreen(
         onBack?.invoke()
     }
 
+    var avatarError by remember { mutableStateOf<String?>(null) }
+
     fun uploadAvatarUri(uri: android.net.Uri) {
         isUploadingAvatar = true
+        avatarError = null
+        val previousAvatarUrl = avatarUrl
         scope.launch {
-            val uploadRes = SupabaseSocialRepository.getInstance().uploadCompressedProfileImage(
-                context = context,
-                uri = uri,
-                folderTag = "avatar"
-            )
-            isUploadingAvatar = false
-            uploadRes.onSuccess { publicUrl ->
-                avatarUrl = publicUrl
-                Toast.makeText(context, "Photo uploaded!", Toast.LENGTH_SHORT).show()
-            }.onFailure { err ->
-                Toast.makeText(context, err.message ?: "Photo upload failed.", Toast.LENGTH_LONG).show()
+            try {
+                val uploadRes = SupabaseSocialRepository.getInstance().uploadCompressedProfileImage(
+                    context = context,
+                    uri = uri,
+                    folderTag = "avatar"
+                )
+                uploadRes.onSuccess { publicUrl ->
+                    avatarUrl = publicUrl
+                    Toast.makeText(context, "Photo uploaded!", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    avatarUrl = previousAvatarUrl
+                    val msg = err.message?.takeIf { it.isNotBlank() } ?: "Photo upload failed. Your previous photo was kept."
+                    avatarError = msg
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                isUploadingAvatar = false
             }
         }
     }
@@ -211,6 +221,15 @@ fun ProfileSetupScreen(
                             uploadAvatarUri(editedUri)
                         },
                         onDismiss = { showAvatarEditor = false }
+                    )
+                }
+                if (!avatarError.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = avatarError.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        modifier = Modifier.testTag("profile_setup_avatar_error")
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -365,34 +384,45 @@ fun ProfileSetupScreen(
                     }
                     isSaving = true
                     scope.launch {
-                        val updated = currentUser.copy(
-                            name = displayName.ifBlank { currentUser.name },
-                            handle = if (cleanHandle.isNotBlank()) "@$cleanHandle" else currentUser.handle,
-                            avatarUrl = avatarUrl,
-                            photos = if (avatarUrl.isNotBlank()) listOf(avatarUrl) else currentUser.photos,
-                            bio = bio,
-                            gender = selectedGender,
-                            country = selectedCountry,
-                            countryCode = selectedCountryCode,
-                            profileCompleted = true,
-                            onboardingCompleted = true
-                        )
-                        repository.setCurrentUser(updated)
-                        repository.updateCurrentUserProfile(
-                            name = updated.name,
-                            handle = updated.handle,
-                            bio = updated.bio,
-                            gender = updated.gender,
-                            age = updated.age,
-                            country = updated.country,
-                            countryCode = updated.countryCode,
-                            photos = updated.photos,
-                            bannerUrl = updated.bannerUrl,
-                            audioPreviewTitle = updated.audioPreviewTitle
-                        )
-                        OnboardingManager.getInstance(context).setLocalProfileCompleted(currentUser.id, true)
-                        isSaving = false
-                        onComplete()
+                        try {
+                            val updated = currentUser.copy(
+                                name = displayName.ifBlank { currentUser.name },
+                                handle = if (cleanHandle.isNotBlank()) "@$cleanHandle" else currentUser.handle,
+                                avatarUrl = avatarUrl,
+                                photos = if (avatarUrl.isNotBlank()) listOf(avatarUrl) else currentUser.photos,
+                                bio = bio,
+                                gender = selectedGender,
+                                country = selectedCountry,
+                                countryCode = selectedCountryCode,
+                                profileCompleted = true,
+                                onboardingCompleted = true
+                            )
+                            repository.setCurrentUser(updated)
+                            repository.updateCurrentUserProfile(
+                                name = updated.name,
+                                handle = updated.handle,
+                                bio = updated.bio,
+                                gender = updated.gender,
+                                age = updated.age,
+                                country = updated.country,
+                                countryCode = updated.countryCode,
+                                photos = updated.photos,
+                                bannerUrl = updated.bannerUrl,
+                                audioPreviewTitle = updated.audioPreviewTitle
+                            )
+                            if (co.znxdnd.echotalk.data.remote.SupabaseConfig.isConfigured &&
+                                SupabaseSocialRepository.getInstance().currentUid() != null
+                            ) {
+                                SupabaseSocialRepository.getInstance().upsertProfile(
+                                    user = updated,
+                                    settings = repository.settings.value
+                                )
+                            }
+                            OnboardingManager.getInstance(context).setLocalProfileCompleted(currentUser.id, true)
+                            onComplete()
+                        } finally {
+                            isSaving = false
+                        }
                     }
                 },
                 enabled = !isSaving && !isUploadingAvatar,

@@ -192,6 +192,9 @@ interface PendingQueueDao {
     @Query("DELETE FROM pending_queue WHERE ownerAccountId = :ownerAccountId")
     suspend fun clearAllForOwner(ownerAccountId: String)
 
+    @Query("DELETE FROM pending_queue WHERE ownerAccountId != :ownerAccountId")
+    suspend fun clearAllExceptOwner(ownerAccountId: String)
+
     @Query("DELETE FROM pending_queue")
     suspend fun clearAll()
 

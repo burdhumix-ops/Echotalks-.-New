@@ -55,6 +55,13 @@ enum class SessionMode {
     DEBUG_DEMO_PREVIEW
 }
 
+enum class CrewLoadState {
+    IDLE,
+    LOADING,
+    LOADED,
+    ERROR
+}
+
 enum class AppTheme(val id: String, val displayName: String, val description: String) {
     CLASSIC("classic", "Classic Light", "Off-white #F8F9FA, soft elevated white cards, sapphire accents"),
     IOS_GLASS("ios_glass", "iOS Glassmorphism", "Frosted ice blue #E4EEFA, crisp white cards, sapphire accent"),
@@ -178,6 +185,12 @@ class EchoTalkRepository private constructor() {
     // State flows — start completely clean with zero seeded demo data in production
     private val _users = MutableStateFlow<List<User>>(emptyList())
     val users: StateFlow<List<User>> = _users.asStateFlow()
+
+    private val _crewLoadState = MutableStateFlow(CrewLoadState.IDLE)
+    val crewLoadState: StateFlow<CrewLoadState> = _crewLoadState.asStateFlow()
+
+    private val _crewLoadError = MutableStateFlow<String?>(null)
+    val crewLoadError: StateFlow<String?> = _crewLoadError.asStateFlow()
 
     private val _currentUser = MutableStateFlow(User(id = "", name = "EchoTalker", role = "member"))
     val currentUser: StateFlow<User> = _currentUser.asStateFlow()
@@ -511,12 +524,23 @@ class EchoTalkRepository private constructor() {
                         Log.w("EchoTalkRepository", "Queue flush prior to crew fetch warning: ${e.message}")
                     }
                 }
-                supabaseRepo.fetchDiscoverCrew().onSuccess { remoteCrew ->
-                    if (resolveCanonicalAccountId() != expectedOwner) return@launch
-                    // Empty backend response must replace with real empty state, never restore demo fixtures
-                    _users.value = syncCrewOnlineFirst(remoteCrew)
-                    anySuccess = true
-                }
+                _crewLoadState.value = CrewLoadState.LOADING
+                _crewLoadError.value = null
+                supabaseRepo.fetchDiscoverCrew()
+                    .onSuccess { remoteCrew ->
+                        if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                        // Empty backend response must replace with real empty state, never restore demo fixtures
+                        _users.value = syncCrewOnlineFirst(remoteCrew)
+                        _crewLoadState.value = CrewLoadState.LOADED
+                        _crewLoadError.value = null
+                        anySuccess = true
+                    }
+                    .onFailure { err ->
+                        if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                        _crewLoadState.value = CrewLoadState.ERROR
+                        _crewLoadError.value = err.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not load conversations and requests."
+                    }
                 supabaseRepo.fetchRoomsAndActiveMessages().onSuccess { remoteRooms ->
                     if (resolveCanonicalAccountId() != expectedOwner) return@launch
                     _rooms.value = remoteRooms
@@ -1569,6 +1593,8 @@ class EchoTalkRepository private constructor() {
         _dms.value = emptyMap()
         _rooms.value = emptyList()
         _users.value = emptyList()
+        _crewLoadState.value = CrewLoadState.IDLE
+        _crewLoadError.value = null
         _adminVault.value = emptyList()
         _sysSecVaultQueue.value = emptyList()
         _pendingSyncQueue.value = emptyList()
@@ -1748,6 +1774,19 @@ class EchoTalkRepository private constructor() {
             }
             runCatching {
                 roomDatabase?.pendingQueueDao()?.clearAllForOwner(cleanOwner)
+            }
+        }
+    }
+
+    suspend fun clearOtherOwnersLocalDataSuspend(activeOwnerAccountId: String) {
+        val cleanOwner = activeOwnerAccountId.trim()
+        if (cleanOwner.isBlank()) return
+        withContext(AppDispatchers.io) {
+            runCatching {
+                roomDatabase?.chatMessageDao()?.clearAllExceptOwner(cleanOwner)
+            }
+            runCatching {
+                roomDatabase?.pendingQueueDao()?.clearAllExceptOwner(cleanOwner)
             }
         }
     }
@@ -2661,89 +2700,60 @@ class EchoTalkRepository private constructor() {
         }
     }
 
+    suspend fun refreshCrewSuspend(): Result<List<User>> = withContext(AppDispatchers.io) {
+        if (!isCloudSyncActive()) {
+            if (isLocalFixtureTestSession || isPreSignInPreviewSession.value) {
+                _crewLoadState.value = CrewLoadState.LOADED
+                _crewLoadError.value = null
+                return@withContext Result.success(_users.value)
+            }
+            return@withContext Result.failure(IllegalStateException("Not signed in."))
+        }
+        val expectedOwner = resolveCanonicalAccountId()
+            ?: return@withContext Result.failure(IllegalStateException("Not authenticated."))
+        _crewLoadState.value = CrewLoadState.LOADING
+        _crewLoadError.value = null
+        supabaseRepo.fetchDiscoverCrew()
+            .onSuccess { remoteCrew ->
+                if (resolveCanonicalAccountId() == expectedOwner) {
+                    _users.value = syncCrewOnlineFirst(remoteCrew)
+                    _crewLoadState.value = CrewLoadState.LOADED
+                    _crewLoadError.value = null
+                }
+            }
+            .onFailure { err ->
+                if (resolveCanonicalAccountId() == expectedOwner) {
+                    _crewLoadState.value = CrewLoadState.ERROR
+                    _crewLoadError.value = err.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not load conversations and requests."
+                }
+            }
+    }
+
+    fun refreshCrew() {
+        sessionIoScope.launch {
+            refreshCrewSuspend()
+        }
+    }
+
     suspend fun acceptRequestSuspend(userId: String): Result<Unit> = withContext(AppDispatchers.io) {
         if (!guardWritable("Accepting message requests")) {
             return@withContext Result.failure(IllegalStateException("Read-only session"))
         }
+        if (isCloudSyncActive()) {
+            val friendRes = supabaseRepo.respondToFriendship(userId, accept = true)
+            val err = friendRes.exceptionOrNull()
+            if (err != null) {
+                return@withContext Result.failure(err)
+            }
+            if (friendRes.getOrNull() != "accepted") {
+                return@withContext Result.failure(IllegalStateException("Friend request was not accepted by the server."))
+            }
+        }
         _users.update { list ->
             list.map { if (it.id == userId) it.copy(isFriend = true, friendStatus = "accepted", reqCount = 0) else it }
         }
-        val cloudActive = isCloudSyncActive()
-        val ownerId = resolveCanonicalAccountId()
-        val nowMs = System.currentTimeMillis()
-        val clientMsgId = UUID.randomUUID().toString()
-        val confirmationMsg = ChatMessage(
-            id = if (cloudActive) clientMsgId else "dm-acc-${nowMs}",
-            sender = _currentUser.value.name,
-            text = "I accepted your message request! Unlimited messaging is now unlocked.",
-            timestamp = now(),
-            status = if (cloudActive) "sending" else "sent",
-            timestampMillis = nowMs,
-            expiresAtMillis = nowMs + DM_EXPIRATION_MILLIS,
-            clientMsgId = if (cloudActive) clientMsgId else null
-        )
-        _dms.update { currentMap ->
-            val thread = currentMap[userId] ?: emptyList()
-            currentMap + (userId to (thread + confirmationMsg))
-        }
-        var errorResult: Throwable? = null
-        if (cloudActive) {
-            val senderName = _currentUser.value.name
-            val friendRes = supabaseRepo.respondToFriendship(userId, accept = true)
-            if (friendRes.isFailure) {
-                errorResult = friendRes.exceptionOrNull()
-                offlineQueueManager?.enqueueFriendshipResponse(userId, accept = true)
-            }
-            val sendRes = supabaseRepo.sendDirectMessage(
-                partnerId = userId,
-                senderName = senderName,
-                message = confirmationMsg,
-                clientMsgId = clientMsgId
-            )
-            if (sendRes.isSuccess) {
-                val remoteMsg = sendRes.getOrNull()
-                if (remoteMsg != null) {
-                    _dms.update { currentMap ->
-                        val currentThread = currentMap[userId] ?: emptyList()
-                        currentMap + (userId to currentThread.map {
-                            if (it.id == confirmationMsg.id || it.clientMsgId == clientMsgId) {
-                                remoteMsg.copy(status = "sent")
-                            } else it
-                        })
-                    }
-                } else {
-                    updateDMStatus(userId, confirmationMsg.id, "sent")
-                }
-            } else {
-                offlineQueueManager?.enqueueDirectMessage(
-                    recipientId = userId,
-                    senderName = senderName,
-                    message = confirmationMsg
-                )
-            }
-        }
-        if (!ownerId.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED) {
-            roomDatabase?.let { db ->
-                try {
-                    db.chatMessageDao().insertMessage(
-                        LocalChatMessageEntity.fromChatMessage(
-                            conversationId = userId,
-                            msg = confirmationMsg,
-                            timestampMillis = nowMs,
-                            ownerAccountId = ownerId,
-                            expiresAtMillis = confirmationMsg.expiresAtMillis
-                        )
-                    )
-                } catch (e: Exception) {
-                    Log.w("EchoTalkRepository", "Error persisting acceptance message to Room: ${e.message}")
-                }
-            }
-        }
-        if (errorResult != null) {
-            Result.failure(errorResult)
-        } else {
-            Result.success(Unit)
-        }
+        Result.success(Unit)
     }
 
     fun acceptRequest(userId: String) {
@@ -2752,12 +2762,28 @@ class EchoTalkRepository private constructor() {
         }
     }
 
-    fun declineRequest(userId: String) {
-        if (!guardWritable("Declining message requests")) return
+    suspend fun declineRequestSuspend(userId: String): Result<Unit> = withContext(AppDispatchers.io) {
+        if (!guardWritable("Declining message requests")) {
+            return@withContext Result.failure(IllegalStateException("Read-only session"))
+        }
+        if (isCloudSyncActive()) {
+            val friendRes = supabaseRepo.respondToFriendship(userId, accept = false)
+            val err = friendRes.exceptionOrNull()
+            if (err != null) {
+                return@withContext Result.failure(err)
+            }
+            if (friendRes.getOrNull() != "declined") {
+                return@withContext Result.failure(IllegalStateException("Friend request was not declined by the server."))
+            }
+        }
         _users.update { list -> list.filter { it.id != userId } }
         _dms.update { it - userId }
-        if (isCloudSyncActive()) {
-            sessionIoScope.launch { supabaseRepo.respondToFriendship(userId, accept = false) }
+        Result.success(Unit)
+    }
+
+    fun declineRequest(userId: String) {
+        sessionIoScope.launch {
+            declineRequestSuspend(userId)
         }
     }
 
@@ -2976,6 +3002,7 @@ class EchoTalkRepository private constructor() {
      * Triggers a realistic simulated typing session for testing and live demonstrations.
      */
     fun triggerSimulatedTyping(partnerId: String, durationMs: Long = 2500L, responseText: String? = null) {
+        if (!BuildConfig.DEBUG) return
         if (!_settings.value.typingIndicators) return
         val expectedOwner = resolveCanonicalAccountId()
         CoroutineScope(
@@ -3058,8 +3085,7 @@ class EchoTalkRepository private constructor() {
         _users.value = _users.value.map { u ->
             if (u.id == userId) {
                 when (u.friendStatus) {
-                    "none" -> u.copy(friendStatus = "pending", isFriend = false)
-                    "pending" -> u.copy(friendStatus = "accepted", isFriend = true)
+                    "none", "declined" -> u.copy(friendStatus = "pending", isFriend = false)
                     else -> u
                 }
             } else {

@@ -856,18 +856,19 @@ fun RoomsScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                    val defaultRemoteSpeaker = activeRoom.speakers.firstOrNull() ?: "Chloe Martin"
-                    var activeSpeakerName by remember { mutableStateOf(defaultRemoteSpeaker) }
-                    val currentSpeaker = if (!isMicMuted) "You" else activeSpeakerName
+                    val defaultRemoteSpeaker = activeRoom.speakers.firstOrNull().orEmpty()
+                    var activeSpeakerName by remember(activeRoom.id) { mutableStateOf(defaultRemoteSpeaker) }
+                    val currentSpeaker = if (!isMicMuted) "You" else activeSpeakerName.ifBlank { "Stage Open" }
                     val isUserSpeaking = !isMicMuted
-                    val isRemoteSpeaking = isMicMuted
-                    val speakerActivity = remember(currentSpeaker, isMicMuted) {
+                    val isRemoteSpeaking = isMicMuted && activeSpeakerName.isNotBlank()
+                    val speakerActivity = remember(currentSpeaker, isMicMuted, activeSpeakerName) {
+                        val anyoneSpeaking = isUserSpeaking || isRemoteSpeaking
                         SpeakerActivityState(
                             speakerName = currentSpeaker,
-                            isSpeaking = if (currentSpeaker == "You") !isMicMuted else true,
-                            amplitude = if (currentSpeaker == "You" && isMicMuted) 0.08f else 0.84f,
-                            dBLevel = if (currentSpeaker == "You" && isMicMuted) -48 else -16,
-                            dominantFrequencyHz = if (currentSpeaker == "You") 280 else 340
+                            isSpeaking = anyoneSpeaking,
+                            amplitude = if (anyoneSpeaking) 0.84f else 0.08f,
+                            dBLevel = if (anyoneSpeaking) -16 else -48,
+                            dominantFrequencyHz = if (!anyoneSpeaking) 0 else if (isUserSpeaking) 280 else 340
                         )
                     }
 
@@ -1013,7 +1014,8 @@ fun RoomsScreen(
                         RoomAudioWaveVisualizer(
                             speakerState = speakerActivity,
                             onSpeakerClick = {
-                                val nextSpeaker = activeRoom.speakers.firstOrNull { it != activeSpeakerName } ?: "Chloe Martin"
+                                val nextSpeaker = activeRoom.speakers.firstOrNull { it != activeSpeakerName }
+                                    ?: activeRoom.speakers.firstOrNull().orEmpty()
                                 activeSpeakerName = nextSpeaker
                             }
                         )

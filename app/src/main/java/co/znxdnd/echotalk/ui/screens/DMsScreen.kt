@@ -93,6 +93,7 @@ import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.model.UserStoryGroup
 import co.znxdnd.echotalk.data.repository.ChatBackgroundPreset
+import co.znxdnd.echotalk.data.repository.CrewLoadState
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.repository.StoriesRepository
 import co.znxdnd.echotalk.data.stickers.TelegramGifItem
@@ -158,6 +159,8 @@ fun DMsScreen(
     val view = LocalView.current
     val clipboardManager = LocalClipboardManager.current
     val users by repository.users.collectAsState()
+    val crewLoadState by repository.crewLoadState.collectAsState()
+    val crewLoadError by repository.crewLoadError.collectAsState()
     val currentUser by repository.currentUser.collectAsState()
     val settings by repository.settings.collectAsState()
     val dms by repository.dms.collectAsState()
@@ -1183,12 +1186,28 @@ fun DMsScreen(
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
 
+                    var isRespondingToRequest by remember(activePartner.id) { mutableStateOf(false) }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             onClick = {
-                                EchoHapticManager.getInstance(context).performMessageSent(view)
-                                repository.acceptRequest(activePartner.id)
+                                if (!isRespondingToRequest) {
+                                    EchoHapticManager.getInstance(context).performMessageSent(view)
+                                    isRespondingToRequest = true
+                                    coroutineScope.launch {
+                                        try {
+                                            repository.acceptRequestSuspend(activePartner.id)
+                                                .onFailure { err ->
+                                                    snackbarHostState.showSnackbar(
+                                                        err.message ?: "Could not accept request right now."
+                                                    )
+                                                }
+                                        } finally {
+                                            isRespondingToRequest = false
+                                        }
+                                    }
+                                }
                             },
+                            enabled = !isRespondingToRequest,
                             colors = ButtonDefaults.buttonColors(containerColor = semanticColors.blueConfirm),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -1198,10 +1217,27 @@ fun DMsScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                EchoHapticManager.getInstance(context).performAlertReceived(view)
-                                repository.declineRequest(activePartner.id)
-                                repository.setActivePartner(null)
+                                if (!isRespondingToRequest) {
+                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
+                                    isRespondingToRequest = true
+                                    coroutineScope.launch {
+                                        try {
+                                            repository.declineRequestSuspend(activePartner.id)
+                                                .onSuccess {
+                                                    repository.setActivePartner(null)
+                                                }
+                                                .onFailure { err ->
+                                                    snackbarHostState.showSnackbar(
+                                                        err.message ?: "Could not decline request right now."
+                                                    )
+                                                }
+                                        } finally {
+                                            isRespondingToRequest = false
+                                        }
+                                    }
+                                }
                             },
+                            enabled = !isRespondingToRequest,
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = semanticColors.redRejected),
                             border = BorderStroke(0.8.dp, semanticColors.redRejected),
@@ -3516,23 +3552,49 @@ fun DMsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(200.dp)
+                                    .heightIn(min = 200.dp)
                                     .padding(horizontal = 16.dp, vertical = 10.dp)
                                     .clip(RoundedCornerShape(20.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = when (selectedFolderTab) {
-                                        "unread" -> "No unread messages"
-                                        "requests" -> "No pending message requests"
-                                        "archive" -> "No archived chats.\nSwipe right on any conversation in All Chats to archive it."
-                                        else -> "No conversations found"
-                                    },
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 24.dp)
-                                )
+                                if (selectedFolderTab != "archive" && crewLoadState == CrewLoadState.LOADING) {
+                                    CircularProgressIndicator()
+                                } else if (selectedFolderTab != "archive" && crewLoadState == CrewLoadState.ERROR) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                                    ) {
+                                        Text(
+                                            text = crewLoadError ?: "Could not load requests and friends right now.",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.error,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Button(
+                                            onClick = { repository.refreshCrew() },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("dm_crew_error_retry_button")
+                                        ) {
+                                            Text("Retry", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = when (selectedFolderTab) {
+                                            "unread" -> "No unread messages"
+                                            "requests" -> "No pending message requests"
+                                            "archive" -> "No archived chats.\nSwipe right on any conversation in All Chats to archive it."
+                                            else -> "No conversations found"
+                                        },
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 24.dp)
+                                    )
+                                }
                             }
                         }
                     } else {

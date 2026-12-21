@@ -365,6 +365,55 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun clearUserSessionPreferences() {
+        val dismissedSafetyKey = stringSetPreferencesKey("dm_safety_note_dismissed_ids")
+        context.settingsDataStore.edit { prefs ->
+            prefs.remove(KEY_GHOST_MODE)
+            prefs.remove(KEY_PROFILE_VISIBILITY)
+            prefs.remove(KEY_ONLINE_STATUS)
+            prefs.remove(KEY_READ_RECEIPTS)
+            prefs.remove(KEY_TYPING_INDICATORS)
+            prefs.remove(KEY_DM_PERMISSIONS)
+            prefs.remove(KEY_BLOCKED_USERS)
+            prefs.remove(KEY_NOTIFY_DM)
+            prefs.remove(KEY_NOTIFY_MSG_REQ)
+            prefs.remove(KEY_NOTIFY_CONN_REQ)
+            prefs.remove(KEY_NOTIFY_ROOM_INVITE)
+            prefs.remove(KEY_NOTIFY_ROOM_MENTIONS)
+            prefs.remove(KEY_NOTIFY_INCOMING_CALL)
+            prefs.remove(KEY_NOTIFY_MISSED_CALL)
+            prefs.remove(KEY_NOTIFY_SYSTEM)
+            prefs.remove(KEY_NOTIFY_SOUND)
+            prefs.remove(KEY_NOTIFY_VIBRATION)
+            prefs.remove(KEY_CHAT_WALLPAPER)
+            prefs.remove(KEY_CHAT_TEXT_SIZE)
+            prefs.remove(KEY_REDUCE_ANIMATIONS)
+            prefs.remove(KEY_ENTER_KEY_SENDS)
+            prefs.remove(KEY_SHOW_TIMESTAMPS)
+            prefs.remove(KEY_AUTO_DOWNLOAD_IMAGES)
+            prefs.remove(KEY_AUTO_DOWNLOAD_AUDIO)
+            prefs.remove(KEY_ALLOW_ROOM_INVITES)
+            prefs.remove(KEY_ALLOW_INCOMING_CALLS)
+            prefs.remove(KEY_MUTE_ROOM_NOTIFICATIONS)
+            prefs.remove(KEY_CHESS_BOARD_MATERIAL)
+            prefs.remove(KEY_CHESS_PIECE_SET)
+            prefs.remove(KEY_CHESS_ANIMATION_SPEED)
+            prefs.remove(KEY_CHESS_SOUNDS_ENABLED)
+            prefs.remove(KEY_CHESS_HAPTICS_ENABLED)
+            prefs.remove(KEY_CHESS_HAPTICS_INTENSITY)
+            prefs.remove(KEY_CHESS_PREMOVE_ENABLED)
+            prefs.remove(KEY_CHESS_BREAK_REMINDERS)
+            prefs.remove(KEY_CHESS_960_ENABLED)
+            prefs.remove(KEY_CHESS_AI_LEVEL)
+            prefs.remove(KEY_CHESS_AI_PERSONALITY)
+            prefs.remove(KEY_CHESS_CLOCK_PRESET)
+            prefs.remove(KEY_CHESS_RATING_HISTORY)
+            prefs.remove(KEY_CHESS_WIN_STREAK)
+            prefs.remove(KEY_CHESS_BEST_STREAK)
+            prefs.remove(dismissedSafetyKey)
+        }
+    }
+
     suspend fun clearAllPreferencesForDeletion() {
         context.settingsDataStore.edit { it.clear() }
     }

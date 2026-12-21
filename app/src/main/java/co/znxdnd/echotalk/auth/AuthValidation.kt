@@ -214,3 +214,53 @@ object AuthCooldownCalculator {
         }
     }
 }
+
+object PasswordRuleErrorMapper {
+    private val MIN_LEN_REGEX = Regex("""(?:at\s+least|minimum(?:\s+of)?)\s+(\d+)\s+character""", RegexOption.IGNORE_CASE)
+
+    fun mapServerWeakPasswordError(
+        rawMessage: String,
+        fallbackMinLength: Int = AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH
+    ): String {
+        val raw = rawMessage.trim()
+        val parsedMinLen = MIN_LEN_REGEX.find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val missingKinds = buildList {
+            if (raw.contains("abcdefghijklmnopqrstuvwxyz", ignoreCase = true) ||
+                raw.contains("lowercase", ignoreCase = true)
+            ) add("a lowercase letter")
+            if (raw.contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ignoreCase = false) ||
+                raw.contains("uppercase", ignoreCase = true)
+            ) add("an uppercase letter")
+            if (raw.contains("0123456789") ||
+                raw.contains("digit", ignoreCase = true) ||
+                raw.contains("number", ignoreCase = true)
+            ) add("a number")
+            if (raw.contains("!@#$") ||
+                raw.contains("special", ignoreCase = true) ||
+                raw.contains("symbol", ignoreCase = true) ||
+                raw.contains("punctuation", ignoreCase = true)
+            ) add("a symbol")
+        }
+
+        if (missingKinds.isNotEmpty()) {
+            val reqs = buildList {
+                if (parsedMinLen != null && parsedMinLen > 0) {
+                    add("at least $parsedMinLen characters")
+                }
+                addAll(missingKinds)
+            }
+            return "Password must include ${reqs.joinToString(", ")}."
+        }
+        if (parsedMinLen != null && parsedMinLen > 0) {
+            return "Password must be at least $parsedMinLen characters."
+        }
+        if (raw.isNotBlank() &&
+            !raw.contains("weak_password", ignoreCase = true) &&
+            !raw.contains("{") &&
+            raw.length <= 160
+        ) {
+            return raw.substringBefore("\nURL:").substringBefore("\nHeaders:").trim()
+        }
+        return "Password must be at least $fallbackMinLength characters."
+    }
+}

@@ -222,8 +222,10 @@ fun SettingsScreen(
     val experienceState by ExperienceStore.state.collectAsState()
 
     LaunchedEffect(Unit) {
-        discoverRepo.appSettings().onSuccess { settings ->
-            discoverForEveryone = settings.discoverEnabled
+        runCatching {
+            discoverRepo.appSettings().onSuccess { settings ->
+                discoverForEveryone = settings.discoverEnabled
+            }
         }
     }
 
@@ -232,8 +234,10 @@ fun SettingsScreen(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 coroutineScope.launch {
-                    discoverRepo.appSettings().onSuccess { settings ->
-                        discoverForEveryone = settings.discoverEnabled
+                    runCatching {
+                        discoverRepo.appSettings().onSuccess { settings ->
+                            discoverForEveryone = settings.discoverEnabled
+                        }
                     }
                 }
             }
@@ -531,6 +535,9 @@ fun SettingsScreen(
                         onOpenEditProfile = {
                             onDismiss()
                             onOpenEditProfile()
+                        },
+                        onSignOut = {
+                            showLogoutConfirmDialog = true
                         }
                     )
                 } else {
@@ -840,11 +847,16 @@ fun SettingsScreen(
                         isLoggingOut = true
                         EchoHapticManager.getInstance(context).performPixelClick(view)
                         coroutineScope.launch {
-                            authManager.performFullLogout(targetContext = context, clearUserLocalData = true)
-                            isLoggingOut = false
-                            showLogoutConfirmDialog = false
-                            Toast.makeText(context, "Logged out of EchoTalks", Toast.LENGTH_SHORT).show()
-                            onDismiss()
+                            try {
+                                runCatching {
+                                    authManager.performFullLogout(targetContext = context, clearUserLocalData = true)
+                                }
+                            } finally {
+                                isLoggingOut = false
+                                showLogoutConfirmDialog = false
+                                Toast.makeText(context, "Logged out of EchoTalks", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }
                         }
                     },
                     modifier = Modifier
@@ -1630,7 +1642,8 @@ private fun SettingsMainIngredientsPage(
     onToggleDiscoverForEveryone: (Boolean) -> Unit = {},
     onSelectCategory: (String) -> Unit,
     onSelectSearchEntry: (SettingsSearchEntry) -> Unit,
-    onOpenEditProfile: () -> Unit
+    onOpenEditProfile: () -> Unit,
+    onSignOut: () -> Unit = {}
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1702,6 +1715,63 @@ private fun SettingsMainIngredientsPage(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+        }
+
+        // Direct Sign Out Card (always accessible regardless of data loads)
+        item(key = "settings_direct_sign_out_card") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onSignOut)
+                    .testTag("settings_main_sign_out_button"),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Logout,
+                            contentDescription = "Sign out",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sign out",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Clear this session on this device and return to sign in",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
@@ -2151,6 +2221,7 @@ private fun SettingsAccountPage(
                 title = "Log out",
                 subtitle = "Disconnect this device and return to sign in",
                 actionLabel = "Log out",
+                buttonTestTag = "settings_account_sign_out_button",
                 onClick = onSignOut
             )
         }
@@ -2724,8 +2795,8 @@ private fun SettingsNotificationsPage(
                     view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
                     FcmNotificationManager.simulateIncomingPush(
                         context = context,
-                        senderName = "Elena Rostova",
-                        message = "Hey! Testing real-time FCM push notification delivery."
+                        senderName = "EchoTalk",
+                        message = "This is a local test notification."
                     )
                 },
                 shape = RoundedCornerShape(12.dp),

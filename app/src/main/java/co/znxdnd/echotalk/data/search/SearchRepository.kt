@@ -96,4 +96,8 @@ class SearchRepository private constructor() {
             prefs[KEY_RECENT_QUERIES] = SupabaseClientProvider.json.encodeToString(updated)
         }
     }
+
+    suspend fun clearRecentSearches(context: Context) {
+        context.applicationContext.searchDataStore.edit { it.clear() }
+    }
 }

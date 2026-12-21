@@ -81,6 +81,10 @@ class QuickRepliesStore private constructor(private val context: Context) {
         saveList(current.filterNot { it.id == id })
     }
 
+    suspend fun clearForSessionEnd() = withContext(Dispatchers.IO) {
+        appContext.quickRepliesDataStore.edit { it.clear() }
+    }
+
     private suspend fun saveList(list: List<QuickReplyItem>) {
         appContext.quickRepliesDataStore.edit { prefs ->
             prefs[KEY_REPLIES] = SupabaseClientProvider.json.encodeToString(list)

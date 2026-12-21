@@ -163,6 +163,12 @@ class AppLockManager private constructor(context: Context) {
         backgroundedAtMs = 0L
     }
 
+    fun clearForSessionEnd() {
+        clearPinInternal()
+        prefs.edit().remove(KEY_LOCK_ON_BACKGROUND).apply()
+        _lockOnBackground.value = true
+    }
+
     fun resetForTesting() {
         prefs.edit().clear().apply()
         _isPinEnabled.value = false
