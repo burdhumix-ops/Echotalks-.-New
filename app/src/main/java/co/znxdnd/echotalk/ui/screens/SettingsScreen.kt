@@ -25,6 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -833,7 +836,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { if (!isLoggingOut) showLogoutConfirmDialog = false },
             containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            icon = { Icon(Icons.Default.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("Log out of EchoTalks?", fontWeight = FontWeight.Bold) },
             text = {
                 Text("Your active session on this device will close. You can sign back in at any time.")
@@ -1747,7 +1750,7 @@ private fun SettingsMainIngredientsPage(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Logout,
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
                             contentDescription = "Sign out",
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(20.dp)
@@ -1823,7 +1826,7 @@ private fun SettingsMainIngredientsPage(
 
         item {
             SettingsIngredientCard(
-                icon = Icons.Default.Chat,
+                icon = Icons.AutoMirrored.Filled.Chat,
                 iconContainerColor = Color(0xFF38BDF8).copy(alpha = 0.15f),
                 iconTint = Color(0xFF38BDF8),
                 title = "Chats & Messages",
@@ -2214,7 +2217,7 @@ private fun SettingsAccountPage(
         }
         item {
             SettingsFullPageActionRow(
-                icon = Icons.Default.Logout,
+                icon = Icons.AutoMirrored.Filled.Logout,
                 title = "Log out",
                 subtitle = "Disconnect this device and return to sign in",
                 actionLabel = "Log out",
@@ -3626,7 +3629,7 @@ private fun SettingsHelpPage(
         }
         item {
             SettingsFullPageActionRow(
-                icon = Icons.Default.MenuBook,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
                 title = "User Guide & Pro Tips",
                 subtitle = "Zero-cloud private DMs, spatial audio, and arcade cheatsheet",
                 actionLabel = "Open Guide",

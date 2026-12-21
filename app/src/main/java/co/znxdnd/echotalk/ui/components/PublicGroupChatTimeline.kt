@@ -333,9 +333,8 @@ fun PublicGroupChatMessageItem(
                     val quoteColor = remember(replyAuthor) { getSenderIdentityColor(replyAuthor) }
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 4.dp)
@@ -388,8 +387,7 @@ fun PublicGroupChatMessageItem(
                         bottomStart = if (isLastInGroup) 14.dp else 4.dp,
                         bottomEnd = 14.dp
                     ),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f),
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 1.dp,
                     modifier = Modifier
                         .widthIn(max = 560.dp)
@@ -612,11 +610,11 @@ fun PublicGroupChatMessageItem(
                 if (isMe && message.status == "failed") {
                     Spacer(modifier = Modifier.height(3.dp))
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { onRetryFailed() }
                     ) {
                         Row(
@@ -652,9 +650,9 @@ fun PublicGroupChatMessageItem(
                                 val hasReacted = message.userReactions[emoji]?.contains(currentUserName) == true
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (hasReacted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                    border = if (hasReacted) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+                                    color = if (hasReacted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable { onReact(message, emoji) }
                                 ) {

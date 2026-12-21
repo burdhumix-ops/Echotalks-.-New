@@ -672,8 +672,7 @@ fun EditProfileDialog(
                                                             )
                                                         },
                                                     shape = RoundedCornerShape(14.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                                 ) {
                                                     Column(
                                                         modifier = Modifier.fillMaxSize(),
@@ -705,8 +704,8 @@ fun EditProfileDialog(
                                                             photos.add(nextPhoto)
                                                         },
                                                     shape = RoundedCornerShape(14.dp),
-                                                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant),
-                                                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
+                                                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else null
                                                 ) {
                                                     Column(
                                                         modifier = Modifier.fillMaxSize(),
@@ -804,12 +803,8 @@ fun EditProfileDialog(
                                                     .clip(RoundedCornerShape(12.dp))
                                                     .clickable { audioPreviewTitle = snippet },
                                                 shape = RoundedCornerShape(12.dp),
-                                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                                else echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceVariant),
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                                                )
+                                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                                else echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1091,8 +1086,7 @@ private fun IdentityFieldRow(
             .fillMaxWidth()
             .testTag(rowTag),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier

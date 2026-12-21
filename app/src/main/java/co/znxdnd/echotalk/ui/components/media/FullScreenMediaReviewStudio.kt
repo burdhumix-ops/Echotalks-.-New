@@ -204,7 +204,7 @@ fun FullScreenMediaReviewStudio(
                         shape = RoundedCornerShape(16.dp),
                         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xCC0F172A),
                         border = if (isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.CYAN)
-                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        else null,
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -233,7 +233,7 @@ fun FullScreenMediaReviewStudio(
                         shape = CircleShape,
                         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xCC0F172A),
                         border = if (isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.DIALOG)
-                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                        else null
                     ) {
                         IconButton(
                             onClick = {
@@ -265,7 +265,7 @@ fun FullScreenMediaReviewStudio(
                     shape = RoundedCornerShape(22.dp),
                     color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xE60F172A),
                     border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                    else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    else null
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -375,7 +375,11 @@ fun FullScreenMediaReviewStudio(
                                     haptic.performPixelClick(view)
                                     onRemoveItem(activeItem.id)
                                 },
-                                border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f)),
+                                border = null,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color(0xFFEF4444).copy(alpha = 0.16f),
+                                    contentColor = Color(0xFFEF4444)
+                                ),
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                 modifier = Modifier

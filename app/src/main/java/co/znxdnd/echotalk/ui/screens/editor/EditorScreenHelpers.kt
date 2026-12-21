@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -40,7 +41,7 @@ internal fun editorToolIcon(tool: EditorTool): ImageVector = when (tool) {
     EditorTool.VOICE -> Icons.Default.Mic
     EditorTool.CAPTIONS -> Icons.Default.ClosedCaption
     EditorTool.COVER -> Icons.Default.Image
-    EditorTool.VOLUME -> Icons.Default.VolumeUp
+    EditorTool.VOLUME -> Icons.AutoMirrored.Filled.VolumeUp
     EditorTool.AI_SUGGEST -> Icons.Default.AutoAwesome
 }
 

@@ -970,9 +970,8 @@ private fun CommunityPollBlock(
                     color = if (selected) {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     },
-                    border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)

@@ -1355,43 +1355,41 @@ fun RoomsScreen(
                 )
             }
 
-            if (activeRoom != null) {
-                MediaStagingOverlayHost(
-                    coordinator = roomMediaCoordinator,
-                    primaryActionLabel = "Post to Room",
-                    onAddMore = {
-                        roomGalleryPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                        )
-                    },
-                    onPrimarySend = {
-                        if (!roomMediaState.isSendingBatch && roomMediaState.hasAnyItems) {
-                            val draftFallback = messageText
-                            roomScope.launch {
-                                val res = MediaBatchSender.sendStagedBatch(
-                                    context = context,
-                                    coordinator = roomMediaCoordinator,
-                                    repository = repository,
-                                    sourceKind = "room",
-                                    roomId = activeRoom.id,
-                                    fallbackCaptionText = draftFallback
-                                )
-                                if (res.sentCount > 0) {
-                                    EchoHapticManager.getInstance(context).performMessageSent(view)
-                                    SoundEffectManager.getInstance(context).playSendMessage()
-                                    if (res.failedCount == 0) {
-                                        messageText = ""
-                                        personalizationManager.saveRoomDraft(activeRoom.id, "")
-                                    }
+            MediaStagingOverlayHost(
+                coordinator = roomMediaCoordinator,
+                primaryActionLabel = "Post to Room",
+                onAddMore = {
+                    roomGalleryPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
+                onPrimarySend = {
+                    if (!roomMediaState.isSendingBatch && roomMediaState.hasAnyItems) {
+                        val draftFallback = messageText
+                        roomScope.launch {
+                            val res = MediaBatchSender.sendStagedBatch(
+                                context = context,
+                                coordinator = roomMediaCoordinator,
+                                repository = repository,
+                                sourceKind = "room",
+                                roomId = activeRoom.id,
+                                fallbackCaptionText = draftFallback
+                            )
+                            if (res.sentCount > 0) {
+                                EchoHapticManager.getInstance(context).performMessageSent(view)
+                                SoundEffectManager.getInstance(context).playSendMessage()
+                                if (res.failedCount == 0) {
+                                    messageText = ""
+                                    personalizationManager.saveRoomDraft(activeRoom.id, "")
                                 }
-                                if (!res.firstError.isNullOrBlank()) {
-                                    confirmationController.show(res.firstError)
-                                }
+                            }
+                            if (!res.firstError.isNullOrBlank()) {
+                                confirmationController.show(res.firstError)
                             }
                         }
                     }
-                )
-            }
+                }
+            )
 
             if (activeRoomMediaLightbox != null) {
                 val lightboxMsg = activeRoomMediaLightbox!!

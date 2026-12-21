@@ -67,6 +67,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -318,8 +319,8 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .padding(bottom = 20.dp),
                     shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 1.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(4.dp),
@@ -879,12 +880,15 @@ private fun SignInForm(
         Spacer(modifier = Modifier.height(18.dp))
 
         val googleInteraction = remember { MutableInteractionSource() }
-        OutlinedButton(
+        FilledTonalButton(
             onClick = onContinueWithGoogle,
             enabled = !uiState.isLoading,
             interactionSource = googleInteraction,
             shape = buttonShape,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)

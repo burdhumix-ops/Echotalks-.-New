@@ -105,9 +105,9 @@ fun DiscoverCardView(
                 )
             }
             .testTag("discover_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -186,8 +186,7 @@ fun DiscoverCardView(
                     reasons.forEachIndexed { idx, reasonText ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier.testTag("discover_reason_chip_$idx")
                         ) {
                             Text(
@@ -212,7 +211,7 @@ fun DiscoverCardView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = {
                         coroutineScope.launch {
                             offsetX.animateTo(
@@ -222,6 +221,10 @@ fun DiscoverCardView(
                             onNotForMe()
                         }
                     },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)

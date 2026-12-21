@@ -87,7 +87,7 @@ import co.znxdnd.echotalk.ui.screens.verification.BlueTickVerificationScreen
 import co.znxdnd.echotalk.ui.screens.verification.VerificationReviewScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.znxdnd.echotalk.data.collections.CollectionSummary
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.theme.ThemeScheduleStore

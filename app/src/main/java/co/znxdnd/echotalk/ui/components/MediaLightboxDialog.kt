@@ -280,7 +280,7 @@ fun MediaLightboxDialog(
                     shape = RoundedCornerShape(20.dp),
                     color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0F172A),
                     border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                    else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    else null
                 ) {
                     Row(
                         modifier = Modifier
@@ -297,9 +297,14 @@ fun MediaLightboxDialog(
                                         scale = if (scale > 1.2f) 1f else 2f
                                         if (scale == 1f) offset = Offset.Zero
                                     },
-                                    border = BorderStroke(1.dp, dockOutlineColor),
+                                    border = null,
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = dockOutlineColor.copy(alpha = 0.16f),
+                                        contentColor = dockTextColor
+                                    ),
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (scale > 1.2f) Icons.Default.ZoomOutMap else Icons.Default.ZoomIn,
@@ -331,10 +336,16 @@ fun MediaLightboxDialog(
                                         }
                                     },
                                     enabled = !isSaving,
-                                    border = BorderStroke(1.dp, dockOutlineColor),
+                                    border = null,
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = dockOutlineColor.copy(alpha = 0.16f),
+                                        contentColor = dockTextColor
+                                    ),
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("media_lightbox_save")
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("media_lightbox_save")
                                 ) {
                                     if (isSaving) {
                                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = dockTextColor)

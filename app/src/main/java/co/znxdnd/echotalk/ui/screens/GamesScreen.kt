@@ -647,9 +647,8 @@ fun InGameVoiceAndTauntBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(16.dp)),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
-        tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 4.dp,
-        border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
+        tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 3.dp
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(
@@ -778,9 +777,8 @@ fun GameCatalogCard(
             .clip(RoundedCornerShape(24.dp))
             .clickable { onPlay() },
         shape = RoundedCornerShape(24.dp),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET),
-        border = if (isAuroraCard) auroraGlassBorder(1f, AuroraGlassTint.VIOLET) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = if (isAuroraCard) 0.dp else 3.dp
+        color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh),
+        tonalElevation = if (isAuroraCard) 0.dp else 2.dp
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -1862,8 +1860,7 @@ fun ChessGameView(
                         .clickable { inspectedPlyIndex = null }
                         .testTag("chess_history_review_banner"),
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),

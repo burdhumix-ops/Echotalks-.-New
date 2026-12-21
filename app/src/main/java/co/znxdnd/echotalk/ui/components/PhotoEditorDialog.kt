@@ -488,8 +488,7 @@ fun PhotoEditorDialog(
                         modifier = modifier,
                         shape = EchoRadius.cardShape,
                         color = cs.scrim,
-                        tonalElevation = EchoElevation.subtle,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.22f))
+                        tonalElevation = EchoElevation.subtle
                     ) {
                         Box(
                             modifier = Modifier
@@ -691,8 +690,7 @@ fun PhotoEditorDialog(
                                     .align(Alignment.TopEnd)
                                     .padding(EchoSpacing.sm),
                                 shape = EchoRadius.pillShape,
-                                color = semantic.greenSuccessContainer,
-                                border = BorderStroke(1.dp, semantic.greenSuccess.copy(alpha = 0.45f))
+                                color = semantic.greenSuccessContainer
                             ) {
                                 Text(
                                     text = "ORIGINAL",
@@ -712,9 +710,8 @@ fun PhotoEditorDialog(
                     Surface(
                         modifier = modifier,
                         shape = EchoRadius.cardShape,
-                        color = cs.surfaceVariant.copy(alpha = 0.68f),
-                        tonalElevation = EchoElevation.card,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
+                        color = cs.surfaceContainerHigh,
+                        tonalElevation = EchoElevation.card
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = EchoSpacing.md, vertical = EchoSpacing.sm),

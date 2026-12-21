@@ -138,28 +138,29 @@ fun MusicChatCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("music_chat_card_${track.videoId}"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         color = echoAdaptiveSurfaceColor(
             AuroraGlassTint.BLUE,
-            if (isMe) MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
-            else MaterialTheme.colorScheme.surfaceVariant
-        )
+            if (isMe) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+            else MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        tonalElevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Artwork + Metadata Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(60.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
                     AsyncImage(
                         model = rememberBoundedImageRequest(
@@ -251,13 +252,14 @@ fun MusicChatCard(
                 }
             }
 
-            // Attached Compact Floating Audio Bar
+            // Seamless Borderless Audio Controls Bar
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("music_floating_audio_bar_${track.videoId}"),
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                color = Color.Transparent,
+                tonalElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -329,7 +331,7 @@ fun MusicChatCard(
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -367,7 +369,7 @@ fun MusicChatCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .heightIn(min = 40.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     hapticManager.performPixelClick(view)

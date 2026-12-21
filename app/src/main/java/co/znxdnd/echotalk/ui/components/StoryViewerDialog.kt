@@ -956,7 +956,7 @@ fun StoryViewerDialog(
         )
     }
 
-    if (showReportDialog && currentStory != null && currentGroup != null) {
+    if (showReportDialog && currentStory != null) {
         val reportReasons = remember {
             listOf(
                 "Harassment" to "harassment",

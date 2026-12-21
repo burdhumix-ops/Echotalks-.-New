@@ -197,8 +197,7 @@ fun VaultCaseScreenContent(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
@@ -252,8 +251,7 @@ fun VaultCaseScreenContent(
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
@@ -429,8 +427,8 @@ fun VaultCaseScreenContent(
                         // Bottom Action Sheet (fixed bottom panel)
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            tonalElevation = 3.dp,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 3.dp
                         ) {
                             Column(
                                 modifier = Modifier

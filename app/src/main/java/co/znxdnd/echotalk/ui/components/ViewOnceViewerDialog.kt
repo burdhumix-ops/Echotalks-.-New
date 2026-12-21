@@ -303,8 +303,7 @@ fun ViewOnceViewerDialog(
             ) {
                 Surface(
                     shape = EchoRadius.pillShape,
-                    color = Color.White.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                    color = Color.White.copy(alpha = 0.18f)
                 ) {
                     Text(
                         text = "Photo deleted",
@@ -444,7 +443,6 @@ fun ViewOnceViewerDialog(
                         containerColor = Color.White.copy(alpha = 0.16f),
                         contentColor = Color.White
                     ),
-                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.35f)),
                     contentPadding = PaddingValues(horizontal = EchoSpacing.xl, vertical = EchoSpacing.sm)
                 ) {
                     Text(

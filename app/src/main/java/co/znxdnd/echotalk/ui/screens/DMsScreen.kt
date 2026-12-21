@@ -417,7 +417,7 @@ fun DMsScreen(
                 border = if (isAuroraShield) {
                     auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
                 } else {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    null
                 }
             ) {
                 Column(
@@ -1239,10 +1239,15 @@ fun DMsScreen(
                             },
                             enabled = !isRespondingToRequest,
                             shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = semanticColors.redRejected),
-                            border = BorderStroke(0.8.dp, semanticColors.redRejected),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            modifier = Modifier.height(28.dp)
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                contentColor = semanticColors.redRejected
+                            ),
+                            border = null,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 32.dp)
                         ) {
                             Text("Decline", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = semanticColors.redRejected)
                         }
@@ -4319,11 +4324,7 @@ fun DMsScreen(
                     // Action 1: Pin / Unpin Conversation (Primary Action)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isCurrentlyPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isCurrentlyPinned) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else Color.Transparent
-                        ),
+                        color = if (isCurrentlyPinned) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
@@ -4497,8 +4498,7 @@ fun DMsScreen(
                     // Action 4: Delete Private Chat (triggers Telegram confirmation dialog)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0x22F43F5E),
-                        border = BorderStroke(1.dp, Color(0x44F43F5E)),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))

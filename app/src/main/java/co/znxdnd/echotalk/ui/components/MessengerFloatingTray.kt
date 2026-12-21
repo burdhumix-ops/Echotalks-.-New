@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ContentCopy
@@ -369,7 +370,7 @@ fun MessengerFloatingTray(
                             IosActionRowItem(
                                 actionId = "unsend",
                                 label = "Unsend Message",
-                                icon = Icons.Default.Undo,
+                                icon = Icons.AutoMirrored.Filled.Undo,
                                 defaultIconColor = if (isAuroraPulse) Color(0xFFDC2626) else Color(0xFFEF4444),
                                 defaultContainerColor = Color(0x26EF4444),
                                 isActionPressed = activePressedActionId == "unsend",

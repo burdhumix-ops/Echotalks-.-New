@@ -718,7 +718,7 @@ fun StoryComposerSheet(
                     }
 
                     // Remove location checkbox
-                    if (mediaHasLocation && activeDraft != null) {
+                    if (mediaHasLocation) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier

@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -146,9 +147,8 @@ fun PersonalizationSettingsView(
                             activeSubSection = id
                         }
                         .testTag("personalization_tab_$id"),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = label,
@@ -597,8 +597,7 @@ private fun ThemesAndColorsSection(
                     .clickable { onSelectBuiltInTheme(theme) }
                     .testTag("builtin_theme_${theme.name}"),
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -698,8 +697,7 @@ private fun ThemesAndColorsSection(
                     .clickable { onSelectCustomTheme(customTheme) }
                     .testTag("custom_theme_${customTheme.id}"),
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(
@@ -850,8 +848,7 @@ private fun TypographySection(
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onSelectCuratedFont(font) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1092,8 +1089,7 @@ private fun DisplayAndMotionSection(
                             .clip(RoundedCornerShape(corner.radiusDp))
                             .clickable { onSetCornerRadius(corner) },
                         shape = RoundedCornerShape(corner.radiusDp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
                             Text(
@@ -1191,8 +1187,7 @@ private fun ChatAppearanceSection(
         item(key = "chat_notice_banner") {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
             ) {
                 Row(
                     modifier = Modifier.padding(10.dp),
@@ -1379,8 +1374,7 @@ private fun ChatAppearanceSection(
                     .clip(RoundedCornerShape(10.dp))
                     .clickable { onSelectPreset(preset) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1642,8 +1636,7 @@ private fun AudioAndHapticsSection(
                         PoliteSoundSynthesizer.playPopSound()
                     },
                 shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1666,7 +1659,7 @@ private fun AudioAndHapticsSection(
                         },
                         modifier = Modifier.size(30.dp)
                     ) {
-                        Icon(Icons.Default.VolumeUp, contentDescription = "Preview Tone", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Preview Tone", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -1770,8 +1763,7 @@ private fun PerformanceSection(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onSetMode(mode) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1873,7 +1865,6 @@ fun ThemeEditorDialog(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = mainBg,
-                    border = BorderStroke(1.dp, borders),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1906,7 +1897,6 @@ fun ThemeEditorDialog(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = cardSurface,
-                            border = BorderStroke(0.5.dp, borders),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(

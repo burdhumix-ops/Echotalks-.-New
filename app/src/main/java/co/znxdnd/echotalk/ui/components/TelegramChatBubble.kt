@@ -1055,11 +1055,11 @@ fun TelegramChatBubble(
             if (isMe && message.status == "failed") {
                 Spacer(modifier = Modifier.height(3.dp))
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onRetryFailed() }
                 ) {
                     Row(
@@ -1093,9 +1093,11 @@ fun TelegramChatBubble(
                     message.reactions.forEach { (emoji, count) ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                            modifier = Modifier.clickable { onReactionClick(emoji) }
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onReactionClick(emoji) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.Add
@@ -303,8 +304,7 @@ fun IosChatScreen(
                                 viewModel.runQuickTask(task)
                             },
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else Color(0xFF1C1C1E),
-                        border = if (isAuroraPulse) auroraGlassBorder(0.85f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, Color(0x1AFFFFFF))
+                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -388,8 +388,7 @@ fun IosChatScreen(
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable { viewModel.runQuickTask(task) },
                                 shape = RoundedCornerShape(14.dp),
-                                color = echoAdaptiveSurfaceColor(tint, Color(0xFF1C1C1E)),
-                                border = if (isAuroraPulse) auroraGlassBorder(0.9f, tint) else BorderStroke(1.dp, Color(0x14FFFFFF))
+                                color = echoAdaptiveSurfaceColor(tint, MaterialTheme.colorScheme.surfaceContainerHigh)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -693,8 +692,7 @@ private fun IosActionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onCopyText(action.text) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.BLUE) else Color(0x33007AFF),
-                border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.BLUE) else BorderStroke(1.dp, Color(0x4D007AFF))
+                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.BLUE) else Color(0x33007AFF)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -718,15 +716,14 @@ private fun IosActionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onStartDMWithDraft(action.userId, action.draftText) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color(0x3334C759),
-                border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, Color(0x4D34C759))
+                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color(0x3334C759)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Send, contentDescription = "Send", tint = Color(0xFF009E7A), modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color(0xFF009E7A), modifier = Modifier.size(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Send Message to ${action.userName}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = titleColor)
                         Text(if (action.draftText.length > 35) action.draftText.take(32) + "..." else action.draftText, fontSize = 10.sp, color = subtitleColor)
@@ -743,8 +740,7 @@ private fun IosActionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onNavigateToTab(action.tab) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else Color(0x26FFFFFF),
-                border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.VIOLET) else BorderStroke(1.dp, Color(0x1AFFFFFF))
+                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else Color(0x26FFFFFF)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -768,8 +764,7 @@ private fun IosActionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onOpenSoundscapes() },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color(0x26FFFFFF),
-                border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.CYAN) else BorderStroke(1.dp, Color(0x1AFFFFFF))
+                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color(0x26FFFFFF)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -790,8 +785,7 @@ private fun IosActionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onOpenVault() },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.PINK) else Color(0x26FFFFFF),
-                border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.PINK) else BorderStroke(1.dp, Color(0x1AFFFFFF))
+                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.PINK) else Color(0x26FFFFFF)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -812,8 +806,7 @@ private fun IosActionCard(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onLaunchGame(action.gameId) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else Color(0x26FFFFFF),
-                border = if (isAuroraPulse) auroraGlassBorder(0.9f, AuroraGlassTint.VIOLET) else BorderStroke(1.dp, Color(0x1AFFFFFF))
+                color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET) else Color(0x26FFFFFF)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

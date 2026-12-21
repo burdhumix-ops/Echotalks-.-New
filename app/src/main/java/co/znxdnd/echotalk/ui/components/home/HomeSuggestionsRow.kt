@@ -60,7 +60,7 @@ fun HomeSuggestionsRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 2.dp)
     ) {
-        if (hasContinue && continueSuggestion != null) {
+        if (continueSuggestion != null) {
             item(key = "continue") {
                 Surface(
                     shape = RoundedCornerShape(20.dp),

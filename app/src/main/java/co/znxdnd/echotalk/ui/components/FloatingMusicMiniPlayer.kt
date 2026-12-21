@@ -106,15 +106,10 @@ fun FloatingMusicMiniPlayer(
                 shape = RoundedCornerShape(20.dp),
                 color = echoAdaptiveSurfaceColor(
                     AuroraGlassTint.DIALOG,
-                    MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 ),
-                tonalElevation = 6.dp,
-                shadowElevation = 6.dp,
-                border = if (isAuroraPulse) {
-                    auroraGlassBorder(1f, AuroraGlassTint.CYAN)
-                } else {
-                    BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                }
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -303,9 +298,8 @@ fun ListenTogetherBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .testTag("listen_together_banner"),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
-            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
         ) {
             Row(
                 modifier = Modifier

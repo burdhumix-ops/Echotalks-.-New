@@ -333,7 +333,7 @@ fun DoodleCanvasDialog(
                             color = bgColor,
                             border = if (selected) null
                             else if (isAuroraPulse) auroraGlassBorder(0.75f, AuroraGlassTint.CYAN)
-                            else BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                            else null
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
@@ -380,7 +380,7 @@ fun DoodleCanvasDialog(
                             else Color.White.copy(alpha = 0.08f),
                             border = if (selected) null
                             else if (isAuroraPulse) auroraGlassBorder(0.75f, AuroraGlassTint.BLUE)
-                            else BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                            else null
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
@@ -585,15 +585,9 @@ fun DoodleCanvasDialog(
                             }
                             .testTag("doodle_view_once_toggle"),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isViewOnce) Color(0x33FBBF24)
+                        color = if (isViewOnce) Color(0x40FBBF24)
                         else if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.VIOLET)
-                        else Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isViewOnce) Color(0xFFFBBF24)
-                            else if (isAuroraPulse) AuroraPulseInkPrimary.copy(alpha = 0.16f)
-                            else Color.White.copy(alpha = 0.16f)
-                        )
+                        else Color.White.copy(alpha = 0.10f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),

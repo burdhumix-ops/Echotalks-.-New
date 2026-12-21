@@ -187,7 +187,7 @@ fun CallModalDialog(
                             shape = RoundedCornerShape(12.dp),
                             color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color(0x336366F1),
                             border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN)
-                            else BorderStroke(1.dp, Color(0xFF818CF8).copy(alpha = 0.5f))
+                            else null
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = if (isCover) 6.dp else 8.dp, vertical = if (isCover) 2.dp else 4.dp),
@@ -217,8 +217,7 @@ fun CallModalDialog(
                                 .fillMaxWidth()
                                 .testTag("call_poor_network_banner"),
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0x33F59E0B),
-                            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.6f))
+                            color = Color(0x3DF59E0B)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -467,7 +466,7 @@ fun CallModalDialog(
                         shape = RoundedCornerShape(if (isCover) 22.dp else 32.dp),
                         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0B1329).copy(alpha = 0.95f),
                         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                        else null,
                         tonalElevation = if (isAuroraPulse) 0.dp else 8.dp
                     ) {
                         Row(
@@ -675,7 +674,7 @@ private fun PermissionRationaleCard(
         shape = RoundedCornerShape(24.dp),
         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0F172A),
         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-        else BorderStroke(1.dp, Color(0xFF818CF8).copy(alpha = 0.45f))
+        else null
     ) {
         Column(
             modifier = Modifier.padding(22.dp),
@@ -763,10 +762,7 @@ private fun TerminalCallStatusCard(
         shape = RoundedCornerShape(24.dp),
         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0F172A),
         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-        else BorderStroke(
-            1.dp,
-            if (isLimitReached) Color(0xFFF59E0B).copy(alpha = 0.6f) else Color(0xFFE11D48).copy(alpha = 0.55f)
-        )
+        else null
     ) {
         Column(
             modifier = Modifier.padding(22.dp),
@@ -799,11 +795,9 @@ private fun TerminalCallStatusCard(
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("call_error_close_button"),
-                border = BorderStroke(
-                    1.dp,
-                    if (isAuroraPulse) AuroraPulseRoyalBlue.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.25f)
-                ),
+                border = null,
                 colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isAuroraPulse) AuroraPulseRoyalBlue.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.14f),
                     contentColor = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White
                 )
             ) {

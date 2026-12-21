@@ -810,7 +810,7 @@ fun FullBleedProfileDialog(
                         shape = RoundedCornerShape(16.dp),
                         color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, Color(0x1F6366F1)),
                         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.VIOLET)
-                        else androidx.compose.foundation.BorderStroke(1.dp, Color(0x336366F1))
+                        else null
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -940,7 +940,7 @@ fun FullBleedProfileDialog(
                             shape = RoundedCornerShape(16.dp),
                             color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, Color(0x14FFFFFF)),
                             border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE)
-                            else androidx.compose.foundation.BorderStroke(1.dp, Color(0x1FFFFFFF))
+                            else null
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
@@ -1127,7 +1127,7 @@ fun FullBleedProfileDialog(
                                         shape = RoundedCornerShape(14.dp),
                                         color = echoAdaptiveSurfaceColor(AuroraGlassTint.PINK, Color(0x1AFFFFFF)),
                                         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.PINK)
-                                        else androidx.compose.foundation.BorderStroke(1.dp, Color(0x26FFFFFF))
+                                        else null
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(12.dp),

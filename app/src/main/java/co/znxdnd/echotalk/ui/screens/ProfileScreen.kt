@@ -229,11 +229,8 @@ fun ProfileScreen(
                     )
                     .clip(RoundedCornerShape(26.dp)),
                 shape = RoundedCornerShape(26.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN),
-                border = specialBorderOrNull(
-                    if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ),
-                tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 3.dp
+                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh),
+                tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -521,8 +518,7 @@ fun ProfileScreen(
                     )
                     .clip(RoundedCornerShape(24.dp)),
                 shape = RoundedCornerShape(24.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
                 tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -635,8 +631,7 @@ fun ProfileScreen(
                     .viewportFadeIn(staggerIndex = 2, key = "profile_saved_moments_card")
                     .clip(RoundedCornerShape(24.dp)),
                 shape = RoundedCornerShape(24.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh),
                 tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -835,8 +830,7 @@ fun ProfileScreen(
                     )
                     .clip(RoundedCornerShape(24.dp)),
                 shape = RoundedCornerShape(24.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.VIOLET) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh),
                 tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -898,8 +892,7 @@ fun ProfileScreen(
                                         repository.setTheme(t)
                                     },
                                 shape = RoundedCornerShape(14.dp),
-                                color = animatedBg,
-                                border = specialBorderOrNull(androidx.compose.foundation.BorderStroke(1.dp, animatedBorder))
+                                color = animatedBg
                             ) {
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     Row(
@@ -976,8 +969,7 @@ fun ProfileScreen(
                         )
                         .clip(RoundedCornerShape(24.dp)),
                     shape = RoundedCornerShape(24.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.PINK),
-                    border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.PINK) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.PINK, MaterialTheme.colorScheme.surfaceContainerHigh),
                     tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1005,8 +997,7 @@ fun ProfileScreen(
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable { repository.setCurrentUser(u) },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (isMe) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (isMe) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    color = if (isMe) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(8.dp),

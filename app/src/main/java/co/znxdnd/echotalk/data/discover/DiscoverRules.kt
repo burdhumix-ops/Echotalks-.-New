@@ -25,7 +25,7 @@ object DiscoverRules {
                     if (!display.isNullOrBlank()) {
                         display
                     } else {
-                        val simpleLocale = Locale(value)
+                        val simpleLocale = Locale.forLanguageTag(value)
                         val simpleDisplay = simpleLocale.getDisplayLanguage(locale)
                         if (!simpleDisplay.isNullOrBlank()) simpleDisplay else value
                     }

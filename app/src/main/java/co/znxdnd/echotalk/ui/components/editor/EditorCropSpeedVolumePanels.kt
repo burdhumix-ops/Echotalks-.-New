@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material3.FilterChip
@@ -62,7 +63,7 @@ fun EditorCropPanel(
                 onClick = onRotate90,
                 modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("editor_rotate_btn")
             ) {
-                Icon(Icons.Default.RotateRight, contentDescription = null)
+                Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = null)
                 Text(" ${rotationDeg}°")
             }
             OutlinedButton(

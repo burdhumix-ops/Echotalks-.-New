@@ -216,6 +216,7 @@ class EchoHapticManager private constructor(context: Context? = null) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val manager = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    @Suppress("DEPRECATION")
                     manager?.defaultVibrator ?: ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 } else {
                     @Suppress("DEPRECATION")
@@ -396,6 +397,7 @@ class EchoHapticManager private constructor(context: Context? = null) {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .build()
+                @Suppress("DEPRECATION")
                 vib.vibrate(effect, audioAttrs)
             }
         } catch (_: Throwable) {

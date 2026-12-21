@@ -189,7 +189,9 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
+    @Deprecated("Overrides deprecated FirebaseMessagingService.onNewToken")
     override fun onNewToken(token: String) {
+        @Suppress("DEPRECATION")
         super.onNewToken(token)
         Log.i(TAG, "New FCM Registration Token received (len=${token.length})")
         EchoTalkRepository.getInstance().setFcmToken(token)

@@ -222,18 +222,10 @@ fun ChessPlayerHudBar(
             .testTag("${testTagPrefix}_hud"),
         shape = RoundedCornerShape(if (isShort) 10.dp else 14.dp),
         color = if (isActiveTurn) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDarkTheme) 0.58f else 0.72f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.52f else 0.72f)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f)
-        },
-        border = BorderStroke(
-            width = if (isActiveTurn) 1.dp else 0.5.dp,
-            color = if (isActiveTurn) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            }
-        )
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
     ) {
         Row(
             modifier = Modifier
@@ -536,7 +528,6 @@ fun TournamentChessBoard(
                 },
             shape = RoundedCornerShape(14.dp),
             color = material.frameFill,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
             shadowElevation = if (liteMode) 2.dp else 6.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -600,7 +591,7 @@ fun TournamentChessBoard(
                                 var squashX = 1f
                                 var squashY = 1f
 
-                                if (isLandingSquare && p < 1f && lastMoveFrom != null) {
+                                if (isLandingSquare && p < 1f) {
                                     val fromDispRow = if (isFlipped) 7 - lastMoveFrom.first else lastMoveFrom.first
                                     val fromDispCol = if (isFlipped) 7 - lastMoveFrom.second else lastMoveFrom.second
                                     val dx = (fromDispCol - displayCol) * sqPx
@@ -614,7 +605,7 @@ fun TournamentChessBoard(
                                         squashX = 1f + bounce
                                         squashY = 1f - bounce * 0.7f
                                     }
-                                } else if (isRookCastleDest && p < 1f && castleRookFromTo != null) {
+                                } else if (isRookCastleDest && p < 1f) {
                                     val rookFrom = castleRookFromTo.first
                                     val fromDispRow = if (isFlipped) 7 - rookFrom.first else rookFrom.first
                                     val fromDispCol = if (isFlipped) 7 - rookFrom.second else rookFrom.second
@@ -1034,9 +1025,8 @@ fun ChessFullMoveLogDialog(
                 .height(420.dp)
                 .testTag("chess_full_move_log_dialog"),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 8.dp
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Header
@@ -1578,9 +1568,8 @@ fun PawnPromotionDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.testTag("pawn_promotion_dialog")
         ) {
             Column(
@@ -1654,9 +1643,8 @@ fun ChessAnalyticsDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("chess_analytics_dialog")
@@ -1853,9 +1841,8 @@ fun ChessChallengeComposerDialog(
     Dialog(onDismissRequest = { if (!isSubmitting) onDismiss() }) {
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("chess_challenge_composer_dialog")
@@ -1887,8 +1874,7 @@ fun ChessChallengeComposerDialog(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { selectedPreset = preset },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(
                                 text = preset.label,
@@ -1911,8 +1897,7 @@ fun ChessChallengeComposerDialog(
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { colorPref = id },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
                                 Text(

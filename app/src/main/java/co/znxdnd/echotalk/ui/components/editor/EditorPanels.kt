@@ -159,9 +159,8 @@ fun EditorTopBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = EchoRadius.cardShape,
-        color = cs.surfaceVariant.copy(alpha = 0.72f),
-        tonalElevation = EchoElevation.subtle,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.25f))
+        color = cs.surfaceContainerHigh,
+        tonalElevation = EchoElevation.subtle
     ) {
         Row(
             modifier = Modifier
@@ -494,8 +493,7 @@ fun FiltersPanel(
                         .width(74.dp)
                         .defaultMinSize(minHeight = EchoSpacing.minTouchTarget),
                     shape = EchoRadius.chipShape,
-                    color = if (selected) cs.primaryContainer.copy(alpha = 0.45f) else Color.Transparent,
-                    border = if (selected) BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)) else null
+                    color = if (selected) cs.primaryContainer else Color.Transparent
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -631,12 +629,9 @@ fun AdjustPanel(
                     .defaultMinSize(minHeight = EchoSpacing.minTouchTarget)
                     .testTag("photo_editor_auto_enhance"),
                 shape = EchoRadius.chipShape,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (autoEnhanceActive) cs.primary else cs.outlineVariant
-                ),
+                border = null,
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (autoEnhanceActive) cs.primaryContainer else Color.Transparent,
+                    containerColor = if (autoEnhanceActive) cs.primaryContainer else cs.surfaceContainerHigh,
                     contentColor = if (autoEnhanceActive) cs.onPrimaryContainer else cs.onSurface
                 ),
                 contentPadding = PaddingValues(horizontal = EchoSpacing.md, vertical = EchoSpacing.xs)
@@ -837,7 +832,8 @@ fun CropPanel(
                 modifier = Modifier
                     .defaultMinSize(minHeight = EchoSpacing.minTouchTarget)
                     .testTag("photo_editor_rotate_90"),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                border = null,
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = cs.surfaceContainerHigh),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Icon(
@@ -855,7 +851,8 @@ fun CropPanel(
                 modifier = Modifier
                     .defaultMinSize(minHeight = EchoSpacing.minTouchTarget)
                     .testTag("photo_editor_flip_h"),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+                border = null,
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = cs.surfaceContainerHigh),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Icon(
@@ -1016,7 +1013,8 @@ fun TextPanel(
                 OutlinedButton(
                     onClick = { onEditText(selectedOverlay) },
                     modifier = Modifier.defaultMinSize(minHeight = EchoSpacing.minTouchTarget),
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    border = null,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = cs.surfaceContainerHigh),
                     shape = EchoRadius.chipShape,
                     contentPadding = PaddingValues(horizontal = EchoSpacing.md, vertical = EchoSpacing.xs)
                 ) {
@@ -1119,11 +1117,7 @@ fun EditorFooterBar(
                     .clickable(enabled = !isExporting) { onToggleViewOnce(!isViewOnce) }
                     .testTag("photo_editor_view_once"),
                 shape = EchoRadius.pillShape,
-                color = if (isViewOnce) semantic.warningContainer else cs.surfaceVariant,
-                border = BorderStroke(
-                    1.dp,
-                    if (isViewOnce) tokens.warning else cs.outlineVariant.copy(alpha = 0.4f)
-                )
+                color = if (isViewOnce) semantic.warningContainer else cs.surfaceContainerHigh
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = EchoSpacing.md, vertical = EchoSpacing.xs),

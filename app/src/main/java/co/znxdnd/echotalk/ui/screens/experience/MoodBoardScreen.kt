@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Note
+import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -349,7 +349,7 @@ fun MoodBoardScreen(
                                             val icon = when (item.kind) {
                                                 "photo" -> Icons.Default.Photo
                                                 "song" -> Icons.Default.MusicNote
-                                                else -> Icons.Default.Note
+                                                else -> Icons.AutoMirrored.Filled.Note
                                             }
                                             Icon(
                                                 imageVector = icon,
@@ -451,7 +451,7 @@ fun MoodBoardScreen(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("mood_board_add_note_btn")
                 ) {
-                    Icon(Icons.Default.Note, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Filled.Note, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text("Note")
                 }

@@ -310,8 +310,7 @@ private fun FeatureHighlightRow(icon: androidx.compose.ui.graphics.vector.ImageV
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -773,8 +772,7 @@ private fun AgeStepContent(viewModel: OnboardingViewModel, uiState: OnboardingUi
                     .fillMaxWidth()
                     .testTag("onboarding_under18_notice"),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -848,9 +846,8 @@ private fun AgeStepContent(viewModel: OnboardingViewModel, uiState: OnboardingUi
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    },
-                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
                 ) {
                     Row(
                         modifier = Modifier
@@ -935,9 +932,8 @@ private fun CountryStepContent(viewModel: OnboardingViewModel, uiState: Onboardi
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    },
-                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
                 ) {
                     Row(
                         modifier = Modifier

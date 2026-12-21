@@ -74,23 +74,24 @@ class OperationManager private constructor(private val context: Context) {
                 action()
             }
 
-            if (recoveryResult.isSuccess) {
-                val value = recoveryResult.getOrNull()
-                // 4. Post-execution verification
-                val verified = config.postVerification?.invoke(value) ?: true
-                if (verified) {
-                    healthMonitor.recordOperation(true, key)
-                    Result.success(value as T)
-                } else {
-                    val verificationError = IllegalStateException("Post-execution verification failed for [$key]")
-                    healthMonitor.recordOperation(false, key)
-                    Result.failure(verificationError)
+            recoveryResult.fold(
+                onSuccess = { value ->
+                    // 4. Post-execution verification
+                    val verified = config.postVerification?.invoke(value) ?: true
+                    if (verified) {
+                        healthMonitor.recordOperation(true, key)
+                        Result.success(value)
+                    } else {
+                        val verificationError = IllegalStateException("Post-execution verification failed for [$key]")
+                        healthMonitor.recordOperation(false, key)
+                        Result.failure(verificationError)
+                    }
+                },
+                onFailure = { exception ->
+                    healthMonitor.recordException(key, exception)
+                    Result.failure(exception)
                 }
-            } else {
-                val exception = recoveryResult.exceptionOrNull() ?: RuntimeException("Unknown execution error")
-                healthMonitor.recordException(key, exception)
-                Result.failure(exception)
-            }
+            )
         }
     }
 }

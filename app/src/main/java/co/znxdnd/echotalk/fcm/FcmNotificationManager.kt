@@ -38,6 +38,7 @@ object FcmNotificationManager {
                 Log.w(TAG, "FirebaseMessaging skipped: FirebaseApp not initialized.")
                 return
             }
+            @Suppress("DEPRECATION")
             FirebaseMessaging.getInstance().token
                 .addOnCompleteListener { task ->
                     if (task.isSuccessful) {

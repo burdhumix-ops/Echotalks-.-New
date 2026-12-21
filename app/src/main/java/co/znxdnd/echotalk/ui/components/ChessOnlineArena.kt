@@ -395,7 +395,7 @@ fun ChessOnlineArenaView(
                 .testTag("chess_online_unavailable_card"),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            tonalElevation = 1.dp
         ) {
             Column(
                 modifier = Modifier.padding(18.dp),
@@ -449,7 +449,7 @@ fun ChessOnlineArenaView(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -471,7 +471,7 @@ fun ChessOnlineArenaView(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color(0x2210B981),
-                        border = BorderStroke(1.dp, Color(0xFF10B981)),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -500,7 +500,7 @@ fun ChessOnlineArenaView(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -544,7 +544,7 @@ fun ChessOnlineArenaView(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -603,7 +603,7 @@ fun ChessOnlineArenaView(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -617,7 +617,7 @@ fun ChessOnlineArenaView(
                                         .clickable { selectedPreset = preset },
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(0.8.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                                    tonalElevation = 0.dp
                                 ) {
                                     Text(
                                         text = preset.label,
@@ -664,7 +664,7 @@ fun ChessOnlineArenaView(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -806,7 +806,7 @@ fun ChessOnlineArenaView(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -994,7 +994,7 @@ fun ChessOnlineArenaView(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = Color(0x33F59E0B),
-                        border = BorderStroke(0.8.dp, Color(0xFFF59E0B)),
+                        tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1198,7 +1198,7 @@ fun ChessOnlineArenaView(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        tonalElevation = 1.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1279,7 +1279,7 @@ fun ChessOnlineArenaView(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+                    tonalElevation = 1.dp
                 ) {
                     Row(
                         modifier = Modifier

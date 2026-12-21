@@ -20,7 +20,7 @@ object NotificationChannels {
 
         val messagesSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val messageAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 

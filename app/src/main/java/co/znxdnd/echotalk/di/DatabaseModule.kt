@@ -10,6 +10,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -83,7 +84,7 @@ object DatabaseModule {
 
                 try {
                     val settings = FirebaseFirestoreSettings.Builder()
-                        .setPersistenceEnabled(true)
+                        .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
                         .build()
                     instance.firestoreSettings = settings
                 } catch (t: Throwable) {

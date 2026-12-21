@@ -62,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -202,11 +203,8 @@ fun IosChatBubble(
                         isSafeForAutonomousPlay = true
                     ),
                 shape = bubbleShape,
-                color = if (isMe) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
-                tonalElevation = if (isMe) 0.dp else 1.dp,
-                border = if (!isMe) {
-                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                } else null
+                color = if (isMe) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = if (isMe) 0.dp else 1.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -439,12 +437,12 @@ fun IosChatBubble(
                     message.reactions.entries.forEach { (emoji, count) ->
                         Surface(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { onReactionTap(emoji) },
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp,
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 1.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -668,7 +666,7 @@ fun IosMessageInputDock(
                             border = if (isAuroraPulse) {
                                 co.znxdnd.echotalk.ui.theme.auroraGlassBorder(0.85f, co.znxdnd.echotalk.ui.theme.AuroraGlassTint.CYAN)
                             } else {
-                                BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                null
                             }
                         ) {
                             Row(
@@ -754,9 +752,8 @@ fun IosMessageInputDock(
                         color = if (isAuroraPulse) {
                             co.znxdnd.echotalk.ui.theme.auroraGlassColor(co.znxdnd.echotalk.ui.theme.AuroraGlassTint.PINK)
                         } else {
-                            Color(0x22EF4444)
-                        },
-                        border = BorderStroke(1.dp, Color(0x55EF4444))
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+                        }
                     ) {
                         Row(
                             modifier = Modifier
