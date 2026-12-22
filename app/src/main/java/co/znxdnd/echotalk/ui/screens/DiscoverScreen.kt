@@ -91,12 +91,17 @@ fun DiscoverScreen(
     val discoverRepo = remember { DiscoverRepository.getInstance() }
     val users by repository.users.collectAsState()
     val currentUser by repository.currentUser.collectAsState()
+    val settings by repository.settings.collectAsState()
+    val inFlightFriendRequestIds by repository.inFlightFriendRequestIds.collectAsState()
+    val declinedRequestPartnerIds by repository.declinedRequestPartnerIds.collectAsState()
+    val friendRequesterIds by repository.friendRequesterIds.collectAsState()
     val discoverScope = rememberCoroutineScope()
 
     var deckResponse by remember { mutableStateOf<DiscoverDeckResponse?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var deckError by remember { mutableStateOf<String?>(null) }
     var challengeTargetUser by remember { mutableStateOf<User?>(null) }
+    var friendRequestConfirmTarget by remember { mutableStateOf<User?>(null) }
     var isSendingChallenge by remember { mutableStateOf(false) }
     var challengeErrorText by remember { mutableStateOf<String?>(null) }
 
@@ -921,12 +926,46 @@ fun DiscoverScreen(
                             .animateItem()
                             .viewportFadeIn(staggerIndex = index % 6, key = user.id)
                     ) {
+                        val isInFlight = inFlightFriendRequestIds.contains(user.id)
+                        val isDeclined = user.friendStatus == "declined" || declinedRequestPartnerIds.contains(user.id)
+                        val requesterId = friendRequesterIds[user.id]
+                        val isOutgoingPending = user.friendStatus == "pending" &&
+                            (requesterId == null || requesterId == currentUser.id)
                         DiscoverProfileCard(
                             user = user,
                             subtleHint = hintByUserId[user.id],
                             onCardClick = { onViewProfile(user) },
                             onLikeClick = { repository.toggleLikeUser(user.id) },
-                            onAddFriendClick = { repository.sendFriendRequest(user.id) },
+                            isFriendActionInFlight = isInFlight,
+                            isDeclined = isDeclined,
+                            onAddFriendClick = {
+                                if (isInFlight || user.isFriend || user.friendStatus == "accepted") return@DiscoverProfileCard
+                                if (isOutgoingPending) {
+                                    discoverScope.launch {
+                                        repository.cancelFriendRequestSuspend(user.id)
+                                            .onFailure { err ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    err.message ?: "Could not cancel request.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                    }
+                                } else if (settings.askBeforeFriendRequest) {
+                                    friendRequestConfirmTarget = user
+                                } else {
+                                    discoverScope.launch {
+                                        repository.sendFriendRequestSuspend(user.id, confirmedByUser = true)
+                                            .onFailure { err ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    err.message ?: "Could not send request.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                    }
+                                }
+                            },
                             onChallengeClick = {
                                 challengeErrorText = null
                                 challengeTargetUser = user
@@ -936,6 +975,33 @@ fun DiscoverScreen(
                 }
             }
         }
+    }
+
+    val confirmTarget = friendRequestConfirmTarget
+    if (confirmTarget != null) {
+        val requesterId = friendRequesterIds[confirmTarget.id]
+        val isIncomingPending = confirmTarget.friendStatus == "pending" &&
+            !requesterId.isNullOrBlank() &&
+            requesterId != currentUser.id
+        co.znxdnd.echotalk.ui.components.FriendRequestConfirmDialog(
+            targetName = confirmTarget.name,
+            isIncomingPending = isIncomingPending,
+            onDismiss = { friendRequestConfirmTarget = null },
+            onConfirm = {
+                val targetId = confirmTarget.id
+                friendRequestConfirmTarget = null
+                discoverScope.launch {
+                    repository.sendFriendRequestSuspend(targetId, confirmedByUser = true)
+                        .onFailure { err ->
+                            android.widget.Toast.makeText(
+                                context,
+                                err.message ?: "Could not send request.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                }
+            }
+        )
     }
 
     if (showEditProfileDialog) {

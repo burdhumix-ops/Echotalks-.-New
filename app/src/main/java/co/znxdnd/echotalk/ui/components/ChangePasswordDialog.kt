@@ -124,11 +124,18 @@ fun ChangePasswordDialog(
 
     fun submit() {
         if (isUpdating) return
-        val localValidationError = authManager.validatePasswordChange(
-            currentPassword = currentPassword,
-            newPassword = newPassword,
-            confirmPassword = confirmPassword
-        )
+        val localValidationError = if (resolvedIsGoogleAccount) {
+            authManager.validateSetPassword(
+                newPassword = newPassword,
+                confirmPassword = confirmPassword
+            )
+        } else {
+            authManager.validatePasswordChange(
+                currentPassword = currentPassword,
+                newPassword = newPassword,
+                confirmPassword = confirmPassword
+            )
+        }
         if (localValidationError != null) {
             errorMessage = localValidationError
             runCatching { view.performHapticFeedback(EchoHapticManager.HAPTIC_REJECT) }
@@ -138,12 +145,20 @@ fun ChangePasswordDialog(
         isUpdating = true
         errorMessage = null
         coroutineScope.launch {
-            val result = onSubmitPasswordChange?.invoke(currentPassword, newPassword, confirmPassword)
-                ?: authManager.changePasswordVerified(
-                    currentPassword = currentPassword,
-                    newPassword = newPassword,
-                    confirmPassword = confirmPassword
-                )
+            val result = if (resolvedIsGoogleAccount) {
+                onSubmitPasswordChange?.invoke("", newPassword, confirmPassword)
+                    ?: authManager.setPasswordForGoogleAccount(
+                        newPassword = newPassword,
+                        confirmPassword = confirmPassword
+                    )
+            } else {
+                onSubmitPasswordChange?.invoke(currentPassword, newPassword, confirmPassword)
+                    ?: authManager.changePasswordVerified(
+                        currentPassword = currentPassword,
+                        newPassword = newPassword,
+                        confirmPassword = confirmPassword
+                    )
+            }
             isUpdating = false
             result.onSuccess {
                 view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
@@ -209,7 +224,11 @@ fun ChangePasswordDialog(
                         }
                         Column {
                             Text(
-                                text = stringResource(R.string.change_password_title),
+                                text = if (resolvedIsGoogleAccount) {
+                                    stringResource(R.string.change_password_google_set_title)
+                                } else {
+                                    stringResource(R.string.change_password_title)
+                                },
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = titleColor
@@ -242,34 +261,24 @@ fun ChangePasswordDialog(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = semanticTokens.info.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, semanticTokens.info.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = stringResource(R.string.change_password_google_notice),
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             lineHeight = 18.sp,
                             color = titleColor,
                             modifier = Modifier
-                                .padding(14.dp)
+                                .padding(12.dp)
                                 .testTag("change_password_google_notice")
                         )
                     }
-
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = primaryBtnColor,
-                            contentColor = primaryBtnContent
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("change_password_cancel_button")
-                    ) {
-                        Text("Close", fontWeight = FontWeight.Bold)
-                    }
+                    Text(
+                        text = stringResource(R.string.change_password_google_set_subtitle),
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = subtitleColor
+                    )
                 } else {
                     Text(
                         text = stringResource(R.string.change_password_subtitle),
@@ -314,10 +323,11 @@ fun ChangePasswordDialog(
                                 )
                             }
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("change_password_current_input")
-                    )
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("change_password_current_input")
+                        )
+                }
 
                     OutlinedTextField(
                         value = newPassword,
@@ -522,13 +532,16 @@ fun ChangePasswordDialog(
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
                             Text(
-                                text = stringResource(R.string.change_password_submit),
+                                text = if (resolvedIsGoogleAccount) {
+                                    stringResource(R.string.change_password_google_set_submit)
+                                } else {
+                                    stringResource(R.string.change_password_submit)
+                                },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
                         }
                     }
-                }
             }
         }
     }

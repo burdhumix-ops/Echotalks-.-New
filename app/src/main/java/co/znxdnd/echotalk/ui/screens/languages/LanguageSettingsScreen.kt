@@ -34,11 +34,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +57,10 @@ import co.znxdnd.echotalk.data.experience.ExperienceCatalog
 import co.znxdnd.echotalk.data.languages.LanguagePreference
 import co.znxdnd.echotalk.data.languages.LanguageRepository
 import co.znxdnd.echotalk.data.languages.LanguageRules
+import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.translation.OfflineTranslationManager
+import co.znxdnd.echotalk.translation.TranslationPackInfo
+import co.znxdnd.echotalk.translation.TranslationPackStatus
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +71,10 @@ fun LanguageSettingsScreen(
 ) {
     val context = LocalContext.current
     val repo = remember { LanguageRepository.getInstance() }
+    val appRepo = remember { EchoTalkRepository.getInstance() }
+    val appSettings by appRepo.settings.collectAsState()
+    val translationManager = remember(context) { OfflineTranslationManager.getInstance(context) }
+    val offlinePacks by translationManager.packs.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -75,6 +85,7 @@ fun LanguageSettingsScreen(
 
     LaunchedEffect(Unit) {
         items = repo.loadCachedLanguages(context)
+        translationManager.refreshDownloadedPacks()
         loading = false
     }
 
@@ -192,6 +203,67 @@ fun LanguageSettingsScreen(
                             }
                         )
                     }
+                }
+
+                item(key = "offline_packs_header") {
+                    Text(
+                        text = "Offline translation packs",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+
+                item(key = "offline_packs_mobile_data") {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Download packs on mobile data",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Off by default to save cellular data",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = appSettings.allowMobileDataTranslationPacks,
+                                onCheckedChange = { enabled ->
+                                    appRepo.updateAllowMobileDataTranslationPacks(enabled)
+                                },
+                                modifier = Modifier.testTag("translation_mobile_data_switch")
+                            )
+                        }
+                    }
+                }
+
+                items(offlinePacks, key = { "pack:${it.code}" }) { pack ->
+                    OfflinePackRowCard(
+                        pack = pack,
+                        onDownload = {
+                            translationManager.downloadPack(
+                                code = pack.code,
+                                allowMobileData = appSettings.allowMobileDataTranslationPacks
+                            )
+                        },
+                        onDelete = {
+                            translationManager.deletePack(pack.code)
+                        }
+                    )
                 }
             }
         }
@@ -359,6 +431,70 @@ private fun LanguagePreferenceCard(
                         label = { Text(LanguageRules.levelLabel(level)) },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflinePackRowCard(
+    pack: TranslationPackInfo,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val statusText = when (pack.status) {
+        TranslationPackStatus.DOWNLOADED -> "Downloaded • ~${pack.estimatedSizeMb} MB"
+        TranslationPackStatus.QUEUED -> "Queued for Wi-Fi"
+        TranslationPackStatus.DOWNLOADING -> "Downloading..."
+        TranslationPackStatus.FAILED -> "Download failed"
+        TranslationPackStatus.NOT_DOWNLOADED -> "Not downloaded • ~${pack.estimatedSizeMb} MB"
+    }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("translation_pack_row_${pack.code}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = pack.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (pack.status == TranslationPackStatus.DOWNLOADED) {
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("translation_pack_delete_${pack.code}")
+                ) {
+                    Text("Delete")
+                }
+            } else if (pack.status == TranslationPackStatus.DOWNLOADING) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                TextButton(
+                    onClick = onDownload,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("translation_pack_download_${pack.code}")
+                ) {
+                    Text("Download")
                 }
             }
         }

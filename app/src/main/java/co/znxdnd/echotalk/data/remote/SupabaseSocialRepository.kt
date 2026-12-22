@@ -227,6 +227,11 @@ class SupabaseSocialRepository private constructor() {
     private var roomRealtimeJob: Job? = null
     private var dmRealtimeChannel: RealtimeChannel? = null
     private var dmRealtimeJob: Job? = null
+    private var friendshipsRealtimeChannel: RealtimeChannel? = null
+    private var friendshipsRealtimeJob: Job? = null
+    private val latestFriendshipRequesters = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var friendshipsChangeCallback: ((partnerId: String, requesterId: String, status: String) -> Unit)? = null
 
     @Volatile
     private var observedRoomId: String? = null
@@ -470,6 +475,12 @@ class SupabaseSocialRepository private constructor() {
             val friendMap = friendships.associateBy { f ->
                 if (f.userA == uid) f.userB else f.userA
             }
+            latestFriendshipRequesters.clear()
+            friendMap.forEach { (partnerId, dto) ->
+                if (dto.requesterId.isNotBlank()) {
+                    latestFriendshipRequesters[partnerId] = dto.requesterId
+                }
+            }
 
             val snapshotMap = mutableMapOf<String, ProfilePresenceSnapshot>()
             val mapped = profiles.map { dto ->
@@ -520,11 +531,46 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
+    fun getLatestFriendshipRequesterIds(): Map<String, String> = latestFriendshipRequesters.toMap()
+
+    suspend fun fetchUserProfileById(userId: String): Result<User?> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
+        if (!isUuid(userId)) return@withContext Result.success(null)
+        ResilienceGuardian.executeSupabaseCall("fetchUserProfileById", maxTransientRetries = 1) {
+            val dto = client.postgrest.from("profiles")
+                .select {
+                    filter { eq("id", userId) }
+                    limit(1)
+                }
+                .decodeSingleOrNull<ProfileDto>() ?: return@executeSupabaseCall null
+            val (a, b) = if (uid < userId) uid to userId else userId to uid
+            val friendship = client.postgrest.from("friendships")
+                .select {
+                    filter { eq("id", "${a}_$b") }
+                    limit(1)
+                }
+                .decodeSingleOrNull<FriendshipDto>()
+            if (friendship != null && friendship.requesterId.isNotBlank()) {
+                latestFriendshipRequesters[userId] = friendship.requesterId
+            }
+            val status = friendship?.status ?: "none"
+            dto.toDomain(
+                isFriend = dto.id == uid || status == "accepted",
+                friendStatus = status,
+                isLiked = false
+            )
+        }
+    }
+
     suspend fun sendOrAcceptFriendship(partnerId: String): Result<String> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
+        if (!isUuid(partnerId)) return@withContext Result.failure(IllegalArgumentException("Invalid partner ID."))
         ResilienceGuardian.executeSupabaseCall("sendOrAcceptFriendship", maxTransientRetries = 1) {
             val (a, b) = if (uid < partnerId) uid to partnerId else partnerId to uid
             val fId = "${a}_$b"
@@ -545,13 +591,37 @@ class SupabaseSocialRepository private constructor() {
                         status = "pending"
                     )
                 )
-                dispatchPushNotification(
-                    recipientId = partnerId,
-                    previewText = "Sent you a connection request",
-                    notificationType = "conn_req"
-                )
-                "pending"
+                // Re-read in case partner concurrently sent a request so mutual request auto-accepts.
+                val confirmed = client.postgrest.from("friendships")
+                    .select {
+                        filter { eq("id", fId) }
+                        limit(1)
+                    }
+                    .decodeSingleOrNull<FriendshipDto>()
+                if (confirmed != null && confirmed.status == "pending" && confirmed.requesterId != uid) {
+                    client.postgrest.from("friendships").update(
+                        buildJsonObject { put("status", "accepted") }
+                    ) {
+                        filter { eq("id", fId) }
+                    }
+                    latestFriendshipRequesters[partnerId] = confirmed.requesterId
+                    dispatchPushNotification(
+                        recipientId = partnerId,
+                        previewText = "Accepted your connection request",
+                        notificationType = "conn_req"
+                    )
+                    "accepted"
+                } else {
+                    latestFriendshipRequesters[partnerId] = confirmed?.requesterId ?: uid
+                    dispatchPushNotification(
+                        recipientId = partnerId,
+                        previewText = "Sent you a connection request",
+                        notificationType = "conn_req"
+                    )
+                    confirmed?.status ?: "pending"
+                }
             } else if (existing.status == "accepted") {
+                latestFriendshipRequesters[partnerId] = existing.requesterId
                 "accepted"
             } else if (existing.status == "pending" && existing.requesterId != uid) {
                 client.postgrest.from("friendships").update(
@@ -559,6 +629,12 @@ class SupabaseSocialRepository private constructor() {
                 ) {
                     filter { eq("id", fId) }
                 }
+                latestFriendshipRequesters[partnerId] = existing.requesterId
+                dispatchPushNotification(
+                    recipientId = partnerId,
+                    previewText = "Accepted your connection request",
+                    notificationType = "conn_req"
+                )
                 "accepted"
             } else if (existing.status == "declined") {
                 client.postgrest.from("friendships").update(
@@ -569,6 +645,7 @@ class SupabaseSocialRepository private constructor() {
                 ) {
                     filter { eq("id", fId) }
                 }
+                latestFriendshipRequesters[partnerId] = uid
                 dispatchPushNotification(
                     recipientId = partnerId,
                     previewText = "Sent you a connection request",
@@ -576,9 +653,49 @@ class SupabaseSocialRepository private constructor() {
                 )
                 "pending"
             } else {
+                latestFriendshipRequesters[partnerId] = existing.requesterId
                 // Outgoing request already pending; never auto-accept our own request.
                 "pending"
             }
+        }
+    }
+
+    suspend fun cancelFriendshipRequest(partnerId: String): Result<String> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
+        if (!isUuid(partnerId)) return@withContext Result.failure(IllegalArgumentException("Invalid partner ID."))
+        val (a, b) = if (uid < partnerId) uid to partnerId else partnerId to uid
+        val fId = "${a}_$b"
+        ResilienceGuardian.executeSupabaseCall("cancelFriendshipRequest", maxTransientRetries = 1) {
+            val existing = client.postgrest.from("friendships")
+                .select {
+                    filter { eq("id", fId) }
+                    limit(1)
+                }
+                .decodeSingleOrNull<FriendshipDto>()
+                ?: run {
+                    latestFriendshipRequesters.remove(partnerId)
+                    return@executeSupabaseCall "none"
+                }
+
+            if (existing.status == "accepted") {
+                throw IllegalStateException("This request was already accepted.")
+            }
+            if (existing.status == "declined") {
+                latestFriendshipRequesters.remove(partnerId)
+                return@executeSupabaseCall "declined"
+            }
+            if (existing.requesterId != uid) {
+                throw IllegalStateException("Only your outgoing pending request can be canceled.")
+            }
+
+            client.postgrest.from("friendships").delete {
+                filter { eq("id", fId) }
+            }
+            latestFriendshipRequesters.remove(partnerId)
+            "none"
         }
     }
 
@@ -602,6 +719,7 @@ class SupabaseSocialRepository private constructor() {
 
             if (accept) {
                 if (existing.status == "accepted") {
+                    latestFriendshipRequesters[partnerId] = existing.requesterId
                     return@executeSupabaseCall "accepted"
                 }
                 if (existing.requesterId == uid) {
@@ -620,6 +738,7 @@ class SupabaseSocialRepository private constructor() {
                 }
             } else {
                 if (existing.status == "declined") {
+                    latestFriendshipRequesters[partnerId] = existing.requesterId
                     return@executeSupabaseCall "declined"
                 }
                 client.postgrest.from("friendships").update(
@@ -638,6 +757,7 @@ class SupabaseSocialRepository private constructor() {
             if (confirmed?.status != nextStatus) {
                 throw IllegalStateException("Server did not confirm $nextStatus state.")
             }
+            latestFriendshipRequesters[partnerId] = confirmed.requesterId
             confirmed.status
         }
     }
@@ -951,11 +1071,104 @@ class SupabaseSocialRepository private constructor() {
                 }
             }
         }
+        stopFriendshipsRealtime()
+    }
+
+    fun startFriendshipsRealtime(
+        onFriendshipEvent: (partnerId: String, requesterId: String, status: String) -> Unit
+    ) {
+        val client = SupabaseClientProvider.getClientOrNull() ?: return
+        val uid = currentUid() ?: return
+        friendshipsChangeCallback = onFriendshipEvent
+        if (friendshipsRealtimeChannel != null && friendshipsRealtimeJob?.isActive == true) {
+            return
+        }
+        friendshipsRealtimeJob?.cancel()
+        friendshipsRealtimeJob = ioScope.launch {
+            try {
+                val ch = client.realtime.channel("friendships-stream-$uid")
+                friendshipsRealtimeChannel = ch
+                val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                    table = "friendships"
+                }
+                launch {
+                    flow.collect { action ->
+                        when (action) {
+                            is PostgresAction.Insert -> {
+                                runCatching {
+                                    val dto = SupabaseClientProvider.json.decodeFromString(
+                                        FriendshipDto.serializer(),
+                                        action.record.toString()
+                                    )
+                                    if (dto.userA == uid || dto.userB == uid) {
+                                        val partner = if (dto.userA == uid) dto.userB else dto.userA
+                                        latestFriendshipRequesters[partner] = dto.requesterId
+                                        friendshipsChangeCallback?.invoke(partner, dto.requesterId, dto.status)
+                                    }
+                                }
+                            }
+                            is PostgresAction.Update -> {
+                                runCatching {
+                                    val dto = SupabaseClientProvider.json.decodeFromString(
+                                        FriendshipDto.serializer(),
+                                        action.record.toString()
+                                    )
+                                    if (dto.userA == uid || dto.userB == uid) {
+                                        val partner = if (dto.userA == uid) dto.userB else dto.userA
+                                        latestFriendshipRequesters[partner] = dto.requesterId
+                                        friendshipsChangeCallback?.invoke(partner, dto.requesterId, dto.status)
+                                    }
+                                }
+                            }
+                            is PostgresAction.Delete -> {
+                                val userA = action.oldRecord["user_a"]?.toString()?.trim('"')
+                                val userB = action.oldRecord["user_b"]?.toString()?.trim('"')
+                                val idVal = action.oldRecord["id"]?.toString()?.trim('"')
+                                val partner = when {
+                                    userA == uid && !userB.isNullOrBlank() -> userB
+                                    userB == uid && !userA.isNullOrBlank() -> userA
+                                    !idVal.isNullOrBlank() && idVal.contains("_") -> {
+                                        val parts = idVal.split("_")
+                                        parts.firstOrNull { it != uid && it.isNotBlank() }
+                                    }
+                                    else -> null
+                                }
+                                if (!partner.isNullOrBlank()) {
+                                    latestFriendshipRequesters.remove(partner)
+                                    friendshipsChangeCallback?.invoke(partner, "", "none")
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+                ch.subscribe()
+            } catch (e: Exception) {
+                Log.w(TAG, "Friendships realtime setup warning: ${e.message}")
+            }
+        }
+    }
+
+    fun stopFriendshipsRealtime() {
+        friendshipsChangeCallback = null
+        friendshipsRealtimeJob?.cancel()
+        friendshipsRealtimeJob = null
+        val ch = friendshipsRealtimeChannel
+        friendshipsRealtimeChannel = null
+        latestFriendshipRequesters.clear()
+        if (ch != null) {
+            ioScope.launch { runCatching { ch.unsubscribe() } }
+        }
     }
 
     fun reconnectActiveChannels(ghostMode: Boolean, showOnlineStatus: Boolean = true) {
         if (currentUid() == null) return
         ensureRealtimePresenceConnected(ghostMode = ghostMode, showOnlineStatus = showOnlineStatus)
+        friendshipsChangeCallback?.let { cb ->
+            if (friendshipsRealtimeChannel == null || friendshipsRealtimeJob?.isActive != true) {
+                startFriendshipsRealtime(cb)
+            }
+        }
 
         val rId = observedRoomId
         val rUpsert = roomUpsertCallback
@@ -1588,6 +1801,28 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
+    suspend fun markDirectMessagesRead(partnerId: String): Result<Unit> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
+        if (!isUuid(partnerId)) return@withContext Result.success(Unit)
+        val convId = getOrCreateConversationId(partnerId)
+            .getOrElse { return@withContext Result.failure(it) }
+        ResilienceGuardian.executeSupabaseCall("markDirectMessagesRead", maxTransientRetries = 1) {
+            client.postgrest.from("direct_messages").update(
+                buildJsonObject { put("delivery_status", "read") }
+            ) {
+                filter {
+                    eq("conversation_id", convId)
+                    eq("sender_id", partnerId)
+                    neq("delivery_status", "read")
+                }
+            }
+            Unit
+        }
+    }
+
     suspend fun fetchConversationFlags(): Result<Pair<Set<String>, Set<String>>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
@@ -1662,7 +1897,8 @@ class SupabaseSocialRepository private constructor() {
         conversationId: String,
         onMessageUpsert: (ChatMessage) -> Unit,
         onMessageUnsentOrDeleted: (String) -> Unit,
-        onMusicSyncEvent: ((MusicSyncEvent) -> Unit)? = null
+        onMusicSyncEvent: ((MusicSyncEvent) -> Unit)? = null,
+        onTypingEvent: ((senderId: String, isTyping: Boolean) -> Unit)? = null
     ) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return
         stopDirectConversationRealtime()
@@ -1672,6 +1908,7 @@ class SupabaseSocialRepository private constructor() {
         dmMusicSyncCallback = onMusicSyncEvent
         dmRealtimeJob = ioScope.launch {
             try {
+                val myUid = currentUid()
                 val ch = client.realtime.channel("dm-conv-$conversationId")
                 dmRealtimeChannel = ch
                 val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -1679,6 +1916,7 @@ class SupabaseSocialRepository private constructor() {
                     filter("conversation_id", FilterOperator.EQ, conversationId)
                 }
                 val musicSyncFlow = ch.broadcastFlow<JsonObject>(event = "music_sync")
+                val typingFlow = ch.broadcastFlow<JsonObject>(event = "typing")
                 launch {
                     flow.collect { action ->
                         when (action) {
@@ -1727,10 +1965,33 @@ class SupabaseSocialRepository private constructor() {
                         }
                     }
                 }
+                launch {
+                    typingFlow.collect { payload ->
+                        runCatching {
+                            val senderId = payload["user_id"]?.toString()?.trim('"').orEmpty()
+                            val isTyping = payload["is_typing"]?.toString()?.toBooleanStrictOrNull() ?: false
+                            if (senderId.isNotBlank() && senderId != myUid) {
+                                onTypingEvent?.invoke(senderId, isTyping)
+                            }
+                        }
+                    }
+                }
                 ch.subscribe()
             } catch (e: Exception) {
                 Log.w(TAG, "DM realtime warning: ${e.message}")
             }
+        }
+    }
+
+    suspend fun broadcastTypingIndicator(isTyping: Boolean) {
+        val ch = dmRealtimeChannel ?: return
+        val uid = currentUid() ?: return
+        runCatching {
+            val payload = buildJsonObject {
+                put("user_id", uid)
+                put("is_typing", isTyping)
+            }
+            ch.broadcast(event = "typing", message = payload)
         }
     }
 

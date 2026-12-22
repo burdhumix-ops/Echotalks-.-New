@@ -37,6 +37,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +81,7 @@ fun MessengerFloatingTray(
     onUnsend: () -> Unit = {},
     onDelete: () -> Unit = {},
     onTranslate: () -> Unit,
+    isTranslated: Boolean = false,
     onSaveMoment: (() -> Unit)? = null,
     onReport: (() -> Unit)? = null,
     onDismiss: () -> Unit
@@ -86,7 +90,7 @@ fun MessengerFloatingTray(
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
     val hapticManager = remember { EchoHapticManager.getInstance(context) }
-    val emojis = listOf("❤️", "😆", "😮", "😢", "😡", "👍", "+")
+    val emojis = listOf("❤️", "😆", "😮", "😢", "😡", "👍")
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
 
     // Entrance Spring: cubic-bezier(0.175, 0.885, 0.32, 1.275) over 220ms
@@ -100,21 +104,26 @@ fun MessengerFloatingTray(
     // Active pressed action key for interactive green/red color flash
     var activePressedActionId by remember { mutableStateOf<String?>(null) }
 
+    val reduceMotion = EchoAnimations.isMotionReduced()
     LaunchedEffect(Unit) {
         isEntering = true
         PoliteSoundSynthesizer.playPopSound()
-        // Sequential staggered emoji pop-up: stagger 0.03s (30ms)
-        for (i in 1..emojis.size) {
-            revealedEmojiCount = i
-            hapticManager.performPixelTick(view)
-            try { view.playSoundEffect(SoundEffectConstants.CLICK) } catch (_: Exception) {}
-            delay(30)
+        if (reduceMotion) {
+            revealedEmojiCount = emojis.size
+        } else {
+            // Sequential staggered emoji pop-up: stagger 0.03s (30ms)
+            for (i in 1..emojis.size) {
+                revealedEmojiCount = i
+                hapticManager.performPixelTick(view)
+                try { view.playSoundEffect(SoundEffectConstants.CLICK) } catch (_: Exception) {}
+                delay(30)
+            }
         }
     }
 
     val trayScale by animateFloatAsState(
-        targetValue = if (isClosing) 0.82f else if (isEntering) 1.0f else 0.88f,
-        animationSpec = if (isClosing) tween(150) else tween(220, easing = cubicEasing),
+        targetValue = if (reduceMotion) 1.0f else if (isClosing) 0.82f else if (isEntering) 1.0f else 0.88f,
+        animationSpec = if (reduceMotion) tween(0) else if (isClosing) tween(150) else tween(220, easing = cubicEasing),
         finishedListener = {
             if (isClosing) onDismiss()
         },
@@ -123,7 +132,7 @@ fun MessengerFloatingTray(
 
     val trayAlpha by animateFloatAsState(
         targetValue = if (isClosing) 0f else if (isEntering) 1.0f else 0f,
-        animationSpec = tween(if (isClosing) 150 else 200),
+        animationSpec = tween(if (reduceMotion) 0 else if (isClosing) 150 else 200),
         label = "trayAlpha"
     )
 
@@ -223,7 +232,10 @@ fun MessengerFloatingTray(
 
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(40.dp)
+                                    .testTag("tray_reaction_${index}")
+                                    .semantics { contentDescription = "React $emoji" }
                                     .graphicsLayer {
                                         scaleX = emojiScale * pressScale
                                         scaleY = emojiScale * pressScale
@@ -319,10 +331,10 @@ fun MessengerFloatingTray(
                         )
                         IosActionDivider(isAuroraPulse)
 
-                        // 4. Translate
+                        // 4. Translate / Show original
                         IosActionRowItem(
                             actionId = "translate",
-                            label = "Translate",
+                            label = if (isTranslated) "Show original" else "Translate",
                             icon = Icons.Default.Translate,
                             defaultIconColor = if (isAuroraPulse) Color(0xFF047857) else Color(0xFF10B981),
                             defaultContainerColor = Color(0x2610B981),

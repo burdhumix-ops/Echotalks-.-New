@@ -67,7 +67,7 @@ fun TelegramDateDivider(text: String, modifier: Modifier = Modifier) {
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, Color.Black.copy(alpha = 0.38f)),
-            border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else null
+            border = null
         ) {
             Text(
                 text = text,
@@ -253,7 +253,8 @@ fun TelegramChatBubble(
                             partnerId = musicPartnerId,
                             partnerName = musicPartnerName,
                             isMe = isMe,
-                            onListenTogetherToggle = onListenTogetherToggle
+                            onListenTogetherToggle = onListenTogetherToggle,
+                            onLongPress = onLongPress
                         )
                         if (showMetadata) {
                             Row(

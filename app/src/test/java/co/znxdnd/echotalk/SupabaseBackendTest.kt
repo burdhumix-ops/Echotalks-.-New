@@ -488,6 +488,10 @@ class SupabaseBackendTest {
         // Unconfigured resources (missing default_web_client_id) must continue throwing explicit config error
         @Suppress("DEPRECATION")
         val unconfiguredRes = object : Resources(baseRes.assets, baseRes.displayMetrics, baseRes.configuration) {
+            override fun getString(id: Int): String {
+                if (id == R.string.default_web_client_id) return ""
+                return baseRes.getString(id)
+            }
             @Deprecated("Overrides Resources.getIdentifier")
             override fun getIdentifier(name: String?, defType: String?, defPackage: String?): Int {
                 if (name == "default_web_client_id" && defType == "string") return 0
@@ -499,7 +503,7 @@ class SupabaseBackendTest {
         }
         val unconfiguredErr = runCatching { authManager.resolveServerClientId(unconfiguredContext) }.exceptionOrNull()
         assertTrue(unconfiguredErr is IllegalStateException)
-        assertTrue(unconfiguredErr?.message?.contains("Google Sign-In is not configured") == true)
+        assertEquals(co.znxdnd.echotalk.auth.AuthConstants.GOOGLE_NOT_CONFIGURED_MESSAGE, unconfiguredErr?.message)
 
         if (SupabaseConfig.isConfigured) {
             assertFalse(SupabaseConfig.url.contains("YOUR_SUPABASE_URL"))
@@ -1401,4 +1405,54 @@ class SupabaseBackendTest {
         assertEquals(1, repo.dms.value["u-uncached-partner"]?.size)
         repo.resetForTesting()
     }
+
+    @Test
+    fun `google sign-in nonce pair, cancellation classification, and nonce error mapping behave safely`() {
+        val firstNonce = FirebaseAuthManager.generateGoogleSignInNonce()
+        val secondNonce = FirebaseAuthManager.generateGoogleSignInNonce()
+
+        assertEquals(64, firstNonce.rawNonce.length)
+        assertEquals(64, firstNonce.hashedNonce.length)
+        assertNotEquals(firstNonce.rawNonce, firstNonce.hashedNonce)
+        assertNotEquals(firstNonce.rawNonce, secondNonce.rawNonce)
+
+        val expectedHash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(firstNonce.rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(expectedHash, firstNonce.hashedNonce)
+
+        assertTrue(
+            FirebaseAuthManager.isUserInitiatedGoogleCancel(
+                androidx.credentials.exceptions.GetCredentialCancellationException("activity is cancelled by the user.")
+            )
+        )
+        assertTrue(
+            FirebaseAuthManager.isUserInitiatedGoogleCancel(
+                androidx.credentials.exceptions.GetCredentialCancellationException("")
+            )
+        )
+        assertFalse(
+            FirebaseAuthManager.isUserInitiatedGoogleCancel(
+                androidx.credentials.exceptions.GetCredentialCancellationException("DEVELOPER_ERROR [10] SHA-1 mismatch")
+            )
+        )
+        assertFalse(
+            FirebaseAuthManager.isUserInitiatedGoogleCancel(
+                androidx.credentials.exceptions.GetCredentialCancellationException("Network error while retrieving token")
+            )
+        )
+        assertFalse(
+            FirebaseAuthManager.isUserInitiatedGoogleCancel(
+                IllegalStateException("Google credential failed")
+            )
+        )
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val authService = co.znxdnd.echotalk.data.remote.SupabaseAuthService.getInstance(context)
+        val nonceErr = authService.mapAuthThrowable(
+            IllegalStateException("Passed nonce and nonce in id_token should either both exist or not")
+        )
+        assertEquals("Google Sign-In verification mismatch. Please try again.", nonceErr.message)
+    }
 }
+

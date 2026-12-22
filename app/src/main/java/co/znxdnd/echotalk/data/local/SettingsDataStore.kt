@@ -23,6 +23,7 @@ data class EchoSettings(
     val readReceipts: Boolean = true,
     val typingIndicators: Boolean = true,
     val dmPermissions: String = "Everyone", // "Everyone" or "Approved Connections"
+    val askBeforeFriendRequest: Boolean = true,
     val blockedUsers: Set<String> = emptySet(),
     val notifyDirectMessages: Boolean = true,
     val notifyMessageRequests: Boolean = true,
@@ -41,6 +42,9 @@ data class EchoSettings(
     val showTimestamps: Boolean = true,
     val autoDownloadImages: Boolean = true,
     val autoDownloadAudio: Boolean = true,
+    val keepMusicPlayingInBackground: Boolean = true,
+    val allowMobileDataTranslationPacks: Boolean = false,
+    val openSettingsOnLaunch: Boolean = false,
     val allowRoomInvitations: Boolean = true,
     val allowIncomingCalls: Boolean = true,
     val muteRoomNotifications: Boolean = false,
@@ -91,6 +95,7 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_READ_RECEIPTS = booleanPreferencesKey("read_receipts")
         private val KEY_TYPING_INDICATORS = booleanPreferencesKey("typing_indicators")
         private val KEY_DM_PERMISSIONS = stringPreferencesKey("dm_permissions")
+        private val KEY_ASK_BEFORE_FRIEND_REQUEST = booleanPreferencesKey("ask_before_friend_request")
         private val KEY_BLOCKED_USERS = stringSetPreferencesKey("blocked_users")
 
         private val KEY_NOTIFY_DM = booleanPreferencesKey("notify_dm")
@@ -112,6 +117,9 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_SHOW_TIMESTAMPS = booleanPreferencesKey("show_timestamps")
         private val KEY_AUTO_DOWNLOAD_IMAGES = booleanPreferencesKey("auto_download_images")
         private val KEY_AUTO_DOWNLOAD_AUDIO = booleanPreferencesKey("auto_download_audio")
+        private val KEY_KEEP_MUSIC_IN_BACKGROUND = booleanPreferencesKey("keep_music_in_background")
+        private val KEY_ALLOW_MOBILE_DATA_PACKS = booleanPreferencesKey("allow_mobile_data_translation_packs")
+        private val KEY_OPEN_SETTINGS_ON_LAUNCH = booleanPreferencesKey("open_settings_on_launch")
 
         private val KEY_ALLOW_ROOM_INVITES = booleanPreferencesKey("allow_room_invites")
         private val KEY_ALLOW_INCOMING_CALLS = booleanPreferencesKey("allow_incoming_calls")
@@ -167,6 +175,7 @@ class SettingsDataStore(private val context: Context) {
                 readReceipts = prefs[KEY_READ_RECEIPTS] ?: true,
                 typingIndicators = prefs[KEY_TYPING_INDICATORS] ?: true,
                 dmPermissions = prefs[KEY_DM_PERMISSIONS] ?: "Everyone",
+                askBeforeFriendRequest = prefs[KEY_ASK_BEFORE_FRIEND_REQUEST] ?: true,
                 blockedUsers = prefs[KEY_BLOCKED_USERS] ?: emptySet(),
                 notifyDirectMessages = prefs[KEY_NOTIFY_DM] ?: true,
                 notifyMessageRequests = prefs[KEY_NOTIFY_MSG_REQ] ?: true,
@@ -185,6 +194,9 @@ class SettingsDataStore(private val context: Context) {
                 showTimestamps = prefs[KEY_SHOW_TIMESTAMPS] ?: true,
                 autoDownloadImages = prefs[KEY_AUTO_DOWNLOAD_IMAGES] ?: true,
                 autoDownloadAudio = prefs[KEY_AUTO_DOWNLOAD_AUDIO] ?: true,
+                keepMusicPlayingInBackground = prefs[KEY_KEEP_MUSIC_IN_BACKGROUND] ?: true,
+                allowMobileDataTranslationPacks = prefs[KEY_ALLOW_MOBILE_DATA_PACKS] ?: false,
+                openSettingsOnLaunch = prefs[KEY_OPEN_SETTINGS_ON_LAUNCH] ?: false,
                 allowRoomInvitations = prefs[KEY_ALLOW_ROOM_INVITES] ?: true,
                 allowIncomingCalls = prefs[KEY_ALLOW_INCOMING_CALLS] ?: true,
                 muteRoomNotifications = prefs[KEY_MUTE_ROOM_NOTIFICATIONS] ?: false,
@@ -232,6 +244,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateDmPermissions(perm: String) {
         context.settingsDataStore.edit { it[KEY_DM_PERMISSIONS] = perm }
+    }
+
+    suspend fun updateAskBeforeFriendRequest(enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_ASK_BEFORE_FRIEND_REQUEST] = enabled }
     }
 
     suspend fun blockUser(userId: String) {
@@ -291,6 +307,18 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateAutoDownloadAudio(enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_AUTO_DOWNLOAD_AUDIO] = enabled }
+    }
+
+    suspend fun updateKeepMusicPlayingInBackground(enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_KEEP_MUSIC_IN_BACKGROUND] = enabled }
+    }
+
+    suspend fun updateAllowMobileDataTranslationPacks(enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_ALLOW_MOBILE_DATA_PACKS] = enabled }
+    }
+
+    suspend fun updateOpenSettingsOnLaunch(enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_OPEN_SETTINGS_ON_LAUNCH] = enabled }
     }
 
     suspend fun updateAllowRoomInvitations(allow: Boolean) {
@@ -374,6 +402,7 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(KEY_READ_RECEIPTS)
             prefs.remove(KEY_TYPING_INDICATORS)
             prefs.remove(KEY_DM_PERMISSIONS)
+            prefs.remove(KEY_ASK_BEFORE_FRIEND_REQUEST)
             prefs.remove(KEY_BLOCKED_USERS)
             prefs.remove(KEY_NOTIFY_DM)
             prefs.remove(KEY_NOTIFY_MSG_REQ)
@@ -392,6 +421,9 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(KEY_SHOW_TIMESTAMPS)
             prefs.remove(KEY_AUTO_DOWNLOAD_IMAGES)
             prefs.remove(KEY_AUTO_DOWNLOAD_AUDIO)
+            prefs.remove(KEY_KEEP_MUSIC_IN_BACKGROUND)
+            prefs.remove(KEY_ALLOW_MOBILE_DATA_PACKS)
+            prefs.remove(KEY_OPEN_SETTINGS_ON_LAUNCH)
             prefs.remove(KEY_ALLOW_ROOM_INVITES)
             prefs.remove(KEY_ALLOW_INCOMING_CALLS)
             prefs.remove(KEY_MUTE_ROOM_NOTIFICATIONS)

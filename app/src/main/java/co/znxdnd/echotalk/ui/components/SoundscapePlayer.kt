@@ -18,6 +18,7 @@ class SoundscapePlayer {
     private var audioTrack: AudioTrack? = null
     private var playbackJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private var coordinatorToken: Pair<co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner, co.znxdnd.echotalk.media.SingleAudioCoordinator.PauseCallback>? = null
 
     var activeMode: SoundscapeMode = SoundscapeMode.NONE
         private set
@@ -28,6 +29,16 @@ class SoundscapePlayer {
             activeMode = SoundscapeMode.NONE
             return
         }
+        if (coordinatorToken == null) {
+            coordinatorToken = co.znxdnd.echotalk.media.SingleAudioCoordinator.register(
+                co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.AMBIENT
+            ) {
+                stop()
+            }
+        }
+        co.znxdnd.echotalk.media.SingleAudioCoordinator.claim(
+            co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.AMBIENT
+        )
         activeMode = mode
         startSoundscape(mode)
     }

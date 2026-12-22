@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,8 @@ fun DiscoverProfileCard(
     onLikeClick: () -> Unit,
     onAddFriendClick: () -> Unit,
     onChallengeClick: () -> Unit,
+    isFriendActionInFlight: Boolean = false,
+    isDeclined: Boolean = user.friendStatus == "declined",
     modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
@@ -317,26 +320,31 @@ fun DiscoverProfileCard(
                     val isAccepted = user.friendStatus == "accepted" || user.isFriend
                     Surface(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable {
+                            .clickable(enabled = !isFriendActionInFlight && !isAccepted) {
                                 view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
                                 onAddFriendClick()
-                            },
+                            }
+                            .testTag("discover_friend_button_${user.id}"),
                         shape = RoundedCornerShape(12.dp),
                         color = when {
                             isAccepted -> Color(0x3310B981)
                             isPending -> Color(0x33F59E0B)
+                            isDeclined -> Color(0x33EF4444)
                             else -> Color(0x33FFFFFF)
                         }
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = when {
+                                    isFriendActionInFlight -> "Sending..."
                                     isAccepted -> "✓ Friends"
                                     isPending -> "Pending"
+                                    isDeclined -> "Request declined"
                                     else -> "+ Add"
                                 },
                                 fontSize = 10.sp,
@@ -344,6 +352,7 @@ fun DiscoverProfileCard(
                                 color = when {
                                     isAccepted -> Color(0xFF10B981)
                                     isPending -> Color(0xFFFBBF24)
+                                    isDeclined -> Color(0xFFFCA5A5)
                                     else -> Color.White
                                 }
                             )

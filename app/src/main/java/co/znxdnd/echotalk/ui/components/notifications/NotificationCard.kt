@@ -71,6 +71,7 @@ fun NotificationCard(
     onDeclineRequest: (NotificationRow) -> Unit = {},
     onCallBack: (NotificationRow) -> Unit = {},
     onDismissCall: (NotificationRow) -> Unit = {},
+    isProcessing: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val category = row.categoryEnum
@@ -83,6 +84,7 @@ fun NotificationCard(
     }
 
     val isFriendAccepted = row.targetType == "friend_accepted" || row.groupKey?.contains("accepted") == true
+    val isFriendDeclined = row.targetType == "friend_declined" || row.groupKey?.contains("declined") == true
     val verificationApproved = when {
         row.groupKey?.contains("reject") == true || row.priority == "rejected" -> false
         row.groupKey?.contains("approve") == true || row.priority == "approved" -> true
@@ -108,8 +110,6 @@ fun NotificationCard(
             "$unreadPrefix$title, $timeLabel"
         }
     }
-
-    var friendAcceptedLocally by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
         visible = true,
@@ -231,30 +231,66 @@ fun NotificationCard(
                             }
 
                             NotificationCategory.MESSAGE_REQUEST -> {
-                                Text(
-                                    text = "${row.actorName ?: "Someone"} wants to message you",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = { onAcceptRequest(row) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("notification_accept_request_button_${row.id}")
-                                    ) {
-                                        Text("Accept", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                when {
+                                    isFriendAccepted -> {
+                                        Text(
+                                            text = "You're now friends",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Button(
+                                            onClick = { onOpenTarget(row) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("notification_say_hello_button_${row.id}")
+                                        ) {
+                                            Text("Open chat", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                    OutlinedButton(
-                                        onClick = { onDeclineRequest(row) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("notification_decline_request_button_${row.id}")
-                                    ) {
-                                        Text("Decline", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    isFriendDeclined -> {
+                                        Text(
+                                            text = "Request declined",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.testTag("notification_request_declined_${row.id}")
+                                        )
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = "${row.actorName ?: "Someone"} wants to message you",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { if (!isProcessing) onAcceptRequest(row) },
+                                                enabled = !isProcessing,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("notification_accept_request_button_${row.id}")
+                                            ) {
+                                                Text(
+                                                    if (isProcessing) "Working..." else "Accept",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = { if (!isProcessing) onDeclineRequest(row) },
+                                                enabled = !isProcessing,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("notification_decline_request_button_${row.id}")
+                                            ) {
+                                                Text("Decline", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -290,50 +326,65 @@ fun NotificationCard(
                             }
 
                             NotificationCategory.FRIEND -> {
-                                if (isFriendAccepted || friendAcceptedLocally) {
-                                    Text(
-                                        text = "You're now friends",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Button(
-                                        onClick = { onOpenTarget(row) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("notification_say_hello_button_${row.id}")
-                                    ) {
-                                        Text("Say hello", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                } else {
-                                    Text(
-                                        text = "${row.actorName ?: "Someone"} sent you a friend request",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                when {
+                                    isFriendAccepted -> {
+                                        Text(
+                                            text = "You're now friends",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Button(
-                                            onClick = {
-                                                friendAcceptedLocally = true
-                                                onAcceptRequest(row)
-                                            },
+                                            onClick = { onOpenTarget(row) },
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
-                                                .testTag("notification_accept_friend_button_${row.id}")
+                                                .testTag("notification_say_hello_button_${row.id}")
                                         ) {
-                                            Text("Accept", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text("Say hello", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
-                                        OutlinedButton(
-                                            onClick = { onDeclineRequest(row) },
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("notification_decline_friend_button_${row.id}")
-                                        ) {
-                                            Text("Decline", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    isFriendDeclined -> {
+                                        Text(
+                                            text = "Request declined",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.testTag("notification_request_declined_${row.id}")
+                                        )
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = "${row.actorName ?: "Someone"} sent you a friend request",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { if (!isProcessing) onAcceptRequest(row) },
+                                                enabled = !isProcessing,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("notification_accept_friend_button_${row.id}")
+                                            ) {
+                                                Text(
+                                                    if (isProcessing) "Working..." else "Accept",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = { if (!isProcessing) onDeclineRequest(row) },
+                                                enabled = !isProcessing,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("notification_decline_friend_button_${row.id}")
+                                            ) {
+                                                Text("Decline", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }

@@ -20,7 +20,7 @@ interface PendingQueueDao {
         "SELECT * FROM pending_queue " +
             "WHERE ownerAccountId = :ownerAccountId " +
             "AND status NOT IN ('DELIVERED', 'PERMANENTLY_REJECTED') " +
-            "ORDER BY timestamp ASC"
+            "ORDER BY timestamp ASC, id ASC"
     )
     fun getPendingForOwnerFlow(ownerAccountId: String): Flow<List<PendingQueueEntity>>
 
@@ -28,11 +28,11 @@ interface PendingQueueDao {
         "SELECT * FROM pending_queue " +
             "WHERE ownerAccountId = :ownerAccountId " +
             "AND status NOT IN ('DELIVERED', 'PERMANENTLY_REJECTED') " +
-            "ORDER BY timestamp ASC"
+            "ORDER BY timestamp ASC, id ASC"
     )
     suspend fun getPendingForOwnerList(ownerAccountId: String): List<PendingQueueEntity>
 
-    @Query("SELECT * FROM pending_queue WHERE ownerAccountId = :ownerAccountId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM pending_queue WHERE ownerAccountId = :ownerAccountId ORDER BY timestamp ASC, id ASC")
     suspend fun getAllForOwnerList(ownerAccountId: String): List<PendingQueueEntity>
 
     @Query("SELECT COUNT(*) FROM pending_queue WHERE ownerAccountId = :ownerAccountId AND status IN ('PENDING', 'FAILED', 'PROCESSING')")
@@ -47,7 +47,7 @@ interface PendingQueueDao {
     @Query("SELECT * FROM pending_queue WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): PendingQueueEntity?
 
-    @Query("SELECT * FROM pending_queue WHERE claimToken = :claimToken ORDER BY timestamp ASC")
+    @Query("SELECT * FROM pending_queue WHERE claimToken = :claimToken ORDER BY timestamp ASC, id ASC")
     suspend fun getByClaimToken(claimToken: String): List<PendingQueueEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -84,7 +84,7 @@ interface PendingQueueDao {
             "  AND status IN ('PENDING', 'FAILED') " +
             "  AND retryCount < :maxRetries " +
             "  AND nextRetryAtMs <= :nowMs " +
-            "  ORDER BY timestamp ASC LIMIT :limit" +
+            "  ORDER BY timestamp ASC, id ASC LIMIT :limit" +
             ")"
     )
     suspend fun assignClaimBatch(

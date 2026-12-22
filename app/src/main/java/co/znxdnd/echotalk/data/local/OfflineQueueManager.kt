@@ -536,6 +536,7 @@ class OfflineQueueManager private constructor(
             replyToId = meta?.replyToId,
             replyToSender = meta?.replyToSender,
             replyToText = meta?.replyToText,
+            timestampMillis = task.timestamp,
             safetyCaseId = meta?.safetyCaseId,
             safetyBlurred = meta?.safetyBlurred ?: false,
             isMusic = decodedMusic != null,
@@ -592,6 +593,9 @@ class OfflineQueueManager private constructor(
                     limit = DEFAULT_CLAIM_BATCH_SIZE
                 )
                 if (BuildConfig.DEBUG) Log.d(TAG, "Claimed ${claimedBatch.size} tasks for owner=$activeOwnerAtStart (token=${claimToken.take(8)})")
+                val pendingSnapshot = dao.getPendingForOwnerList(activeOwnerAtStart)
+                val blockedConversationKeys = mutableSetOf<String>()
+                val deliveredInBatchIds = mutableSetOf<String>()
 
                 for (task in claimedBatch) {
                     val currentOwner = resolveActiveOwnerId()
@@ -607,6 +611,27 @@ class OfflineQueueManager private constructor(
                             claimToken = claimToken,
                             nextRetryAtMs = 0L,
                             lastError = "Account switched before dispatch"
+                        )
+                        continue
+                    }
+
+                    val isOrderedMessage = task.taskType == TASK_MESSAGE || task.taskType == TASK_ROOM_MESSAGE
+                    val fifoKey = "${task.taskType}:${task.recipientId}"
+                    val hasEarlierPendingInSameThread = isOrderedMessage && pendingSnapshot.any { earlier ->
+                        earlier.id != task.id &&
+                            !deliveredInBatchIds.contains(earlier.id) &&
+                            earlier.taskType == task.taskType &&
+                            earlier.recipientId == task.recipientId &&
+                            (earlier.timestamp < task.timestamp || (earlier.timestamp == task.timestamp && earlier.id < task.id))
+                    }
+                    if (isOrderedMessage && (blockedConversationKeys.contains(fifoKey) || hasEarlierPendingInSameThread)) {
+                        blockedConversationKeys.add(fifoKey)
+                        dao.revertClaimToPending(
+                            id = task.id,
+                            ownerAccountId = task.ownerAccountId,
+                            claimToken = claimToken,
+                            nextRetryAtMs = 0L,
+                            lastError = "Waiting for earlier message in FIFO order"
                         )
                         continue
                     }
@@ -687,6 +712,7 @@ class OfflineQueueManager private constructor(
                                     }
                                 }
                                 if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
+                                    deliveredInBatchIds.add(task.id)
                                     onRoomMessageDelivered?.invoke(task.recipientId, deliveredMessage)
                                     dispatchedCount++
                                     if (BuildConfig.DEBUG) Log.d(TAG, "Synced and deleted queued room message: ${task.id}")
@@ -712,6 +738,7 @@ class OfflineQueueManager private constructor(
                                     }
                                 }
                                 if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
+                                    deliveredInBatchIds.add(task.id)
                                     onMessageDelivered?.invoke(task.recipientId, deliveredMessage)
                                     dispatchedCount++
                                     if (BuildConfig.DEBUG) Log.d(TAG, "Synced and deleted pending DM task: ${task.id}")
@@ -719,6 +746,9 @@ class OfflineQueueManager private constructor(
                             }
                         }
                     } catch (e: Exception) {
+                        if (isOrderedMessage) {
+                            blockedConversationKeys.add(fifoKey)
+                        }
                         handleTaskDispatchFailure(task, claimToken, e)
                     }
                 }

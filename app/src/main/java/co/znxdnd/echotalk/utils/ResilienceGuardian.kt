@@ -96,7 +96,7 @@ object ResilienceGuardian {
         val previousUnclean = prefs.getBoolean(KEY_UNCLEAN_EXIT, false)
         if (previousUnclean) {
             val prevMsg = prefs.getString(KEY_LAST_CRASH_MSG, null)
-            Log.w(TAG, "Recovered from previous unclean exit: $prevMsg")
+            Log.w(TAG, "Recovered from previous unclean exit: ${prevMsg ?: "unknown"}")
             _status.value = _status.value.copy(
                 hadPreviousUncleanExit = true,
                 lastHealAction = "Recovered state after unexpected termination",
@@ -110,9 +110,10 @@ object ResilienceGuardian {
             try {
                 prefs.edit()
                     .putBoolean(KEY_UNCLEAN_EXIT, true)
-                    .putString(KEY_LAST_CRASH_MSG, "${throwable.javaClass.simpleName}: ${throwable.message}")
+                    .putString(KEY_LAST_CRASH_MSG, throwable.javaClass.simpleName)
                     .commit()
                 appContext?.let { ctx ->
+                    co.znxdnd.echotalk.data.drafts.LocalDraftCrashBuffer.flushPendingSync(ctx)
                     AppHealthMonitor.getInstance(ctx).recordException("Uncaught:${thread.name}", throwable)
                 }
             } catch (_: Throwable) {
@@ -177,10 +178,10 @@ object ResilienceGuardian {
         when (category) {
             ErrorCategory.SCHEMA_MISSING -> markSchemaMissing(sourceTag, throwable.message)
             ErrorCategory.AUTHENTICATION -> {
-                Log.w(TAG, "[$sourceTag] Auth precondition skipped: ${throwable.message}")
+                Log.w(TAG, "[$sourceTag] Auth precondition skipped: ${throwable.javaClass.simpleName}")
             }
             else -> {
-                Log.w(TAG, "[$sourceTag] Handled $category: ${throwable.message}")
+                Log.w(TAG, "[$sourceTag] Handled $category: ${throwable.javaClass.simpleName}")
                 appContext?.let { ctx ->
                     AppHealthMonitor.getInstance(ctx).recordException(sourceTag, throwable)
                 }
@@ -201,7 +202,7 @@ object ResilienceGuardian {
     suspend fun <T> executeSupabaseCall(
         operationName: String,
         bypassSchemaCircuit: Boolean = false,
-        maxTransientRetries: Int = 2,
+        maxTransientRetries: Int = 3,
         block: suspend () -> T
     ): Result<T> {
         if (!bypassSchemaCircuit && isSchemaCircuitOpen()) {
@@ -211,8 +212,8 @@ object ResilienceGuardian {
         var authRefreshed = false
         val attemptResult = ErrorRecoveryManager.executeWithRetry(
             maxAttempts = (maxTransientRetries + 1).coerceAtLeast(1),
-            initialDelayMs = 350L,
-            maxDelayMs = 2500L,
+            initialDelayMs = 400L,
+            maxDelayMs = 3200L,
             operationName = operationName
         ) {
             try {
@@ -258,7 +259,7 @@ object ResilienceGuardian {
             client.auth.refreshCurrentSession()
             client.auth.currentSessionOrNull() != null
         } catch (e: Exception) {
-            Log.w(TAG, "Auto session refresh skipped: ${e.message}")
+            Log.w(TAG, "Auto session refresh skipped: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -395,7 +396,7 @@ object ResilienceGuardian {
         return buildString {
             appendLine("EchoTalks Diagnostics")
             appendLine("App: ${co.znxdnd.echotalk.BuildConfig.VERSION_NAME} (${co.znxdnd.echotalk.BuildConfig.VERSION_CODE})")
-            appendLine("Android Version: ${android.os.Build.VERSION.SDK_INT} (${android.os.Build.MODEL})")
+            appendLine("Android API: ${android.os.Build.VERSION.SDK_INT}")
             appendLine("Heap: ${usedMb}MB / ${maxMb}MB")
             appendLine("Backend State: ${statusSnapshot.schemaState} (AutoHealed: ${statusSnapshot.autoHealedCount})")
             appendLine("Last Heal: ${statusSnapshot.lastHealAction ?: "None"}")

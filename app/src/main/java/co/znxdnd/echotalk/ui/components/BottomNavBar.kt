@@ -87,12 +87,13 @@ enum class NavTab(val id: String, val label: String, val icon: ImageVector) {
     DISCOVER("discover", "Discover", Icons.Default.Explore),
     ROOMS("rooms", "Rooms", Icons.Default.Radio),
     ARCADE("arcade", "Arcade", Icons.Default.SportsEsports),
-    AI("ai", "EchoBot", Icons.Default.AutoAwesome);
+    AI("ai", "EchoBot", Icons.Default.AutoAwesome),
+    SETTINGS("settings", "Settings", Icons.Default.Settings);
 
     companion object {
-        val mainTabs = listOf(PROFILE, DMS, DISCOVER)
+        val mainTabs = listOf(PROFILE, DMS, DISCOVER, SETTINGS)
         val scrollableTabs = listOf(ROOMS, ARCADE, AI)
-        val allTabs = listOf(PROFILE, DMS, DISCOVER, ROOMS, ARCADE, AI)
+        val allTabs = listOf(PROFILE, DMS, DISCOVER, SETTINGS, ROOMS, ARCADE, AI)
         val primaryTabs = allTabs
         val CHATS = DMS
     }
@@ -128,14 +129,15 @@ private fun NavTabItem(
             )
         )
     } else null
+    val pillAnimMs = EchoAnimations.scaledDuration(200)
     val animatedPillColor by animateColorAsState(
         targetValue = if (isSelected) activePillBg else Color.Transparent,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = pillAnimMs),
         label = "activePillColor_${tab.id}"
     )
     val animatedContentColor by animateColorAsState(
         targetValue = if (isSelected) activeColor else inactiveIconColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = pillAnimMs),
         label = "contentColor_${tab.id}"
     )
 
@@ -377,20 +379,24 @@ fun BottomNavBar(
 
         var companionScrollDriven by remember { mutableStateOf(false) }
         val isSliding = !companionScrollDriven && (scrollState.isScrollInProgress || scrollState.value > 10)
-        val compactBarWidth = 250.dp
-        val expandedBarWidth = minOf(maxWidth, 368.dp)
+        val expandedBarWidth = minOf(maxWidth, 384.dp)
+        val compactBarWidth = if (maxWidth >= 352.dp) {
+            minOf(maxWidth - 26.dp, 326.dp)
+        } else {
+            (maxWidth - 36.dp).coerceAtLeast(240.dp)
+        }
         val companionTargetWidth = compactBarWidth + (expandedBarWidth - compactBarWidth) * companionPullProgress.coerceIn(0f, 1f)
 
         val animatedBarWidth by animateDpAsState(
             targetValue = if (isSliding) expandedBarWidth else companionTargetWidth,
-            animationSpec = spring(
+            animationSpec = if (EchoAnimations.isMotionReduced()) tween(0) else spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
                 stiffness = Spring.StiffnessLow
             ),
             label = "navBarDynamicWidth"
         )
 
-        val tabWidth = 78.dp
+        val tabWidth = 76.dp
         val barInnerPadding = 8.dp
 
         LaunchedEffect(companionPullProgress) {
@@ -404,8 +410,8 @@ fun BottomNavBar(
                 } else if (companionScrollDriven) {
                     companionScrollDriven = false
                     val backTarget = when {
-                        NavTab.allTabs.indexOf(activeTab) < 3 -> 0
-                        else -> ((NavTab.allTabs.indexOf(activeTab) - 2) * with(density) { tabWidth.toPx() }).toInt()
+                        NavTab.allTabs.indexOf(activeTab) < NavTab.mainTabs.size -> 0
+                        else -> ((NavTab.allTabs.indexOf(activeTab) - 3) * with(density) { tabWidth.toPx() }).toInt()
                     }
                     scrollState.animateScrollTo(backTarget.coerceAtLeast(0))
                 }
@@ -420,10 +426,10 @@ fun BottomNavBar(
             if (index >= 0) {
                 coroutineScope.launch {
                     val tabWidthPx = with(density) { tabWidth.toPx() }
-                    val targetScrollPx = if (index < 3) {
+                    val targetScrollPx = if (index < NavTab.mainTabs.size) {
                         0
                     } else {
-                        ((index - 2) * tabWidthPx).toInt()
+                        ((index - 3) * tabWidthPx).toInt()
                     }
                     scrollState.animateScrollTo(targetScrollPx.coerceAtLeast(0))
                 }

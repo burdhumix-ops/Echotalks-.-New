@@ -113,4 +113,17 @@ class OnboardingGateTest {
 
         assertEquals(OnboardingState.Guide(OnboardingStep.WELCOME, uid), manager.state.value)
     }
+
+    @Test
+    fun openProfilePreferencesSetup_transitionsToProfileSetupWithoutClearingGuideDone() {
+        val uid = "returning-pref-user"
+        val manager = OnboardingManager.getInstance(context)
+        manager.setLocalProfileCompleted(uid, true)
+        manager.setLocalGuideCompleted(uid, true)
+
+        manager.openProfilePreferencesSetup(uid)
+
+        assertEquals(OnboardingState.ProfileSetup(uid), manager.state.value)
+        assertTrue(manager.isLocalOnboardingCompleted(uid))
+    }
 }

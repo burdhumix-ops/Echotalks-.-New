@@ -134,6 +134,8 @@ dependencies {
   implementation("com.google.firebase:firebase-messaging")
   implementation("androidx.work:work-runtime-ktx:2.9.1")
   implementation(libs.coil.compose)
+  implementation(libs.coil.gif)
+  implementation(libs.mlkit.translate)
   // implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   // Firestore enabled for real-time chat data storage

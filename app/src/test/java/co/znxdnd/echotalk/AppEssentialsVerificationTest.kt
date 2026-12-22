@@ -121,6 +121,10 @@ class AppEssentialsVerificationTest {
         appLockManager.setLockOnBackground(true)
         appLockManager.onAppBackgrounded(nowMs = 100_000L)
         appLockManager.onAppForegrounded(nowMs = 105_000L)
+        assertFalse(appLockManager.isLocked.value)
+
+        appLockManager.onAppBackgrounded(nowMs = 200_000L)
+        appLockManager.onAppForegrounded(nowMs = 200_000L + AppLockManager.BACKGROUND_GRACE_MS + 1_000L)
         assertTrue(appLockManager.isLocked.value)
     }
 

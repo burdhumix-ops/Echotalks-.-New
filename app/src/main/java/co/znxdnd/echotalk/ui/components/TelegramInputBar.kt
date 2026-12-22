@@ -314,7 +314,7 @@ fun TelegramInputBar(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = onCancelEdit, modifier = Modifier.size(22.dp)) {
+                            IconButton(onClick = onCancelEdit) {
                                 Icon(
                                     Icons.Default.Close,
                                     contentDescription = "Cancel Edit",
@@ -357,7 +357,7 @@ fun TelegramInputBar(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = onCancelReply, modifier = Modifier.size(22.dp)) {
+                            IconButton(onClick = onCancelReply) {
                                 Icon(
                                     Icons.Default.Close,
                                     contentDescription = "Cancel Reply",
@@ -372,6 +372,9 @@ fun TelegramInputBar(
         } else null,
         dockSurfaceModifier = dockModifier,
         pillSurfaceModifier = pillPhysicsModifier,
+        inputTestTag = "${surfaceIdPrefix}_composer_input",
+        sendTestTag = "${surfaceIdPrefix}_send_button",
+        toolsToggleTestTag = "${surfaceIdPrefix}_attachment_button",
         applyNavigationBarPadding = false,
         applyImePadding = true,
         modifier = modifier

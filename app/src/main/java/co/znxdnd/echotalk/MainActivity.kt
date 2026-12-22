@@ -227,12 +227,22 @@ class MainActivity : ComponentActivity() {
             }
             var currentTab by rememberSaveable(stateSaver = navTabSaver) {
                 mutableStateOf(
-                    if (personalizationConfig.personalizationEnabled) {
+                    if (repository.settings.value.openSettingsOnLaunch) {
+                        NavTab.SETTINGS
+                    } else if (personalizationConfig.personalizationEnabled) {
                         NavTab.entries.find { it.id == personalizationConfig.lastSelectedTabId } ?: NavTab.DISCOVER
                     } else {
                         NavTab.DISCOVER
                     }
                 )
+            }
+            val appSettings by repository.settings.collectAsState()
+            var appliedLaunchSettingsTab by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(appSettings.openSettingsOnLaunch) {
+                if (!appliedLaunchSettingsTab && appSettings.openSettingsOnLaunch) {
+                    appliedLaunchSettingsTab = true
+                    currentTab = NavTab.SETTINGS
+                }
             }
             var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
             var showSoundscapeDialog by rememberSaveable { mutableStateOf(false) }
@@ -622,6 +632,9 @@ class MainActivity : ComponentActivity() {
                             co.znxdnd.echotalk.data.repository.StoriesRepository.getInstance(this@MainActivity)
                                 .sweepExpiredStories()
                             co.znxdnd.echotalk.data.stories.StoryCleanup.runCleanupIfNeeded(this@MainActivity)
+                            co.znxdnd.echotalk.translation.OfflineTranslationManager
+                                .getInstance(this@MainActivity)
+                                .queueDefaultPacksOnSignIn(repository.settings.value.allowMobileDataTranslationPacks)
                             evaluateThemeSchedule()
                         }
                         handleLaunchIntentExtras(intent)
@@ -682,6 +695,11 @@ class MainActivity : ComponentActivity() {
                         personalizationManager.recordConversationOpened(partnerId)
                     }
                 }
+            }
+
+            LaunchedEffect(appSettings.keepMusicPlayingInBackground) {
+                co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance()
+                    .setKeepPlayingInBackground(appSettings.keepMusicPlayingInBackground)
             }
 
             LaunchedEffect(onboardingState, currentUser.id) {
@@ -1219,7 +1237,34 @@ class MainActivity : ComponentActivity() {
                                                         onOpenVault = { showVaultDialog = true },
                                                         onOpenSoundscapes = { showSoundscapeDialog = true },
                                                         onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
-                                                        onOpenVerification = { showBlueTickVerification = true }
+                                                        onOpenVerification = { showBlueTickVerification = true },
+                                                        onOpenSetupPreferences = {
+                                                            onboardingManager.openProfilePreferencesSetup(currentUser.id)
+                                                        }
+                                                    )
+                                                }
+                                                NavTab.SETTINGS -> {
+                                                    SettingsScreen(
+                                                        repository = repository,
+                                                        onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
+                                                        onOpenVault = { showVaultDialog = true },
+                                                        onOpenSafetyVault = { showSafetyVaultScreen = true },
+                                                        onDismiss = { currentTab = NavTab.DISCOVER },
+                                                        onOpenEditProfile = { showEditProfileDialog = true },
+                                                        onReplayOnboarding = {
+                                                            onboardingManager.replayOnboarding(currentUser.id)
+                                                        },
+                                                        onOpenUserGuide = { showUserGuideScreen = true },
+                                                        onOpenBlueTickVerification = { showBlueTickVerification = true },
+                                                        onOpenVerificationReview = { showVerificationReview = true },
+                                                        onOpenNotificationSettings = { showNotificationSettings = true },
+                                                        onOpenCollections = { showCollectionsOverlay = true },
+                                                        onOpenLanguages = { showLanguageSettingsOverlay = true },
+                                                        onOpenDrafts = { showDraftsOverlay = true },
+                                                        onOpenSupport = { showSupportScreen = true },
+                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true },
+                                                        onOpenPrivacyData = { showPrivacyDataScreen = true },
+                                                        requestDeleteAccountKey = settingsDeleteRequestKey
                                                     )
                                                 }
                                             }
@@ -2039,6 +2084,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        soundscapePlayer.stop()
+        co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance()
+            .onAppBackgrounded(repository.settings.value.keepMusicPlayingInBackground)
         co.znxdnd.echotalk.security.AppLockManager.getInstance(this).onAppBackgrounded()
     }
 

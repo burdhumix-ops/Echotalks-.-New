@@ -4,12 +4,14 @@ import android.content.Context
 import android.util.Log
 import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.AuthIdentifierParser
+import co.znxdnd.echotalk.auth.EmailDeliveryErrorClassifier
 import co.znxdnd.echotalk.auth.ParsedIdentifier
 import co.znxdnd.echotalk.auth.PasswordRuleErrorMapper
 import co.znxdnd.echotalk.auth.RateLimitAuthException
 import co.znxdnd.echotalk.auth.UsernameValidator
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -17,6 +19,7 @@ import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import co.znxdnd.echotalk.utils.AppDispatchers
@@ -24,9 +27,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -37,6 +42,13 @@ data class SupabaseAuthUser(
     val email: String?,
     val displayName: String?,
     val needsEmailVerification: Boolean = false
+)
+
+data class SignedInDeviceSession(
+    val sessionId: String,
+    val isThisDevice: Boolean,
+    val signedInAtIso: String? = null,
+    val updatedAtIso: String? = null
 )
 
 internal object EmailOtpValidator {
@@ -124,8 +136,22 @@ class SupabaseAuthService private constructor(private val context: Context) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return@withContext null
         try {
             client.auth.awaitInitialization()
-            val session = client.auth.currentSessionOrNull()
-            val userInfo = session?.user ?: client.auth.currentUserOrNull()
+            val session = client.auth.currentSessionOrNull() ?: return@withContext null
+            val verifiedUser = try {
+                client.auth.retrieveUserForCurrentSession(updateSession = true)
+            } catch (err: Exception) {
+                if (isNetworkError(err)) {
+                    session.user ?: client.auth.currentUserOrNull()
+                } else if (isInvalidOrExpiredSessionError(err)) {
+                    Log.w(TAG, "Stored session invalid or expired; clearing local session.")
+                    runCatching { client.auth.signOut() }
+                    _currentUser.value = null
+                    return@withContext null
+                } else {
+                    session.user ?: client.auth.currentUserOrNull()
+                }
+            }
+            val userInfo = verifiedUser ?: session.user ?: client.auth.currentUserOrNull()
             val mapped = userInfo?.let {
                 SupabaseAuthUser(
                     id = it.id,
@@ -139,6 +165,20 @@ class SupabaseAuthService private constructor(private val context: Context) {
             Log.w(TAG, "Supabase session restore warning: ${e.message}")
             null
         }
+    }
+
+    private fun isInvalidOrExpiredSessionError(e: Throwable): Boolean {
+        if (e is RestException && (e.statusCode == 401 || e.statusCode == 403 || e.statusCode == 404)) {
+            return true
+        }
+        val raw = e.message.orEmpty()
+        return raw.contains("session_not_found", ignoreCase = true) ||
+            raw.contains("JWT expired", ignoreCase = true) ||
+            raw.contains("bad_jwt", ignoreCase = true) ||
+            raw.contains("invalid claim", ignoreCase = true) ||
+            raw.contains("User from sub claim in JWT does not exist", ignoreCase = true) ||
+            raw.contains("invalid refresh token", ignoreCase = true) ||
+            raw.contains("Refresh Token Not Found", ignoreCase = true)
     }
 
     fun getCurrentUserIdOrNull(): String? {
@@ -358,16 +398,23 @@ class SupabaseAuthService private constructor(private val context: Context) {
     suspend fun signInWithGoogleIdToken(
         idToken: String,
         fallbackEmail: String? = null,
-        fallbackName: String? = null
+        fallbackName: String? = null,
+        rawNonce: String? = null
     ): Result<SupabaseAuthUser> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
+            runCatching { client.auth.awaitInitialization() }
             client.auth.signInWith(IDToken) {
                 this.idToken = idToken
                 this.provider = Google
+                if (!rawNonce.isNullOrBlank()) {
+                    this.nonce = rawNonce
+                }
             }
             val user = client.auth.currentUserOrNull()
+                ?: client.auth.currentSessionOrNull()?.user
+                ?: runCatching { client.auth.retrieveUserForCurrentSession(updateSession = true) }.getOrNull()
                 ?: return@withContext Result.failure(IllegalStateException("Google sign-in did not establish a Supabase session."))
             val mapped = SupabaseAuthUser(
                 id = user.id,
@@ -376,8 +423,12 @@ class SupabaseAuthService private constructor(private val context: Context) {
             )
             _currentUser.value = mapped
             Result.success(mapped)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Result.failure(mapAuthThrowable(e))
+            val mapped = mapAuthThrowable(e)
+            Log.w(TAG, "Google ID token exchange failed: ${mapped.message}")
+            Result.failure(mapped)
         }
     }
 
@@ -405,36 +456,52 @@ class SupabaseAuthService private constructor(private val context: Context) {
                     if (response.status.isSuccess()) {
                         Result.success(Unit)
                     } else {
-                        // Never enumerate accounts; only surface network/service issues
-                        if (response.status.value >= 500) {
-                            Result.failure(IllegalStateException("Unable to send reset request right now. Please try again."))
+                        val errBody = runCatching { response.bodyAsText() }.getOrNull()
+                        if (EmailDeliveryErrorClassifier.isEmailDeliveryFailure(errBody, response.status.value)) {
+                            Result.failure(IllegalStateException(AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE))
                         } else {
+                            // Never enumerate accounts
                             Result.success(Unit)
                         }
                     }
                 }
                 is ParsedIdentifier.Email -> {
-                    runCatching {
+                    val primaryRes = runCatching {
                         client.auth.resetPasswordForEmail(parsed.normalized)
-                    }.recoverCatching {
+                    }
+                    if (primaryRes.isSuccess) {
+                        Result.success(Unit)
+                    } else {
+                        val primaryErr = primaryRes.exceptionOrNull()
+                        if (isNetworkError(primaryErr)) {
+                            return@withContext Result.failure(Exception(AuthConstants.OFFLINE_ERROR_MESSAGE, primaryErr))
+                        }
+                        if (EmailDeliveryErrorClassifier.isEmailDeliveryFailure(primaryErr?.message)) {
+                            return@withContext Result.failure(IllegalStateException(AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE, primaryErr))
+                        }
                         val fnResp = client.functions.invoke(
                             function = SupabaseConfig.EDGE_FN_REQUEST_PASSWORD_RESET,
                             body = buildJsonObject { put("identifier", parsed.normalized) }
                         )
-                        if (!fnResp.status.isSuccess() && fnResp.status.value >= 500) {
-                            throw IllegalStateException("Unable to send reset request right now.")
+                        val fnBody = runCatching { fnResp.bodyAsText() }.getOrNull()
+                        if (!fnResp.status.isSuccess() && EmailDeliveryErrorClassifier.isEmailDeliveryFailure(fnBody, fnResp.status.value)) {
+                            Result.failure(IllegalStateException(AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE))
+                        } else {
+                            Result.success(Unit)
                         }
                     }
-                    Result.success(Unit)
                 }
                 ParsedIdentifier.Empty -> Result.failure(IllegalArgumentException("Enter your username or email."))
             }
         } catch (e: Exception) {
-            if (isNetworkError(e)) {
-                Result.failure(Exception(AuthConstants.OFFLINE_ERROR_MESSAGE, e))
-            } else {
-                // Non-enumerating safety: unknown emails/usernames return success
-                Result.success(Unit)
+            when {
+                isNetworkError(e) ->
+                    Result.failure(Exception(AuthConstants.OFFLINE_ERROR_MESSAGE, e))
+                EmailDeliveryErrorClassifier.isEmailDeliveryFailure(e.message, (e as? RestException)?.statusCode) ->
+                    Result.failure(IllegalStateException(AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE, e))
+                else ->
+                    // Non-enumerating safety: unknown emails/usernames return success
+                    Result.success(Unit)
             }
         }
     }
@@ -444,11 +511,6 @@ class SupabaseAuthService private constructor(private val context: Context) {
             ?: return@withContext Result.failure(
                 IllegalStateException("Backend is not configured. Password change requires an active Supabase session.")
             )
-        if (isGoogleProviderSession()) {
-            return@withContext Result.failure(
-                IllegalStateException("Google sign-in accounts manage passwords through your Google Account.")
-            )
-        }
         try {
             client.auth.updateUser {
                 password = newPassword
@@ -504,6 +566,83 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * Lists active signed-in sessions for this account without storing or returning device names, IP addresses, or locations.
+     */
+    suspend fun fetchSignedInDevices(): Result<List<SignedInDeviceSession>> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+        val currentSessionId = extractCurrentJwtSessionId(client)
+        val fallbackCurrent = SignedInDeviceSession(
+            sessionId = currentSessionId ?: "current",
+            isThisDevice = true
+        )
+        if (client == null) {
+            return@withContext Result.success(listOf(fallbackCurrent))
+        }
+        val rpcResult = runCatching {
+            val response = client.postgrest.rpc("list_my_auth_sessions")
+            val body = response.data
+            val jsonArr = SupabaseClientProvider.json.parseToJsonElement(body).jsonArray
+            parseSignedInSessionsJson(jsonArr, currentSessionId)
+        }.getOrNull()
+        val finalSessions = if (!rpcResult.isNullOrEmpty()) rpcResult else listOf(fallbackCurrent)
+        Result.success(finalSessions)
+    }
+
+    suspend fun signOutOtherDevices(): Result<Unit> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.success(Unit)
+        return@withContext try {
+            client.auth.signOut(SignOutScope.OTHERS)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (isNetworkError(e)) {
+                Result.failure(Exception(AuthConstants.OFFLINE_ERROR_MESSAGE, e))
+            } else {
+                Result.failure(mapAuthThrowable(e))
+            }
+        }
+    }
+
+    private fun extractCurrentJwtSessionId(client: SupabaseClient?): String? {
+        return try {
+            val token = client?.auth?.currentSessionOrNull()?.accessToken ?: return null
+            val parts = token.split(".")
+            if (parts.size < 2) return null
+            val decoded = android.util.Base64.decode(parts[1], android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING)
+            val payload = SupabaseClientProvider.json.parseToJsonElement(String(decoded, Charsets.UTF_8)).jsonObject
+            payload["session_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun parseSignedInSessionsJson(
+        array: JsonArray,
+        currentSessionId: String?
+    ): List<SignedInDeviceSession> {
+        val mapped = array.mapIndexedNotNull { index, el ->
+            val obj = el as? JsonObject ?: return@mapIndexedNotNull null
+            val sid = obj["id"]?.jsonPrimitive?.contentOrNull
+                ?: obj["session_id"]?.jsonPrimitive?.contentOrNull
+                ?: "session-$index"
+            val createdAt = obj["created_at"]?.jsonPrimitive?.contentOrNull
+            val updatedAt = obj["updated_at"]?.jsonPrimitive?.contentOrNull
+            val isCurrent = if (!currentSessionId.isNullOrBlank()) {
+                sid == currentSessionId
+            } else {
+                index == 0
+            }
+            SignedInDeviceSession(
+                sessionId = sid,
+                isThisDevice = isCurrent,
+                signedInAtIso = createdAt,
+                updatedAtIso = updatedAt
+            )
+        }
+        return mapped.sortedByDescending { it.isThisDevice }
+    }
+
     internal fun parseEdgeFunctionFailure(statusCode: Int, bodyText: String): Exception {
         val parsed = runCatching {
             SupabaseClientProvider.json.parseToJsonElement(bodyText).jsonObject
@@ -518,6 +657,9 @@ class SupabaseAuthService private constructor(private val context: Context) {
             val sec = (retryAfter ?: 60L).coerceAtLeast(1L)
             return RateLimitAuthException(sec, "Too many sign-in attempts. Try again in ${sec}s.")
         }
+        if (EmailDeliveryErrorClassifier.isEmailDeliveryFailure(errMsg.ifBlank { bodyText }, statusCode)) {
+            return IllegalStateException(AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE)
+        }
         return Exception(AuthConstants.GENERIC_INVALID_CREDENTIALS)
     }
 
@@ -526,6 +668,9 @@ class SupabaseAuthService private constructor(private val context: Context) {
         val statusCode = e.statusCode
         if (statusCode == 403 || raw.contains("account_unavailable", ignoreCase = true) || raw.contains("This account is unavailable", ignoreCase = true)) {
             return SecurityException(AuthConstants.ACCOUNT_UNAVAILABLE_MESSAGE, e)
+        }
+        if (EmailDeliveryErrorClassifier.isEmailDeliveryFailure(raw, statusCode)) {
+            return IllegalStateException(AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE, e)
         }
         if (statusCode == 429 || raw.contains("retry_after", ignoreCase = true) || raw.contains("Too many", ignoreCase = true)) {
             val retryMatch = Regex("\"retry_after\"\\s*:\\s*(\\d+)").find(raw)
@@ -568,7 +713,10 @@ class SupabaseAuthService private constructor(private val context: Context) {
     internal fun mapAuthThrowable(e: Throwable): Exception {
         if (e is RateLimitAuthException) return e
         val raw = e.message.orEmpty()
+        val statusCode = (e as? RestException)?.statusCode
         val mapped = when {
+            EmailDeliveryErrorClassifier.isEmailDeliveryFailure(raw, statusCode) ->
+                AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE
             raw.contains("Unacceptable audience", ignoreCase = true) ||
                 (raw.contains("audience", ignoreCase = true) && raw.contains("id_token", ignoreCase = true)) ->
                 "Google Sign-In client ID is not authorized in Supabase Google Auth settings."
@@ -576,7 +724,9 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 raw.contains("provider is not enabled", ignoreCase = true) ->
                 "Google Sign-In is not enabled in Supabase Authentication providers."
             raw.contains("nonces mismatch", ignoreCase = true) ||
-                raw.contains("invalid nonce", ignoreCase = true) ->
+                raw.contains("invalid nonce", ignoreCase = true) ||
+                raw.contains("passed nonce", ignoreCase = true) ||
+                raw.contains("nonce", ignoreCase = true) ->
                 "Google Sign-In verification mismatch. Please try again."
             raw.contains("Bad ID token", ignoreCase = true) ||
                 raw.contains("invalid id_token", ignoreCase = true) ->

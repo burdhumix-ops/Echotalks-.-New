@@ -26,16 +26,23 @@ class AppLockManager private constructor(context: Context) {
     val isPinEnabled: StateFlow<Boolean> = _isPinEnabled.asStateFlow()
 
     private val _lockOnBackground = MutableStateFlow(
-        prefs.getBoolean(KEY_LOCK_ON_BACKGROUND, true)
+        prefs.getBoolean(KEY_LOCK_ON_BACKGROUND, hasStoredPin())
     )
     val lockOnBackground: StateFlow<Boolean> = _lockOnBackground.asStateFlow()
+
+    private val _isBiometricEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+    )
+    val isBiometricEnabled: StateFlow<Boolean> = _isBiometricEnabled.asStateFlow()
 
     private val _pinLength = MutableStateFlow(
         prefs.getInt(KEY_PIN_LENGTH, DEFAULT_PIN_LENGTH).coerceIn(MIN_PIN_LENGTH, MAX_PIN_LENGTH)
     )
     val pinLength: StateFlow<Int> = _pinLength.asStateFlow()
 
-    private val _isLocked = MutableStateFlow(hasStoredPin())
+    private val _isLocked = MutableStateFlow(
+        hasStoredPin() || prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+    )
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
     private val _failedAttempts = MutableStateFlow(0)
@@ -53,6 +60,8 @@ class AppLockManager private constructor(context: Context) {
         return !hash.isNullOrBlank() && !salt.isNullOrBlank()
     }
 
+    fun isAppLockEnabled(): Boolean = _isPinEnabled.value || _isBiometricEnabled.value
+
     fun setPin(rawPin: String): Boolean {
         val normalized = rawPin.trim()
         if (normalized.length !in MIN_PIN_LENGTH..MAX_PIN_LENGTH || !normalized.all { it.isDigit() }) {
@@ -67,10 +76,33 @@ class AppLockManager private constructor(context: Context) {
             .putString(KEY_PIN_SALT, saltB64)
             .putString(KEY_PIN_HASH, digestB64)
             .putInt(KEY_PIN_LENGTH, normalized.length)
+            .putBoolean(KEY_LOCK_ON_BACKGROUND, true)
             .apply()
 
         _pinLength.value = normalized.length
         _isPinEnabled.value = true
+        _lockOnBackground.value = true
+        _failedAttempts.value = 0
+        _lockoutUntilMs.value = 0L
+        _isLocked.value = false
+        return true
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_BIOMETRIC_ENABLED, enabled)
+            .apply()
+        _isBiometricEnabled.value = enabled
+        if (enabled && !prefs.contains(KEY_LOCK_ON_BACKGROUND)) {
+            setLockOnBackground(true)
+        }
+        if (!enabled && !_isPinEnabled.value) {
+            _isLocked.value = false
+        }
+    }
+
+    fun unlockWithBiometricResult(authenticated: Boolean): Boolean {
+        if (!authenticated) return false
         _failedAttempts.value = 0
         _lockoutUntilMs.value = 0L
         _isLocked.value = false
@@ -128,13 +160,13 @@ class AppLockManager private constructor(context: Context) {
     }
 
     fun lockNow() {
-        if (_isPinEnabled.value) {
+        if (isAppLockEnabled()) {
             _isLocked.value = true
         }
     }
 
     fun onAppBackgrounded(nowMs: Long = System.currentTimeMillis()) {
-        if (_isPinEnabled.value && _lockOnBackground.value) {
+        if (isAppLockEnabled() && _lockOnBackground.value) {
             backgroundedAtMs = nowMs
         }
     }
@@ -142,7 +174,7 @@ class AppLockManager private constructor(context: Context) {
     fun onAppForegrounded(nowMs: Long = System.currentTimeMillis()) {
         val bgAt = backgroundedAtMs
         backgroundedAtMs = 0L
-        if (_isPinEnabled.value && _lockOnBackground.value && bgAt > 0L) {
+        if (isAppLockEnabled() && _lockOnBackground.value && bgAt > 0L) {
             if ((nowMs - bgAt) >= BACKGROUND_GRACE_MS) {
                 _isLocked.value = true
             }
@@ -156,7 +188,9 @@ class AppLockManager private constructor(context: Context) {
             .remove(KEY_PIN_LENGTH)
             .apply()
         _isPinEnabled.value = false
-        _isLocked.value = false
+        if (!_isBiometricEnabled.value) {
+            _isLocked.value = false
+        }
         _failedAttempts.value = 0
         _lockoutUntilMs.value = 0L
         _pinLength.value = DEFAULT_PIN_LENGTH
@@ -165,15 +199,21 @@ class AppLockManager private constructor(context: Context) {
 
     fun clearForSessionEnd() {
         clearPinInternal()
-        prefs.edit().remove(KEY_LOCK_ON_BACKGROUND).apply()
-        _lockOnBackground.value = true
+        prefs.edit()
+            .remove(KEY_LOCK_ON_BACKGROUND)
+            .remove(KEY_BIOMETRIC_ENABLED)
+            .apply()
+        _lockOnBackground.value = false
+        _isBiometricEnabled.value = false
+        _isLocked.value = false
     }
 
     fun resetForTesting() {
         prefs.edit().clear().apply()
         _isPinEnabled.value = false
+        _isBiometricEnabled.value = false
         _isLocked.value = false
-        _lockOnBackground.value = true
+        _lockOnBackground.value = false
         _failedAttempts.value = 0
         _lockoutUntilMs.value = 0L
         _pinLength.value = DEFAULT_PIN_LENGTH
@@ -213,13 +253,14 @@ class AppLockManager private constructor(context: Context) {
         private const val KEY_PIN_SALT = "pin_salt_v1"
         private const val KEY_PIN_LENGTH = "pin_length_v1"
         private const val KEY_LOCK_ON_BACKGROUND = "lock_on_background_v1"
+        private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled_v1"
 
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 6
         const val DEFAULT_PIN_LENGTH = 4
         const val MAX_ATTEMPTS_BEFORE_COOLDOWN = 5
         const val COOLDOWN_MS = 15_000L
-        const val BACKGROUND_GRACE_MS = 1_500L
+        const val BACKGROUND_GRACE_MS = 60_000L
 
         @Volatile
         private var instance: AppLockManager? = null

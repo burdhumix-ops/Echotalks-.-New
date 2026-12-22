@@ -337,7 +337,8 @@ fun IosChatBubble(
                             partnerId = musicPartnerId,
                             partnerName = musicPartnerName,
                             isMe = isMe,
-                            onListenTogetherToggle = onListenTogetherToggle
+                            onListenTogetherToggle = onListenTogetherToggle,
+                            onLongPress = onLongPress
                         )
                     } else if (message.isAudio) {
                         VoiceNotePlayer(
@@ -663,11 +664,7 @@ fun IosMessageInputDock(
                                 co.znxdnd.echotalk.ui.theme.AuroraGlassTint.DIALOG,
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                             ),
-                            border = if (isAuroraPulse) {
-                                co.znxdnd.echotalk.ui.theme.auroraGlassBorder(0.85f, co.znxdnd.echotalk.ui.theme.AuroraGlassTint.CYAN)
-                            } else {
-                                null
-                            }
+                            border = null
                         ) {
                             Row(
                                 modifier = Modifier.padding(8.dp),
@@ -844,7 +841,7 @@ fun IosMessageInputDock(
                         } else {
                             MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
                         },
-                        border = if (isAuroraPulse) co.znxdnd.echotalk.ui.theme.auroraGlassBorder(0.75f, co.znxdnd.echotalk.ui.theme.AuroraGlassTint.PINK) else null
+                        border = null
                     ) {
                         Row(
                             modifier = Modifier
@@ -901,7 +898,7 @@ private fun ComposerContextStrip(
             co.znxdnd.echotalk.ui.theme.AuroraGlassTint.VIOLET,
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         ),
-        border = if (isAuroraPulse) co.znxdnd.echotalk.ui.theme.auroraGlassBorder(0.75f, co.znxdnd.echotalk.ui.theme.AuroraGlassTint.VIOLET) else null
+        border = null
     ) {
         Row(
             modifier = Modifier

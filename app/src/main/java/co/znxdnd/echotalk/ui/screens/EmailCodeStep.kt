@@ -89,6 +89,7 @@ fun EmailCodeStep(
     externalError: String? = null,
     resendNotice: String? = null,
     resendSuccessNonce: Int = 0,
+    resendCooldownNonce: Int = 0,
     initialCooldownSeconds: Int = EmailCodeResendTimer.COOLDOWN_SECONDS,
     onClearExternalError: () -> Unit = {},
     onVerifyCode: (String) -> Unit,
@@ -111,8 +112,8 @@ fun EmailCodeStep(
         runCatching { focusRequester.requestFocus() }
     }
 
-    LaunchedEffect(resendSuccessNonce) {
-        if (resendSuccessNonce > 0) {
+    LaunchedEffect(resendSuccessNonce, resendCooldownNonce) {
+        if (resendSuccessNonce > 0 || resendCooldownNonce > 0) {
             resendSecondsRemaining = EmailCodeResendTimer.COOLDOWN_SECONDS
         }
     }

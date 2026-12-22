@@ -216,6 +216,7 @@ fun AuthScreen(
     var codeStepError by remember { mutableStateOf<String?>(null) }
     var resendNotice by remember { mutableStateOf<String?>(null) }
     var resendSuccessNonce by rememberSaveable { mutableIntStateOf(0) }
+    var resendCooldownNonce by rememberSaveable { mutableIntStateOf(0) }
 
     var showForgotPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var forgotPasswordIdentifier by rememberSaveable { mutableStateOf("") }
@@ -233,6 +234,13 @@ fun AuthScreen(
     val fieldShape = remember { RoundedCornerShape(16.dp) }
     val buttonShape = remember { RoundedCornerShape(16.dp) }
     val fieldTextStyle = remember { TextStyle(fontSize = 16.sp) }
+
+    // Scroll top error banner into view whenever a new sign-in error arrives (e.g. after Google account selection)
+    LaunchedEffect(uiState.bannerError) {
+        if (!uiState.bannerError.isNullOrBlank() && uiState.mode == AuthScreenMode.SIGN_IN) {
+            scrollState.animateScrollTo(0)
+        }
+    }
 
     // Back gesture returns cleanly within 3-step create-account flow or email code verification
     BackHandler(enabled = uiState.mode == AuthScreenMode.CREATE_ACCOUNT && !uiState.isLoading && !isVerifyingCode) {
@@ -474,6 +482,7 @@ fun AuthScreen(
                     externalError = codeStepError,
                     resendNotice = resendNotice,
                     resendSuccessNonce = resendSuccessNonce,
+                    resendCooldownNonce = resendCooldownNonce,
                     onClearExternalError = { codeStepError = null },
                     onVerifyCode = { code ->
                         if (isVerifyingCode || isResendingCode) return@EmailCodeStep
@@ -510,7 +519,8 @@ fun AuthScreen(
                                     resendNotice = "We sent a new code to $verifyEmail."
                                 },
                                 onFailure = { err ->
-                                    codeStepError = err.message ?: "Couldn't resend the code. Please try again."
+                                    resendCooldownNonce += 1
+                                    codeStepError = err.message ?: co.znxdnd.echotalk.auth.AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE
                                 }
                             )
                         }
@@ -615,10 +625,16 @@ fun AuthScreen(
                 } else {
                     Button(
                         onClick = { authViewModel.requestPasswordReset(forgotPasswordIdentifier) },
-                        enabled = !uiState.isLoading,
+                        enabled = !uiState.isLoading && uiState.forgotPasswordCooldownSeconds <= 0,
                         modifier = Modifier.testTag("forgot_password_send_button")
                     ) {
-                        Text(if (uiState.isLoading) "Sending..." else "Send Reset")
+                        Text(
+                            when {
+                                uiState.isLoading -> "Sending..."
+                                uiState.forgotPasswordCooldownSeconds > 0 -> "Retry in ${uiState.forgotPasswordCooldownSeconds}s"
+                                else -> "Send Reset"
+                            }
+                        )
                     }
                 }
             },
@@ -835,7 +851,7 @@ private fun SignInForm(
                 .pressScale(signInInteraction, enabled = !uiState.isLoading && !inCooldown)
                 .testTag("auth_submit_button")
         ) {
-            if (uiState.isLoading) {
+            if (uiState.isLoading && !uiState.isGoogleSignInInProgress) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     color = MaterialTheme.colorScheme.onPrimary,
@@ -895,18 +911,46 @@ private fun SignInForm(
                 .pressScale(googleInteraction, enabled = !uiState.isLoading)
                 .testTag("auth_google_button")
         ) {
-            Icon(
-                Icons.Default.AccountCircle,
-                contentDescription = "Google",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+            if (uiState.isGoogleSignInInProgress) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 2.5.dp
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Signing in...",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            } else {
+                Icon(
+                    Icons.Default.AccountCircle,
+                    contentDescription = "Google",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Continue with Google",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = !uiState.googleErrorMessage.isNullOrBlank()) {
             Text(
-                text = "Continue with Google",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                text = uiState.googleErrorMessage.orEmpty(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .testTag("auth_google_error_text")
             )
         }
 
@@ -1196,25 +1240,36 @@ private fun CreateAccountFlow(
                         Spacer(modifier = Modifier.height(20.dp))
 
                         val step1Interaction = remember { MutableInteractionSource() }
+                        val canContinueStep1 = !uiState.isLoading && uiState.emailRetryCooldownSeconds <= 0
                         Button(
                             onClick = onSubmitStep1,
-                            enabled = !uiState.isLoading,
+                            enabled = canContinueStep1,
                             interactionSource = step1Interaction,
                             shape = buttonShape,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp)
-                                .pressScale(step1Interaction, enabled = !uiState.isLoading)
+                                .pressScale(step1Interaction, enabled = canContinueStep1)
                                 .testTag("signup_step1_next_button")
                         ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.5.dp
-                                )
-                            } else {
-                                Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            when {
+                                uiState.isLoading -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.5.dp
+                                    )
+                                }
+                                uiState.emailRetryCooldownSeconds > 0 -> {
+                                    Text(
+                                        text = "Retry in ${uiState.emailRetryCooldownSeconds}s",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                else -> {
+                                    Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
 

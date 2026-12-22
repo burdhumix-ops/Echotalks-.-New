@@ -18,9 +18,11 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import co.znxdnd.echotalk.BuildConfig
+import co.znxdnd.echotalk.data.model.MusicQueueItem
 import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.remote.ResolvedAudioStream
 import co.znxdnd.echotalk.data.remote.YouTubeMusicService
+import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +80,8 @@ data class ListenTogetherState(
     val partnerMessageId: String? = null,
     val partnerIsPlaying: Boolean = false,
     val partnerPositionSeconds: Float = 0f,
-    val lastUpdatedMs: Long = 0L
+    val lastUpdatedMs: Long = 0L,
+    val sharedQueue: List<MusicQueueItem> = emptyList()
 )
 
 @Serializable
@@ -86,11 +89,14 @@ data class MusicSyncEvent(
     val senderId: String,
     val senderName: String,
     val conversationId: String,
-    val action: String, // "play", "pause", "seek", "switch", "join", "leave"
+    val action: String, // "play", "pause", "seek", "switch", "join", "leave", "queue_add", "queue_remove", "queue_advance", "queue_sync"
     val track: MusicTrack? = null,
     val messageId: String? = null,
     val positionSeconds: Float = 0f,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
+    val queueItem: MusicQueueItem? = null,
+    val queueItemId: String? = null,
+    val sharedQueue: List<MusicQueueItem>? = null
 )
 
 sealed class PlayerHostCommand {
@@ -128,19 +134,26 @@ private class ExoPlayerNativeAudioBackend(
 ) : NativeAudioBackend {
 
     private var player: ExoPlayer? = null
-    private var lastUserAgent: String? = null
+    @Volatile
+    private var currentUserAgent: String = "EchoTalk/1.0 (Android)"
 
     private fun buildOrReusePlayer(userAgent: String): ExoPlayer {
-        val existing = player
-        if (existing != null && lastUserAgent == userAgent) {
-            return existing
-        }
-        existing?.release()
+        currentUserAgent = userAgent.ifBlank { "EchoTalk/1.0 (Android)" }
+        player?.let { return it }
 
-        val okHttpFactory = OkHttpDataSource.Factory(service.sharedHttpClient)
-            .setUserAgent(userAgent)
+        val dynamicUaClient = service.sharedHttpClient.newBuilder()
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("User-Agent", currentUserAgent)
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
 
-        val mediaSourceFactory = DefaultMediaSourceFactory(okHttpFactory)
+        val okHttpFactory = OkHttpDataSource.Factory(dynamicUaClient)
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            androidx.media3.datasource.DefaultDataSource.Factory(context, okHttpFactory)
+        )
 
         val created = ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -175,7 +188,6 @@ private class ExoPlayerNativeAudioBackend(
             }
         })
 
-        lastUserAgent = userAgent
         player = created
         return created
     }
@@ -228,7 +240,6 @@ private class ExoPlayerNativeAudioBackend(
     override fun release() {
         player?.release()
         player = null
-        lastUserAgent = null
     }
 }
 
@@ -292,6 +303,9 @@ class MusicPlaybackManager private constructor() {
     private val _listenTogetherState = MutableStateFlow(ListenTogetherState())
     val listenTogetherState: StateFlow<ListenTogetherState> = _listenTogetherState.asStateFlow()
 
+    private val _keepPlayingInBackground = MutableStateFlow(true)
+    val keepPlayingInBackground: StateFlow<Boolean> = _keepPlayingInBackground.asStateFlow()
+
     private val _playerCommands = MutableSharedFlow<PlayerHostCommand>(
         replay = 1,
         extraBufferCapacity = 16,
@@ -308,6 +322,7 @@ class MusicPlaybackManager private constructor() {
     private var appContext: Context? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var coordinatorToken: Pair<SingleAudioCoordinator.AudioOwner, SingleAudioCoordinator.PauseCallback>? = null
     private var focusHeld = false
     private var pausedByFocus = false
     private var expectingNativePauseCallback = false
@@ -413,8 +428,19 @@ class MusicPlaybackManager private constructor() {
             pausedByFocus = false
             abandonAudioFocus()
             recordPauseReason("TRACK_ENDED")
-            _playbackState.update {
-                it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
+            val nextQueued = consumeNextSharedQueueItem()
+            if (nextQueued != null) {
+                playTrack(
+                    track = nextQueued.track,
+                    messageId = nextQueued.messageId,
+                    conversationId = _listenTogetherState.value.conversationId,
+                    isPreviewMode = false,
+                    fromSync = false
+                )
+            } else {
+                _playbackState.update {
+                    it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
+                }
             }
         }
 
@@ -492,16 +518,21 @@ class MusicPlaybackManager private constructor() {
         resolver: (suspend (String, Boolean) -> ResolvedAudioStream?)? = null,
         backend: NativeAudioBackend? = null,
         isHostAvailable: Boolean = true,
-        clockMs: (() -> Long)? = null
+        clockMs: (() -> Long)? = null,
+        syncBroadcaster: ((MusicSyncEvent) -> Unit)? = null
     ) {
         if (resolver != null) streamResolver = resolver
         customTestBackend = backend
         nativeBackend = backend
         hostAvailable = isHostAvailable
         if (clockMs != null) clockMsProvider = clockMs
+        if (syncBroadcaster != null) externalSyncBroadcaster = syncBroadcaster
     }
 
     internal fun resetForTests() {
+        notificationSyncJob?.cancel()
+        notificationSyncJob = null
+        externalSyncBroadcaster = null
         stop(clearTrack = true)
         streamResolver = { videoId, forceRefresh ->
             YouTubeMusicService.getInstance().resolveDirectAudioStream(videoId, forceRefresh)
@@ -531,11 +562,20 @@ class MusicPlaybackManager private constructor() {
             appContext = context.applicationContext
             audioManager = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         }
+        if (coordinatorToken == null) {
+            coordinatorToken = SingleAudioCoordinator.register(SingleAudioCoordinator.AudioOwner.MUSIC) {
+                if (_playbackState.value.isPlaying || _playbackState.value.isBuffering) {
+                    pauseInternal(fromSync = false, reason = "OTHER_AUDIO_STARTED")
+                }
+            }
+        }
         val ctx = appContext
         if (ctx != null && notificationSyncJob?.isActive != true) {
             notificationSyncJob = scope.launch {
                 _playbackState.collect { state ->
+                    if (state.isPreviewMode) return@collect
                     MusicPlaybackNotificationController.update(ctx, state)
+                    MediaPlaybackService.sync(ctx, state, _keepPlayingInBackground.value)
                 }
             }
         }
@@ -543,6 +583,29 @@ class MusicPlaybackManager private constructor() {
         localUserNameProvider = currentUserNameProvider
         if (syncBroadcaster != null) {
             externalSyncBroadcaster = syncBroadcaster
+        }
+    }
+
+    fun setKeepPlayingInBackground(enabled: Boolean) {
+        _keepPlayingInBackground.value = enabled
+        val ctx = appContext ?: return
+        if (!enabled) {
+            MediaPlaybackService.stop(ctx)
+        } else {
+            MediaPlaybackService.sync(ctx, _playbackState.value, true)
+        }
+    }
+
+    fun onAppBackgrounded(keepPlayingInBackground: Boolean = _keepPlayingInBackground.value) {
+        _keepPlayingInBackground.value = keepPlayingInBackground
+        val state = _playbackState.value
+        if (!keepPlayingInBackground) {
+            if (state.isPlaying || state.isBuffering) {
+                pauseInternal(fromSync = false, reason = "BACKGROUND_DISABLED")
+            }
+            appContext?.let { MediaPlaybackService.stop(it) }
+        } else if (state.activeTrack != null && (state.isPlaying || state.isBuffering) && !state.isPreviewMode) {
+            appContext?.let { MediaPlaybackService.sync(it, state, true) }
         }
     }
 
@@ -622,6 +685,7 @@ class MusicPlaybackManager private constructor() {
         pausedByFocus = false
         streamRecoveryTimestamps.clear()
 
+        SingleAudioCoordinator.claim(SingleAudioCoordinator.AudioOwner.MUSIC)
         if (!focusHeld) {
             requestAudioFocus()
         }
@@ -684,11 +748,27 @@ class MusicPlaybackManager private constructor() {
 
         streamLoadJob = scope.launch(Dispatchers.Main.immediate) {
             val preResolvedUrl = track.previewAudioUrl?.trim()?.takeIf { it.startsWith("https://") }
+            val cacheManager = appContext?.let { MusicCacheManager.getInstance(it) }
+            val cachedFile = if (cacheManager != null && cacheManager.canAutoDownload(track)) {
+                cacheManager.getCachedFile(track)
+            } else {
+                null
+            }
             val backend = ensureNativeBackend()
 
             val stream: ResolvedAudioStream? = if (backend != null) {
-                if (preResolvedUrl != null) {
-                    ResolvedAudioStream(
+                when {
+                    cachedFile != null -> ResolvedAudioStream(
+                        videoId = track.videoId,
+                        url = android.net.Uri.fromFile(cachedFile).toString(),
+                        mimeType = "audio/mp4",
+                        userAgent = "EchoTalk/1.0 (Android)",
+                        isHls = false,
+                        durationSeconds = track.durationSeconds,
+                        expiresAtEpochSeconds = (System.currentTimeMillis() / 1000L) + 86_400L,
+                        sourceClient = "LOCAL_CACHE"
+                    )
+                    preResolvedUrl != null -> ResolvedAudioStream(
                         videoId = track.videoId,
                         url = preResolvedUrl,
                         mimeType = "audio/mp4",
@@ -698,11 +778,16 @@ class MusicPlaybackManager private constructor() {
                         expiresAtEpochSeconds = (System.currentTimeMillis() / 1000L) + 1800L,
                         sourceClient = "PRE_RESOLVED"
                     )
-                } else {
-                    runCatching { streamResolver(track.videoId, false) }.getOrNull()
+                    else -> runCatching { streamResolver(track.videoId, false) }.getOrNull()
                 }
             } else {
                 null
+            }
+
+            if (cacheManager != null && cacheManager.canAutoDownload(track) && cachedFile == null && preResolvedUrl != null) {
+                scope.launch(Dispatchers.IO) {
+                    runCatching { cacheManager.downloadIfAllowed(track, preResolvedUrl) }
+                }
             }
 
             if (playbackGeneration != generation || _playbackState.value.activeTrack?.videoId != track.videoId) {
@@ -1003,7 +1088,10 @@ class MusicPlaybackManager private constructor() {
 
         if (clearTrack) {
             _playbackState.value = MusicPlaybackState(isPlayerReady = _playbackState.value.isPlayerReady)
-            appContext?.let { MusicPlaybackNotificationController.cancel(it) }
+            appContext?.let {
+                MusicPlaybackNotificationController.cancel(it)
+                MediaPlaybackService.stop(it)
+            }
         } else {
             _playbackState.update {
                 it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
@@ -1312,6 +1400,62 @@ class MusicPlaybackManager private constructor() {
             return
         }
 
+        if (event.action == "queue_add") {
+            val item = event.queueItem ?: return
+            _listenTogetherState.update { state ->
+                if (state.conversationId != null && state.conversationId != event.conversationId) return@update state
+                val exists = state.sharedQueue.any { it.id == item.id }
+                state.copy(
+                    conversationId = event.conversationId,
+                    sharedQueue = if (exists) state.sharedQueue else state.sharedQueue + item,
+                    lastUpdatedMs = nowMs
+                )
+            }
+            return
+        }
+
+        if (event.action == "queue_remove") {
+            val removeId = event.queueItemId ?: return
+            _listenTogetherState.update { state ->
+                state.copy(
+                    sharedQueue = state.sharedQueue.filterNot { it.id == removeId },
+                    lastUpdatedMs = nowMs
+                )
+            }
+            return
+        }
+
+        if (event.action == "queue_sync") {
+            val synced = event.sharedQueue ?: return
+            _listenTogetherState.update { state ->
+                state.copy(
+                    conversationId = event.conversationId,
+                    sharedQueue = synced,
+                    lastUpdatedMs = nowMs
+                )
+            }
+            return
+        }
+
+        if (event.action == "queue_advance") {
+            val nextTrack = event.track ?: consumeNextSharedQueueItem()?.track ?: return
+            _listenTogetherState.update { state ->
+                val remaining = event.sharedQueue ?: state.sharedQueue.drop(1)
+                state.copy(sharedQueue = remaining, lastUpdatedMs = nowMs)
+            }
+            if (currentSync.isActive && currentSync.conversationId == event.conversationId) {
+                playTrack(
+                    track = nextTrack,
+                    messageId = event.messageId,
+                    conversationId = event.conversationId,
+                    isPreviewMode = false,
+                    startPositionSeconds = event.positionSeconds,
+                    fromSync = true
+                )
+            }
+            return
+        }
+
         val trackFromEvent = event.track ?: currentSync.partnerTrack
         val nextSyncState = currentSync.copy(
             conversationId = event.conversationId,
@@ -1386,6 +1530,133 @@ class MusicPlaybackManager private constructor() {
                 }
             }
         }
+    }
+
+    fun enqueueSharedTrack(track: MusicTrack, messageId: String? = null, conversationId: String? = null): MusicQueueItem {
+        val convId = conversationId ?: _listenTogetherState.value.conversationId ?: _playbackState.value.conversationId ?: ""
+        val item = MusicQueueItem(
+            id = "q_${UUID.randomUUID().toString().take(8)}",
+            track = track,
+            addedByUserId = localUserIdProvider(),
+            addedByName = localUserNameProvider().ifBlank { "You" },
+            messageId = messageId,
+            addedAtMs = clockMsProvider()
+        )
+        _listenTogetherState.update { state ->
+            state.copy(
+                conversationId = convId.ifBlank { state.conversationId },
+                sharedQueue = state.sharedQueue + item,
+                lastUpdatedMs = clockMsProvider()
+            )
+        }
+        if (convId.isNotBlank()) {
+            broadcastSyncEvent(
+                MusicSyncEvent(
+                    senderId = localUserIdProvider(),
+                    senderName = localUserNameProvider(),
+                    conversationId = convId,
+                    action = "queue_add",
+                    track = track,
+                    messageId = messageId,
+                    timestampMs = clockMsProvider(),
+                    queueItem = item
+                )
+            )
+        }
+        return item
+    }
+
+    fun removeSharedQueueTrack(queueItemId: String) {
+        val convId = _listenTogetherState.value.conversationId.orEmpty()
+        _listenTogetherState.update { state ->
+            state.copy(
+                sharedQueue = state.sharedQueue.filterNot { it.id == queueItemId },
+                lastUpdatedMs = clockMsProvider()
+            )
+        }
+        if (convId.isNotBlank()) {
+            broadcastSyncEvent(
+                MusicSyncEvent(
+                    senderId = localUserIdProvider(),
+                    senderName = localUserNameProvider(),
+                    conversationId = convId,
+                    action = "queue_remove",
+                    timestampMs = clockMsProvider(),
+                    queueItemId = queueItemId
+                )
+            )
+        }
+    }
+
+    fun reorderSharedQueue(fromIndex: Int, toIndex: Int) {
+        val currentQueue = _listenTogetherState.value.sharedQueue
+        if (fromIndex == toIndex || fromIndex !in currentQueue.indices || toIndex !in currentQueue.indices) return
+        val mutable = currentQueue.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        val updatedQueue = mutable.toList()
+        val convId = _listenTogetherState.value.conversationId.orEmpty()
+        _listenTogetherState.update { state ->
+            state.copy(
+                sharedQueue = updatedQueue,
+                lastUpdatedMs = clockMsProvider()
+            )
+        }
+        if (convId.isNotBlank()) {
+            broadcastSyncEvent(
+                MusicSyncEvent(
+                    senderId = localUserIdProvider(),
+                    senderName = localUserNameProvider(),
+                    conversationId = convId,
+                    action = "queue_sync",
+                    timestampMs = clockMsProvider(),
+                    sharedQueue = updatedQueue
+                )
+            )
+        }
+    }
+
+    fun advanceSharedQueue(): MusicQueueItem? {
+        val nextItem = consumeNextSharedQueueItem() ?: return null
+        val convId = _listenTogetherState.value.conversationId ?: _playbackState.value.conversationId
+        playTrack(
+            track = nextItem.track,
+            messageId = nextItem.messageId,
+            conversationId = convId,
+            isPreviewMode = false,
+            fromSync = false
+        )
+        if (!convId.isNullOrBlank()) {
+            broadcastSyncEvent(
+                MusicSyncEvent(
+                    senderId = localUserIdProvider(),
+                    senderName = localUserNameProvider(),
+                    conversationId = convId,
+                    action = "queue_advance",
+                    track = nextItem.track,
+                    messageId = nextItem.messageId,
+                    positionSeconds = 0f,
+                    timestampMs = clockMsProvider(),
+                    sharedQueue = _listenTogetherState.value.sharedQueue
+                )
+            )
+        }
+        return nextItem
+    }
+
+    private fun consumeNextSharedQueueItem(): MusicQueueItem? {
+        var popped: MusicQueueItem? = null
+        _listenTogetherState.update { state ->
+            if (state.sharedQueue.isEmpty()) state
+            else {
+                popped = state.sharedQueue.first()
+                state.copy(
+                    sharedQueue = state.sharedQueue.drop(1),
+                    lastUpdatedMs = clockMsProvider()
+                )
+            }
+        }
+        return popped
     }
 
     private fun broadcastSyncIfJoined(

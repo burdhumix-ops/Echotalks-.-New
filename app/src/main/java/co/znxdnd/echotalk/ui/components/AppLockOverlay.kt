@@ -1,7 +1,18 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.CancellationSignal
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -13,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Shield
@@ -34,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.security.AppLockManager
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
@@ -61,12 +74,47 @@ fun AppLockScreenOverlay(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val expectedLength by appLockManager.pinLength.collectAsState()
+    val isPinEnabled by appLockManager.isPinEnabled.collectAsState()
+    val isBiometricEnabled by appLockManager.isBiometricEnabled.collectAsState()
     val lockoutUntilMs by appLockManager.lockoutUntilMs.collectAsState()
 
     var enteredPin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var remainingCooldownSec by remember { mutableIntStateOf(0) }
     val shakeOffset = remember { Animatable(0f) }
+
+    val deviceCredentialLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            appLockManager.unlockWithBiometricResult(true)
+            errorMessage = null
+        }
+    }
+
+    fun requestDeviceUnlockPrompt() {
+        launchBiometricOrDeviceLock(
+            context = context,
+            title = context.getString(R.string.app_lock_biometric_title),
+            subtitle = context.getString(R.string.app_lock_biometric_subtitle),
+            fallbackDeviceCredentialLauncher = { intent -> deviceCredentialLauncher.launch(intent) },
+            onSucceeded = {
+                appLockManager.unlockWithBiometricResult(true)
+                errorMessage = null
+            },
+            onError = { msg ->
+                if (!msg.isNullOrBlank()) {
+                    errorMessage = msg
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(isBiometricEnabled) {
+        if (isBiometricEnabled) {
+            requestDeviceUnlockPrompt()
+        }
+    }
 
     // Block back navigation while app is locked
     BackHandler(enabled = true) { }
@@ -191,25 +239,27 @@ fun AppLockScreenOverlay(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                if (isPinEnabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                // PIN Dots Indicator
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
-                ) {
-                    repeat(expectedLength) { index ->
-                        val filled = index < enteredPin.length
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (filled) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
-                        )
+                    // PIN Dots Indicator
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) }
+                    ) {
+                        repeat(expectedLength) { index ->
+                            val filled = index < enteredPin.length
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (filled) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            )
+                        }
                     }
                 }
 
@@ -231,7 +281,30 @@ fun AppLockScreenOverlay(
                 } else {
                     Spacer(modifier = Modifier.height(22.dp))
                 }
+
+                if (isBiometricEnabled) {
+                    OutlinedButton(
+                        onClick = { requestDeviceUnlockPrompt() },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("app_lock_biometric_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fingerprint,
+                            contentDescription = stringResource(R.string.app_lock_biometric_button),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.app_lock_biometric_button),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
+
+            if (isPinEnabled) {
 
             // Keypad Grid (>= 56dp targets for comfortable reach & accessibility)
             Column(
@@ -314,8 +387,81 @@ fun AppLockScreenOverlay(
                     }
                 }
             }
+            } else {
+                Spacer(modifier = Modifier.height(24.dp))
+            }
         }
         }
+    }
+}
+
+private fun launchBiometricOrDeviceLock(
+    context: Context,
+    title: String,
+    subtitle: String,
+    fallbackDeviceCredentialLauncher: (Intent) -> Unit,
+    onSucceeded: () -> Unit,
+    onError: (String?) -> Unit
+) {
+    if ("robolectric".equals(Build.FINGERPRINT, ignoreCase = true)) {
+        return
+    }
+    val keyguard = context.getSystemService(KeyguardManager::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val canUsePrompt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bm = context.getSystemService(BiometricManager::class.java)
+            bm?.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            ) == BiometricManager.BIOMETRIC_SUCCESS
+        } else {
+            keyguard?.isDeviceSecure == true
+        }
+        if (canUsePrompt) {
+            val executor = ContextCompat.getMainExecutor(context)
+            val builder = BiometricPrompt.Builder(context)
+                .setTitle(title)
+                .setSubtitle(subtitle)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
+                builder.setDeviceCredentialAllowed(true)
+            } else {
+                builder.setNegativeButton("Use PIN", executor) { _, _ -> }
+            }
+            val prompt = builder.build()
+            prompt.authenticate(
+                CancellationSignal(),
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                        onSucceeded()
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED &&
+                            errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                        ) {
+                            onError(errString?.toString())
+                        }
+                    }
+                }
+            )
+            return
+        }
+    }
+    @Suppress("DEPRECATION")
+    val confirmIntent = keyguard?.createConfirmDeviceCredentialIntent(title, subtitle)
+    if (confirmIntent != null) {
+        fallbackDeviceCredentialLauncher(confirmIntent)
+    } else {
+        onError("Set up a fingerprint, face unlock, or screen lock in your phone settings first.")
     }
 }
 

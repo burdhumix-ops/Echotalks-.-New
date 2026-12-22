@@ -225,7 +225,7 @@ fun SearchScreen(
                                 modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
                             )
                         }
-                        items(listOf("Grandmaster Chess", "General Voice Lounge", "Discussions", "Communities", "Ambient Soundscapes")) { suggestion ->
+                        items(listOf("Grandmaster Chess", "General Voice Lounge", "Discussions", "Communities", "Ambient Soundscapes"), key = { it }) { suggestion ->
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,

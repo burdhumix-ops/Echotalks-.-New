@@ -40,9 +40,8 @@ fun SoundscapeDialog(
                 .wrapContentHeight(),
             shape = RoundedCornerShape(26.dp),
             color = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG, MaterialTheme.colorScheme.surface),
-            border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-            else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = if (isAuroraPulse) 0.dp else 8.dp
+            border = null,
+            tonalElevation = if (isAuroraPulse) 0.dp else 4.dp
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -104,12 +103,9 @@ fun SoundscapeDialog(
                                     activeMode = mode
                                 },
                             shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                             else echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                            )
+                            border = null
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

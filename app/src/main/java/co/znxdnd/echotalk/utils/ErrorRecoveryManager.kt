@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.utils
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.io.IOException
 import java.net.SocketException
@@ -138,13 +139,18 @@ object ErrorRecoveryManager {
             try {
                 val result = block(attempt)
                 if (attempt > 1) {
-                    Log.i(TAG, "[$operationName] succeeded on attempt $attempt")
+                    try {
+                        Log.i(TAG, "[$operationName] succeeded on attempt $attempt")
+                    } catch (_: RuntimeException) {
+                        // Ignored in pure JVM unit tests where android.util.Log is not mocked.
+                    }
                 }
                 return Result.success(result)
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 lastThrowable = t
                 val category = classifyError(t)
-                Log.w(TAG, "[$operationName] attempt $attempt failed ($category): ${t.message}")
+                logWarn("[$operationName] attempt $attempt failed ($category): ${t.javaClass.simpleName}")
 
                 if (!isRecoverable(category) || attempt == maxAttempts) {
                     break
@@ -166,13 +172,31 @@ object ErrorRecoveryManager {
         return try {
             Result.success(primary())
         } catch (t: Throwable) {
-            Log.w(TAG, "[$operationName] primary failed, attempting fallback: ${t.message}")
+            if (t is CancellationException) throw t
+            logWarn("[$operationName] primary failed, attempting fallback: ${t.javaClass.simpleName}")
             try {
                 Result.success(fallback(t))
             } catch (fallbackError: Throwable) {
-                Log.e(TAG, "[$operationName] fallback also failed: ${fallbackError.message}")
+                if (fallbackError is CancellationException) throw fallbackError
+                logError("[$operationName] fallback also failed: ${fallbackError.javaClass.simpleName}")
                 Result.failure(fallbackError)
             }
+        }
+    }
+
+    private fun logWarn(message: String) {
+        try {
+            Log.w(TAG, message)
+        } catch (_: RuntimeException) {
+            // Ignored in pure JVM unit tests where android.util.Log is not mocked.
+        }
+    }
+
+    private fun logError(message: String) {
+        try {
+            Log.e(TAG, message)
+        } catch (_: RuntimeException) {
+            // Ignored in pure JVM unit tests where android.util.Log is not mocked.
         }
     }
 }

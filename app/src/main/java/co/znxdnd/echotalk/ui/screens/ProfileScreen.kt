@@ -97,7 +97,8 @@ fun ProfileScreen(
     onOpenVault: () -> Unit,
     onOpenSoundscapes: () -> Unit,
     onTriggerBackdoor: () -> Unit,
-    onOpenVerification: () -> Unit = {}
+    onOpenVerification: () -> Unit = {},
+    onOpenSetupPreferences: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -473,6 +474,28 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.profile_share_invite),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onOpenSetupPreferences()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_setup_preferences_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.profile_setup_preferences),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

@@ -182,44 +182,15 @@ fun ChatScreen(
         expToggles,
         co.znxdnd.echotalk.data.experience.ExperienceToggleKeys.CONVERSATION_STARTERS
     )
-    var startersDismissedAfterSend by remember(recipientId) { mutableStateOf(false) }
     var messageText by remember(recipientId) {
         mutableStateOf(experienceCoordinator.conversationManager.loadDmDraft(recipientId))
     }
     LaunchedEffect(recipientId) {
         expSettingsRepo.load()
     }
-    val recipientProfile = remember(users, recipientId) { users.firstOrNull { it.id == recipientId } }
+    val typingParticipants by repository.typingParticipants.collectAsState()
+    val isPartnerTyping = typingParticipants[recipientId] == true
     val conversationMessages = localDms[recipientId].orEmpty()
-    val starterPrompts = remember(
-        startersSwitchOn,
-        startersDismissedAfterSend,
-        personalizationConfig.selectedInterests,
-        recipientProfile,
-        conversationMessages
-    ) {
-        if (!startersSwitchOn || startersDismissedAfterSend || recipientProfile == null) {
-            emptyList()
-        } else {
-            val lastMs = conversationMessages.lastOrNull()?.timestampMillis?.takeIf { it > 0L }
-            if (co.znxdnd.echotalk.data.experience.ConversationStarters.isChatQuietLongEnough(
-                    lastMessageEpochMs = lastMs,
-                    nowEpochMs = System.currentTimeMillis()
-                )
-            ) {
-                val shared = co.znxdnd.echotalk.data.experience.InterestCompatibilityEngine.findSharedInterests(
-                    selectedInterests = personalizationConfig.selectedInterests,
-                    user = recipientProfile
-                )
-                co.znxdnd.echotalk.data.experience.ConversationStarters.generate(
-                    myInterests = shared,
-                    friendInterests = shared
-                )
-            } else {
-                emptyList()
-            }
-        }
-    }
     var isViewOnce by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
     var showAttachmentMenu by remember { mutableStateOf(false) }
@@ -333,6 +304,7 @@ fun ChatScreen(
             if (latest.sender != currentUser.name) {
                 lastSeenIncomingMessageId = latest.id
             }
+            repository.markDmConversationRead(recipientId, latest.id)
             hasInitializedList = true
         }
     }
@@ -452,7 +424,7 @@ fun ChatScreen(
                 hapticManager.performMessageSent(view)
                 soundEffectManager.playSendMessage()
                 messageText = ""
-                startersDismissedAfterSend = true
+                repository.setUserTyping(recipientId, false)
                 experienceCoordinator.conversationManager.onDmSent(recipientId)
                 replyingToMessage = null
                 isViewOnce = false
@@ -573,9 +545,9 @@ fun ChatScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Active now • iMessage Sync",
+                                    text = if (isPartnerTyping) "typing..." else "Active now",
                                     fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isPartnerTyping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -760,39 +732,12 @@ fun ChatScreen(
         },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (starterPrompts.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        starterPrompts.forEachIndexed { idx, prompt ->
-                            androidx.compose.material3.SuggestionChip(
-                                onClick = {
-                                    messageText = prompt
-                                    experienceCoordinator.conversationManager.onDmDraftChanged(recipientId, prompt)
-                                },
-                                label = {
-                                    Text(
-                                        text = prompt,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("conversation_starter_chip_$idx")
-                            )
-                        }
-                    }
-                }
                 IosMessageInputDock(
                     messageText = messageText,
                     onMessageChange = {
                         messageText = it
                         experienceCoordinator.conversationManager.onDmDraftChanged(recipientId, it)
+                        repository.setUserTyping(recipientId, it.isNotBlank())
                     },
                     onSendMessage = { sendCurrentMessage() },
                 showAttachmentMenu = showAttachmentMenu,
@@ -966,51 +911,12 @@ fun ChatScreen(
                             text = if (searchQuery.isNotBlank()) {
                                 "No messages contain \"$searchQuery\"."
                             } else {
-                                "Send a message or tap the attachment icon to share photos, sketches, or voice notes with $recipientName."
+                                "Send a message or tap the + button to share photos, sketches, or voice notes with $recipientName."
                             },
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        if (searchQuery.isBlank()) {
-                            val partnerUser = remember(users, recipientId, recipientName) {
-                                users.firstOrNull { it.id == recipientId } ?: User(
-                                    id = recipientId,
-                                    name = recipientName,
-                                    handle = "@user",
-                                    country = "Global",
-                                    countryCode = "GL",
-                                    gender = "Non-Binary",
-                                    age = 24,
-                                    online = true
-                                )
-                            }
-                            val convState = remember(partnerUser, combinedMessages, currentUser.name, personalizationConfig, messageText) {
-                                experienceCoordinator.conversationManager.loadDmExperience(
-                                    partner = partnerUser,
-                                    thread = combinedMessages,
-                                    currentUserName = currentUser.name,
-                                    config = personalizationConfig
-                                )
-                            }
-                            if (convState.sharedInterestLabel != null) {
-                                Text(
-                                    text = convState.sharedInterestLabel,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            convState.optionalStarters.forEach { starter ->
-                                AssistChip(
-                                    onClick = {
-                                        messageText = starter
-                                        experienceCoordinator.conversationManager.onDmDraftChanged(recipientId, starter)
-                                    },
-                                    label = { Text(starter, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                )
-                            }
-                        }
                     }
                 }
             } else {
@@ -1137,8 +1043,14 @@ fun ChatScreen(
             },
             onTranslate = {
                 selectedMessageForMenu = null
+                val translator = co.znxdnd.echotalk.translation.OfflineTranslationManager.getInstance(context)
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Original (${menuMsg.sender}): ${menuMsg.text.take(60)}")
+                    val result = translator.translate(text = menuMsg.text)
+                    val message = result.fold(
+                        onSuccess = { it.translatedText },
+                        onFailure = { it.message ?: "Translation unavailable." }
+                    )
+                    snackbarHostState.showSnackbar(message)
                 }
             },
             onSaveMoment = {

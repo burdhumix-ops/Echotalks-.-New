@@ -34,9 +34,9 @@ object SettingsSearchIndex {
         SettingsSearchEntry(
             id = "languages",
             title = "Languages",
-            explanation = "Choose languages you speak and languages you are learning",
+            explanation = "Choose languages you speak, learn, and manage offline translation packs",
             sectionName = "Account",
-            keywords = listOf("language", "exchange", "speak", "learn", "partners")
+            keywords = listOf("language", "exchange", "speak", "learn", "partners", "translate", "offline translation", "language packs", "mobile data")
         ),
         SettingsSearchEntry(
             id = "drafts",
@@ -109,11 +109,39 @@ object SettingsSearchIndex {
             keywords = listOf("motion", "haptics", "sound", "animations")
         ),
         SettingsSearchEntry(
-            id = "storage_drive",
-            title = "Google Drive & story storage",
-            explanation = "Inspect or clean up saved story files in your Drive",
+            id = "chats",
+            title = "Chats & Messages",
+            explanation = "Read receipts, typing indicators, timestamps, and media downloads",
+            sectionName = "Communication & privacy",
+            keywords = listOf("chats", "read receipts", "typing indicators", "timestamps", "media", "cache")
+        ),
+        SettingsSearchEntry(
+            id = "storage_local",
+            title = "Local storage & cache",
+            explanation = "Inspect SQLite chat storage, cached music, offline outbox, and cached media",
             sectionName = "Comfort & look",
-            keywords = listOf("drive", "stories", "storage", "cleanup")
+            keywords = listOf("storage", "local", "cache", "sqlite", "cleanup", "cached music", "music cache")
+        ),
+        SettingsSearchEntry(
+            id = "music_background",
+            title = "Keep music playing in the background",
+            explanation = "Keep active music playing with notification controls when you switch apps",
+            sectionName = "Communication & privacy",
+            keywords = listOf("music", "background", "playback", "notification", "audio")
+        ),
+        SettingsSearchEntry(
+            id = "open_settings_on_launch",
+            title = "Open Settings when I open the app",
+            explanation = "Start EchoTalk directly on the Settings tab when opening the app",
+            sectionName = "Communication & privacy",
+            keywords = listOf("settings", "launch", "startup", "home tab", "default tab", "open")
+        ),
+        SettingsSearchEntry(
+            id = "storage_drive",
+            title = "Story files cleanup",
+            explanation = "Inspect or clean up story media files",
+            sectionName = "Comfort & look",
+            keywords = listOf("stories", "storage", "cleanup")
         ),
         SettingsSearchEntry(
             id = "support",

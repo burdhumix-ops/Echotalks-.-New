@@ -17,6 +17,7 @@ import co.znxdnd.echotalk.auth.FirebaseAuthManager
 import co.znxdnd.echotalk.auth.OnboardingManager
 import co.znxdnd.echotalk.auth.OnboardingStep
 import co.znxdnd.echotalk.auth.ParsedIdentifier
+import co.znxdnd.echotalk.auth.PasswordPolicyValidator
 import co.znxdnd.echotalk.auth.PasswordStrengthEvaluator
 import co.znxdnd.echotalk.auth.PasswordStrengthResult
 import co.znxdnd.echotalk.auth.RateLimitAuthException
@@ -64,8 +65,12 @@ data class AuthUiState(
     val selectedPhotoUri: Uri? = null,
     // Shared operation state
     val isLoading: Boolean = false,
+    val isGoogleSignInInProgress: Boolean = false,
+    val googleErrorMessage: String? = null,
     val forgotPasswordStatusMessage: String? = null,
-    val forgotPasswordIsError: Boolean = false
+    val forgotPasswordIsError: Boolean = false,
+    val forgotPasswordCooldownSeconds: Int = 0,
+    val emailRetryCooldownSeconds: Int = 0
 )
 
 class AuthViewModel(
@@ -87,6 +92,7 @@ class AuthViewModel(
 
     private var usernameCheckJob: Job? = null
     private var cooldownTickerJob: Job? = null
+    private var emailCooldownTickerJob: Job? = null
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -133,6 +139,7 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             mode = mode,
             bannerError = null,
+            googleErrorMessage = null,
             identifierError = null,
             passwordError = null,
             signUpEmailError = null,
@@ -149,7 +156,8 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             identifier = value,
             identifierError = null,
-            bannerError = null
+            bannerError = null,
+            googleErrorMessage = null
         )
     }
 
@@ -176,14 +184,15 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             password = value,
             passwordError = null,
-            bannerError = null
+            bannerError = null,
+            googleErrorMessage = null
         )
     }
 
     fun onPasswordFocusLost() {
         val pass = _uiState.value.password
         if (pass.isEmpty()) return
-        val error = if (pass.length < 6) "Password must be at least 6 characters" else null
+        val error = PasswordPolicyValidator.validate(pass, "Password")
         _uiState.value = _uiState.value.copy(passwordError = error)
     }
 
@@ -227,7 +236,9 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
+                isGoogleSignInInProgress = false,
                 bannerError = null,
+                googleErrorMessage = null,
                 identifierError = null,
                 passwordError = null
             )
@@ -305,11 +316,19 @@ class AuthViewModel(
         if (current.isLoading) return
         val targetContext = context ?: getApplication<Application>()
         if (!isNetworkConnected() && !isRobolectricEnvironment() && SupabaseConfig.isConfigured) {
-            _uiState.value = current.copy(bannerError = AuthConstants.OFFLINE_ERROR_MESSAGE)
+            _uiState.value = current.copy(
+                bannerError = AuthConstants.OFFLINE_ERROR_MESSAGE,
+                googleErrorMessage = AuthConstants.OFFLINE_ERROR_MESSAGE
+            )
             return
         }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, bannerError = null)
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                isGoogleSignInInProgress = true,
+                bannerError = null,
+                googleErrorMessage = null
+            )
             try {
                 val result = authManager.signInWithGoogle(targetContext)
                 result.fold(
@@ -317,43 +336,74 @@ class AuthViewModel(
                         val uid = authManager.resolveActiveUserId()?.takeIf { it.isNotBlank() }
                             ?: authManager.currentUser.value?.uid?.takeIf { it.isNotBlank() }
                         if (uid.isNullOrBlank()) {
+                            val msg = "Google Sign-In did not return an account session. Please try again."
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
-                                bannerError = "Google Sign-In did not return an account session. Please try again."
+                                isGoogleSignInInProgress = false,
+                                bannerError = msg,
+                                googleErrorMessage = msg
                             )
                         } else {
-                            _uiState.value = _uiState.value.copy(isLoading = false, bannerError = null)
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                isGoogleSignInInProgress = false,
+                                bannerError = null,
+                                googleErrorMessage = null
+                            )
                             onAuthSuccess(uid)
                         }
                     },
                     onFailure = { err ->
-                        val cancelled = err is androidx.credentials.exceptions.GetCredentialCancellationException
+                        val cancelled = FirebaseAuthManager.isUserInitiatedGoogleCancel(err)
+                        val msg = if (cancelled) {
+                            null
+                        } else {
+                            err.message?.takeIf { it.isNotBlank() }
+                                ?: "Google Sign-In failed. Please try again or use username and email."
+                        }
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            bannerError = if (cancelled) null else (err.message?.takeIf { it.isNotBlank() } ?: "Google Sign-In failed.")
+                            isGoogleSignInInProgress = false,
+                            bannerError = msg,
+                            googleErrorMessage = msg
                         )
                     }
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Google Sign-In failed. Please try again or use username and email."
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    isGoogleSignInInProgress = false,
+                    bannerError = msg,
+                    googleErrorMessage = msg
+                )
             } finally {
-                if (_uiState.value.isLoading) {
-                    _uiState.value = _uiState.value.copy(isLoading = false)
+                if (_uiState.value.isLoading || _uiState.value.isGoogleSignInInProgress) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        isGoogleSignInInProgress = false
+                    )
                 }
             }
         }
     }
 
     fun requestPasswordReset(identifier: String, onComplete: () -> Unit = {}) {
-        if (_uiState.value.isLoading) return
+        val current = _uiState.value
+        if (current.isLoading || current.forgotPasswordCooldownSeconds > 0) return
         val clean = identifier.trim()
         if (clean.isEmpty()) {
-            _uiState.value = _uiState.value.copy(
+            _uiState.value = current.copy(
                 forgotPasswordStatusMessage = "Enter your username or email.",
                 forgotPasswordIsError = true
             )
             return
         }
         if (!isNetworkConnected() && !isRobolectricEnvironment() && SupabaseConfig.isConfigured) {
-            _uiState.value = _uiState.value.copy(
+            _uiState.value = current.copy(
                 forgotPasswordStatusMessage = AuthConstants.OFFLINE_ERROR_MESSAGE,
                 forgotPasswordIsError = true
             )
@@ -366,12 +416,24 @@ class AuthViewModel(
                 forgotPasswordIsError = false
             )
             val res = authManager.sendPasswordResetForIdentifier(clean)
-            if (res.isFailure && res.exceptionOrNull()?.message == AuthConstants.OFFLINE_ERROR_MESSAGE) {
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    forgotPasswordStatusMessage = AuthConstants.OFFLINE_ERROR_MESSAGE,
-                    forgotPasswordIsError = true
-                )
+            if (res.isFailure) {
+                val errMsg = res.exceptionOrNull()?.message.orEmpty()
+                if (errMsg == AuthConstants.OFFLINE_ERROR_MESSAGE) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        forgotPasswordStatusMessage = AuthConstants.OFFLINE_ERROR_MESSAGE,
+                        forgotPasswordIsError = true
+                    )
+                } else {
+                    val friendly = errMsg.ifBlank { AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE }
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        forgotPasswordStatusMessage = friendly,
+                        forgotPasswordIsError = true,
+                        forgotPasswordCooldownSeconds = AuthConstants.EMAIL_RETRY_COOLDOWN_SECONDS
+                    )
+                    startEmailRetryCooldownTicker(forForgotPassword = true)
+                }
             } else {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -423,9 +485,7 @@ class AuthViewModel(
     fun onSignUpPasswordFocusLost() {
         val pass = _uiState.value.signUpPassword
         if (pass.isEmpty()) return
-        val err = if (pass.length < AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH) {
-            "Password must be at least ${AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH} characters"
-        } else null
+        val err = PasswordPolicyValidator.validate(pass, "Password")
         _uiState.value = _uiState.value.copy(signUpPasswordError = err)
     }
 
@@ -435,15 +495,13 @@ class AuthViewModel(
 
     fun submitCreateAccountStep1() {
         val current = _uiState.value
-        if (current.isLoading) return
+        if (current.isLoading || current.emailRetryCooldownSeconds > 0) return
 
         val cleanEmail = current.signUpEmail.trim()
         val emailErr = if (!AuthIdentifierParser.isValidEmailFormat(cleanEmail)) {
             "Enter a valid email address"
         } else null
-        val passErr = if (current.signUpPassword.length < AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH) {
-            "Password must be at least ${AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH} characters"
-        } else null
+        val passErr = PasswordPolicyValidator.validate(current.signUpPassword, "Password")
 
         if (emailErr != null || passErr != null) {
             _uiState.value = current.copy(
@@ -498,10 +556,15 @@ class AuthViewModel(
                     onFailure = { err ->
                         val msg = err.message?.takeIf { it.isNotBlank() }
                             ?: "Could not create account. Check your email and password and try again."
+                        val isEmailFailure = msg == AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            bannerError = msg
+                            bannerError = msg,
+                            emailRetryCooldownSeconds = if (isEmailFailure) AuthConstants.EMAIL_RETRY_COOLDOWN_SECONDS else _uiState.value.emailRetryCooldownSeconds
                         )
+                        if (isEmailFailure) {
+                            startEmailRetryCooldownTicker(forForgotPassword = false)
+                        }
                     }
                 )
             } finally {
@@ -761,6 +824,23 @@ class AuthViewModel(
                     )
                     break
                 }
+                delay(1000L)
+            }
+        }
+    }
+
+    private fun startEmailRetryCooldownTicker(forForgotPassword: Boolean) {
+        emailCooldownTickerJob?.cancel()
+        val deadlineMs = System.currentTimeMillis() + AuthConstants.EMAIL_RETRY_COOLDOWN_SECONDS * 1000L
+        emailCooldownTickerJob = viewModelScope.launch {
+            while (true) {
+                val remaining = AuthCooldownCalculator.remainingSeconds(deadlineMs, System.currentTimeMillis())
+                _uiState.value = if (forForgotPassword) {
+                    _uiState.value.copy(forgotPasswordCooldownSeconds = remaining)
+                } else {
+                    _uiState.value.copy(emailRetryCooldownSeconds = remaining)
+                }
+                if (remaining <= 0) break
                 delay(1000L)
             }
         }

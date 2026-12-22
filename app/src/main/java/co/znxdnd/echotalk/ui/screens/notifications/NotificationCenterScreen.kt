@@ -131,6 +131,7 @@ fun NotificationCenterScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showFocusSheet by remember { mutableStateOf(false) }
+    var processingNotificationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     BackHandler {
         onBack()
@@ -547,6 +548,7 @@ fun NotificationCenterScreen(
                                         content = {
                                             NotificationCard(
                                                 row = row,
+                                                isProcessing = processingNotificationIds.contains(row.id),
                                                 onOpenTarget = { clickedRow ->
                                                     scope.launch {
                                                         repository.markRead(clickedRow.id)
@@ -554,30 +556,45 @@ fun NotificationCenterScreen(
                                                     onOpenTarget(clickedRow)
                                                 },
                                                 onAcceptRequest = { reqRow ->
-                                                    scope.launch {
-                                                        onAcceptRequest(reqRow)
-                                                            .onSuccess {
-                                                                repository.markRead(reqRow.id)
+                                                    if (!processingNotificationIds.contains(reqRow.id)) {
+                                                        processingNotificationIds = processingNotificationIds + reqRow.id
+                                                        scope.launch {
+                                                            try {
+                                                                onAcceptRequest(reqRow)
+                                                                    .onSuccess {
+                                                                        repository.markRequestHandledLocally(reqRow.id, accepted = true)
+                                                                        repository.markRead(reqRow.id)
+                                                                    }
+                                                                    .onFailure { err ->
+                                                                        snackbarHostState.showSnackbar(
+                                                                            err.message ?: "Could not accept request right now."
+                                                                        )
+                                                                    }
+                                                            } finally {
+                                                                processingNotificationIds = processingNotificationIds - reqRow.id
                                                             }
-                                                            .onFailure { err ->
-                                                                snackbarHostState.showSnackbar(
-                                                                    err.message ?: "Could not accept request right now."
-                                                                )
-                                                            }
+                                                        }
                                                     }
                                                 },
                                                 onDeclineRequest = { reqRow ->
-                                                    scope.launch {
-                                                        onDeclineRequest(reqRow)
-                                                            .onSuccess {
-                                                                repository.markRead(reqRow.id)
-                                                                repository.archive(reqRow.id)
+                                                    if (!processingNotificationIds.contains(reqRow.id)) {
+                                                        processingNotificationIds = processingNotificationIds + reqRow.id
+                                                        scope.launch {
+                                                            try {
+                                                                onDeclineRequest(reqRow)
+                                                                    .onSuccess {
+                                                                        repository.markRequestHandledLocally(reqRow.id, accepted = false)
+                                                                        repository.markRead(reqRow.id)
+                                                                    }
+                                                                    .onFailure { err ->
+                                                                        snackbarHostState.showSnackbar(
+                                                                            err.message ?: "Could not decline request right now."
+                                                                        )
+                                                                    }
+                                                            } finally {
+                                                                processingNotificationIds = processingNotificationIds - reqRow.id
                                                             }
-                                                            .onFailure { err ->
-                                                                snackbarHostState.showSnackbar(
-                                                                    err.message ?: "Could not decline request right now."
-                                                                )
-                                                            }
+                                                        }
                                                     }
                                                 },
                                                 onCallBack = { callRow ->

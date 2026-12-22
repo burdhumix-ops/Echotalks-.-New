@@ -109,7 +109,13 @@ fun FullBleedProfileDialog(
     val isRoleGatewayUnlocked by viewerRepo.isRoleGatewayUnlocked.collectAsState()
     val viewerUser by viewerRepo.currentUser.collectAsState()
     val viewerSettings by viewerRepo.settings.collectAsState()
-    val isPartnerBlocked = viewerSettings.blockedUsers.contains(user.id)
+    val inFlightFriendIds by repository.inFlightFriendRequestIds.collectAsState()
+    val declinedFriendIds by repository.declinedRequestPartnerIds.collectAsState()
+    val friendRequesterIds by repository.friendRequesterIds.collectAsState()
+    val users by repository.users.collectAsState()
+    val liveUser = users.firstOrNull { it.id == user.id } ?: user
+    val dialogScope = rememberCoroutineScope()
+    val isPartnerBlocked = viewerSettings.blockedUsers.contains(liveUser.id)
     val showRoleChip = isRoleGatewayUnlocked && (viewerUser.role == "owner" || viewerUser.role == "admin")
 
     // Audio Preview playback simulation
@@ -131,6 +137,7 @@ fun FullBleedProfileDialog(
     var isSendingChessChallenge by remember { mutableStateOf(false) }
     var showReportProfileDialog by remember { mutableStateOf(false) }
     var showBlockProfileDialog by remember { mutableStateOf(false) }
+    var showFriendRequestConfirm by remember { mutableStateOf(false) }
     var selectedSavedStory by remember { mutableStateOf<SavedStoryRow?>(null) }
     var showLetterThread by remember { mutableStateOf(false) }
     var showCollectionSheet by remember { mutableStateOf(false) }
@@ -510,24 +517,55 @@ fun FullBleedProfileDialog(
                             }
                         }
 
-                        // + Friend Button: State-driven container
-                        val isPending = user.friendStatus == "pending"
-                        val isAccepted = user.friendStatus == "accepted" || user.isFriend
+                        // + Friend Button: State-driven container with confirmation, double-tap guard & cancel
+                        val isInFlight = inFlightFriendIds.contains(liveUser.id)
+                        val isPending = liveUser.friendStatus == "pending"
+                        val isAccepted = liveUser.friendStatus == "accepted" || liveUser.isFriend
+                        val isDeclined = liveUser.friendStatus == "declined" || declinedFriendIds.contains(liveUser.id)
+                        val requesterId = friendRequesterIds[liveUser.id]
+                        val isOutgoingPending = isPending && (requesterId == null || requesterId == viewerUser.id)
                         Surface(
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(20.dp))
-                                .clickable {
+                                .clickable(enabled = !isInFlight && !isAccepted) {
                                     view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                                    repository.sendFriendRequest(user.id)
-                                },
+                                    if (isOutgoingPending) {
+                                        dialogScope.launch {
+                                            repository.cancelFriendRequestSuspend(liveUser.id)
+                                                .onFailure { err ->
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        err.message ?: "Could not cancel request.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                        }
+                                    } else if (viewerSettings.askBeforeFriendRequest) {
+                                        showFriendRequestConfirm = true
+                                    } else {
+                                        dialogScope.launch {
+                                            repository.sendFriendRequestSuspend(liveUser.id, confirmedByUser = true)
+                                                .onFailure { err ->
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        err.message ?: "Could not send request.",
+                                                        android.widget.Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                        }
+                                    }
+                                }
+                                .testTag("profile_friend_action_button"),
                             shape = RoundedCornerShape(20.dp),
                             color = when {
                                 isAccepted -> Color(0x3310B981)
                                 isPending -> Color(0x33F59E0B)
+                                isDeclined -> Color(0x33EF4444)
                                 isAuroraPulse -> auroraGlassColor(AuroraGlassTint.CYAN)
                                 else -> Color(0x26FFFFFF)
                             },
-                            border = if (!isAccepted && !isPending && isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else null
+                            border = null
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -536,8 +574,11 @@ fun FullBleedProfileDialog(
                             ) {
                                 Text(
                                     text = when {
+                                        isInFlight -> "Sending..."
                                         isAccepted -> "✓ Friends"
-                                        isPending -> "Pending"
+                                        isOutgoingPending -> "Cancel request"
+                                        isPending -> "Accept"
+                                        isDeclined -> "Request declined"
                                         else -> "+ Friend"
                                     },
                                     fontSize = 12.sp,
@@ -545,6 +586,7 @@ fun FullBleedProfileDialog(
                                     color = when {
                                         isAccepted -> if (isAuroraPulse) Color(0xFF047857) else Color(0xFF10B981)
                                         isPending -> if (isAuroraPulse) Color(0xFF92400E) else Color(0xFFFBBF24)
+                                        isDeclined -> Color(0xFFFCA5A5)
                                         isAuroraPulse -> AuroraPulseInkPrimary
                                         else -> Color.White
                                     },
@@ -552,6 +594,27 @@ fun FullBleedProfileDialog(
                                     softWrap = false
                                 )
                             }
+                        }
+                        if (showFriendRequestConfirm) {
+                            val isIncoming = isPending && !requesterId.isNullOrBlank() && requesterId != viewerUser.id
+                            FriendRequestConfirmDialog(
+                                targetName = liveUser.name,
+                                isIncomingPending = isIncoming,
+                                onDismiss = { showFriendRequestConfirm = false },
+                                onConfirm = {
+                                    showFriendRequestConfirm = false
+                                    dialogScope.launch {
+                                        repository.sendFriendRequestSuspend(liveUser.id, confirmedByUser = true)
+                                            .onFailure { err ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    err.message ?: "Could not send request.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                    }
+                                }
+                            )
                         }
 
                         // Gift 🎁 Button: Gradient accent button

@@ -9,6 +9,25 @@ import co.znxdnd.echotalk.data.model.User
  */
 object SmartReplyRanker {
 
+    const val REPLY_SUGGESTION_DELAY_MS: Long = 8_000L
+
+    fun suggestRepliesIfEligible(
+        thread: List<ChatMessage>,
+        currentUserName: String,
+        partner: User? = null,
+        isComposerEmpty: Boolean,
+        delayElapsedAfterIncoming: Boolean
+    ): List<String> {
+        if (!isComposerEmpty || !delayElapsedAfterIncoming || thread.isEmpty()) {
+            return emptyList()
+        }
+        val latest = thread.lastOrNull() ?: return emptyList()
+        if (latest.sender.equals(currentUserName, ignoreCase = true)) {
+            return emptyList()
+        }
+        return suggestReplies(thread = thread, currentUserName = currentUserName, partner = partner)
+    }
+
     fun suggestReplies(
         thread: List<ChatMessage>,
         currentUserName: String,
@@ -16,7 +35,7 @@ object SmartReplyRanker {
     ): List<String> {
         val lastIncoming = thread.lastOrNull {
             !it.sender.equals(currentUserName, ignoreCase = true)
-        } ?: return defaultReplies(partner)
+        } ?: return emptyList()
 
         if (lastIncoming.isChallenge) {
             return listOf("Accept Challenge ♟️", "On my way! 🎮", "Give me 5 mins ⏳")

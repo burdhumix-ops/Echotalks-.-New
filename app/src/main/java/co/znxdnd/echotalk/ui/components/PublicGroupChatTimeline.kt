@@ -706,6 +706,19 @@ fun PublicGroupChatMessageItem(
             },
             onTranslate = {
                 showActionMenu = false
+                val translator = co.znxdnd.echotalk.translation.OfflineTranslationManager.getInstance(context)
+                coroutineScope.launch {
+                    val res = translator.translate(text = message.text)
+                    res.onSuccess { translated ->
+                        android.widget.Toast.makeText(context, translated.translatedText, android.widget.Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        android.widget.Toast.makeText(
+                            context,
+                            err.message ?: "Translation unavailable.",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             },
             onSaveMoment = onSaveMoment?.let { saveCb ->
                 { saveCb(message) }
@@ -810,7 +823,7 @@ fun PublicGroupChatComposer(
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
                     },
-                    border = if (isAuroraPulse) co.znxdnd.echotalk.ui.theme.auroraGlassBorder(0.75f, co.znxdnd.echotalk.ui.theme.AuroraGlassTint.VIOLET) else null,
+                    border = null,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -956,7 +969,7 @@ fun PublicRoomDateDivider(dateText: String, modifier: Modifier = Modifier) {
                 tint = co.znxdnd.echotalk.ui.theme.AuroraGlassTint.BLUE,
                 fallback = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             ),
-            border = if (isAuroraPulse) co.znxdnd.echotalk.ui.theme.auroraGlassBorder(0.75f, co.znxdnd.echotalk.ui.theme.AuroraGlassTint.BLUE) else null,
+            border = null,
             modifier = Modifier.padding(horizontal = 8.dp)
         ) {
             Text(

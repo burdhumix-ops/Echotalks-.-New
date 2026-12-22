@@ -5,6 +5,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
+enum class MusicSourceType {
+    YOUTUBE,
+    LICENSED,
+    UPLOADED
+}
+
+@Serializable
 data class MusicTrack(
     val videoId: String,
     val title: String,
@@ -15,12 +22,47 @@ data class MusicTrack(
     val sourcePlatform: String = "YouTube Music",
     val album: String? = null
 ) {
+    val sourceType: MusicSourceType
+        get() {
+            val normalized = sourcePlatform.trim().lowercase(Locale.US)
+            return when {
+                normalized.contains("upload") -> MusicSourceType.UPLOADED
+                normalized.contains("licensed") ||
+                    normalized.contains("catalog") ||
+                    normalized.contains("echotalk") -> MusicSourceType.LICENSED
+                else -> MusicSourceType.YOUTUBE
+            }
+        }
+
+    val isOnlineOnly: Boolean
+        get() = sourceType == MusicSourceType.YOUTUBE
+
+    val supportsOfflineCache: Boolean
+        get() = sourceType == MusicSourceType.LICENSED || sourceType == MusicSourceType.UPLOADED
+
+    val sourceBadgeLabel: String
+        get() = when (sourceType) {
+            MusicSourceType.YOUTUBE -> "Online only"
+            MusicSourceType.LICENSED -> "Offline ready"
+            MusicSourceType.UPLOADED -> "Uploaded"
+        }
+
     fun formattedDuration(): String = MusicTrackCodec.formatSeconds(durationSeconds)
 
     fun youtubeWatchUrl(): String = "https://www.youtube.com/watch?v=$videoId"
 
     fun youtubeMusicUrl(): String = "https://music.youtube.com/watch?v=$videoId"
 }
+
+@Serializable
+data class MusicQueueItem(
+    val id: String,
+    val track: MusicTrack,
+    val addedByUserId: String,
+    val addedByName: String = "Member",
+    val messageId: String? = null,
+    val addedAtMs: Long = System.currentTimeMillis()
+)
 
 /**
  * Deterministic serializer codec for embedding MusicTrack payloads into existing

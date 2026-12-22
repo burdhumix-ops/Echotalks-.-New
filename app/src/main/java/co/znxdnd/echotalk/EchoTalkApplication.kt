@@ -3,8 +3,11 @@ package co.znxdnd.echotalk
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import co.znxdnd.echotalk.utils.PerformanceManager
@@ -55,6 +58,13 @@ class EchoTalkApplication : Application(), ImageLoaderFactory {
         val diskCacheBytes = if (isLowRam) 50L * 1024L * 1024L else 100L * 1024L * 1024L
 
         return ImageLoader.Builder(this)
+            .components {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
+            }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(memoryFraction)

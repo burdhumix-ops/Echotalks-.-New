@@ -889,6 +889,13 @@ fun MusicPickerSheet(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
+                                                    Text(
+                                                        text = track.sourceBadgeLabel,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (track.isOnlineOnly) inkSecondary else MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.testTag("music_picker_badge_${track.videoId}")
+                                                    )
                                                 }
 
                                                 val isPreviewBuffering = isPreviewingThis && playbackState.isBuffering

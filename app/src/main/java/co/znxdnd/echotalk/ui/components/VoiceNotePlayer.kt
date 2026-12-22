@@ -89,7 +89,16 @@ fun VoiceNotePlayer(
     }
 
     DisposableEffect(Unit) {
+        val token = co.znxdnd.echotalk.media.SingleAudioCoordinator.register(
+            co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.VOICE_NOTE
+        ) {
+            activePlaybackHandle?.stop()
+            activePlaybackHandle = null
+            releaseMediaPlayer()
+            isPlaying = false
+        }
         onDispose {
+            co.znxdnd.echotalk.media.SingleAudioCoordinator.unregister(token)
             activePlaybackHandle?.stop()
             releaseMediaPlayer()
         }
@@ -118,6 +127,9 @@ fun VoiceNotePlayer(
     }
 
     fun startPlayback(fromFraction: Float) {
+        co.znxdnd.echotalk.media.SingleAudioCoordinator.claim(
+            co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.VOICE_NOTE
+        )
         activePlaybackHandle?.stop()
         activePlaybackHandle = null
         releaseMediaPlayer()

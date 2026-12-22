@@ -27,6 +27,11 @@ class FallbackMediaPlayer(context: Context) {
     private var currentSpeed: Float = 1.0f
     private var currentVolume: Float = 1.0f
     private var currentPositionMs: Long = 0L
+    private val coordinatorToken = co.znxdnd.echotalk.media.SingleAudioCoordinator.register(
+        co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.EDITOR_PREVIEW
+    ) {
+        pause()
+    }
 
     private val _playbackState = MutableStateFlow(DecodeFallbackPolicy.reset())
     val playbackState: StateFlow<DecodePlaybackState> = _playbackState.asStateFlow()
@@ -111,6 +116,9 @@ class FallbackMediaPlayer(context: Context) {
     }
 
     fun play() {
+        co.znxdnd.echotalk.media.SingleAudioCoordinator.claim(
+            co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.EDITOR_PREVIEW
+        )
         _player?.play()
     }
 
@@ -120,7 +128,14 @@ class FallbackMediaPlayer(context: Context) {
 
     fun togglePlayPause() {
         val p = _player ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.isPlaying) {
+            p.pause()
+        } else {
+            co.znxdnd.echotalk.media.SingleAudioCoordinator.claim(
+                co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner.EDITOR_PREVIEW
+            )
+            p.play()
+        }
     }
 
     fun seekTo(ms: Long) {
@@ -139,6 +154,7 @@ class FallbackMediaPlayer(context: Context) {
     fun durationMs(): Long = _player?.duration?.takeIf { it > 0L } ?: 0L
 
     fun release() {
+        co.znxdnd.echotalk.media.SingleAudioCoordinator.unregister(coordinatorToken)
         _player?.removeListener(listener)
         _player?.release()
         _player = null

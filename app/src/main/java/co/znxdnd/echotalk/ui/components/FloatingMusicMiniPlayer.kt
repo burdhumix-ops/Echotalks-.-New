@@ -36,7 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -283,8 +285,13 @@ fun ListenTogetherBanner(
 
     val shouldShow = isSameConversation && (listenState.isActive || joinablePartnerTrack != null)
 
+    val reduceMotion = EchoAnimations.isMotionReduced()
+    var showQueueSheet by remember { mutableStateOf(false) }
+
     AnimatedVisibility(
         visible = shouldShow,
+        enter = if (reduceMotion) fadeIn() else fadeIn() + slideInVertically { -it / 2 },
+        exit = if (reduceMotion) fadeOut() else fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier
     ) {
         val activeTrack = if (listenState.isActive) {
@@ -337,6 +344,34 @@ fun ListenTogetherBanner(
                         )
                     }
                 }
+                if (listenState.isActive && listenState.sharedQueue.isNotEmpty()) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            hapticManager.performPixelClick(view)
+                            showQueueSheet = true
+                        },
+                        modifier = Modifier.testTag("listen_together_open_queue_button")
+                    ) {
+                        Text(
+                            text = "Queue (${listenState.sharedQueue.size})",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            hapticManager.performPixelClick(view)
+                            playbackManager.advanceSharedQueue()
+                        },
+                        modifier = Modifier.testTag("listen_together_next_queue_button")
+                    ) {
+                        Text(
+                            text = "Next",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
                 androidx.compose.material3.TextButton(
                     onClick = {
                         hapticManager.performPixelClick(view)
@@ -362,6 +397,16 @@ fun ListenTogetherBanner(
                 }
             }
         }
+    }
+
+    if (showQueueSheet && listenState.isActive) {
+        SharedMusicQueueSheet(
+            queue = listenState.sharedQueue,
+            onReorder = { from, to -> playbackManager.reorderSharedQueue(from, to) },
+            onRemove = { id -> playbackManager.removeSharedQueueTrack(id) },
+            onPlayNext = { playbackManager.advanceSharedQueue() },
+            onDismiss = { showQueueSheet = false }
+        )
     }
 }
 

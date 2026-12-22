@@ -122,15 +122,14 @@ object EchoAnimations {
         if (isMotionReduced()) {
             fadeIn(tween(0)) togetherWith fadeOut(tween(0))
         } else {
-            val enterMs = scaledDuration(280)
+            val enterMs = scaledDuration(260)
             val exitMs = scaledDuration(200)
             val slideDist: (Int) -> Int = { fullWidth ->
                 val offset = (fullWidth * 0.055f).toInt().coerceAtLeast(12)
                 if (isForward) offset else -offset
             }
             (fadeIn(tween(enterMs, easing = SmoothEaseOut)) +
-                slideInHorizontally(tween(enterMs, easing = SmoothEaseOut), initialOffsetX = slideDist) +
-                scaleIn(tween(enterMs, easing = SmoothEaseOut), initialScale = 0.985f))
+                slideInHorizontally(tween(enterMs, easing = SmoothEaseOut), initialOffsetX = slideDist))
                 .togetherWith(
                     fadeOut(tween(exitMs, easing = SmoothEaseOut)) +
                         slideOutHorizontally(tween(exitMs, easing = SmoothEaseOut), targetOffsetX = { -slideDist(it) / 2 })
@@ -161,7 +160,7 @@ fun Modifier.viewportFadeIn(
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = EchoAnimations.scaledDuration(380),
+                    durationMillis = EchoAnimations.scaledDuration(260),
                     easing = EchoAnimations.SmoothEaseOut
                 )
             )
@@ -170,13 +169,10 @@ fun Modifier.viewportFadeIn(
 
     val slidePx = with(LocalDensity.current) { slideOffsetDp.dp.toPx() }
     val t = progress.value
-    val scale = 0.975f + 0.025f * t
 
     this.graphicsLayer {
         alpha = t
         translationY = (1f - t) * slidePx
-        scaleX = scale
-        scaleY = scale
     }
 }
 

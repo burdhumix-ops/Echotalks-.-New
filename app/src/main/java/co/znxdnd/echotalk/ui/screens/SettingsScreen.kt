@@ -67,9 +67,6 @@ import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.repository.StoriesRepository
-import co.znxdnd.echotalk.data.storage.DriveAuthOutcome
-import co.znxdnd.echotalk.data.storage.DriveAuthorizationRequiredException
-import co.znxdnd.echotalk.data.storage.DriveManager
 import co.znxdnd.echotalk.fcm.FcmNotificationManager
 import co.znxdnd.echotalk.data.presence.PresenceRepository
 import co.znxdnd.echotalk.data.presence.PresenceRules
@@ -81,6 +78,7 @@ import co.znxdnd.echotalk.ui.components.discover.DiscoverHiddenListSheet
 import co.znxdnd.echotalk.ui.components.*
 import co.znxdnd.echotalk.ui.components.presence.PresencePickerSheet
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
+import co.znxdnd.echotalk.ui.screens.settings.DeviceSessionsSheet
 import co.znxdnd.echotalk.ui.screens.settings.SettingsSearchEntry
 import co.znxdnd.echotalk.ui.screens.settings.SettingsSearchSheet
 import co.znxdnd.echotalk.ui.screens.storage.ManageStorageScreen
@@ -156,9 +154,6 @@ fun SettingsScreen(
     }
     val googleEmail by authManager.userEmail.collectAsState()
 
-    val driveManager = remember { DriveManager.getInstance(context) }
-    val lastBackupStatus by driveManager.lastBackupStatus.collectAsState()
-
     val offlineQueueManager = remember { OfflineQueueManager.getInstance(context) }
     val roomTasks by offlineQueueManager.pendingTasks.collectAsState(initial = emptyList())
 
@@ -218,6 +213,7 @@ fun SettingsScreen(
     var cacheFreedMessage by remember { mutableStateOf<String?>(null) }
     var showHiddenListSheet by remember { mutableStateOf(false) }
     var showConfirmTurnOffDiscoverDialog by remember { mutableStateOf(false) }
+    var showDevicesSheet by remember { mutableStateOf(false) }
 
     val discoverRepo = remember { DiscoverRepository.getInstance() }
     var discoverForEveryone by remember { mutableStateOf(true) }
@@ -282,6 +278,7 @@ fun SettingsScreen(
     val appLockManager = remember { AppLockManager.getInstance(context) }
     val isPinLockEnabled by appLockManager.isPinEnabled.collectAsState()
     val lockOnBackground by appLockManager.lockOnBackground.collectAsState()
+    val isBiometricLockEnabled by appLockManager.isBiometricEnabled.collectAsState()
 
     val perfManager = remember { PerformanceManager.getInstance(context) }
     val activePerfProfile by perfManager.activeProfile.collectAsState()
@@ -357,7 +354,7 @@ fun SettingsScreen(
                                 "notifications" -> "Notifications & Haptics"
                                 "chats" -> "Chats & Messages"
                                 "rooms" -> "Rooms & Voice Calls"
-                                "storage" -> "Storage & Backups"
+                                "storage" -> "Local Storage & Cache"
                                 "manage_storage" -> "Storage"
                                 "performance" -> "Performance & Sync"
                                 "chess" -> "Chess & Arcade"
@@ -376,10 +373,10 @@ fun SettingsScreen(
                                 "appearance" -> "Themes, semantic colors, fonts & chat styles"
                                 "privacy" -> "Ghost mode, discovery & messaging gates"
                                 "notifications" -> "Alert triggers, chimes & Pixel haptics"
-                                "chats" -> "Input behaviors, media caching & expiration"
+                                "chats" -> "Read receipts, typing indicators, media & expiration"
                                 "rooms" -> "Live stages, incoming calls & microphone"
-                                "storage" -> "Drive cloud vault & offline SQLite database"
-                                "manage_storage" -> "Google Drive story files & space cleanup"
+                                "storage" -> "Local SQLite message cache, outbox & media storage"
+                                "manage_storage" -> "Story files & space cleanup"
                                 "performance" -> "Rendering profiles, memory & background sync"
                                 "chess" -> "Board style, pieces, motion, haptics, sound & Chess960"
                                 "help" -> "User guide, FAQ, reports & service policies"
@@ -527,6 +524,8 @@ fun SettingsScreen(
                                     onDismiss()
                                     onOpenUserGuide()
                                 }
+                                "chats", "music_background", "open_settings_on_launch" -> selectedCategory = "chats"
+                                "storage_local" -> selectedCategory = "storage"
                                 "storage_drive" -> selectedCategory = "manage_storage"
                                 "support" -> {
                                     onDismiss()
@@ -582,6 +581,7 @@ fun SettingsScreen(
                                         onOpenNotificationSettings()
                                     },
                                     onOpenLittleThings = { showLittleThingsScreen = true },
+                                    onOpenDevices = { showDevicesSheet = true },
                                     onChangePassword = { showChangePasswordDialog = true },
                                     onSignOut = { showLogoutConfirmDialog = true },
                                     onDeactivateAccount = {
@@ -610,6 +610,7 @@ fun SettingsScreen(
                                     settings = settings,
                                     personalizationEnabled = personalizationConfig.personalizationEnabled,
                                     isPinLockEnabled = isPinLockEnabled,
+                                    isBiometricLockEnabled = isBiometricLockEnabled,
                                     lockOnBackground = lockOnBackground,
                                     semanticColors = semanticColors,
                                     onUpdateGhostMode = { repository.updateGhostMode(it) },
@@ -618,6 +619,7 @@ fun SettingsScreen(
                                     onUpdateReadReceipts = { repository.updateReadReceipts(it) },
                                     onUpdateTypingIndicators = { repository.updateTypingIndicators(it) },
                                     onUpdateDmPermissions = { repository.updateDmPermissions(it) },
+                                    onUpdateAskBeforeFriendRequest = { repository.updateAskBeforeFriendRequest(it) },
                                     onTogglePersonalization = { enabled ->
                                         personalizationManager.setPersonalizationEnabled(enabled)
                                         Toast.makeText(context, "Changes saved.", Toast.LENGTH_SHORT).show()
@@ -628,11 +630,14 @@ fun SettingsScreen(
                                         Toast.makeText(context, "Personalization data cleared.", Toast.LENGTH_SHORT).show()
                                     },
                                     onOpenPinSetup = { showPrivacyPinDialog = true },
+                                    onToggleBiometricLock = { enabled ->
+                                        appLockManager.setBiometricEnabled(enabled)
+                                    },
                                     onToggleLockOnBackground = { enabled ->
                                         appLockManager.setLockOnBackground(enabled)
                                     },
                                     onLockNow = {
-                                        if (isPinLockEnabled) {
+                                        if (appLockManager.isAppLockEnabled()) {
                                             appLockManager.lockNow()
                                             onDismiss()
                                         }
@@ -667,10 +672,14 @@ fun SettingsScreen(
                                 SettingsChatsPage(
                                     settings = settings,
                                     semanticTokens = semanticTokens,
+                                    onUpdateReadReceipts = { repository.updateReadReceipts(it) },
+                                    onUpdateTypingIndicators = { repository.updateTypingIndicators(it) },
                                     onUpdateEnterKey = { repository.updateEnterKeySends(it) },
                                     onUpdateTimestamps = { repository.updateShowTimestamps(it) },
                                     onUpdateAutoDownloadImages = { repository.updateAutoDownloadImages(it) },
                                     onUpdateAutoDownloadAudio = { repository.updateAutoDownloadAudio(it) },
+                                    onUpdateKeepMusicInBackground = { repository.updateKeepMusicPlayingInBackground(it) },
+                                    onUpdateOpenSettingsOnLaunch = { repository.updateOpenSettingsOnLaunch(it) },
                                     onClearLocalCache = {
                                         val freedBytes = repository.clearLocalChatCache()
                                         val freedKb = (freedBytes / 1024L).coerceAtLeast(128L)
@@ -692,12 +701,8 @@ fun SettingsScreen(
                             "storage" -> {
                                 SettingsStoragePage(
                                     repository = repository,
-                                    isGoogleSignedIn = isGoogleSignedIn,
-                                    googleEmail = googleEmail,
-                                    lastBackupStatus = lastBackupStatus,
                                     roomTasksCount = roomTasks.size,
-                                    semanticTokens = semanticTokens,
-                                    semanticColors = semanticColors
+                                    semanticTokens = semanticTokens
                                 )
                             }
                             "manage_storage" -> {
@@ -829,6 +834,12 @@ fun SettingsScreen(
             onDismiss = { showChangePasswordDialog = false },
             onPasswordUpdated = { showChangePasswordDialog = false },
             isGoogleAccount = isGoogleSignedIn
+        )
+    }
+
+    if (showDevicesSheet) {
+        DeviceSessionsSheet(
+            onDismiss = { showDevicesSheet = false }
         )
     }
 
@@ -1396,8 +1407,8 @@ fun SettingsScreen(
                     }
                     item {
                         SettingsFaqItem(
-                            q = "How does Google Drive appDataFolder backup work?",
-                            a = "Backups are stored inside your private Google Drive appDataFolder. They are fully isolated from central servers with zero cross-syncing."
+                            q = "How is my chat history stored?",
+                            a = "Chat history stays on your device in an account-scoped Room database and is cleared automatically when you log out or delete your account."
                         )
                     }
                     item {
@@ -1536,7 +1547,7 @@ fun SettingsScreen(
                     item {
                         Text(
                             "EchoTalks is built on the principle of client-first data sovereignty. " +
-                            "Private chat histories are stored locally on your device or in your personal Google Drive appDataFolder. " +
+                            "Private chat histories are stored locally on your device per account and cleared when you log out or delete your account. " +
                             "Ephemeral direct messages auto-expire after 24 hours. Voice room stages operate with client-side synthesized audio tokens.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1886,11 +1897,11 @@ private fun SettingsMainIngredientsPage(
 
         item {
             SettingsIngredientCard(
-                icon = Icons.Default.Cloud,
+                icon = Icons.Default.Storage,
                 iconContainerColor = Color(0xFF06B6D4).copy(alpha = 0.15f),
                 iconTint = Color(0xFF22D3EE),
-                title = "Storage & Backups",
-                subtitle = "Google Drive cloud vault, SQLite queue & cache breakdown",
+                title = "Local Storage & Cache",
+                subtitle = "SQLite chat cache, offline queue & media storage",
                 onClick = { onSelectCategory("storage") }
             )
         }
@@ -2064,6 +2075,7 @@ private fun SettingsAccountPage(
     onOpenBlueTickVerification: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onOpenLittleThings: () -> Unit = {},
+    onOpenDevices: () -> Unit = {},
     onChangePassword: () -> Unit,
     onSignOut: () -> Unit,
     onDeactivateAccount: () -> Unit,
@@ -2157,10 +2169,24 @@ private fun SettingsAccountPage(
         }
         item {
             SettingsFullPageActionRow(
+                icon = Icons.Default.Devices,
+                title = "Devices",
+                subtitle = "Review active sessions and sign out other devices",
+                actionLabel = "View",
+                buttonTestTag = "settings_devices_button",
+                onClick = onOpenDevices
+            )
+        }
+        item {
+            SettingsFullPageActionRow(
                 icon = Icons.Default.LockReset,
-                title = "Change Password",
-                subtitle = "Update authentication password securely",
-                actionLabel = "Update",
+                title = if (isGoogleSignedIn) "Set a Password" else "Change Password",
+                subtitle = if (isGoogleSignedIn) {
+                    "Create an app password so you can also sign in with email"
+                } else {
+                    "Update authentication password securely"
+                },
+                actionLabel = if (isGoogleSignedIn) "Set" else "Update",
                 buttonTestTag = "settings_change_password_button",
                 onClick = onChangePassword
             )
@@ -2270,6 +2296,7 @@ private fun SettingsPrivacyPage(
     settings: EchoSettings,
     personalizationEnabled: Boolean,
     isPinLockEnabled: Boolean,
+    isBiometricLockEnabled: Boolean = false,
     lockOnBackground: Boolean,
     semanticColors: SemanticInteractionColors,
     onUpdateGhostMode: (Boolean) -> Unit,
@@ -2278,9 +2305,11 @@ private fun SettingsPrivacyPage(
     onUpdateReadReceipts: (Boolean) -> Unit,
     onUpdateTypingIndicators: (Boolean) -> Unit,
     onUpdateDmPermissions: (String) -> Unit,
+    onUpdateAskBeforeFriendRequest: (Boolean) -> Unit = {},
     onTogglePersonalization: (Boolean) -> Unit,
     onClearPersonalizationData: () -> Unit,
     onOpenPinSetup: () -> Unit,
+    onToggleBiometricLock: (Boolean) -> Unit = {},
     onToggleLockOnBackground: (Boolean) -> Unit,
     onLockNow: () -> Unit,
     onOpenBlockedUsers: () -> Unit,
@@ -2345,14 +2374,46 @@ private fun SettingsPrivacyPage(
                         }
                     }
 
-                    if (isPinLockEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Phone biometrics / device lock",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Unlock with fingerprint, face unlock, or phone PIN",
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isBiometricLockEnabled,
+                            onCheckedChange = { enabled ->
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onToggleBiometricLock(enabled)
+                            },
+                            modifier = Modifier.testTag("settings_biometric_lock_switch")
+                        )
+                    }
+
+                    if (isPinLockEnabled || isBiometricLockEnabled) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Auto-lock when app goes to background",
+                                text = "Auto-lock after 1 minute in background",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
@@ -2494,6 +2555,18 @@ private fun SettingsPrivacyPage(
                     }
                 }
             }
+        }
+        item {
+            SettingsFullPageSwitchCard(
+                title = "Ask before sending a friend request",
+                subtitle = "Confirm before sending a friend request from profiles and Discover",
+                checked = settings.askBeforeFriendRequest,
+                switchTestTag = "settings_ask_before_friend_request_switch",
+                onCheckedChange = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onUpdateAskBeforeFriendRequest(it)
+                }
+            )
         }
         item {
             SettingsFullPageSwitchCard(
@@ -2813,13 +2886,35 @@ private fun SettingsNotificationsPage(
 private fun SettingsChatsPage(
     settings: EchoSettings,
     semanticTokens: SemanticColorTokens,
+    onUpdateReadReceipts: (Boolean) -> Unit,
+    onUpdateTypingIndicators: (Boolean) -> Unit,
     onUpdateEnterKey: (Boolean) -> Unit,
     onUpdateTimestamps: (Boolean) -> Unit,
     onUpdateAutoDownloadImages: (Boolean) -> Unit,
     onUpdateAutoDownloadAudio: (Boolean) -> Unit,
+    onUpdateKeepMusicInBackground: (Boolean) -> Unit,
+    onUpdateOpenSettingsOnLaunch: (Boolean) -> Unit,
     onClearLocalCache: () -> Unit
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            SettingsFullPageSwitchCard(
+                title = "Read Receipts",
+                subtitle = "Let friends see when you have read their messages",
+                checked = settings.readReceipts,
+                onCheckedChange = onUpdateReadReceipts,
+                modifier = Modifier.testTag("settings_chats_read_receipts_switch")
+            )
+        }
+        item {
+            SettingsFullPageSwitchCard(
+                title = "Typing Indicators",
+                subtitle = "Show when you are typing and see when friends are typing",
+                checked = settings.typingIndicators,
+                onCheckedChange = onUpdateTypingIndicators,
+                modifier = Modifier.testTag("settings_chats_typing_indicators_switch")
+            )
+        }
         item {
             SettingsFullPageSwitchCard(
                 title = "Enter Key Sends",
@@ -2850,6 +2945,24 @@ private fun SettingsChatsPage(
                 subtitle = "Preload voice note waveforms and audio clips for instant playback",
                 checked = settings.autoDownloadAudio,
                 onCheckedChange = onUpdateAutoDownloadAudio
+            )
+        }
+        item {
+            SettingsFullPageSwitchCard(
+                title = "Keep music playing in the background",
+                subtitle = "Continue playing music with notification controls when EchoTalk is in the background",
+                checked = settings.keepMusicPlayingInBackground,
+                onCheckedChange = onUpdateKeepMusicInBackground,
+                modifier = Modifier.testTag("settings_keep_music_background_switch")
+            )
+        }
+        item {
+            SettingsFullPageSwitchCard(
+                title = "Open Settings when I open the app",
+                subtitle = "Start directly on the Settings tab instead of Discover",
+                checked = settings.openSettingsOnLaunch,
+                onCheckedChange = onUpdateOpenSettingsOnLaunch,
+                modifier = Modifier.testTag("settings_open_on_launch_switch")
             )
         }
         item {
@@ -2980,147 +3093,14 @@ private fun SettingsRoomsPage(
 @Composable
 private fun SettingsStoragePage(
     repository: EchoTalkRepository,
-    isGoogleSignedIn: Boolean,
-    googleEmail: String?,
-    lastBackupStatus: String,
     roomTasksCount: Int,
-    semanticTokens: SemanticColorTokens,
-    semanticColors: SemanticInteractionColors
+    semanticTokens: SemanticColorTokens
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
     val storiesRepository = remember(context) { StoriesRepository.getInstance(context) }
     val pendingStoryCleanups by storiesRepository.pendingCleanupCount.collectAsState()
-    val driveManager = remember(context) { DriveManager.getInstance(context) }
-    val driveAccessToken by driveManager.accessToken.collectAsState()
-    val isDriveAuthorized = !driveAccessToken.isNullOrBlank()
-    var isDriveActionRunning by remember { mutableStateOf(false) }
-    var pendingDriveAction by remember { mutableStateOf<String?>(null) }
-
-    val driveAuthLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        val actionToRun = pendingDriveAction
-        pendingDriveAction = null
-        if (result.resultCode == Activity.RESULT_OK) {
-            val tokenRes = driveManager.handleAuthorizationResultIntent(result.data)
-            tokenRes.onSuccess {
-                when (actionToRun) {
-                    "backup" -> {
-                        isDriveActionRunning = true
-                        coroutineScope.launch {
-                            val res = repository.backupToDriveResult(context)
-                            isDriveActionRunning = false
-                            res.onSuccess {
-                                Toast.makeText(context, "Backed up to Google Drive", Toast.LENGTH_SHORT).show()
-                            }.onFailure { err ->
-                                Toast.makeText(context, err.message ?: "Google Drive backup failed", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                    "restore" -> {
-                        isDriveActionRunning = true
-                        coroutineScope.launch {
-                            val res = repository.restoreChatHistoryFromDriveResult(context)
-                            isDriveActionRunning = false
-                            res.onSuccess { mergeResult ->
-                                if (mergeResult != null) {
-                                    Toast.makeText(context, "Restored chats from cloud", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "No remote backup found", Toast.LENGTH_SHORT).show()
-                                }
-                            }.onFailure { err ->
-                                Toast.makeText(context, err.message ?: "Google Drive restore failed", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }
-                    else -> Toast.makeText(context, "Google Drive connected", Toast.LENGTH_SHORT).show()
-                }
-            }.onFailure { err ->
-                Toast.makeText(
-                    context,
-                    err.message ?: "Google Drive permission was not granted.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        } else {
-            Toast.makeText(context, "Google Drive authorization canceled.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun executeBackup() {
-        if (isDriveActionRunning) return
-        isDriveActionRunning = true
-        coroutineScope.launch {
-            val result = repository.backupToDriveResult(context)
-            isDriveActionRunning = false
-            result.onSuccess {
-                Toast.makeText(context, "Backed up to Google Drive", Toast.LENGTH_SHORT).show()
-            }.onFailure { err ->
-                val sender = (err as? DriveAuthorizationRequiredException)?.intentSender
-                if (sender != null) {
-                    pendingDriveAction = "backup"
-                    driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                } else {
-                    Toast.makeText(
-                        context,
-                        err.message ?: "Google Drive backup failed",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-    }
-
-    fun executeRestore() {
-        if (isDriveActionRunning) return
-        isDriveActionRunning = true
-        coroutineScope.launch {
-            val result = repository.restoreChatHistoryFromDriveResult(context)
-            isDriveActionRunning = false
-            result.onSuccess { mergeResult ->
-                if (mergeResult != null) {
-                    Toast.makeText(context, "Restored chats from cloud", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "No remote backup found", Toast.LENGTH_SHORT).show()
-                }
-            }.onFailure { err ->
-                val sender = (err as? DriveAuthorizationRequiredException)?.intentSender
-                if (sender != null) {
-                    pendingDriveAction = "restore"
-                    driveAuthLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                } else {
-                    Toast.makeText(
-                        context,
-                        err.message ?: "Google Drive restore failed",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-    }
-
-    fun startAuthorizedDriveAction(action: String) {
-        if (isDriveActionRunning) return
-        coroutineScope.launch {
-            when (val auth = driveManager.requestOrCheckAuthorization()) {
-                is DriveAuthOutcome.Authorized -> {
-                    when (action) {
-                        "backup" -> executeBackup()
-                        "restore" -> executeRestore()
-                    }
-                }
-                is DriveAuthOutcome.NeedsConsent -> {
-                    pendingDriveAction = action
-                    driveAuthLauncher.launch(IntentSenderRequest.Builder(auth.intentSender).build())
-                }
-                is DriveAuthOutcome.Failed -> {
-                    Toast.makeText(context, auth.message, Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         item {
@@ -3129,83 +3109,16 @@ private fun SettingsStoragePage(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.Cloud, contentDescription = null, tint = semanticTokens.info, modifier = Modifier.size(18.dp))
-                            Text("Google Drive Connection", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (isDriveAuthorized || isGoogleSignedIn) semanticTokens.success.copy(alpha = 0.2f)
-                                    else semanticColors.neutralInactive.copy(alpha = 0.2f)
-                                )
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                when {
-                                    isDriveAuthorized -> "Connected"
-                                    isGoogleSignedIn -> "Consent Needed"
-                                    else -> "Not Linked"
-                                },
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDriveAuthorized || isGoogleSignedIn) semanticTokens.success else semanticColors.neutralInactive
-                            )
-                        }
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Storage, contentDescription = null, tint = semanticTokens.info, modifier = Modifier.size(18.dp))
+                        Text("Local History Only", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = when {
-                            isDriveAuthorized && !googleEmail.isNullOrBlank() -> "Authorized for $googleEmail (appDataFolder)"
-                            isDriveAuthorized -> "Google Drive appDataFolder authorized"
-                            isGoogleSignedIn -> "Account: ${googleEmail ?: "Active"} — Tap Back Up or Restore to authorize Google Drive."
-                            else -> "Authorize Google Drive to enable private backups in your appDataFolder."
-                        },
+                        text = "Chat history stays in your account-scoped local Room database and is cleared on sign-out or account delete.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(lastBackupStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = !isDriveActionRunning,
-                            onClick = {
-                                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                                startAuthorizedDriveAction("backup")
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("drive_backup_button")
-                        ) {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isDriveActionRunning) "Working..." else "Back Up Chats", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            enabled = !isDriveActionRunning,
-                            onClick = {
-                                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                                startAuthorizedDriveAction("restore")
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("drive_restore_button")
-                        ) {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Restore Backup", fontSize = 11.sp)
-                        }
-                    }
                 }
             }
         }
@@ -3249,9 +3162,69 @@ private fun SettingsStoragePage(
                             containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
                         ),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Text("Clear Cached Files", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        item {
+            val musicCacheManager = remember(context) {
+                co.znxdnd.echotalk.media.MusicCacheManager.getInstance(context)
+            }
+            val musicCacheStats by musicCacheManager.stats.collectAsState()
+            val musicSizeLabel = android.text.format.Formatter.formatShortFileSize(context, musicCacheStats.usedBytes)
+            val musicCapLabel = android.text.format.Formatter.formatShortFileSize(context, musicCacheStats.maxBytes)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_music_cache_card"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Cached Music", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "$musicSizeLabel / $musicCapLabel",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("settings_music_cache_size")
+                        )
+                    }
+                    Text(
+                        text = "${musicCacheStats.trackCount} licensed or uploaded tracks cached offline. YouTube tracks are online only and never cached.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                            val freed = musicCacheManager.clearAll()
+                            val freedFormatted = android.text.format.Formatter.formatShortFileSize(context, freed)
+                            Toast.makeText(context, "Cleared $freedFormatted of cached music", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_clear_music_cache_button")
+                    ) {
+                        Text(
+                            "Clear Cached Music",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -4262,10 +4235,12 @@ private fun SettingsFullPageSwitchCard(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    switchTestTag: String? = null
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant),
         border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.CYAN) else null
@@ -4281,7 +4256,11 @@ private fun SettingsFullPageSwitchCard(
                 Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier
+            )
         }
     }
 }

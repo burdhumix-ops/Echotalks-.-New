@@ -45,81 +45,90 @@ object MusicPlaybackNotificationController {
         manager.createNotificationChannel(channel)
     }
 
-    fun update(context: Context, state: MusicPlaybackState) {
-        val track = state.activeTrack
-        if (track == null || state.activeEngine == PlaybackEngine.NONE) {
-            cancel(context)
-            return
+    fun buildNotification(context: Context, state: MusicPlaybackState): android.app.Notification? {
+        val track = state.activeTrack ?: return null
+        if (state.activeEngine == PlaybackEngine.NONE) return null
+        ensureChannel(context)
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val toggleIntent = PendingIntent.getBroadcast(
+            context,
+            1,
+            Intent(context, MusicPlaybackActionReceiver::class.java).apply {
+                action = ACTION_TOGGLE_PLAY_PAUSE
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = PendingIntent.getBroadcast(
+            context,
+            2,
+            Intent(context, MusicPlaybackActionReceiver::class.java).apply {
+                action = ACTION_STOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val subtitle = when {
+            state.isBuffering -> "Buffering • ${track.artist}"
+            track.isOnlineOnly -> "${track.artist} • Online only"
+            else -> track.artist
         }
+        val playPauseIcon = if (state.isPlaying) {
+            android.R.drawable.ic_media_pause
+        } else {
+            android.R.drawable.ic_media_play
+        }
+        val playPauseLabel = if (state.isPlaying) "Pause" else "Play"
+
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(track.title)
+            .setContentText(subtitle)
+            .setContentIntent(contentIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setOngoing(state.isPlaying || state.isBuffering)
+            .setAutoCancel(false)
+            .addAction(playPauseIcon, playPauseLabel, toggleIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    fun notifyBuilt(context: Context, notification: android.app.Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
 
-        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}"
+    fun update(context: Context, state: MusicPlaybackState) {
+        val track = state.activeTrack
+        if (track == null || state.activeEngine == PlaybackEngine.NONE) {
+            cancel(context)
+            return
+        }
+        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}|${track.sourcePlatform}"
         if (signature == lastSignature) return
         lastSignature = signature
 
-        runCatching {
-            ensureChannel(context)
-            val contentIntent = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val toggleIntent = PendingIntent.getBroadcast(
-                context,
-                1,
-                Intent(context, MusicPlaybackActionReceiver::class.java).apply {
-                    action = ACTION_TOGGLE_PLAY_PAUSE
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val stopIntent = PendingIntent.getBroadcast(
-                context,
-                2,
-                Intent(context, MusicPlaybackActionReceiver::class.java).apply {
-                    action = ACTION_STOP
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val subtitle = when {
-                state.isBuffering -> "Buffering • ${track.artist}"
-                else -> track.artist
-            }
-            val playPauseIcon = if (state.isPlaying) {
-                android.R.drawable.ic_media_pause
-            } else {
-                android.R.drawable.ic_media_play
-            }
-            val playPauseLabel = if (state.isPlaying) "Pause" else "Play"
-
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(track.title)
-                .setContentText(subtitle)
-                .setContentIntent(contentIntent)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .setOngoing(state.isPlaying)
-                .setAutoCancel(false)
-                .addAction(playPauseIcon, playPauseLabel, toggleIntent)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build()
-
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        }
+        val notification = buildNotification(context, state) ?: return
+        notifyBuilt(context, notification)
     }
 
     fun cancel(context: Context) {

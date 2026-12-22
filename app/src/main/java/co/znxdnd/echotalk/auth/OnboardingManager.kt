@@ -283,14 +283,10 @@ class OnboardingManager private constructor(private val context: Context) {
             }
 
             if (!hasRemoteProfile) {
-                val hasLocalSignupProgress = prefs.contains(KEY_LAST_STEP_PREFIX + targetUid)
                 val fallbackCreatedAt = EchoTalkRepository.getInstance().currentUser.value
                     .takeIf { it.id == targetUid }?.createdAt
-                val isKnownNewAccount = when {
-                    fallbackCreatedAt != null -> isNewAccountForOnboarding(fallbackCreatedAt, localGuideDone)
-                    hasLocalSignupProgress -> !localGuideDone
-                    else -> false
-                }
+                val isKnownNewAccount = fallbackCreatedAt != null &&
+                    isNewAccountForOnboarding(fallbackCreatedAt, localGuideDone)
                 if (!isKnownNewAccount) {
                     setLocalProfileCompleted(targetUid, true)
                     setLocalGuideCompleted(targetUid, true)
@@ -453,6 +449,11 @@ class OnboardingManager private constructor(private val context: Context) {
         _tourState.value = TourState()
         _currentStep.value = OnboardingStep.WELCOME
         _state.value = OnboardingState.Guide(OnboardingStep.WELCOME, userId)
+    }
+
+    fun openProfilePreferencesSetup(userId: String) {
+        if (userId.isBlank()) return
+        _state.value = OnboardingState.ProfileSetup(userId)
     }
 
     fun syncTourStateForCompletedUser(userId: String) {

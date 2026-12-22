@@ -34,7 +34,14 @@
     <string name="change_password_confirm_label">Confirm New Password</string>
     <string name="change_password_submit">Update Password</string>
     <string name="change_password_success">Password updated successfully.</string>
-    <string name="change_password_google_notice">Your account uses Google Sign-In. Manage your password in your Google Account.</string>
+    <string name="change_password_google_notice">Your account uses Google Sign-In. Manage your password in your Google Account or set a password for EchoTalk below.</string>
+    <string name="change_password_google_set_title">Set a Password</string>
+    <string name="change_password_google_set_subtitle">Create a password so you can also sign in with your email and password.</string>
+    <string name="change_password_google_set_submit">Set Password</string>
+    <string name="app_lock_biometric_button">Unlock with Biometrics</string>
+    <string name="app_lock_biometric_title">Unlock EchoTalk</string>
+    <string name="app_lock_biometric_subtitle">Use your fingerprint, face, or phone screen lock</string>
+    <string name="profile_setup_preferences">Setup &amp; Preferences</string>
     <string name="cd_toggle_password_visibility">Toggle password visibility</string>
     <string name="nav_scroll_more_tabs">Show more tabs</string>
     <string name="nav_scroll_main_tabs">Back to main tabs</string>

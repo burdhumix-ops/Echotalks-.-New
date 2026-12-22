@@ -168,6 +168,31 @@ class NotificationRepository private constructor() {
         }
     }
 
+    fun markRequestHandledLocally(id: String, accepted: Boolean) {
+        if (id.isBlank()) return
+        val nowIso = SupabaseMappers.formatIsoTimestamp(System.currentTimeMillis())
+        val resolvedStatus = if (accepted) "friend_accepted" else "friend_declined"
+        var wasUnread = 0
+        _notifications.update { list ->
+            list.map { item ->
+                if (item.id == id) {
+                    if (item.isUnread) {
+                        wasUnread = item.unreadCount.coerceAtLeast(1)
+                    }
+                    item.copy(
+                        readAt = item.readAt ?: nowIso,
+                        unreadCount = 0,
+                        targetType = resolvedStatus,
+                        groupKey = resolvedStatus
+                    )
+                } else item
+            }
+        }
+        if (wasUnread > 0) {
+            _unreadTotal.update { (it - wasUnread).coerceAtLeast(0) }
+        }
+    }
+
     suspend fun markAllRead(category: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Notifications are offline."))

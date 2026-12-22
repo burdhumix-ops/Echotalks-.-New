@@ -130,7 +130,7 @@ fun HelpCenterScreen() {
                         label = { Text("All") }
                     )
                 }
-                items(HelpCategory.entries) { cat ->
+                items(HelpCategory.entries, key = { it.name }) { cat ->
                     FilterChip(
                         selected = selected == cat,
                         onClick = { categoryName = cat.name },

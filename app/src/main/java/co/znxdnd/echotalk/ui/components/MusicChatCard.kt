@@ -8,8 +8,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +27,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -75,6 +80,7 @@ import co.znxdnd.echotalk.utils.EchoHapticManager
  * (48dp Play/Pause, interactive seekbar, numeric progress, and Listen Together sync toggle).
  * Backed by the single global MusicPlaybackManager so audio plays inline without leaving EchoTalk.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MusicChatCard(
     track: MusicTrack,
@@ -85,6 +91,7 @@ fun MusicChatCard(
     partnerName: String? = null,
     isMe: Boolean = false,
     onListenTogetherToggle: ((MusicTrack) -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
     playbackManager: MusicPlaybackManager = remember { MusicPlaybackManager.getInstance() }
 ) {
     val context = LocalContext.current
@@ -137,8 +144,19 @@ fun MusicChatCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .combinedClickable(
+                onClick = {},
+                onLongClick = {
+                    if (onLongPress != null) {
+                        hapticManager.performTelegramDmContextMenu(view)
+                        onLongPress()
+                    }
+                }
+            )
             .testTag("music_chat_card_${track.videoId}"),
         shape = RoundedCornerShape(22.dp),
+        border = null,
         color = echoAdaptiveSurfaceColor(
             AuroraGlassTint.BLUE,
             if (isMe) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
@@ -224,20 +242,24 @@ fun MusicChatCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                            border = null
                         ) {
                             Text(
-                                text = track.sourcePlatform,
+                                text = track.sourceBadgeLabel,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                color = if (track.isOnlineOnly) inkSecondary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .testTag("music_source_badge_${track.videoId}")
                             )
                         }
                         if (isSyncedHere) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                                border = null
                             ) {
                                 Text(
                                     text = "LIVE SYNC",
@@ -248,6 +270,24 @@ fun MusicChatCard(
                                 )
                             }
                         }
+                    }
+                }
+                if (onLongPress != null) {
+                    IconButton(
+                        onClick = {
+                            hapticManager.performTelegramDmContextMenu(view)
+                            onLongPress()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("music_card_options_${track.videoId}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Track options",
+                            tint = inkSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -365,60 +405,89 @@ fun MusicChatCard(
                             partnerHasJoinableSync -> "Join ${partnerName ?: "Partner"} • Listen Together"
                             else -> "Listen Together"
                         }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable {
-                                    hapticManager.performPixelClick(view)
-                                    if (onListenTogetherToggle != null) {
-                                        onListenTogetherToggle(track)
-                                    } else if (!conversationId.isNullOrBlank() && !partnerId.isNullOrBlank()) {
-                                        if (isSyncedHere) {
-                                            playbackManager.leaveListenTogether()
-                                        } else {
-                                            playbackManager.startOrJoinListenTogether(
-                                                conversationId = conversationId,
-                                                partnerId = partnerId,
-                                                partnerName = partnerName ?: "Partner",
-                                                track = track,
-                                                messageId = messageId
-                                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 6.dp, top = 4.dp, bottom = 4.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable {
+                                        hapticManager.performPixelClick(view)
+                                        if (onListenTogetherToggle != null) {
+                                            onListenTogetherToggle(track)
+                                        } else if (!conversationId.isNullOrBlank() && !partnerId.isNullOrBlank()) {
+                                            if (isSyncedHere) {
+                                                playbackManager.leaveListenTogether()
+                                            } else {
+                                                playbackManager.startOrJoinListenTogether(
+                                                    conversationId = conversationId,
+                                                    partnerId = partnerId,
+                                                    partnerName = partnerName ?: "Partner",
+                                                    track = track,
+                                                    messageId = messageId
+                                                )
+                                            }
                                         }
                                     }
+                                    .testTag("music_listen_together_button_${track.videoId}"),
+                                shape = RoundedCornerShape(20.dp),
+                                border = null,
+                                color = when {
+                                    isSyncedHere -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    partnerHasJoinableSync -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                 }
-                                .testTag("music_listen_together_button_${track.videoId}"),
-                            shape = RoundedCornerShape(20.dp),
-                            color = when {
-                                isSyncedHere -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                partnerHasJoinableSync -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
-                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Group,
-                                    contentDescription = syncLabel,
-                                    tint = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = syncLabel,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Group,
+                                        contentDescription = syncLabel,
+                                        tint = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = syncLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (isSyncedHere || !conversationId.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        hapticManager.performPixelClick(view)
+                                        playbackManager.enqueueSharedTrack(
+                                            track = track,
+                                            messageId = messageId,
+                                            conversationId = conversationId
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("music_enqueue_shared_${track.videoId}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                        contentDescription = "Add ${track.title} to shared queue",
+                                        tint = inkPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
                         }
                     }

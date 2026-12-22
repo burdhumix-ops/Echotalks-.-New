@@ -104,9 +104,11 @@ object RobolectricTestCleanup {
                     val lock = lockField.get(uiDispatcher)
                     val schedField = dispatcherCls.getDeclaredField("scheduledTrampolineDispatch").apply { isAccessible = true }
                     val schedFrameField = dispatcherCls.getDeclaredField("scheduledFrameDispatch").apply { isAccessible = true }
-                    synchronized(lock) {
-                        schedField.setBoolean(uiDispatcher, false)
-                        schedFrameField.setBoolean(uiDispatcher, false)
+                    if (lock != null) {
+                        synchronized(lock) {
+                            schedField.setBoolean(uiDispatcher, false)
+                            schedFrameField.setBoolean(uiDispatcher, false)
+                        }
                     }
                 }
             }

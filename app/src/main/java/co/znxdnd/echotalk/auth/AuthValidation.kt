@@ -9,9 +9,12 @@ object AuthConstants {
     const val FORGOT_PASSWORD_GENERIC_MESSAGE = "If an account exists, we sent an email"
     const val OFFLINE_ERROR_MESSAGE = "You're offline. Check your connection and try again."
     const val ACCOUNT_UNAVAILABLE_MESSAGE = "This account is unavailable. Contact support."
+    const val EMAIL_DELIVERY_ERROR_MESSAGE = "We couldn't send the email. Try again in a few minutes."
+    const val GOOGLE_NOT_CONFIGURED_MESSAGE = "Google sign-in isn't set up in this build"
     const val MIN_SIGNUP_PASSWORD_LENGTH = 8
     const val MAX_FAILED_SIGNIN_ATTEMPTS = 5
     const val CLIENT_COOLDOWN_MS = 30_000L
+    const val EMAIL_RETRY_COOLDOWN_SECONDS = 60
     const val USERNAME_DEBOUNCE_MS = 400L
 }
 
@@ -125,6 +128,45 @@ data class PasswordStrengthResult(
     val meetsMinimum: Boolean
 )
 
+/**
+ * Single shared password policy for Sign-In focus checks, Sign-Up, Change Password,
+ * and Google Account Set Password.
+ */
+object PasswordPolicyValidator {
+    const val MIN_LENGTH = AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH
+
+    fun validate(password: String, fieldLabel: String = "Password"): String? {
+        if (password.isEmpty()) return "Enter your ${fieldLabel.lowercase()}."
+        if (password.length < MIN_LENGTH) {
+            return "$fieldLabel must be at least $MIN_LENGTH characters."
+        }
+        return null
+    }
+
+    fun isValid(password: String): Boolean = password.length >= MIN_LENGTH
+}
+
+object EmailDeliveryErrorClassifier {
+    fun isEmailDeliveryFailure(rawMessage: String?, statusCode: Int? = null): Boolean {
+        val raw = rawMessage.orEmpty()
+        if (raw == AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE) return true
+        val matchesText =
+            raw.contains("error sending", ignoreCase = true) ||
+                raw.contains("confirmation email", ignoreCase = true) ||
+                raw.contains("recovery email", ignoreCase = true) ||
+                raw.contains("sending email", ignoreCase = true) ||
+                raw.contains("smtp", ignoreCase = true) ||
+                raw.contains("mail server", ignoreCase = true) ||
+                raw.contains("mailbox", ignoreCase = true) ||
+                raw.contains("535 ") ||
+                raw.contains("email provider", ignoreCase = true) ||
+                raw.contains("unable to send reset", ignoreCase = true) ||
+                raw.contains("couldn't send the email", ignoreCase = true)
+        if (matchesText) return true
+        return statusCode != null && statusCode >= 500
+    }
+}
+
 object PasswordStrengthEvaluator {
 
     fun evaluate(password: String): PasswordStrengthResult {
@@ -132,7 +174,7 @@ object PasswordStrengthEvaluator {
             return PasswordStrengthResult(
                 segments = 0,
                 label = "",
-                hint = "Use at least 8 characters",
+                hint = "Use at least $MIN_LENGTH_DISPLAY characters",
                 meetsMinimum = false
             )
         }
@@ -182,6 +224,8 @@ object PasswordStrengthEvaluator {
             )
         }
     }
+
+    private const val MIN_LENGTH_DISPLAY = AuthConstants.MIN_SIGNUP_PASSWORD_LENGTH
 
     private fun buildScore(length: Int, varietyCount: Int): Int {
         var score = 1

@@ -122,6 +122,7 @@ fun ProfileSetupScreen(
                 .echoScreenBackground()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             // Top App Bar

@@ -112,16 +112,18 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `verify floating navigation bar structure has 3 big main tabs and scrollable side tabs`() {
+  fun `verify floating navigation bar structure has 4 main tabs and scrollable side tabs`() {
     val mainTabs = co.znxdnd.echotalk.ui.components.NavTab.mainTabs
     val scrollableTabs = co.znxdnd.echotalk.ui.components.NavTab.scrollableTabs
-    assertEquals(3, mainTabs.size)
+    assertEquals(4, mainTabs.size)
     assertEquals(co.znxdnd.echotalk.ui.components.NavTab.PROFILE, mainTabs[0])
     assertEquals("Profile", mainTabs[0].label)
     assertEquals(co.znxdnd.echotalk.ui.components.NavTab.DMS, mainTabs[1])
     assertEquals("Chats", mainTabs[1].label)
     assertEquals(co.znxdnd.echotalk.ui.components.NavTab.DISCOVER, mainTabs[2])
     assertEquals("Discover", mainTabs[2].label)
+    assertEquals(co.znxdnd.echotalk.ui.components.NavTab.SETTINGS, mainTabs[3])
+    assertEquals("Settings", mainTabs[3].label)
 
     assertEquals(3, scrollableTabs.size)
     assertEquals(co.znxdnd.echotalk.ui.components.NavTab.ROOMS, scrollableTabs[0])
@@ -649,14 +651,14 @@ class ExampleRobolectricTest {
     assertTrue(authManager.isSignedIn.value)
     assertEquals("sample.member@example.com", authManager.userEmail.value)
     assertEquals("Sample Member", authManager.userDisplayName.value)
-    assertTrue(authManager.promptRestoreDialog.value)
+    assertFalse(authManager.promptRestoreDialog.value)
 
     // DriveManager token should now be configured
     val driveManager = co.znxdnd.echotalk.data.storage.DriveManager.getInstance(context)
     assertEquals("mock_drive_token_oauth_xyz", driveManager.accessToken.value)
     assertTrue(driveManager.isConfigured())
 
-    // Dismiss restore prompt
+    // Dismiss restore prompt stays false
     authManager.dismissRestorePrompt()
     assertFalse(authManager.promptRestoreDialog.value)
 

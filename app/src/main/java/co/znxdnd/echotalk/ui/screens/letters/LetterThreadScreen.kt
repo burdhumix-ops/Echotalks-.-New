@@ -389,7 +389,7 @@ fun LetterThreadScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(LetterRules.PROMPTS) { prompt ->
+                            items(LetterRules.PROMPTS, key = { it }) { prompt ->
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.secondaryContainer,

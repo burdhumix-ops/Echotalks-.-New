@@ -49,11 +49,12 @@ class DraftsRepository private constructor() {
         if (DraftRules.shouldDelete(cleanTitle, cleanBody)) {
             return@withContext delete(cleanKey)
         }
+        LocalDraftCrashBuffer.saveImmediate(null, cleanKey, cleanTitle, cleanBody)
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Please sign in first."))
 
-        ResilienceGuardian.executeSupabaseCall("draftSave", maxTransientRetries = 0) {
+        ResilienceGuardian.executeSupabaseCall("draftSave", maxTransientRetries = 3) {
             client.postgrest.rpc(
                 function = "draft_save",
                 parameters = buildJsonObject {
@@ -70,10 +71,12 @@ class DraftsRepository private constructor() {
         val cleanKey = key.trim().take(DraftRules.MAX_KEY_LENGTH)
         if (cleanKey.isBlank()) return@withContext Result.success(null)
         val client = SupabaseClientProvider.getClientOrNull()
-            ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
-        currentUid() ?: return@withContext Result.failure(IllegalStateException("Please sign in first."))
+            ?: return@withContext LocalDraftCrashBuffer.load(null, cleanKey)?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("Service is unavailable."))
+        currentUid() ?: return@withContext LocalDraftCrashBuffer.load(null, cleanKey)?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("Please sign in first."))
 
-        ResilienceGuardian.executeSupabaseCall("draftGet", maxTransientRetries = 1) {
+        val remote = ResilienceGuardian.executeSupabaseCall("draftGet", maxTransientRetries = 3) {
             val raw = client.postgrest.rpc(
                 function = "draft_get",
                 parameters = buildJsonObject {
@@ -86,16 +89,21 @@ class DraftsRepository private constructor() {
                 SupabaseClientProvider.json.decodeFromString<DraftContent>(raw)
             }
         }
+        if (remote.isFailure) {
+            LocalDraftCrashBuffer.load(null, cleanKey)?.let { return@withContext Result.success(it) }
+        }
+        remote
     }
 
     suspend fun delete(key: String): Result<Unit> = withContext(Dispatchers.IO) {
         val cleanKey = key.trim().take(DraftRules.MAX_KEY_LENGTH)
         if (cleanKey.isBlank()) return@withContext Result.success(Unit)
+        LocalDraftCrashBuffer.removeImmediate(null, cleanKey)
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Please sign in first."))
 
-        ResilienceGuardian.executeSupabaseCall("draftDelete", maxTransientRetries = 0) {
+        ResilienceGuardian.executeSupabaseCall("draftDelete", maxTransientRetries = 3) {
             client.postgrest.rpc(
                 function = "draft_delete",
                 parameters = buildJsonObject {

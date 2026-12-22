@@ -18,6 +18,7 @@ class MusicPlaybackActionReceiver : BroadcastReceiver() {
             }
             MusicPlaybackNotificationController.ACTION_STOP -> {
                 manager.stop(clearTrack = true)
+                MediaPlaybackService.stop(context)
             }
         }
     }

@@ -134,6 +134,9 @@ object SessionIsolationCoordinator {
             if (cleanRetain != null) {
                 runCatching { repo.clearOtherOwnersLocalDataSuspend(cleanRetain) }
             }
+            runCatching {
+                appContext.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+            }
         }
 
         SessionOwnerStore(appContext).setActiveOwnerUid(retainActiveOwnerUid)
