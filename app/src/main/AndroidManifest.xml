@@ -85,6 +85,7 @@
             <intent-filter>
                 <action android:name="co.znxdnd.echotalk.ACTION_MUSIC_TOGGLE" />
                 <action android:name="co.znxdnd.echotalk.ACTION_MUSIC_STOP" />
+                <action android:name="co.znxdnd.echotalk.ACTION_MUSIC_NEXT" />
             </intent-filter>
         </receiver>
 

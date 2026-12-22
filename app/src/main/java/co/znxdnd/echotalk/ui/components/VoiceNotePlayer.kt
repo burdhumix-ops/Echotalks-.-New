@@ -216,6 +216,7 @@ fun VoiceNotePlayer(
             // Play / Pause Circle Button
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(if (isSentByMe) Color.White.copy(alpha = 0.9f) else primaryColor)
@@ -335,6 +336,13 @@ fun VoiceNotePlayer(
                     }
 
                     val playheadX = size.width * progress
+                    if (isDragging) {
+                        drawCircle(
+                            color = (if (isSentByMe) Color.White else primaryColor).copy(alpha = 0.25f),
+                            radius = 8.dp.toPx(),
+                            center = Offset(playheadX, size.height / 2f)
+                        )
+                    }
                     drawCircle(
                         color = if (isSentByMe) Color.White else primaryColor,
                         radius = if (isDragging) 4.5.dp.toPx() else 3.dp.toPx(),
@@ -346,6 +354,7 @@ fun VoiceNotePlayer(
             // Variable Speed Pill (1x / 1.5x / 2x)
             Surface(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -456,7 +465,8 @@ fun VoiceNoteSnippetPreview(
     ) {
         Box(
             modifier = Modifier
-                .size(24.dp)
+                .minimumInteractiveComponentSize()
+                .size(28.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
                 .clickable {

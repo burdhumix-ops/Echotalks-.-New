@@ -34,6 +34,7 @@ object NotificationRules {
 
     const val CHANNEL_MESSAGES = "echotalk_messages_channel"
     const val CHANNEL_CALLS = "echotalk_calls_channel"
+    const val CHANNEL_ROOMS = "echotalk_rooms_channel"
     const val CHANNEL_VERIFICATION = "echotalk_verification_channel"
     const val CHANNEL_SOCIAL = "echotalk_social_channel"
     const val CHANNEL_SYSTEM = "echotalk_system_channel"

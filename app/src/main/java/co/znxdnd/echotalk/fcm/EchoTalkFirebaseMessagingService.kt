@@ -30,6 +30,9 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_CALLS_ID = "echotalk_calls_channel"
         const val CHANNEL_CALLS_NAME = "EchoTalks Voice & Video Calls"
         const val CHANNEL_CALLS_DESCRIPTION = "Incoming and missed 1-to-1 voice and video call alerts"
+        const val CHANNEL_ROOMS_ID = "echotalk_rooms_channel"
+        const val CHANNEL_ROOMS_NAME = "EchoTalks Live Audio Rooms"
+        const val CHANNEL_ROOMS_DESCRIPTION = "Real-time alerts and invites for Live Audio Rooms"
 
         fun createNotificationChannel(context: Context) {
             co.znxdnd.echotalk.data.notifications.NotificationChannels.createAll(context)
@@ -68,6 +71,7 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
@@ -185,6 +189,88 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
                 Log.w(TAG, "Call notification skipped (POST_NOTIFICATIONS not granted): ${e.message}")
             } catch (e: Exception) {
                 Log.w(TAG, "Call notification fallback: ${e.message}")
+            }
+        }
+
+        fun showRoomInviteNotification(
+            context: Context,
+            title: String,
+            message: String,
+            roomId: String,
+            senderId: String? = null,
+            roomTitle: String = "Live Audio Room",
+            silent: Boolean = false
+        ) {
+            createNotificationChannel(context)
+            val prefs = EchoTalkRepository.getInstance().settings.value
+            if (!prefs.notifyRoomInvitations || !prefs.allowRoomInvitations) {
+                return
+            }
+
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("ROOM_ID", roomId)
+                putExtra("ACTIVE_ROOM_TITLE", roomTitle)
+                if (!senderId.isNullOrBlank() && senderId != "u-unknown") {
+                    putExtra("ROOM_INVITE_SENDER_ID", senderId)
+                }
+            }
+
+            val notificationId = ("room_invite_$roomId".hashCode() and 0x7FFFFFFF)
+
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val joinIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("ROOM_ID", roomId)
+                putExtra("AUTO_JOIN_ROOM", true)
+            }
+            val joinPendingIntent = PendingIntent.getActivity(
+                context,
+                notificationId + 1,
+                joinIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val joinAction = NotificationCompat.Action.Builder(
+                android.R.drawable.ic_menu_today,
+                "Join Room",
+                joinPendingIntent
+            ).build()
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ROOMS_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .addAction(joinAction)
+
+            if (silent || (!prefs.notificationSound && !prefs.notificationVibration)) {
+                builder.setSilent(true)
+            } else if (prefs.notificationVibration) {
+                builder.setVibrate(longArrayOf(0, 200, 100, 200))
+            }
+
+            val notificationManager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            try {
+                notificationManager?.notify(notificationId, builder.build())
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Room invite notification posted (id=$notificationId, roomId=$roomId)")
+                }
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Room notification skipped (POST_NOTIFICATIONS not granted): ${e.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Room notification display fallback: ${e.message}")
             }
         }
     }
@@ -341,6 +427,28 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         if (!decision.silent && prefs.notificationVibration) {
             co.znxdnd.echotalk.utils.EchoHapticManager.getInstance(applicationContext).performAlertReceived()
         }
+
+        if (category == co.znxdnd.echotalk.data.experience.NotificationCategory.ROOM_INVITE ||
+            notificationType in setOf("room_invite", "live_audio_invite", "live_room_invite", "audio_room_invite")
+        ) {
+            val targetRoomId = roomId ?: remoteMessage.data["target_room_id"] ?: ""
+            if (targetRoomId.isNotBlank()) {
+                val roomTitle = remoteMessage.data["room_title"]
+                    ?: remoteMessage.data["room_name"]
+                    ?: "Live Audio Room"
+                showRoomInviteNotification(
+                    context = applicationContext,
+                    title = title.ifBlank { "Live Audio Room Invite" },
+                    message = body,
+                    roomId = targetRoomId,
+                    senderId = senderId.takeIf { it != "u-unknown" },
+                    roomTitle = roomTitle,
+                    silent = decision.silent
+                )
+                return
+            }
+        }
+
         showNotification(applicationContext, title, body, senderId, roomId, silent = decision.silent)
     }
 }

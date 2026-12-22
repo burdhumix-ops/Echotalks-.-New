@@ -24,6 +24,7 @@ object MusicPlaybackNotificationController {
 
     const val ACTION_TOGGLE_PLAY_PAUSE = "co.znxdnd.echotalk.ACTION_MUSIC_TOGGLE"
     const val ACTION_STOP = "co.znxdnd.echotalk.ACTION_MUSIC_STOP"
+    const val ACTION_NEXT = "co.znxdnd.echotalk.ACTION_MUSIC_NEXT"
 
     @Volatile
     private var lastSignature: String = ""
@@ -76,6 +77,15 @@ object MusicPlaybackNotificationController {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val nextIntent = PendingIntent.getBroadcast(
+            context,
+            3,
+            Intent(context, MusicPlaybackActionReceiver::class.java).apply {
+                action = ACTION_NEXT
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val subtitle = when {
             state.isBuffering -> "Buffering • ${track.artist}"
             track.isOnlineOnly -> "${track.artist} • Online only"
@@ -88,7 +98,9 @@ object MusicPlaybackNotificationController {
         }
         val playPauseLabel = if (state.isPlaying) "Pause" else "Play"
 
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val hasNext = MusicPlaybackManager.getInstance().listenTogetherState.value.sharedQueue.isNotEmpty()
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(track.title)
             .setContentText(subtitle)
@@ -100,9 +112,21 @@ object MusicPlaybackNotificationController {
             .setOngoing(state.isPlaying || state.isBuffering)
             .setAutoCancel(false)
             .addAction(playPauseIcon, playPauseLabel, toggleIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
+
+        if (hasNext) {
+            builder.addAction(android.R.drawable.ic_media_next, "Next", nextIntent)
+        }
+        builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+
+        val albumArtBitmap = runCatching {
+            android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+        }.getOrNull()
+        if (albumArtBitmap != null) {
+            builder.setLargeIcon(albumArtBitmap)
+        }
+
+        return builder.build()
     }
 
     fun notifyBuilt(context: Context, notification: android.app.Notification) {
@@ -123,7 +147,8 @@ object MusicPlaybackNotificationController {
             cancel(context)
             return
         }
-        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}|${track.sourcePlatform}"
+        val queueCount = MusicPlaybackManager.getInstance().listenTogetherState.value.sharedQueue.size
+        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}|${track.sourcePlatform}|$queueCount"
         if (signature == lastSignature) return
         lastSignature = signature
 

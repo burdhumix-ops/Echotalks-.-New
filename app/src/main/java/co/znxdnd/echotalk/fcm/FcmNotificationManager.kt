@@ -81,11 +81,43 @@ object FcmNotificationManager {
         message: String,
         senderId: String? = null
     ) {
+        simulateIncomingDirectMessage(context, senderName, message, senderId)
+    }
+
+    /**
+     * Sends a local notification to simulate an incoming direct message.
+     */
+    fun simulateIncomingDirectMessage(
+        context: Context,
+        senderName: String,
+        message: String,
+        senderId: String? = null
+    ) {
         EchoTalkFirebaseMessagingService.showNotification(
             context = context,
             title = "New message from $senderName",
             message = message,
             senderId = senderId
+        )
+    }
+
+    /**
+     * Sends a local notification to simulate an incoming Live Audio Room invite.
+     */
+    fun simulateIncomingRoomInvite(
+        context: Context,
+        senderName: String,
+        roomTitle: String,
+        roomId: String,
+        senderId: String? = null
+    ) {
+        EchoTalkFirebaseMessagingService.showRoomInviteNotification(
+            context = context,
+            title = "Live Audio Room Invite from $senderName",
+            message = "$senderName invited you to join the \"$roomTitle\" audio room",
+            roomId = roomId,
+            senderId = senderId,
+            roomTitle = roomTitle
         )
     }
 }

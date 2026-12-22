@@ -52,6 +52,17 @@ object NotificationChannels {
                 setShowBadge(true)
             },
             NotificationChannel(
+                NotificationRules.CHANNEL_ROOMS,
+                "EchoTalks Live Audio Rooms",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Real-time alerts and invites for Live Audio Rooms"
+                setSound(messagesSound, messageAttrs)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 200, 100, 200)
+                setShowBadge(true)
+            },
+            NotificationChannel(
                 NotificationRules.CHANNEL_VERIFICATION,
                 "Verification Updates",
                 NotificationManager.IMPORTANCE_DEFAULT

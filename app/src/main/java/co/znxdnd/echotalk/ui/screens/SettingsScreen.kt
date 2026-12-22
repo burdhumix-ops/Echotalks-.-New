@@ -847,10 +847,14 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { if (!isLoggingOut) showLogoutConfirmDialog = false },
             containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Log out of EchoTalks?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("Your active session on this device will close. You can sign back in at any time.")
+                Text(
+                    "Your active session and local cache on this device will be cleanly purged. You will be instantly redirected to the sign-in screen.",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             },
             confirmButton = {
                 Button(

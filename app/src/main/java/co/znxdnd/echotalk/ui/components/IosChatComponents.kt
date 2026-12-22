@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -773,40 +774,44 @@ fun IosMessageInputDock(
                                 fontWeight = FontWeight.Bold,
                                 color = inkPrimary
                             )
-                            Box(
+                            // Animated Dynamic Voice Recording Equalizer
+                            Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(inkPrimary.copy(alpha = 0.14f))
+                                    .height(20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(liveVoiceLevel.coerceIn(0.08f, 1f))
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(Color(0xFFEF4444))
-                                )
+                                val barWeights = listOf(0.45f, 0.75f, 1.0f, 0.6f, 0.9f, 0.5f, 0.85f, 0.65f, 0.95f, 0.4f)
+                                barWeights.forEach { mult ->
+                                    val barHeight = (18.dp * (liveVoiceLevel * mult).coerceIn(0.18f, 1f))
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(barHeight)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(Color(0xFFEF4444))
+                                    )
+                                }
                             }
                             IconButton(
-                                onClick = onCancelVoiceRecording,
-                                modifier = Modifier.size(34.dp)
+                                onClick = onCancelVoiceRecording
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = "Discard Voice Note",
                                     tint = Color(0xFFEF4444),
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             Button(
                                 onClick = onStopAndSendVoiceRecording,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Send", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Send", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

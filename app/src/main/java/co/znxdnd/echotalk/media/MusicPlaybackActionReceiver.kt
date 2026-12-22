@@ -20,6 +20,9 @@ class MusicPlaybackActionReceiver : BroadcastReceiver() {
                 manager.stop(clearTrack = true)
                 MediaPlaybackService.stop(context)
             }
+            MusicPlaybackNotificationController.ACTION_NEXT -> {
+                manager.advanceSharedQueue()
+            }
         }
     }
 }

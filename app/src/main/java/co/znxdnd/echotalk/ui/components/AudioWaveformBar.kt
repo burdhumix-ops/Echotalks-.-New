@@ -1,9 +1,13 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +23,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -30,8 +36,10 @@ fun AudioWaveformBar(
     isSentByMe: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val view = LocalView.current
     var isPlaying by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember { mutableStateOf(false) }
 
     // Fallback waveform if empty
     val bars = remember(waveform) {
@@ -43,7 +51,9 @@ fun AudioWaveformBar(
         if (isPlaying) {
             val totalSteps = 50
             for (i in 0..totalSteps) {
-                progress = i / totalSteps.toFloat()
+                if (!isDragging) {
+                    progress = i / totalSteps.toFloat()
+                }
                 delay(100)
             }
             isPlaying = false
@@ -62,17 +72,21 @@ fun AudioWaveformBar(
                 if (isSentByMe) primaryColor.copy(alpha = 0.3f)
                 else MaterialTheme.colorScheme.surfaceVariant
             )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Play/Pause button
+        // Play/Pause button with 48.dp touch target
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .minimumInteractiveComponentSize()
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(if (isSentByMe) primaryColor else MaterialTheme.colorScheme.primary)
-                .clickable { isPlaying = !isPlaying },
+                .clickable {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    isPlaying = !isPlaying
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -83,36 +97,77 @@ fun AudioWaveformBar(
             )
         }
 
-        // Waveform Canvas
-        Canvas(
+        // Scrubbable Waveform Canvas
+        Box(
             modifier = Modifier
-                .width(130.dp)
-                .height(28.dp)
+                .width(136.dp)
+                .height(32.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val seekFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        progress = seekFraction
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        isDragging = true
+                        progress = (down.position.x / size.width).coerceIn(0f, 1f)
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            change.consume()
+                            progress = (change.position.x / size.width).coerceIn(0f, 1f)
+                        }
+                        isDragging = false
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                }
         ) {
-            val barCount = bars.size
-            val barWidth = 4.dp.toPx()
-            val totalSpacing = size.width - (barWidth * barCount)
-            val gap = totalSpacing / (barCount - 1).coerceAtLeast(1)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val barCount = bars.size
+                val barWidth = 4.dp.toPx()
+                val totalSpacing = size.width - (barWidth * barCount)
+                val gap = totalSpacing / (barCount - 1).coerceAtLeast(1)
 
-            bars.forEachIndexed { index, amp ->
-                val x = index * (barWidth + gap)
-                val barProgress = index / barCount.toFloat()
-                val isPlayed = progress >= barProgress
-                val barHeight = (size.height * amp).coerceAtLeast(6.dp.toPx())
-                val topY = (size.height - barHeight) / 2f
+                bars.forEachIndexed { index, amp ->
+                    val x = index * (barWidth + gap)
+                    val barProgress = index / barCount.toFloat()
+                    val isPlayed = progress >= barProgress
+                    val barHeight = (size.height * amp * 0.85f).coerceAtLeast(5.dp.toPx())
+                    val topY = (size.height - barHeight) / 2f
 
-                drawRoundRect(
-                    color = if (isPlayed) activeBarColor else inactiveBarColor,
-                    topLeft = Offset(x, topY),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    drawRoundRect(
+                        color = if (isPlayed) activeBarColor else inactiveBarColor,
+                        topLeft = Offset(x, topY),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                }
+
+                // Playhead indicator
+                val playheadX = size.width * progress
+                if (isDragging) {
+                    drawCircle(
+                        color = activeBarColor.copy(alpha = 0.28f),
+                        radius = 7.dp.toPx(),
+                        center = Offset(playheadX, size.height / 2f)
+                    )
+                }
+                drawCircle(
+                    color = activeBarColor,
+                    radius = if (isDragging) 4.5.dp.toPx() else 3.dp.toPx(),
+                    center = Offset(playheadX, size.height / 2f)
                 )
             }
         }
 
         // Duration text
         Text(
-            text = if (isPlaying) {
+            text = if (isPlaying || progress > 0f) {
                 val currentSec = (progress * 5).toInt()
                 "0:0$currentSec"
             } else duration,
