@@ -186,35 +186,34 @@ data class Transform3D(
             val ax = Euler3D.toRad(parent.pitchDeg); val ay = Euler3D.toRad(parent.yawDeg); val az = Euler3D.toRad(parent.rollDeg)
             val bx = Euler3D.toRad(child.pitchDeg); val by = Euler3D.toRad(child.yawDeg); val bz = Euler3D.toRad(child.rollDeg)
 
-            // R = R_y(yaw) * R_x(pitch) * R_z(roll)
-            fun buildCols(rx: Float, ry: Float, rz: Float): FloatArray {
-                val cx = cos(rx); val sx = sin(rx)
-                val cy = cos(ry); val sy = sin(ry)
-                val cz = cos(rz); val sz = sin(rz)
-                return floatArrayOf(
-                    cy * cz + sy * sx * sz, cx * sz, -sy * cz + cy * sx * sz, // col 0
-                    -cy * sz + sy * sx * cz, cx * cz, sy * sz + cy * sx * cz, // col 1
-                    cx * sy, -sx, cy * cx                                      // col 2
-                )
-            }
+            // R = R_y(yaw) * R_x(pitch) * R_z(roll) in scalar locals (zero allocations)
+            val cax = cos(ax); val sax = sin(ax); val cay = cos(ay); val say = sin(ay); val caz = cos(az); val saz = sin(az)
+            val p00 = cay * caz + say * sax * saz; val p10 = cax * saz; val p20 = -say * caz + cay * sax * saz
+            val p01 = -cay * saz + say * sax * caz; val p11 = cax * caz; val p21 = say * saz + cay * sax * caz
+            val p02 = cax * say; val p12 = -sax; val p22 = cay * cax
 
-            val p = buildCols(ax, ay, az)
-            val c = buildCols(bx, by, bz)
+            val cbx = cos(bx); val sbx = sin(bx); val cby = cos(by); val sby = sin(by); val cbz = cos(bz); val sbz = sin(bz)
+            val c00 = cby * cbz + sby * sbx * sbz; val c10 = cbx * sbz; val c20 = -sby * cbz + cby * sbx * sbz
+            val c01 = -cby * sbz + sby * sbx * cbz; val c11 = cbx * cbz; val c21 = sby * sbz + cby * sbx * cbz
+            val c02 = cbx * sby; val c12 = -sbx; val c22 = cby * cbx
 
-            // Only compute needed matrix entries of M = P * C
-            fun m(row: Int, col: Int): Float =
-                p[row] * c[col * 3] + p[3 + row] * c[col * 3 + 1] + p[6 + row] * c[col * 3 + 2]
+            val m02 = p00 * c02 + p01 * c12 + p02 * c22
+            val m12 = p10 * c02 + p11 * c12 + p12 * c22
+            val m22 = p20 * c02 + p21 * c12 + p22 * c22
+            val m10 = p10 * c00 + p11 * c10 + p12 * c20
+            val m11 = p10 * c01 + p11 * c11 + p12 * c21
 
-            val r12 = m(1, 2)
-            val rx = kotlin.math.asin((-r12).coerceIn(-1f, 1f))
+            val rx = kotlin.math.asin((-m12).coerceIn(-1f, 1f))
             val cosX = cos(rx)
             val ry: Float
             val rz: Float
             if (abs(cosX) > 1e-3f) {
-                ry = atan2(m(0, 2), m(2, 2))
-                rz = atan2(m(1, 0), m(1, 1))
+                ry = atan2(m02, m22)
+                rz = atan2(m10, m11)
             } else {
-                ry = atan2(-m(2, 0), m(0, 0))
+                val m20 = p20 * c00 + p21 * c10 + p22 * c20
+                val m00 = p00 * c00 + p01 * c10 + p02 * c20
+                ry = atan2(-m20, m00)
                 rz = 0f
             }
             val radToDeg = 180f / PI.toFloat()

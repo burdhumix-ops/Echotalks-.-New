@@ -15,9 +15,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.AudioAttributes as Media3AudioAttributes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import co.znxdnd.echotalk.BuildConfig
+import co.znxdnd.echotalk.companion.audio.CompanionBeatDetector
 import co.znxdnd.echotalk.data.model.MusicQueueItem
 import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.remote.ResolvedAudioStream
@@ -155,7 +159,21 @@ private class ExoPlayerNativeAudioBackend(
             androidx.media3.datasource.DefaultDataSource.Factory(context, okHttpFactory)
         )
 
-        val created = ExoPlayer.Builder(context)
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(CompanionBeatDetector.getInstance().pcmAudioProcessor))
+                    .build()
+            }
+        }
+
+        val created = ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(
                 Media3AudioAttributes.Builder()
@@ -303,7 +321,7 @@ class MusicPlaybackManager private constructor() {
     private val _listenTogetherState = MutableStateFlow(ListenTogetherState())
     val listenTogetherState: StateFlow<ListenTogetherState> = _listenTogetherState.asStateFlow()
 
-    private val _keepPlayingInBackground = MutableStateFlow(true)
+    private val _keepPlayingInBackground = MutableStateFlow(false)
     val keepPlayingInBackground: StateFlow<Boolean> = _keepPlayingInBackground.asStateFlow()
 
     private val _playerCommands = MutableSharedFlow<PlayerHostCommand>(
@@ -357,6 +375,16 @@ class MusicPlaybackManager private constructor() {
     private var nativeBackend: NativeAudioBackend? = null
     private var customTestBackend: NativeAudioBackend? = null
 
+    private fun syncBeatDetector(state: MusicPlaybackState = _playbackState.value) {
+        val active = state.isPlaying && !state.isPreviewMode && state.activeTrack != null
+        CompanionBeatDetector.getInstance().updatePlaybackState(
+            isPlaying = active,
+            engine = state.activeEngine,
+            positionSeconds = state.currentPositionSeconds,
+            trackId = state.activeTrack?.videoId
+        )
+    }
+
     private fun recordPauseReason(reason: String) {
         recordedPauseReasonsForTests.add(reason)
         Log.i(TAG, "pause reason=$reason")
@@ -390,6 +418,7 @@ class MusicPlaybackManager private constructor() {
             if (isPlaying) {
                 ensureNativePositionPolling()
             }
+            syncBeatDetector()
         }
 
         override fun onNativeIsPlayingChanged(isPlaying: Boolean) {
@@ -407,6 +436,7 @@ class MusicPlaybackManager private constructor() {
                 }
                 _playbackState.update { it.copy(isPlaying = false) }
             }
+            syncBeatDetector()
         }
 
         override fun onNativeEnded() {
@@ -441,6 +471,7 @@ class MusicPlaybackManager private constructor() {
                 _playbackState.update {
                     it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
                 }
+                syncBeatDetector()
             }
         }
 
@@ -574,8 +605,9 @@ class MusicPlaybackManager private constructor() {
             notificationSyncJob = scope.launch {
                 _playbackState.collect { state ->
                     if (state.isPreviewMode) return@collect
-                    MusicPlaybackNotificationController.update(ctx, state)
-                    MediaPlaybackService.sync(ctx, state, _keepPlayingInBackground.value)
+                    val allowBackground = _keepPlayingInBackground.value
+                    MusicPlaybackNotificationController.update(ctx, state, allowBackground)
+                    MediaPlaybackService.sync(ctx, state, allowBackground)
                 }
             }
         }
@@ -591,8 +623,13 @@ class MusicPlaybackManager private constructor() {
         val ctx = appContext ?: return
         if (!enabled) {
             MediaPlaybackService.stop(ctx)
+            MusicPlaybackNotificationController.cancel(ctx)
         } else {
-            MediaPlaybackService.sync(ctx, _playbackState.value, true)
+            val state = _playbackState.value
+            if (!state.isPreviewMode && state.activeTrack != null && state.activeEngine != PlaybackEngine.NONE) {
+                MusicPlaybackNotificationController.update(ctx, state, keepInBackground = true)
+                MediaPlaybackService.sync(ctx, state, true)
+            }
         }
     }
 
@@ -603,9 +640,15 @@ class MusicPlaybackManager private constructor() {
             if (state.isPlaying || state.isBuffering) {
                 pauseInternal(fromSync = false, reason = "BACKGROUND_DISABLED")
             }
-            appContext?.let { MediaPlaybackService.stop(it) }
+            appContext?.let { ctx ->
+                MediaPlaybackService.stop(ctx)
+                MusicPlaybackNotificationController.cancel(ctx)
+            }
         } else if (state.activeTrack != null && (state.isPlaying || state.isBuffering) && !state.isPreviewMode) {
-            appContext?.let { MediaPlaybackService.sync(it, state, true) }
+            appContext?.let { ctx ->
+                MusicPlaybackNotificationController.update(ctx, state, keepInBackground = true)
+                MediaPlaybackService.sync(ctx, state, true)
+            }
         }
     }
 
@@ -894,6 +937,7 @@ class MusicPlaybackManager private constructor() {
                         canOpenExternalFallback = true
                     )
                 }
+                syncBeatDetector()
                 return
             }
 
@@ -978,6 +1022,7 @@ class MusicPlaybackManager private constructor() {
         _playbackState.update {
             it.copy(isPlaying = false, isBuffering = false)
         }
+        syncBeatDetector()
         when (state.activeEngine) {
             PlaybackEngine.NATIVE_STREAM -> runCatching { nativeBackend?.pause() }
             PlaybackEngine.YOUTUBE_IFRAME -> dispatchHostCommand(PlayerHostCommand.Pause)
@@ -1016,6 +1061,7 @@ class MusicPlaybackManager private constructor() {
         _playbackState.update {
             it.copy(isPlaying = true, errorMessage = null, canOpenExternalFallback = false)
         }
+        syncBeatDetector()
         when (state.activeEngine) {
             PlaybackEngine.NATIVE_STREAM -> {
                 runCatching { nativeBackend?.play() }
@@ -1097,6 +1143,7 @@ class MusicPlaybackManager private constructor() {
                 it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f)
             }
         }
+        syncBeatDetector()
     }
 
     fun pausePreviewIfActive() {
@@ -1170,6 +1217,7 @@ class MusicPlaybackManager private constructor() {
                 _playbackState.update { it.copy(isPlaying = false, isBuffering = false, currentPositionSeconds = 0f) }
             }
         }
+        syncBeatDetector()
     }
 
     fun onHostTimeUpdate(currentSeconds: Float, durationSeconds: Float) {
@@ -1185,6 +1233,7 @@ class MusicPlaybackManager private constructor() {
                 )
             }
         }
+        syncBeatDetector()
     }
 
     private fun startPlaybackWatchdog(videoId: String, generation: Long) {
@@ -1285,6 +1334,7 @@ class MusicPlaybackManager private constructor() {
                 canOpenExternalFallback = true
             )
         }
+        syncBeatDetector()
     }
 
     // =========================================================================
@@ -1714,6 +1764,7 @@ class MusicPlaybackManager private constructor() {
                             durationSeconds = dur?.takeIf { it > 0 } ?: s.durationSeconds
                         )
                     }
+                    syncBeatDetector()
                 }
                 delay(500L)
             }

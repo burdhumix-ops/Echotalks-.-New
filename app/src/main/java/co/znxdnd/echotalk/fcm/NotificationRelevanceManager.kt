@@ -16,8 +16,14 @@ object NotificationRelevanceManager {
         return when {
             notificationType == "incoming_call" -> NotificationCategory.INCOMING_CALL
             notificationType == "missed_call" -> NotificationCategory.MISSED_CALL
-            notificationType == "room_invite" -> NotificationCategory.ROOM_INVITE
+            notificationType in setOf(
+                "room_invite",
+                "live_audio_invite",
+                "live_room_invite",
+                "audio_room_invite"
+            ) -> NotificationCategory.ROOM_INVITE
             notificationType == "room_mention" -> NotificationCategory.ROOM_MENTION
+            notificationType == "chess_challenge" -> NotificationCategory.CONNECTION_REQUEST
             !roomId.isNullOrBlank() -> NotificationCategory.ROOM_MENTION
             notificationType == "msg_req" -> NotificationCategory.MESSAGE_REQUEST
             notificationType == "conn_req" -> NotificationCategory.CONNECTION_REQUEST

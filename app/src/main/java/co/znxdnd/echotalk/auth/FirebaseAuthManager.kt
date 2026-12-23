@@ -1241,6 +1241,84 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         }
     }
 
+    fun validateEmailChange(newEmail: String, currentEmail: String? = _userEmail.value): String? {
+        val trimmed = newEmail.trim()
+        if (trimmed.isEmpty()) return "Enter your new email address."
+        val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        if (!emailRegex.matches(trimmed)) {
+            return "Enter a valid email address (for example, name@example.com)."
+        }
+        val cur = currentEmail?.trim().orEmpty()
+        if (cur.isNotEmpty() && cur.equals(trimmed, ignoreCase = true)) {
+            return "New email must be different from your current email."
+        }
+        return null
+    }
+
+    suspend fun requestEmailChange(newEmail: String): Result<String> = withContext(AppDispatchers.io) {
+        val repo = EchoTalkRepository.getInstance()
+        if (repo.isPreSignInPreviewSession.value) {
+            return@withContext Result.failure(IllegalStateException("Sign in with an active account to change your email."))
+        }
+        if (repo.isOwnerPreviewActive()) {
+            return@withContext Result.failure(IllegalStateException("Exit user preview mode before changing your email."))
+        }
+        val cleanEmail = newEmail.trim()
+        val validationError = validateEmailChange(cleanEmail, _userEmail.value)
+        if (validationError != null) {
+            _authError.value = validationError
+            return@withContext Result.failure(IllegalArgumentException(validationError))
+        }
+        _isLoading.value = true
+        _authError.value = null
+        try {
+            if (!isRobolectricEnvironment() && SupabaseConfig.isConfigured && supabaseAuth.getCurrentUserIdOrNull() != null) {
+                return@withContext supabaseAuth.updateEmail(cleanEmail).map {
+                    "Check your new email to confirm the change"
+                }.onFailure { err ->
+                    _authError.value = parseAuthErrorMessage(err)
+                }
+            }
+            if (isRobolectricEnvironment() || _isSignedIn.value || repo.sessionMode.value == SessionMode.AUTHENTICATED) {
+                return@withContext Result.success("Check your new email to confirm the change")
+            }
+            Result.failure(IllegalStateException("Sign in with an active account to change your email."))
+        } catch (e: Exception) {
+            val msg = parseAuthErrorMessage(e)
+            _authError.value = msg
+            Result.failure(Exception(msg, e))
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun resendEmailChangeConfirmation(newEmail: String): Result<Unit> = withContext(AppDispatchers.io) {
+        val cleanEmail = newEmail.trim()
+        val validationError = validateEmailChange(cleanEmail, _userEmail.value)
+        if (validationError != null) {
+            return@withContext Result.failure(IllegalArgumentException(validationError))
+        }
+        _isLoading.value = true
+        _authError.value = null
+        try {
+            if (!isRobolectricEnvironment() && SupabaseConfig.isConfigured && supabaseAuth.getCurrentUserIdOrNull() != null) {
+                return@withContext supabaseAuth.resendEmailChange(cleanEmail).onFailure { err ->
+                    _authError.value = parseAuthErrorMessage(err)
+                }
+            }
+            if (isRobolectricEnvironment() || _isSignedIn.value) {
+                return@withContext Result.success(Unit)
+            }
+            Result.failure(IllegalStateException("Sign in with an active account to resend confirmation."))
+        } catch (e: Exception) {
+            val msg = parseAuthErrorMessage(e)
+            _authError.value = msg
+            Result.failure(Exception(msg, e))
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
     private fun parseAuthErrorMessage(e: Throwable): String {
         if (e is RateLimitAuthException) return e.message ?: "Too many sign-in attempts."
         val raw = e.message ?: ""

@@ -46,6 +46,13 @@ object MediaBatchSender {
             }
             val itemText = if (isFirstItem && captionBase.isNotBlank()) captionBase else defaultLabel
 
+            val resolvedExt = when {
+                item.kind == MediaKind.VIDEO -> "mp4"
+                ready.mimeType.contains("png", ignoreCase = true) -> "png"
+                ready.mimeType.contains("gif", ignoreCase = true) -> "gif"
+                ready.mimeType.contains("webp", ignoreCase = true) -> "webp"
+                else -> "jpg"
+            }
             val sendStepResult: Result<Boolean> = when (item.kind) {
                 MediaKind.IMAGE -> {
                     val intake = repository.uploadChatImageWithSafetyIntake(
@@ -60,7 +67,7 @@ object MediaBatchSender {
                             if (res.blocked) {
                                 Result.failure(IllegalStateException(res.message ?: "Delivery blocked due to safety policy."))
                             } else {
-                                val resolvedUrl = persistLocalCopyIfNeeded(context, res.mediaUrl, ready.preparedFile, "img", "jpg")
+                                val resolvedUrl = persistLocalCopyIfNeeded(context, res.mediaUrl, ready.preparedFile, "img", resolvedExt)
                                 dispatchMessage(
                                     repository = repository,
                                     sourceKind = sourceKind,
@@ -75,7 +82,22 @@ object MediaBatchSender {
                                 )
                             }
                         },
-                        onFailure = { Result.failure(it) }
+                        onFailure = { err ->
+                            recordFailedMediaFallback(
+                                context = context,
+                                repository = repository,
+                                sourceKind = sourceKind,
+                                partnerId = partnerId,
+                                roomId = roomId,
+                                text = itemText,
+                                preparedFile = ready.preparedFile,
+                                prefix = "img",
+                                ext = resolvedExt,
+                                isViewOnce = item.isViewOnce,
+                                replyTo = if (isFirstItem) replyTo else null
+                            )
+                            Result.failure(err)
+                        }
                     )
                 }
 
@@ -97,7 +119,22 @@ object MediaBatchSender {
                                 replyTo = if (isFirstItem) replyTo else null
                             )
                         },
-                        onFailure = { Result.failure(it) }
+                        onFailure = { err ->
+                            recordFailedMediaFallback(
+                                context = context,
+                                repository = repository,
+                                sourceKind = sourceKind,
+                                partnerId = partnerId,
+                                roomId = roomId,
+                                text = itemText,
+                                preparedFile = ready.preparedFile,
+                                prefix = "vid",
+                                ext = "mp4",
+                                isViewOnce = item.isViewOnce,
+                                replyTo = if (isFirstItem) replyTo else null
+                            )
+                            Result.failure(err)
+                        }
                     )
                 }
             }
@@ -131,6 +168,46 @@ object MediaBatchSender {
             failedCount = failedCount,
             firstError = firstError
         )
+    }
+
+    private fun recordFailedMediaFallback(
+        context: Context,
+        repository: EchoTalkRepository,
+        sourceKind: String,
+        partnerId: String?,
+        roomId: String?,
+        text: String,
+        preparedFile: File,
+        prefix: String,
+        ext: String,
+        isViewOnce: Boolean,
+        replyTo: ChatMessage?
+    ) {
+        val localCopy = persistLocalCopyIfNeeded(context, null, preparedFile, prefix, ext)
+        when (sourceKind) {
+            "dm" -> if (!partnerId.isNullOrBlank()) {
+                repository.recordFailedDM(
+                    recipientId = partnerId,
+                    text = text,
+                    isViewOnce = isViewOnce,
+                    mediaUrl = localCopy,
+                    replyToId = replyTo?.id,
+                    replyToSender = replyTo?.sender,
+                    replyToText = replyTo?.text?.take(140)
+                )
+            }
+            "room" -> if (!roomId.isNullOrBlank()) {
+                repository.recordFailedRoomMessage(
+                    roomId = roomId,
+                    text = text,
+                    mediaUrl = localCopy,
+                    isViewOnce = isViewOnce,
+                    replyToId = replyTo?.id,
+                    replyToSender = replyTo?.sender,
+                    replyToText = replyTo?.text?.take(140)
+                )
+            }
+        }
     }
 
     private fun persistLocalCopyIfNeeded(

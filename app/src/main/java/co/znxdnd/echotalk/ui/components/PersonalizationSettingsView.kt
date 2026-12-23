@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import co.znxdnd.echotalk.audio.SoundEffectManager
 import co.znxdnd.echotalk.data.personalization.*
-import co.znxdnd.echotalk.data.personalization.SemanticColorRoles.Companion.toHex
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.repository.ThemeGroup
@@ -91,19 +90,47 @@ fun PersonalizationSettingsView(
     val quickRepliesStore = remember(context) { QuickRepliesStore.getInstance(context) }
     val quickReplies by quickRepliesStore.repliesFlow.collectAsState(initial = emptyList())
 
+    val customThemeStore = remember(context) { CustomThemeStore.getInstance(context) }
+
     var activeSubSection by remember(initialSection) { mutableStateOf(initialSection.ifBlank { "themes" }) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var showCreateThemeDialog by remember { mutableStateOf(false) }
+    var pendingDeleteTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var showRenameDialogForTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var showImportFontDialog by remember { mutableStateOf<Int?>(null) } // slotIndex: 1 or 2
     var fontNameInput by remember { mutableStateOf("") }
     var fontFileNameInput by remember { mutableStateOf("") }
 
+    fun syncCustomThemes(updatedThemes: List<CustomTheme>, activeId: String?) {
+        coroutineScope.launch {
+            customThemeStore.saveLocal(updatedThemes, activeId)
+            val socialRepo = SupabaseSocialRepository.getInstance()
+            val existingExtra = socialRepo.fetchUserPreferences().getOrNull()?.extraJson
+            val mergedExtra = CustomThemeStore.mergeIntoExtraJson(existingExtra, updatedThemes, activeId)
+            socialRepo.syncPreferences(repoSettings, extraJsonOverride = mergedExtra)
+        }
+    }
+
     LaunchedEffect(Unit) {
+        customThemeStore.getPayload()?.let { localPayload ->
+            if (localPayload.themes.isNotEmpty()) {
+                personalizationManager.applySyncedCustomThemes(
+                    themes = localPayload.themes.map { it.toCustomTheme() },
+                    activeCustomThemeId = localPayload.activeCustomThemeId
+                )
+            }
+        }
         SupabaseSocialRepository.getInstance().fetchUserPreferences().getOrNull()?.extraJson?.let { extra ->
             ChatAppearanceStore.fromExtraJson(extra)?.let { remoteCfg ->
                 chatAppearanceStore.saveLocal(remoteCfg)
+            }
+            CustomThemeStore.fromExtraJson(extra)?.let { remoteThemes ->
+                val domainThemes = remoteThemes.themes.map { it.toCustomTheme() }
+                if (domainThemes.isNotEmpty()) {
+                    customThemeStore.saveLocal(domainThemes, remoteThemes.activeCustomThemeId)
+                    personalizationManager.applySyncedCustomThemes(domainThemes, remoteThemes.activeCustomThemeId)
+                }
             }
         }
     }
@@ -184,10 +211,12 @@ fun PersonalizationSettingsView(
                         coroutineScope.launch { themeScheduleStore.suppressForToday() }
                         personalizationManager.setActiveCustomTheme(null)
                         repository.updateTheme(theme)
+                        syncCustomThemes(personalizationManager.config.value.customThemes, null)
                     },
                     onSelectCustomTheme = { customTheme ->
                         coroutineScope.launch { themeScheduleStore.suppressForToday() }
                         personalizationManager.setActiveCustomTheme(customTheme.id)
+                        syncCustomThemes(personalizationManager.config.value.customThemes, customTheme.id)
                     },
                     onCreateTheme = {
                         if (config.customThemes.size >= PersonalizationManager.MAX_CUSTOM_THEMES) {
@@ -201,6 +230,8 @@ fun PersonalizationSettingsView(
                         if (!success) {
                             Toast.makeText(context, "Cannot duplicate: 10 theme limit reached", Toast.LENGTH_SHORT).show()
                         } else {
+                            val updated = personalizationManager.config.value
+                            syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
                             Toast.makeText(context, "Duplicated ${theme.name}", Toast.LENGTH_SHORT).show()
                         }
                     },
@@ -212,11 +243,12 @@ fun PersonalizationSettingsView(
                         editingTheme = theme
                     },
                     onDeleteTheme = { theme ->
-                        personalizationManager.deleteCustomTheme(theme.id)
-                        Toast.makeText(context, "Deleted ${theme.name}", Toast.LENGTH_SHORT).show()
+                        pendingDeleteTheme = theme
                     },
                     onRestoreDefaults = {
                         personalizationManager.restoreDefaultCustomThemes()
+                        val updated = personalizationManager.config.value
+                        syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
                         Toast.makeText(context, "Restored default custom themes", Toast.LENGTH_SHORT).show()
                     }
                 )
@@ -315,7 +347,7 @@ fun PersonalizationSettingsView(
             isDark = true
         )
 
-        ThemeEditorDialog(
+        CustomThemeEditorDialog(
             theme = targetTheme,
             onDismiss = {
                 showCreateThemeDialog = false
@@ -325,12 +357,45 @@ fun PersonalizationSettingsView(
                 val saved = personalizationManager.saveCustomTheme(updatedTheme)
                 if (saved) {
                     personalizationManager.setActiveCustomTheme(updatedTheme.id)
+                    val updated = personalizationManager.config.value
+                    syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
                     Toast.makeText(context, "Saved theme: ${updatedTheme.name}", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "Could not save: 10 theme limit reached", Toast.LENGTH_SHORT).show()
                 }
                 showCreateThemeDialog = false
                 editingTheme = null
+            }
+        )
+    }
+
+    pendingDeleteTheme?.let { themeToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTheme = null },
+            title = { Text("Delete Custom Theme", fontWeight = FontWeight.Bold) },
+            text = { Text("Delete \"${themeToDelete.name}\"? This removes it from your saved custom themes.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        personalizationManager.deleteCustomTheme(themeToDelete.id)
+                        val updated = personalizationManager.config.value
+                        syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
+                        pendingDeleteTheme = null
+                        Toast.makeText(context, "Deleted ${themeToDelete.name}", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("confirm_delete_custom_theme_btn")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteTheme = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
@@ -355,15 +420,21 @@ fun PersonalizationSettingsView(
                         val current = showRenameDialogForTheme
                         if (current != null && renameInput.isNotBlank()) {
                             personalizationManager.renameCustomTheme(current.id, renameInput)
+                            val updated = personalizationManager.config.value
+                            syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
                         }
                         showRenameDialogForTheme = null
-                    }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) {
                     Text("Rename")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialogForTheme = null }) {
+                TextButton(
+                    onClick = { showRenameDialogForTheme = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
                     Text("Cancel")
                 }
             }
@@ -452,8 +523,10 @@ private fun ThemesAndColorsSection(
     var editingTimeFor by remember { mutableStateOf<String?>(null) } // "dark" or "light"
     val todayIso = remember { LocalDate.now().toString() }
 
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Light & Dark Schedule Card
@@ -587,56 +660,17 @@ private fun ThemesAndColorsSection(
                     onPickSpecial = { onSelectBuiltInTheme(it) }
                 )
             }
-            items(AppTheme.entries.filter { it.themeGroup() == group && it.isVisibleInPicker() }, key = { it.name }) { theme ->
-            val isSelected = !isCustomActive && activeTheme == theme
-            val previewColors = remember(theme) { co.znxdnd.echotalk.ui.theme.ThemeManager.getCustomColors(theme) }
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectBuiltInTheme(theme) }
-                    .testTag("builtin_theme_${theme.name}"),
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(previewColors.bgGradient ?: previewColors.gradientBrush)
-                                .border(1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = theme.displayName,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = theme.description + (theme.themeCredit()?.let { "\n" + it } ?: ""),
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
+            items(
+                items = AppTheme.entries.filter { it.themeGroup() == group && it.isVisibleInPicker() },
+                key = { it.name },
+                contentType = { "builtin_theme_card" }
+            ) { theme ->
+                BuiltInThemePreviewCard(
+                    theme = theme,
+                    isSelected = !isCustomActive && activeTheme == theme,
+                    onSelect = { onSelectBuiltInTheme(theme) }
+                )
             }
-        }
         }
 
         // Custom Themes Header with 10 themes count constraint
@@ -689,82 +723,15 @@ private fun ThemesAndColorsSection(
 
         // Custom Themes List
         items(config.customThemes, key = { it.id }, contentType = { "custom_theme_card" }) { customTheme ->
-            val isSelected = isCustomActive && config.activeCustomThemeId == customTheme.id
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectCustomTheme(customTheme) }
-                    .testTag("custom_theme_${customTheme.id}"),
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // Palette preview dots (Primary, Secondary, Accent, Background)
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(customTheme.colors.primary))
-                                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(customTheme.colors.secondary))
-                                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(customTheme.colors.accent))
-                                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(customTheme.colors.mainBackground).border(0.5.dp, Color.White, CircleShape))
-                            }
-                            Text(
-                                text = customTheme.name,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                            if (isSelected) {
-                                Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.primary) {
-                                    Text("ACTIVE", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
-                                }
-                            }
-                        }
-
-                        // Contrast Protection Badge
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFF10B981).copy(alpha = 0.15f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(Icons.Default.Verified, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(12.dp))
-                                Text("Contrast Pass", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Action Controls: Edit, Duplicate, Rename, Delete
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { onEditTheme(customTheme) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Palette, contentDescription = "Edit Palette", modifier = Modifier.size(16.dp))
-                        }
-                        IconButton(onClick = { onDuplicateTheme(customTheme) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate", modifier = Modifier.size(16.dp))
-                        }
-                        IconButton(onClick = { onRenameTheme(customTheme) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Edit, contentDescription = "Rename", modifier = Modifier.size(16.dp))
-                        }
-                        IconButton(onClick = { onDeleteTheme(customTheme) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
+            CustomThemePreviewCard(
+                customTheme = customTheme,
+                isSelected = isCustomActive && config.activeCustomThemeId == customTheme.id,
+                onSelect = { onSelectCustomTheme(customTheme) },
+                onEdit = { onEditTheme(customTheme) },
+                onDuplicate = { onDuplicateTheme(customTheme) },
+                onRename = { onRenameTheme(customTheme) },
+                onRequestDelete = { onDeleteTheme(customTheme) }
+            )
         }
     }
 
@@ -826,8 +793,10 @@ private fun TypographySection(
     onSetTextScale: (Float) -> Unit,
     onSetMessageTextSize: (Float) -> Unit
 ) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
@@ -927,8 +896,8 @@ private fun TypographySection(
                         }
 
                         if (slot != null) {
-                            IconButton(onClick = { onRemoveImportedFont(slotIndex) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onRemoveImportedFont(slotIndex) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove font", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             }
                         } else {
                             OutlinedButton(
@@ -1028,8 +997,10 @@ private fun DisplayAndMotionSection(
     onSetCornerRadius: (CornerRadiusPreset) -> Unit,
     onSetAnimationLevel: (AnimationLevel) -> Unit
 ) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Density Presets
@@ -1179,8 +1150,10 @@ private fun ChatAppearanceSection(
         )
     }
 
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Strict Separation Notice Banner
@@ -1423,15 +1396,23 @@ private fun ChatAppearanceSection(
                     val isSelected = config.personalDmBubbleColor == color
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(color)
-                            .border(if (isSelected) 2.5.dp else 0.dp, Color.White, CircleShape)
                             .clickable { onSetDmBubbleColor(color) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(if (isSelected) 2.5.dp else 0.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(Icons.Default.Check, contentDescription = "Selected bubble color", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
@@ -1592,8 +1573,10 @@ private fun AudioAndHapticsSection(
     val context = LocalContext.current
     val view = LocalView.current
 
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // UI Sound Effects Master Switch
@@ -1656,10 +1639,9 @@ private fun AudioAndHapticsSection(
                         onClick = {
                             onSetSoundProfile(profile)
                             PoliteSoundSynthesizer.playPoliteSendSound()
-                        },
-                        modifier = Modifier.size(30.dp)
+                        }
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Preview Tone", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Preview Tone", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -1737,8 +1719,10 @@ private fun PerformanceSection(
     config: PersonalizationConfig,
     onSetMode: (PerformanceMode) -> Unit
 ) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
@@ -1786,280 +1770,6 @@ private fun PerformanceSection(
                     if (isSelected) {
                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Comprehensive Custom Theme Editor Dialog.
- * Allows editing the 12 permitted semantic color roles with real-time WCAG contrast validation.
- */
-@Composable
-fun ThemeEditorDialog(
-    theme: CustomTheme,
-    onDismiss: () -> Unit,
-    onSave: (CustomTheme) -> Unit
-) {
-    var name by remember { mutableStateOf(theme.name) }
-    var primary by remember { mutableStateOf(theme.colors.primary) }
-    var secondary by remember { mutableStateOf(theme.colors.secondary) }
-    var accent by remember { mutableStateOf(theme.colors.accent) }
-    var mainBg by remember { mutableStateOf(theme.colors.mainBackground) }
-    var secBg by remember { mutableStateOf(theme.colors.secondaryBackground) }
-    var cardSurface by remember { mutableStateOf(theme.colors.cardSurface) }
-    var primaryText by remember { mutableStateOf(theme.colors.primaryText) }
-    var secondaryText by remember { mutableStateOf(theme.colors.secondaryText) }
-    var borders by remember { mutableStateOf(theme.colors.bordersDividers) }
-    var highlight by remember { mutableStateOf(theme.colors.selectionHighlight) }
-    var dmBubble by remember { mutableStateOf(theme.colors.personalDmBubble) }
-    var publicAccent by remember { mutableStateOf(theme.colors.publicRoomAccent) }
-    var isDark by remember { mutableStateOf(theme.isDark) }
-
-    // Live contrast calculation
-    val textContrastRatio = remember(primaryText, mainBg) {
-        ContrastProtector.getContrastRatio(primaryText, mainBg)
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Custom Theme Editor", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("12 Semantic Color Roles • Contrast Protected", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                // Theme Name Input
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Theme Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Live Preview & Contrast Status Box
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = mainBg,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Preview: $name",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryText
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (textContrastRatio >= 4.0f) Color(0xFF10B981) else Color(0xFFF59E0B)
-                            ) {
-                                Text(
-                                    text = String.format(Locale.US, "WCAG: %.1f:1 %s", textContrastRatio, if (textContrastRatio >= 4.0f) "✓ PASS" else "AUTO-SAFE"),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        // Sample Surface Card with DM bubble and Public Room Accent
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = cardSurface,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Card Surface", fontSize = 10.sp, color = secondaryText)
-                                Surface(shape = RoundedCornerShape(6.dp), color = dmBubble) {
-                                    Text("DM Bubble", fontSize = 9.sp, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                }
-                                Surface(shape = RoundedCornerShape(6.dp), color = publicAccent.copy(alpha = 0.2f)) {
-                                    Text("Public Accent", fontSize = 9.sp, color = publicAccent, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 12 Semantic Color Roles Grid
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val colorRoles = listOf(
-                        "1. Primary Accent" to primary,
-                        "2. Secondary Color" to secondary,
-                        "3. Vibrant Accent" to accent,
-                        "4. Main Background" to mainBg,
-                        "5. Secondary Background" to secBg,
-                        "6. Card / Surface" to cardSurface,
-                        "7. Primary Text" to primaryText,
-                        "8. Secondary Text" to secondaryText,
-                        "9. Borders / Dividers" to borders,
-                        "10. Selection / Highlight" to highlight,
-                        "11. Personal DM Bubble" to dmBubble,
-                        "12. Public Room Accent" to publicAccent
-                    )
-
-                    colorRoles.forEachIndexed { index, (roleName, currentColor) ->
-                        item {
-                            ColorRoleRow(
-                                roleName = roleName,
-                                currentColor = currentColor,
-                                onColorSelected = { newColor ->
-                                    when (index) {
-                                        0 -> primary = newColor
-                                        1 -> secondary = newColor
-                                        2 -> accent = newColor
-                                        3 -> mainBg = newColor
-                                        4 -> secBg = newColor
-                                        5 -> cardSurface = newColor
-                                        6 -> primaryText = newColor
-                                        7 -> secondaryText = newColor
-                                        8 -> borders = newColor
-                                        9 -> highlight = newColor
-                                        10 -> dmBubble = newColor
-                                        11 -> publicAccent = newColor
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Save Action Button
-                Button(
-                    onClick = {
-                        val rawColors = SemanticColorRoles(
-                            primary = primary,
-                            secondary = secondary,
-                            accent = accent,
-                            mainBackground = mainBg,
-                            secondaryBackground = secBg,
-                            cardSurface = cardSurface,
-                            primaryText = primaryText,
-                            secondaryText = secondaryText,
-                            bordersDividers = borders,
-                            selectionHighlight = highlight,
-                            personalDmBubble = dmBubble,
-                            publicRoomAccent = publicAccent
-                        )
-                        val protectedColors = ContrastProtector.protectPalette(rawColors)
-                        onSave(
-                            theme.copy(
-                                name = name.trim().ifBlank { "Custom Theme" },
-                                colors = protectedColors,
-                                isDark = isDark
-                            )
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("save_custom_theme_btn"),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Custom Theme", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
-            }
-        }
-    }
-}
-
-/**
- * Compact row to choose from curated harmonious swatches for each semantic role.
- */
-@Composable
-private fun ColorRoleRow(
-    roleName: String,
-    currentColor: Color,
-    onColorSelected: (Color) -> Unit
-) {
-    val swatches = listOf(
-        Color(0xFF6366F1), // Indigo
-        Color(0xFF38BDF8), // Sky Blue
-        Color(0xFF10B981), // Emerald
-        Color(0xFFE85D9E), // Rose
-        Color(0xFFF59E0B), // Amber
-        Color(0xFF8B5CF6), // Violet
-        Color(0xFF0F172A), // Slate 900
-        Color(0xFF1E293B), // Slate 800
-        Color(0xFFF8FAFC), // Slate 50
-        Color(0xFF94A3B8)  // Slate 400
-    )
-
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = roleName, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(modifier = Modifier.size(14.dp).clip(CircleShape).background(currentColor).border(0.5.dp, Color.White, CircleShape))
-                    Text(text = with(SemanticColorRoles) { currentColor.toHex() }, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            // Quick swatch palette
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                swatches.forEach { color ->
-                    val isSelected = currentColor == color
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                            .border(if (isSelected) 2.dp else 0.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f), CircleShape)
-                            .clickable { onColorSelected(color) }
-                    )
                 }
             }
         }

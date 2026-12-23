@@ -830,19 +830,43 @@ fun ChatScreen(
                     coroutineScope.launch {
                         val recorded = voiceRecorder.stopAndSave()
                         if (recorded != null) {
-                            val (ok, err) = repository.sendDM(
-                                recipientId = recipientId,
-                                text = "Voice message (${recorded.formattedDuration})",
-                                mediaUrl = recorded.filePath,
-                                isAudio = true,
-                                audioDuration = recorded.formattedDuration,
-                                audioWaveform = recorded.waveform
-                            )
-                            if (ok) {
-                                hapticManager.performMessageSent(view)
-                                soundEffectManager.playSendMessage()
-                            } else if (!err.isNullOrBlank()) {
-                                snackbarHostState.showSnackbar(err)
+                            val uploadRes = repository.uploadChatAudioFile(recorded.filePath)
+                            val remoteOrErr = uploadRes.exceptionOrNull()
+                            if (remoteOrErr != null) {
+                                repository.recordFailedDM(
+                                    recipientId = recipientId,
+                                    text = "Voice message (${recorded.formattedDuration})",
+                                    mediaUrl = recorded.filePath,
+                                    isAudio = true,
+                                    audioDuration = recorded.formattedDuration,
+                                    audioWaveform = recorded.waveform
+                                )
+                                snackbarHostState.showSnackbar(remoteOrErr.message ?: "Could not upload voice note.")
+                            } else {
+                                val (ok, err) = repository.sendDM(
+                                    recipientId = recipientId,
+                                    text = "Voice message (${recorded.formattedDuration})",
+                                    mediaUrl = uploadRes.getOrNull() ?: recorded.filePath,
+                                    isAudio = true,
+                                    audioDuration = recorded.formattedDuration,
+                                    audioWaveform = recorded.waveform
+                                )
+                                if (ok) {
+                                    hapticManager.performMessageSent(view)
+                                    soundEffectManager.playSendMessage()
+                                } else {
+                                    repository.recordFailedDM(
+                                        recipientId = recipientId,
+                                        text = "Voice message (${recorded.formattedDuration})",
+                                        mediaUrl = recorded.filePath,
+                                        isAudio = true,
+                                        audioDuration = recorded.formattedDuration,
+                                        audioWaveform = recorded.waveform
+                                    )
+                                    if (!err.isNullOrBlank()) {
+                                        snackbarHostState.showSnackbar(err)
+                                    }
+                                }
                             }
                         } else {
                             snackbarHostState.showSnackbar("Voice note was too short")
@@ -969,6 +993,17 @@ fun ChatScreen(
                                 onOpenViewOnce = { viewOnceMessage = it },
                                 onReactionTap = { emoji ->
                                     repository.addReactionToDM(recipientId, msg.id, emoji)
+                                },
+                                onRetryFailed = {
+                                    coroutineScope.launch {
+                                        val (ok, err) = repository.retryFailedDMWithUpload(context, recipientId, msg.id)
+                                        if (ok) {
+                                            hapticManager.performMessageSent(view)
+                                            soundEffectManager.playSendMessage()
+                                        } else if (!err.isNullOrBlank()) {
+                                            snackbarHostState.showSnackbar(err)
+                                        }
+                                    }
                                 },
                                 musicConversationId = repository.resolveMusicSyncConversationId(recipientId),
                                 musicPartnerId = recipientId,
@@ -1120,19 +1155,39 @@ fun ChatScreen(
                 onExportComplete = { renderedPath, _, _ ->
                     showPhotoEditor = false
                     val caption = messageText.trim().ifBlank { "Studio Photo" }
-                    val (ok, err) = repository.sendDM(
-                        recipientId = recipientId,
-                        text = caption,
-                        isViewOnce = false,
-                        mediaUrl = renderedPath
-                    )
-                    if (ok) {
-                        hapticManager.performMessageSent(view)
-                        soundEffectManager.playSendMessage()
-                        messageText = ""
-                        photoEditorInitialUri = null
-                    } else if (!err.isNullOrBlank()) {
-                        coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                    coroutineScope.launch {
+                        val intake = repository.uploadChatImageWithSafetyIntake(
+                            context = context,
+                            localPathOrUri = renderedPath,
+                            sourceKind = "dm",
+                            partnerId = recipientId
+                        )
+                        intake.onSuccess { res ->
+                            if (res.blocked) {
+                                snackbarHostState.showSnackbar(res.message ?: "Delivery blocked due to safety policy.")
+                            } else {
+                                val (ok, err) = repository.sendDM(
+                                    recipientId = recipientId,
+                                    text = caption,
+                                    isViewOnce = false,
+                                    mediaUrl = res.mediaUrl ?: renderedPath,
+                                    safetyCaseId = res.caseId,
+                                    safetyBlurred = res.blurred
+                                )
+                                if (ok) {
+                                    hapticManager.performMessageSent(view)
+                                    soundEffectManager.playSendMessage()
+                                    messageText = ""
+                                    photoEditorInitialUri = null
+                                } else {
+                                    repository.recordFailedDM(recipientId = recipientId, text = caption, mediaUrl = renderedPath)
+                                    if (!err.isNullOrBlank()) snackbarHostState.showSnackbar(err)
+                                }
+                            }
+                        }.onFailure { err ->
+                            repository.recordFailedDM(recipientId = recipientId, text = caption, mediaUrl = renderedPath)
+                            snackbarHostState.showSnackbar(err.message ?: "Could not upload image.")
+                        }
                     }
                 },
                 onDismiss = {
@@ -1150,19 +1205,39 @@ fun ChatScreen(
                         val caption = messageText.trim().ifBlank {
                             if (viewOnce) "View-Once Studio Photo" else "Studio Photo"
                         }
-                        val (ok, err) = repository.sendDM(
-                            recipientId = recipientId,
-                            text = caption,
-                            isViewOnce = viewOnce,
-                            mediaUrl = renderedPath
-                        )
-                        if (ok) {
-                            hapticManager.performMessageSent(view)
-                            soundEffectManager.playSendMessage()
-                            messageText = ""
-                            photoEditorInitialUri = null
-                        } else if (!err.isNullOrBlank()) {
-                            coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                        coroutineScope.launch {
+                            val intake = repository.uploadChatImageWithSafetyIntake(
+                                context = context,
+                                localPathOrUri = renderedPath,
+                                sourceKind = "dm",
+                                partnerId = recipientId
+                            )
+                            intake.onSuccess { res ->
+                                if (res.blocked) {
+                                    snackbarHostState.showSnackbar(res.message ?: "Delivery blocked due to safety policy.")
+                                } else {
+                                    val (ok, err) = repository.sendDM(
+                                        recipientId = recipientId,
+                                        text = caption,
+                                        isViewOnce = viewOnce,
+                                        mediaUrl = res.mediaUrl ?: renderedPath,
+                                        safetyCaseId = res.caseId,
+                                        safetyBlurred = res.blurred
+                                    )
+                                    if (ok) {
+                                        hapticManager.performMessageSent(view)
+                                        soundEffectManager.playSendMessage()
+                                        messageText = ""
+                                        photoEditorInitialUri = null
+                                    } else {
+                                        repository.recordFailedDM(recipientId = recipientId, text = caption, isViewOnce = viewOnce, mediaUrl = renderedPath)
+                                        if (!err.isNullOrBlank()) snackbarHostState.showSnackbar(err)
+                                    }
+                                }
+                            }.onFailure { err ->
+                                repository.recordFailedDM(recipientId = recipientId, text = caption, isViewOnce = viewOnce, mediaUrl = renderedPath)
+                                snackbarHostState.showSnackbar(err.message ?: "Could not upload image.")
+                            }
                         }
                     }
                 },
@@ -1182,18 +1257,40 @@ fun ChatScreen(
             onSendRenderedDoodle = { viewOnce, _, renderedPath ->
                 showSketchDialog = false
                 if (!renderedPath.isNullOrBlank()) {
-                    val (ok, err) = repository.sendDM(
-                        recipientId = recipientId,
-                        text = if (viewOnce) "View-Once Sketch" else "Sketch",
-                        isViewOnce = viewOnce,
-                        isDoodle = true,
-                        mediaUrl = renderedPath
-                    )
-                    if (ok) {
-                        hapticManager.performMessageSent(view)
-                        soundEffectManager.playSendMessage()
-                    } else if (!err.isNullOrBlank()) {
-                        coroutineScope.launch { snackbarHostState.showSnackbar(err) }
+                    val caption = if (viewOnce) "View-Once Sketch" else "Sketch"
+                    coroutineScope.launch {
+                        val intake = repository.uploadChatImageWithSafetyIntake(
+                            context = context,
+                            localPathOrUri = renderedPath,
+                            sourceKind = "dm",
+                            partnerId = recipientId,
+                            isDoodle = true
+                        )
+                        intake.onSuccess { res ->
+                            if (res.blocked) {
+                                snackbarHostState.showSnackbar(res.message ?: "Delivery blocked due to safety policy.")
+                            } else {
+                                val (ok, err) = repository.sendDM(
+                                    recipientId = recipientId,
+                                    text = caption,
+                                    isViewOnce = viewOnce,
+                                    isDoodle = true,
+                                    mediaUrl = res.mediaUrl ?: renderedPath,
+                                    safetyCaseId = res.caseId,
+                                    safetyBlurred = res.blurred
+                                )
+                                if (ok) {
+                                    hapticManager.performMessageSent(view)
+                                    soundEffectManager.playSendMessage()
+                                } else {
+                                    repository.recordFailedDM(recipientId = recipientId, text = caption, isViewOnce = viewOnce, isDoodle = true, mediaUrl = renderedPath)
+                                    if (!err.isNullOrBlank()) snackbarHostState.showSnackbar(err)
+                                }
+                            }
+                        }.onFailure { err ->
+                            repository.recordFailedDM(recipientId = recipientId, text = caption, isViewOnce = viewOnce, isDoodle = true, mediaUrl = renderedPath)
+                            snackbarHostState.showSnackbar(err.message ?: "Could not upload doodle.")
+                        }
                     }
                 }
             }

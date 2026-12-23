@@ -32,6 +32,12 @@ object LayeredAnimationPipeline {
 
     private const val DEG_TO_RAD = (PI / 180.0).toFloat()
 
+    class PoseSolveScratch3D {
+        internal val torsoPassScratch = HashMap<String, co.znxdnd.echotalk.companion.rig.EvaluatedBone3D>(32)
+        internal val rotationsScratch = HashMap<String, Euler3D>(28)
+        internal val offsetsScratch = HashMap<String, Vec3>(12)
+    }
+
     /**
      * Converts a continuous animation + physics frame into a fully connected 3D skeletal pose.
      * Coordinates are normalized character rig units (`y = 0` ground plane, `-y` = UP, `+z` = forward toward viewer).
@@ -60,7 +66,8 @@ object LayeredAnimationPipeline {
         bodyRollDeg: Float = 0f,
         impactSquashScale: Float = 1f,
         postureMode: PhysicalPostureMode = PhysicalPostureMode.STANDING,
-        pendulumAngleDeg: Float = 0f
+        pendulumAngleDeg: Float = 0f,
+        scratch: PoseSolveScratch3D? = null
     ): SolvedCharacter3DPose {
         val behavior = emotionProfile.personalityBehavior
         val safeBodyYaw = KinematicsSanitizer.sanitizeFloat(
@@ -144,8 +151,8 @@ object LayeredAnimationPipeline {
         val rollSwayDeg = KinematicsSanitizer.sanitizeFloat(pose.torsoLeanDeg * 0.35f + safeBodyRoll * 0.55f + safePendulum * 0.3f, 0f, -26f, 26f)
         val slouchPitch = behavior.spineSlouchDeg.coerceIn(-12f, 18f)
 
-        val baseRotations = linkedMapOf<String, Euler3D>()
-        val baseOffsets = linkedMapOf<String, Vec3>()
+        val baseRotations = scratch?.rotationsScratch?.also { it.clear() } ?: HashMap(28)
+        val baseOffsets = scratch?.offsetsScratch?.also { it.clear() } ?: HashMap(12)
 
         baseOffsets[SkeletonBones3D.PELVIS] = Vec3(pelvisLateralShift, (pose.pelvisY + postureDropY).coerceAtMost(13f), 0f)
         baseRotations[SkeletonBones3D.PELVIS] = Euler3D(
@@ -220,7 +227,7 @@ object LayeredAnimationPipeline {
             rotation = Euler3D(rootTransform.rotation.pitchDeg, 0f, rootTransform.rotation.rollDeg),
             scale = squash
         )
-        val torsoPass = rig.evaluateAllBones3D(charSpaceRoot, baseRotations, baseOffsets)
+        val torsoPass = rig.evaluateAllBones3D(charSpaceRoot, baseRotations, baseOffsets, outEvaluated = scratch?.torsoPassScratch)
 
         // Solve 3D Leg IK (grounded stance contact lock + swing lift + knee forward bend in pelvis parent frame)
         val hipLWorld = torsoPass[SkeletonBones3D.LEFT_THIGH]?.startWorld ?: Vec3(-6f, -23f, 0f)
@@ -254,9 +261,14 @@ object LayeredAnimationPipeline {
             footTargetLocal = rightFootTargetLocal,
             footReachBlend = footReachBlend
         )
-        baseRotations[SkeletonBones3D.LEFT_THIGH] = leftLegResult.first.upperEuler
+        val (lLegUpperEuler, lLegBend) = if (postureMode == PhysicalPostureMode.CLIMBING || postureMode == PhysicalPostureMode.HANGING) {
+            co.znxdnd.echotalk.companion.physics.ClimbingIKCoordinator.clampClimbLegEuler(leftLegResult.first.upperEuler, leftLegResult.first.lowerBendDeg)
+        } else {
+            leftLegResult.first.upperEuler to leftLegResult.first.lowerBendDeg
+        }
+        baseRotations[SkeletonBones3D.LEFT_THIGH] = lLegUpperEuler
         baseRotations[SkeletonBones3D.LEFT_SHIN] = Euler3D(
-            pitchDeg = -leftLegResult.first.lowerBendDeg,
+            pitchDeg = -lLegBend,
             yawDeg = 0f,
             rollDeg = 0f
         )
@@ -267,9 +279,14 @@ object LayeredAnimationPipeline {
             rollDeg = 0f
         )
 
-        baseRotations[SkeletonBones3D.RIGHT_THIGH] = rightLegResult.first.upperEuler
+        val (rLegUpperEuler, rLegBend) = if (postureMode == PhysicalPostureMode.CLIMBING || postureMode == PhysicalPostureMode.HANGING) {
+            co.znxdnd.echotalk.companion.physics.ClimbingIKCoordinator.clampClimbLegEuler(rightLegResult.first.upperEuler, rightLegResult.first.lowerBendDeg)
+        } else {
+            rightLegResult.first.upperEuler to rightLegResult.first.lowerBendDeg
+        }
+        baseRotations[SkeletonBones3D.RIGHT_THIGH] = rLegUpperEuler
         baseRotations[SkeletonBones3D.RIGHT_SHIN] = Euler3D(
-            pitchDeg = -rightLegResult.first.lowerBendDeg,
+            pitchDeg = -rLegBend,
             yawDeg = 0f,
             rollDeg = 0f
         )
@@ -305,17 +322,27 @@ object LayeredAnimationPipeline {
             reachBlend = handReachBlend
         )
 
-        baseRotations[SkeletonBones3D.LEFT_UPPER_ARM] = leftArmIk.first.upperEuler
+        val (lArmUpperEuler, lArmBend) = if (postureMode == PhysicalPostureMode.CLIMBING || postureMode == PhysicalPostureMode.HANGING) {
+            co.znxdnd.echotalk.companion.physics.ClimbingIKCoordinator.clampClimbArmEuler(leftArmIk.first.upperEuler, leftArmIk.first.lowerBendDeg)
+        } else {
+            leftArmIk.first.upperEuler to leftArmIk.first.lowerBendDeg
+        }
+        baseRotations[SkeletonBones3D.LEFT_UPPER_ARM] = lArmUpperEuler
         baseRotations[SkeletonBones3D.LEFT_FOREARM] = Euler3D(
-            pitchDeg = leftArmIk.first.lowerBendDeg,
+            pitchDeg = lArmBend,
             yawDeg = 0f,
             rollDeg = 0f
         )
         baseRotations[SkeletonBones3D.LEFT_HAND] = leftArmIk.second
 
-        baseRotations[SkeletonBones3D.RIGHT_UPPER_ARM] = rightArmIk.first.upperEuler
+        val (rArmUpperEuler, rArmBend) = if (postureMode == PhysicalPostureMode.CLIMBING || postureMode == PhysicalPostureMode.HANGING) {
+            co.znxdnd.echotalk.companion.physics.ClimbingIKCoordinator.clampClimbArmEuler(rightArmIk.first.upperEuler, rightArmIk.first.lowerBendDeg)
+        } else {
+            rightArmIk.first.upperEuler to rightArmIk.first.lowerBendDeg
+        }
+        baseRotations[SkeletonBones3D.RIGHT_UPPER_ARM] = rArmUpperEuler
         baseRotations[SkeletonBones3D.RIGHT_FOREARM] = Euler3D(
-            pitchDeg = rightArmIk.first.lowerBendDeg,
+            pitchDeg = rArmBend,
             yawDeg = 0f,
             rollDeg = 0f
         )

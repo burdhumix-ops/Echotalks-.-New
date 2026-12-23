@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import co.znxdnd.echotalk.BuildConfig
@@ -153,6 +154,7 @@ fun FloatingLivingCompanionOverlay(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .zIndex(24f)
             .testTag("living_companion_overlay_container")
     ) {
         val containerW = constraints.maxWidth.toFloat()

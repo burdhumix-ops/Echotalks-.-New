@@ -116,4 +116,34 @@ class FcmPushNotificationTest {
         // Reset
         repo.updateAllowRoomInvitations(true)
     }
+
+    @Test
+    fun roomInviteAliasesAndChessChallenge_classifyProperly() {
+        assertEquals(
+            co.znxdnd.echotalk.data.experience.NotificationCategory.ROOM_INVITE,
+            co.znxdnd.echotalk.fcm.NotificationRelevanceManager.classifyType("live_audio_invite", "r1")
+        )
+        assertEquals(
+            co.znxdnd.echotalk.data.experience.NotificationCategory.ROOM_INVITE,
+            co.znxdnd.echotalk.fcm.NotificationRelevanceManager.classifyType("live_room_invite", "r1")
+        )
+        assertEquals(
+            co.znxdnd.echotalk.data.experience.NotificationCategory.ROOM_INVITE,
+            co.znxdnd.echotalk.fcm.NotificationRelevanceManager.classifyType("audio_room_invite", "r1")
+        )
+        assertEquals(
+            co.znxdnd.echotalk.data.experience.NotificationCategory.CONNECTION_REQUEST,
+            co.znxdnd.echotalk.fcm.NotificationRelevanceManager.classifyType("chess_challenge", null)
+        )
+    }
+
+    @Test
+    fun stableNotificationId_isDeterministicAndPositive() {
+        val idA = EchoTalkFirebaseMessagingService.stableNotificationId("dm_user_1")
+        val idA2 = EchoTalkFirebaseMessagingService.stableNotificationId("dm_user_1")
+        val idB = EchoTalkFirebaseMessagingService.stableNotificationId("dm_user_2")
+        assertEquals(idA, idA2)
+        assertTrue(idA > 0)
+        assertTrue(idA != idB)
+    }
 }

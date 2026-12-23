@@ -58,6 +58,13 @@ object FcmNotificationManager {
         }
     }
 
+    fun onTokenRefreshed(token: String) {
+        if (token.isBlank()) return
+        _fcmToken.value = token
+        EchoTalkRepository.getInstance().setFcmToken(token)
+        syncTokenToBackend(token)
+    }
+
     fun syncCurrentTokenToBackend() {
         val token = _fcmToken.value ?: return
         if (token.isNotBlank() && !token.startsWith("fcm_token_")) {

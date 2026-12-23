@@ -94,6 +94,9 @@ class CharacterRig(
         return parts.keys.associateWith { evaluateWorldTransform(it, baseTransform, pose) }
     }
 
+    private val scratchWorldTransforms = HashMap<String, Transform3D>(32)
+    private val scratchVisited = HashSet<String>(32)
+
     /**
      * Evaluates hierarchical 3D world-space transforms for all connected bones,
      * clamping every joint rotation against its anatomical [JointConstraint3D].
@@ -101,12 +104,14 @@ class CharacterRig(
     fun evaluateAllBones3D(
         rootTransform: Transform3D = Transform3D.IDENTITY,
         localRotations: Map<String, Euler3D> = emptyMap(),
-        localOffsets: Map<String, Vec3> = emptyMap()
+        localOffsets: Map<String, Vec3> = emptyMap(),
+        outEvaluated: MutableMap<String, EvaluatedBone3D>? = null
     ): Map<String, EvaluatedBone3D> {
-        val worldTransforms = linkedMapOf<String, Transform3D>()
-        val evaluated = linkedMapOf<String, EvaluatedBone3D>()
+        val worldTransforms = scratchWorldTransforms
+        worldTransforms.clear()
+        val evaluated = outEvaluated?.also { it.clear() } ?: HashMap(32)
 
-        fun resolve(boneId: String, visited: MutableSet<String>): Transform3D {
+        fun resolve(boneId: String, visited: HashSet<String>): Transform3D {
             worldTransforms[boneId]?.let { return it }
             if (!visited.add(boneId)) return rootTransform
             val bone = bones3D[boneId] ?: return rootTransform
@@ -123,7 +128,8 @@ class CharacterRig(
         }
 
         for ((id, bone) in bones3D) {
-            val tf = resolve(id, mutableSetOf())
+            scratchVisited.clear()
+            val tf = resolve(id, scratchVisited)
             val axisLocal = when (id) {
                 SkeletonBones3D.LEFT_FOOT, SkeletonBones3D.RIGHT_FOOT -> Vec3(0f, 1.4f, bone.boneLength)
                 SkeletonBones3D.LEFT_TOE, SkeletonBones3D.RIGHT_TOE -> Vec3(0f, 0f, bone.boneLength)

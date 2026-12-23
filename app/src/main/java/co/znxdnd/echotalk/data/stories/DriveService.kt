@@ -20,7 +20,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-enum class DriveError { NO_CONSENT, STORAGE_FULL, DOWNLOAD_LIMIT, NOT_AUTHORIZED_TO_FILE, NOT_FOUND, NETWORK, UNKNOWN }
+enum class DriveError { NO_CONSENT, STORAGE_FULL, DOWNLOAD_LIMIT, NOT_AUTHORIZED_TO_FILE, NOT_FOUND, RATE_LIMITED, SERVER_ERROR, NETWORK, UNKNOWN }
 
 sealed interface DriveResult<out T> {
     data class Ok<T>(val value: T) : DriveResult<T>
@@ -50,7 +50,20 @@ object DriveService {
     fun isConnected(context: Context): Boolean = prefs(context).getBoolean("connected", false)
 
     fun setConnected(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean("connected", value).apply()
+        prefs(context).edit().apply {
+            putBoolean("connected", value)
+            if (!value) remove("connected_email")
+        }.apply()
+    }
+
+    fun getConnectedEmail(context: Context): String? =
+        prefs(context).getString("connected_email", null)?.takeIf { it.isNotBlank() }
+
+    fun setConnectedEmail(context: Context, email: String?) {
+        prefs(context).edit().apply {
+            val clean = email?.trim()?.takeIf { it.isNotEmpty() }
+            if (clean != null) putString("connected_email", clean) else remove("connected_email")
+        }.apply()
     }
 
     fun hasSeenConsent(context: Context): Boolean = prefs(context).getBoolean("consent_seen", false)
@@ -72,17 +85,27 @@ object DriveService {
         data object Failed : Auth
     }
 
-    suspend fun authorize(activity: Activity): Auth = suspendCancellableCoroutine { cont ->
-        val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(SCOPE)))
-            .build()
+    suspend fun authorize(activity: Activity, accountHintEmail: String? = null): Auth = suspendCancellableCoroutine { cont ->
+        val authMgr = runCatching { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(activity) }.getOrNull()
+        val resolvedHint = accountHintEmail
+            ?: authMgr?.takeIf { it.isGoogleAccountSession() }?.userEmail?.value
+        val request = co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.buildAuthorizationRequest(
+            scopes = listOf(Scope(SCOPE)),
+            accountHintEmail = resolvedHint,
+            isGoogleSession = !resolvedHint.isNullOrBlank()
+        )
         Identity.getAuthorizationClient(activity).authorize(request)
             .addOnSuccessListener { result ->
                 val intent = result.pendingIntent?.intentSender
                 val token = result.accessToken
                 when {
                     result.hasResolution() && intent != null -> cont.resume(Auth.NeedsConsent(intent))
-                    token != null -> cont.resume(Auth.Token(token))
+                    token != null -> {
+                        if (!resolvedHint.isNullOrBlank()) {
+                            setConnectedEmail(activity, resolvedHint)
+                        }
+                        cont.resume(Auth.Token(token))
+                    }
                     else -> cont.resume(Auth.Failed)
                 }
             }
@@ -92,41 +115,34 @@ object DriveService {
     // HTTP with retries
     private data class Reply(val code: Int, val body: String, val range: String?, val location: String?)
 
-    /** One request. Retries network errors, 429 and 5xx responses. Other errors are returned at once. */
+    /** One request. Retries network errors, 429 and 5xx responses with 3-attempt exponential backoff. */
     private fun send(build: () -> Request): DriveResult<Reply> {
-        var waitMs = 1_000L
-        for (attempt in 1..5) {
+        var lastTransientError: DriveError = DriveError.NETWORK
+        val maxAttempts = co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES
+        for (attempt in 1..maxAttempts) {
             try {
                 http.newCall(build()).execute().use { r ->
                     val reply = Reply(r.code, r.body?.string().orEmpty(), r.header("Range"), r.header("Location"))
-                    if (reply.code != 429 && reply.code < 500) {
+                    if (!co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.isTransientStatusCode(reply.code)) {
                         return when {
                             reply.code in 200..299 || reply.code == 308 -> DriveResult.Ok(reply)
                             reply.code == 404 -> DriveResult.Err(DriveError.NOT_FOUND)
                             else -> DriveResult.Err(mapError(reply.code, reply.body))
                         }
                     }
+                    lastTransientError = mapError(reply.code, reply.body)
                 }
-            } catch (e: IOException) {
-                // Network problem. Try again below.
+            } catch (_: IOException) {
+                lastTransientError = DriveError.NETWORK
             }
-            if (attempt == 5) return DriveResult.Err(DriveError.NETWORK)
-            Thread.sleep(waitMs)
-            waitMs *= 2
+            if (attempt == maxAttempts) return DriveResult.Err(lastTransientError)
+            Thread.sleep(co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
         }
-        return DriveResult.Err(DriveError.NETWORK)
+        return DriveResult.Err(lastTransientError)
     }
 
-    private fun mapError(code: Int, body: String): DriveError {
-        val reason = Regex("\"reason\"\\s*:\\s*\"([A-Za-z]+)\"").find(body)?.groupValues?.get(1).orEmpty()
-        return when {
-            code == 401 -> DriveError.NO_CONSENT
-            reason == "storageQuotaExceeded" -> DriveError.STORAGE_FULL
-            reason == "downloadQuotaExceeded" -> DriveError.DOWNLOAD_LIMIT
-            reason == "appNotAuthorizedToFile" || reason == "insufficientFilePermissions" -> DriveError.NOT_AUTHORIZED_TO_FILE
-            else -> DriveError.UNKNOWN
-        }
-    }
+    private fun mapError(code: Int, body: String): DriveError =
+        co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.classifyHttpToDriveError(code, body)
 
     private fun idFrom(body: String): DriveResult<String> {
         val id = runCatching { JSONObject(body).getString("id") }.getOrNull()

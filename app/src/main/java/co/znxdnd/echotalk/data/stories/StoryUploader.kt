@@ -455,14 +455,13 @@ object StoryUploader {
     }
 
     private fun mapError(err: DriveError): UploadState = when (err) {
-        DriveError.NO_CONSENT -> UploadState.Failed("Connect Google Drive to post stories.")
         DriveError.STORAGE_FULL -> UploadState.Failed(
-            message = "Your Google Drive is full. Free up space, then try again.",
+            message = co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.friendlyMessageForDriveError(err),
             isStorageFull = true
         )
-        DriveError.NETWORK -> UploadState.Failed("Check your connection and try again.")
-        DriveError.NOT_AUTHORIZED_TO_FILE -> UploadState.Failed("Connect Google Drive again to continue.")
-        else -> UploadState.Failed("Your story couldn't be posted. Try again.")
+        else -> UploadState.Failed(
+            co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.friendlyMessageForDriveError(err)
+        )
     }
 
     private fun savePending(context: Context, json: JSONObject) {

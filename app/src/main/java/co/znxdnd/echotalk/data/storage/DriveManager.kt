@@ -89,11 +89,18 @@ class DriveManager private constructor(private val context: Context) {
     @Volatile
     private var accessTokenFetchedAtMs: Long = 0L
 
+    private val _connectedAccountEmail = MutableStateFlow<String?>(null)
+    val connectedAccountEmail: StateFlow<String?> = _connectedAccountEmail.asStateFlow()
+
     private val _lastBackupStatus = MutableStateFlow("Not backed up to Google Drive yet")
     val lastBackupStatus: StateFlow<String> = _lastBackupStatus.asStateFlow()
 
     private val _cachedPayload = MutableStateFlow<DriveBackupPayload?>(null)
     val cachedPayload: StateFlow<DriveBackupPayload?> = _cachedPayload.asStateFlow()
+
+    fun setConnectedAccountEmail(email: String?) {
+        _connectedAccountEmail.value = email?.trim()?.takeIf { it.isNotEmpty() }
+    }
 
     fun setAccessToken(token: String?) {
         val clean = token?.takeIf { it.isNotBlank() }
@@ -107,20 +114,27 @@ class DriveManager private constructor(private val context: Context) {
     fun clearSessionToken() {
         _accessToken.value = null
         accessTokenFetchedAtMs = 0L
+        _connectedAccountEmail.value = null
         _cachedPayload.value = null
     }
 
     fun isConfigured(): Boolean = !_accessToken.value.isNullOrBlank()
 
-    suspend fun requestOrCheckAuthorization(): DriveAuthOutcome {
+    suspend fun requestOrCheckAuthorization(accountHintEmail: String? = null): DriveAuthOutcome {
         if ("robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true)) {
             return DriveAuthOutcome.Failed("Google Drive authorization is unavailable in Robolectric.")
         }
+        val authMgr = runCatching { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(context) }.getOrNull()
+        val resolvedHint = accountHintEmail
+            ?: authMgr?.takeIf { it.isGoogleAccountSession() }?.userEmail?.value
+        val isGoogleHint = !resolvedHint.isNullOrBlank()
         return kotlinx.coroutines.withTimeoutOrNull(15_000L) {
             suspendCancellableCoroutine { cont ->
-                val request = AuthorizationRequest.builder()
-                    .setRequestedScopes(listOf(Scope(SCOPE_DRIVE_APPDATA)))
-                    .build()
+                val request = DriveAccountAndErrorHelper.buildAuthorizationRequest(
+                    scopes = listOf(Scope(SCOPE_DRIVE_APPDATA)),
+                    accountHintEmail = resolvedHint,
+                    isGoogleSession = isGoogleHint
+                )
                 Identity.getAuthorizationClient(context)
                     .authorize(request)
                     .addOnSuccessListener { result ->
@@ -135,6 +149,9 @@ class DriveManager private constructor(private val context: Context) {
                             val token = result.accessToken
                             if (!token.isNullOrBlank()) {
                                 setAccessToken(token)
+                                if (!resolvedHint.isNullOrBlank()) {
+                                    setConnectedAccountEmail(resolvedHint)
+                                }
                                 cont.resume(DriveAuthOutcome.Authorized(token))
                             } else {
                                 cont.resume(DriveAuthOutcome.Failed("Google Drive returned no access token."))
@@ -195,8 +212,42 @@ class DriveManager private constructor(private val context: Context) {
 
     private suspend fun <T> executeWithAuthRetry(block: (token: String) -> T): T {
         val initialToken = resolveTokenOrThrow()
+        suspend fun runWithTransientBackoff(activeToken: String): T {
+            var lastThrowable: Throwable? = null
+            for (attempt in 1..DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES) {
+                try {
+                    return block(activeToken)
+                } catch (authEx: DriveAuthorizationRequiredException) {
+                    throw authEx
+                } catch (t: DriveTransientHttpException) {
+                    lastThrowable = t
+                    if (attempt == DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES) {
+                        throw IllegalStateException(t.message, t)
+                    }
+                    kotlinx.coroutines.delay(DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
+                } catch (t: Throwable) {
+                    if (DriveAccountAndErrorHelper.isNetworkThrowable(t)) {
+                        lastThrowable = t
+                        if (attempt == DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES) {
+                            throw IllegalStateException(
+                                DriveAccountAndErrorHelper.friendlyDriveErrorMessage(null, isNetwork = true),
+                                t
+                            )
+                        }
+                        kotlinx.coroutines.delay(DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
+                    } else {
+                        throw t
+                    }
+                }
+            }
+            throw IllegalStateException(
+                DriveAccountAndErrorHelper.friendlyDriveErrorMessage(null, isNetwork = true),
+                lastThrowable
+            )
+        }
+
         return try {
-            block(initialToken)
+            runWithTransientBackoff(initialToken)
         } catch (authEx: DriveAuthorizationRequiredException) {
             // Clear stale token and try one silent refresh before surfacing consent/error.
             _accessToken.value = null
@@ -209,9 +260,11 @@ class DriveManager private constructor(private val context: Context) {
                 )
                 is DriveAuthOutcome.Failed -> throw authEx
             }
-            block(refreshed)
+            runWithTransientBackoff(refreshed)
         }
     }
+
+    private class DriveTransientHttpException(message: String) : IllegalStateException(message)
 
     // =========================================================================
     // CRUD OPERATIONS FOR appDataFolder
@@ -255,8 +308,15 @@ class DriveManager private constructor(private val context: Context) {
                 if (response.code == 401) {
                     throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
                 }
+                if (DriveAccountAndErrorHelper.isTransientStatusCode(response.code)) {
+                    throw DriveTransientHttpException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, responseBody)
+                    )
+                }
                 if (!response.isSuccessful || responseBody.isEmpty()) {
-                    throw IllegalStateException("Google Drive upload failed (${response.code}).")
+                    throw IllegalStateException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, responseBody)
+                    )
                 }
                 val json = JSONObject(responseBody)
                 DriveFileMetadata(
@@ -288,8 +348,15 @@ class DriveManager private constructor(private val context: Context) {
                 if (response.code == 401) {
                     throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
                 }
+                if (DriveAccountAndErrorHelper.isTransientStatusCode(response.code)) {
+                    throw DriveTransientHttpException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, body)
+                    )
+                }
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("Google Drive list failed (${response.code}).")
+                    throw IllegalStateException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, body)
+                    )
                 }
                 if (body.isEmpty()) return@executeWithAuthRetry emptyList()
                 val json = JSONObject(body)
@@ -333,8 +400,16 @@ class DriveManager private constructor(private val context: Context) {
                 if (response.code == 404) {
                     return@executeWithAuthRetry null
                 }
+                if (DriveAccountAndErrorHelper.isTransientStatusCode(response.code)) {
+                    throw DriveTransientHttpException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, "")
+                    )
+                }
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("Google Drive download failed (${response.code}).")
+                    val errBody = response.body?.string().orEmpty()
+                    throw IllegalStateException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, errBody)
+                    )
                 }
                 response.body?.string()
             }
@@ -360,8 +435,15 @@ class DriveManager private constructor(private val context: Context) {
                 if (response.code == 401) {
                     throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
                 }
+                if (DriveAccountAndErrorHelper.isTransientStatusCode(response.code)) {
+                    throw DriveTransientHttpException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, body)
+                    )
+                }
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("Google Drive update failed (${response.code}).")
+                    throw IllegalStateException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, body)
+                    )
                 }
                 if (body.isNotEmpty()) {
                     val json = JSONObject(body)
@@ -403,8 +485,16 @@ class DriveManager private constructor(private val context: Context) {
                 if (response.code == 401) {
                     throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
                 }
+                if (DriveAccountAndErrorHelper.isTransientStatusCode(response.code)) {
+                    throw DriveTransientHttpException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, "")
+                    )
+                }
                 if (!response.isSuccessful && response.code != 404) {
-                    throw IllegalStateException("Google Drive delete failed (${response.code}).")
+                    val errBody = response.body?.string().orEmpty()
+                    throw IllegalStateException(
+                        DriveAccountAndErrorHelper.friendlyDriveErrorMessage(response.code, errBody)
+                    )
                 }
                 if (_cachedPayload.value?.driveFileId == fileId) {
                     _cachedPayload.value = null

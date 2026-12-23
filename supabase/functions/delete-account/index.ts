@@ -11,6 +11,7 @@ const corsHeaders = {
 };
 
 const PROFILE_IMAGES_BUCKET = "profile-images";
+const CHAT_MEDIA_BUCKET = "chat-media";
 
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -21,9 +22,10 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 
 async function deleteUserStorageFolder(
   adminClient: ReturnType<typeof createClient>,
+  bucketName: string,
   uid: string,
 ): Promise<void> {
-  const bucket = adminClient.storage.from(PROFILE_IMAGES_BUCKET);
+  const bucket = adminClient.storage.from(bucketName);
   const pathsToDelete: string[] = [];
 
   async function collectPrefix(prefix: string) {
@@ -110,8 +112,9 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 1. Delete uploaded profile/storage objects under profile-images/{uid}/
-    await deleteUserStorageFolder(adminClient, uid).catch(() => null);
+    // 1. Delete uploaded profile and chat-media storage objects under {uid}/
+    await deleteUserStorageFolder(adminClient, PROFILE_IMAGES_BUCKET, uid).catch(() => null);
+    await deleteUserStorageFolder(adminClient, CHAT_MEDIA_BUCKET, uid).catch(() => null);
 
     // 2. Purge all user rows & foreign-key references atomically on the server
     const { error: purgeError } = await adminClient.rpc("admin_purge_user_account_data", {

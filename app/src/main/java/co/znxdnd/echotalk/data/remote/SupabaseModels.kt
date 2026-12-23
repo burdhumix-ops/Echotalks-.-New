@@ -556,7 +556,8 @@ object SupabaseMappers {
 
     fun dmPermissionsToUi(dbValue: String?): String {
         return when (dbValue?.trim()?.lowercase(Locale.US)) {
-            "friends", "friends_only", "approved connections", "nobody" -> "Approved Connections"
+            "friends", "friends_only", "approved connections" -> "Approved Connections"
+            "nobody", "none" -> "Nobody"
             else -> "Everyone"
         }
     }

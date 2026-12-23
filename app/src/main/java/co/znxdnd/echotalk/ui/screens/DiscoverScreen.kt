@@ -522,6 +522,7 @@ fun DiscoverScreen(
                     val isSelected = selectedGender == gender
                     Surface(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .heightIn(min = 36.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { selectedGender = gender },
@@ -551,6 +552,7 @@ fun DiscoverScreen(
 
                 Surface(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .clickable {
@@ -581,6 +583,7 @@ fun DiscoverScreen(
                     val selectedTopicCount = personalizationConfig.selectedInterests.size
                     Surface(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .heightIn(min = 36.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { showTopicsDrawer = !showTopicsDrawer },
@@ -640,7 +643,11 @@ fun DiscoverScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(InterestGraphRepository.CURATED_TOPICS, key = { it }) { topic ->
+                            items(
+                                InterestGraphRepository.CURATED_TOPICS,
+                                key = { it },
+                                contentType = { "discover_topic_chip" }
+                            ) { topic ->
                                 val active = personalizationConfig.selectedInterests.any { it.equals(topic, ignoreCase = true) }
                                 FilterChip(
                                     selected = active,
@@ -715,7 +722,11 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(availableCountries, key = { it }) { country ->
+                items(
+                    availableCountries,
+                    key = { it },
+                    contentType = { "discover_country_chip" }
+                ) { country ->
                     val isSelected = selectedCountry == country
                     val flag = if (country == "All") {
                         "\uD83C\uDF10"
@@ -726,6 +737,7 @@ fun DiscoverScreen(
                     }
                     Surface(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .heightIn(min = 36.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .clickable { selectedCountry = country },

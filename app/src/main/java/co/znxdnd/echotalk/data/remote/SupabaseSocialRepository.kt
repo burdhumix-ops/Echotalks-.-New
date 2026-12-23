@@ -53,7 +53,9 @@ import co.znxdnd.echotalk.ui.screens.vault.VaultAppealsResponse
 import co.znxdnd.echotalk.ui.screens.vault.VaultCaseDetail
 import co.znxdnd.echotalk.ui.screens.vault.VaultListResponse
 import co.znxdnd.echotalk.ui.screens.vault.VaultRevealResult
+import co.znxdnd.echotalk.data.media.ChatMediaPreparer
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -219,6 +221,7 @@ class SupabaseSocialRepository private constructor() {
     @Volatile
     private var lastDmCleanupMs: Long = 0L
 
+    private val realtimeLock = Any()
     private var presenceChannel: RealtimeChannel? = null
     private var presenceJob: Job? = null
     private var profilesRealtimeChannel: RealtimeChannel? = null
@@ -230,6 +233,7 @@ class SupabaseSocialRepository private constructor() {
     private var friendshipsRealtimeChannel: RealtimeChannel? = null
     private var friendshipsRealtimeJob: Job? = null
     private val latestFriendshipRequesters = ConcurrentHashMap<String, String>()
+    private val latestFriendshipTimestamps = ConcurrentHashMap<String, Long>()
     @Volatile
     private var friendshipsChangeCallback: ((partnerId: String, requesterId: String, status: String) -> Unit)? = null
 
@@ -476,9 +480,13 @@ class SupabaseSocialRepository private constructor() {
                 if (f.userA == uid) f.userB else f.userA
             }
             latestFriendshipRequesters.clear()
+            latestFriendshipTimestamps.clear()
             friendMap.forEach { (partnerId, dto) ->
                 if (dto.requesterId.isNotBlank()) {
                     latestFriendshipRequesters[partnerId] = dto.requesterId
+                }
+                SupabaseMappers.parseIsoMillis(dto.updatedAt ?: dto.createdAt)?.let { ts ->
+                    latestFriendshipTimestamps[partnerId] = ts
                 }
             }
 
@@ -533,6 +541,8 @@ class SupabaseSocialRepository private constructor() {
 
     fun getLatestFriendshipRequesterIds(): Map<String, String> = latestFriendshipRequesters.toMap()
 
+    fun getLatestFriendshipTimestamps(): Map<String, Long> = latestFriendshipTimestamps.toMap()
+
     suspend fun fetchUserProfileById(userId: String): Result<User?> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
@@ -555,6 +565,9 @@ class SupabaseSocialRepository private constructor() {
                 .decodeSingleOrNull<FriendshipDto>()
             if (friendship != null && friendship.requesterId.isNotBlank()) {
                 latestFriendshipRequesters[userId] = friendship.requesterId
+            }
+            SupabaseMappers.parseIsoMillis(friendship?.updatedAt ?: friendship?.createdAt)?.let { ts ->
+                latestFriendshipTimestamps[userId] = ts
             }
             val status = friendship?.status ?: "none"
             dto.toDomain(
@@ -741,10 +754,19 @@ class SupabaseSocialRepository private constructor() {
                     latestFriendshipRequesters[partnerId] = existing.requesterId
                     return@executeSupabaseCall "declined"
                 }
+                if (existing.requesterId == uid) {
+                    throw IllegalStateException("Use Cancel to withdraw your own outgoing request.")
+                }
+                if (existing.status != "pending") {
+                    throw IllegalStateException("This request is no longer pending (${existing.status}).")
+                }
                 client.postgrest.from("friendships").update(
                     buildJsonObject { put("status", "declined") }
                 ) {
-                    filter { eq("id", fId) }
+                    filter {
+                        eq("id", fId)
+                        eq("status", "pending")
+                    }
                 }
             }
 
@@ -758,6 +780,9 @@ class SupabaseSocialRepository private constructor() {
                 throw IllegalStateException("Server did not confirm $nextStatus state.")
             }
             latestFriendshipRequesters[partnerId] = confirmed.requesterId
+            SupabaseMappers.parseIsoMillis(confirmed.updatedAt ?: confirmed.createdAt)?.let { ts ->
+                latestFriendshipTimestamps[partnerId] = ts
+            }
             confirmed.status
         }
     }
@@ -966,97 +991,105 @@ class SupabaseSocialRepository private constructor() {
         val uid = currentUid() ?: return
         val visibleOnline = showOnlineStatus && !ghostMode
 
-        if (presenceChannel != null && presenceJob?.isActive == true) {
+        val alreadyActive = synchronized(realtimeLock) {
+            if (!RealtimeSubscriptionGuard.shouldStartSingleton(presenceJob?.isActive == true)) {
+                true
+            } else {
+                presenceJob?.cancel()
+                presenceJob = ioScope.launch {
+                    try {
+                        val ch = client.realtime.channel("global-crew-presence") {
+                            presence {
+                                key = uid
+                            }
+                        }
+                        synchronized(realtimeLock) { presenceChannel = ch }
+                        val presenceFlow = ch.presenceChangeFlow()
+                        launch {
+                            presenceFlow.collect { action ->
+                                applyPresenceDiff(action.joins, action.leaves)
+                            }
+                        }
+                        ch.subscribe(blockUntilSubscribed = true)
+                        if (visibleOnline) {
+                            ch.track(buildJsonObject {
+                                put("user_id", uid)
+                                put("online_at", SupabaseMappers.formatIsoTimestamp())
+                            })
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Global presence setup warning: ${e.message}")
+                    }
+                }
+                false
+            }
+        }
+        if (alreadyActive) {
             ioScope.launch { setPresenceSharingEnabled(visibleOnline) }
-            if (profilesRealtimeChannel == null || profilesRealtimeJob?.isActive != true) {
-                startProfilesPresenceRealtime()
-            }
-            return
         }
-
-        presenceJob?.cancel()
-        presenceJob = ioScope.launch {
-            try {
-                val ch = client.realtime.channel("global-crew-presence") {
-                    presence {
-                        key = uid
-                    }
-                }
-                presenceChannel = ch
-                val presenceFlow = ch.presenceChangeFlow()
-                launch {
-                    presenceFlow.collect { action ->
-                        applyPresenceDiff(action.joins, action.leaves)
-                    }
-                }
-                ch.subscribe(blockUntilSubscribed = true)
-                if (visibleOnline) {
-                    ch.track(buildJsonObject {
-                        put("user_id", uid)
-                        put("online_at", SupabaseMappers.formatIsoTimestamp())
-                    })
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Global presence setup warning: ${e.message}")
-            }
-        }
-
         startProfilesPresenceRealtime()
     }
 
     private fun startProfilesPresenceRealtime() {
         val client = SupabaseClientProvider.getClientOrNull() ?: return
-        if (profilesRealtimeChannel != null) return
+        synchronized(realtimeLock) {
+            if (!RealtimeSubscriptionGuard.shouldStartSingleton(profilesRealtimeJob?.isActive == true)) {
+                return
+            }
+            profilesRealtimeJob?.cancel()
+            profilesRealtimeJob = ioScope.launch {
+                try {
+                    val ch = client.realtime.channel("profiles-presence-stream")
+                    synchronized(realtimeLock) { profilesRealtimeChannel = ch }
+                    val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "profiles"
+                    }
+                    launch {
+                        flow.collect { action ->
+                            val record = when (action) {
+                                is PostgresAction.Insert -> action.record
+                                is PostgresAction.Update -> action.record
+                                else -> null
+                            } ?: return@collect
 
-        profilesRealtimeJob?.cancel()
-        profilesRealtimeJob = ioScope.launch {
-            try {
-                val ch = client.realtime.channel("profiles-presence-stream")
-                profilesRealtimeChannel = ch
-                val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
-                    table = "profiles"
-                }
-                launch {
-                    flow.collect { action ->
-                        val record = when (action) {
-                            is PostgresAction.Insert -> action.record
-                            is PostgresAction.Update -> action.record
-                            else -> null
-                        } ?: return@collect
-
-                        runCatching {
-                            val dto = SupabaseClientProvider.json.decodeFromString(
-                                ProfileDto.serializer(),
-                                record.toString()
-                            )
-                            val privacyAllowed = dto.showOnlineStatus && !dto.ghostMode
-                            val snapshot = ProfilePresenceSnapshot(
-                                userId = dto.id,
-                                isOnline = dto.isOnline,
-                                showOnlineStatus = dto.showOnlineStatus,
-                                ghostMode = dto.ghostMode,
-                                lastSeenAtMillis = if (privacyAllowed) SupabaseMappers.parseIsoMillis(dto.lastSeenAt) else null
-                            )
-                            _profilePresenceSnapshots.update { it + (dto.id to snapshot) }
+                            runCatching {
+                                val dto = SupabaseClientProvider.json.decodeFromString(
+                                    ProfileDto.serializer(),
+                                    record.toString()
+                                )
+                                val privacyAllowed = dto.showOnlineStatus && !dto.ghostMode
+                                val snapshot = ProfilePresenceSnapshot(
+                                    userId = dto.id,
+                                    isOnline = dto.isOnline,
+                                    showOnlineStatus = dto.showOnlineStatus,
+                                    ghostMode = dto.ghostMode,
+                                    lastSeenAtMillis = if (privacyAllowed) SupabaseMappers.parseIsoMillis(dto.lastSeenAt) else null
+                                )
+                                _profilePresenceSnapshots.update { it + (dto.id to snapshot) }
+                            }
                         }
                     }
+                    ch.subscribe()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Profiles realtime presence warning: ${e.message}")
                 }
-                ch.subscribe()
-            } catch (e: Exception) {
-                Log.w(TAG, "Profiles realtime presence warning: ${e.message}")
             }
         }
     }
 
     fun stopGlobalPresence() {
-        presenceJob?.cancel()
-        presenceJob = null
-        val ch = presenceChannel
-        presenceChannel = null
-        profilesRealtimeJob?.cancel()
-        profilesRealtimeJob = null
-        val profilesCh = profilesRealtimeChannel
-        profilesRealtimeChannel = null
+        val ch: RealtimeChannel?
+        val profilesCh: RealtimeChannel?
+        synchronized(realtimeLock) {
+            presenceJob?.cancel()
+            presenceJob = null
+            ch = presenceChannel
+            presenceChannel = null
+            profilesRealtimeJob?.cancel()
+            profilesRealtimeJob = null
+            profilesCh = profilesRealtimeChannel
+            profilesRealtimeChannel = null
+        }
         userPresenceRefs.clear()
         _onlineUserIds.value = emptySet()
 
@@ -1080,81 +1113,86 @@ class SupabaseSocialRepository private constructor() {
         val client = SupabaseClientProvider.getClientOrNull() ?: return
         val uid = currentUid() ?: return
         friendshipsChangeCallback = onFriendshipEvent
-        if (friendshipsRealtimeChannel != null && friendshipsRealtimeJob?.isActive == true) {
-            return
-        }
-        friendshipsRealtimeJob?.cancel()
-        friendshipsRealtimeJob = ioScope.launch {
-            try {
-                val ch = client.realtime.channel("friendships-stream-$uid")
-                friendshipsRealtimeChannel = ch
-                val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
-                    table = "friendships"
-                }
-                launch {
-                    flow.collect { action ->
-                        when (action) {
-                            is PostgresAction.Insert -> {
-                                runCatching {
-                                    val dto = SupabaseClientProvider.json.decodeFromString(
-                                        FriendshipDto.serializer(),
-                                        action.record.toString()
-                                    )
-                                    if (dto.userA == uid || dto.userB == uid) {
-                                        val partner = if (dto.userA == uid) dto.userB else dto.userA
-                                        latestFriendshipRequesters[partner] = dto.requesterId
-                                        friendshipsChangeCallback?.invoke(partner, dto.requesterId, dto.status)
+        synchronized(realtimeLock) {
+            if (!RealtimeSubscriptionGuard.shouldStartSingleton(friendshipsRealtimeJob?.isActive == true)) {
+                return
+            }
+            friendshipsRealtimeJob?.cancel()
+            friendshipsRealtimeJob = ioScope.launch {
+                try {
+                    val ch = client.realtime.channel("friendships-stream-$uid")
+                    synchronized(realtimeLock) { friendshipsRealtimeChannel = ch }
+                    val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "friendships"
+                    }
+                    launch {
+                        flow.collect { action ->
+                            when (action) {
+                                is PostgresAction.Insert -> {
+                                    runCatching {
+                                        val dto = SupabaseClientProvider.json.decodeFromString(
+                                            FriendshipDto.serializer(),
+                                            action.record.toString()
+                                        )
+                                        if (dto.userA == uid || dto.userB == uid) {
+                                            val partner = if (dto.userA == uid) dto.userB else dto.userA
+                                            latestFriendshipRequesters[partner] = dto.requesterId
+                                            friendshipsChangeCallback?.invoke(partner, dto.requesterId, dto.status)
+                                        }
                                     }
                                 }
-                            }
-                            is PostgresAction.Update -> {
-                                runCatching {
-                                    val dto = SupabaseClientProvider.json.decodeFromString(
-                                        FriendshipDto.serializer(),
-                                        action.record.toString()
-                                    )
-                                    if (dto.userA == uid || dto.userB == uid) {
-                                        val partner = if (dto.userA == uid) dto.userB else dto.userA
-                                        latestFriendshipRequesters[partner] = dto.requesterId
-                                        friendshipsChangeCallback?.invoke(partner, dto.requesterId, dto.status)
+                                is PostgresAction.Update -> {
+                                    runCatching {
+                                        val dto = SupabaseClientProvider.json.decodeFromString(
+                                            FriendshipDto.serializer(),
+                                            action.record.toString()
+                                        )
+                                        if (dto.userA == uid || dto.userB == uid) {
+                                            val partner = if (dto.userA == uid) dto.userB else dto.userA
+                                            latestFriendshipRequesters[partner] = dto.requesterId
+                                            friendshipsChangeCallback?.invoke(partner, dto.requesterId, dto.status)
+                                        }
                                     }
                                 }
-                            }
-                            is PostgresAction.Delete -> {
-                                val userA = action.oldRecord["user_a"]?.toString()?.trim('"')
-                                val userB = action.oldRecord["user_b"]?.toString()?.trim('"')
-                                val idVal = action.oldRecord["id"]?.toString()?.trim('"')
-                                val partner = when {
-                                    userA == uid && !userB.isNullOrBlank() -> userB
-                                    userB == uid && !userA.isNullOrBlank() -> userA
-                                    !idVal.isNullOrBlank() && idVal.contains("_") -> {
-                                        val parts = idVal.split("_")
-                                        parts.firstOrNull { it != uid && it.isNotBlank() }
+                                is PostgresAction.Delete -> {
+                                    val userA = action.oldRecord["user_a"]?.toString()?.trim('"')
+                                    val userB = action.oldRecord["user_b"]?.toString()?.trim('"')
+                                    val idVal = action.oldRecord["id"]?.toString()?.trim('"')
+                                    val partner = when {
+                                        userA == uid && !userB.isNullOrBlank() -> userB
+                                        userB == uid && !userA.isNullOrBlank() -> userA
+                                        !idVal.isNullOrBlank() && idVal.contains("_") -> {
+                                            val parts = idVal.split("_")
+                                            parts.firstOrNull { it != uid && it.isNotBlank() }
+                                        }
+                                        else -> null
                                     }
-                                    else -> null
+                                    if (!partner.isNullOrBlank()) {
+                                        latestFriendshipRequesters.remove(partner)
+                                        friendshipsChangeCallback?.invoke(partner, "", "none")
+                                    }
                                 }
-                                if (!partner.isNullOrBlank()) {
-                                    latestFriendshipRequesters.remove(partner)
-                                    friendshipsChangeCallback?.invoke(partner, "", "none")
-                                }
+                                else -> Unit
                             }
-                            else -> Unit
                         }
                     }
+                    ch.subscribe()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Friendships realtime setup warning: ${e.message}")
                 }
-                ch.subscribe()
-            } catch (e: Exception) {
-                Log.w(TAG, "Friendships realtime setup warning: ${e.message}")
             }
         }
     }
 
     fun stopFriendshipsRealtime() {
         friendshipsChangeCallback = null
-        friendshipsRealtimeJob?.cancel()
-        friendshipsRealtimeJob = null
-        val ch = friendshipsRealtimeChannel
-        friendshipsRealtimeChannel = null
+        val ch: RealtimeChannel?
+        synchronized(realtimeLock) {
+            friendshipsRealtimeJob?.cancel()
+            friendshipsRealtimeJob = null
+            ch = friendshipsRealtimeChannel
+            friendshipsRealtimeChannel = null
+        }
         latestFriendshipRequesters.clear()
         if (ch != null) {
             ioScope.launch { runCatching { ch.unsubscribe() } }
@@ -1273,6 +1311,33 @@ class SupabaseSocialRepository private constructor() {
                     limit(1)
                 }
                 .decodeSingleOrNull<ProfileDto>()
+        }
+    }
+
+    suspend fun updateProfilePrivacy(
+        ghostMode: Boolean,
+        profileVisibility: Boolean,
+        showOnlineStatus: Boolean,
+        dmPermissions: String,
+        isOnline: Boolean
+    ): Result<Unit> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
+        val uid = currentUid() ?: return@withContext Result.failure(IllegalStateException("Not authenticated"))
+        val dbDmPerm = SupabaseMappers.dmPermissionsToDb(dmPermissions)
+        val payload = buildJsonObject {
+            put("ghost_mode", ghostMode)
+            put("visibility_public", profileVisibility)
+            put("show_online_status", showOnlineStatus)
+            put("dm_permissions", dbDmPerm)
+            put("is_online", isOnline && showOnlineStatus && !ghostMode)
+        }
+        ResilienceGuardian.executeSupabaseCall("updateProfilePrivacy", maxTransientRetries = 1) {
+            client.postgrest.from("profiles")
+                .update(payload) {
+                    filter { eq("id", uid) }
+                }
+            Unit
         }
     }
 
@@ -1487,14 +1552,26 @@ class SupabaseSocialRepository private constructor() {
 
     fun observeRoomRealtime(roomId: String, onMessageUpsert: (ChatMessage) -> Unit, onMessageDelete: (String) -> Unit) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return
-        stopRoomRealtime()
-        observedRoomId = roomId
-        roomUpsertCallback = onMessageUpsert
-        roomDeleteCallback = onMessageDelete
-        roomRealtimeJob = ioScope.launch {
-            try {
-                val ch = client.realtime.channel("room-stream-$roomId")
-                roomRealtimeChannel = ch
+        val shouldStart = synchronized(realtimeLock) {
+            roomUpsertCallback = onMessageUpsert
+            roomDeleteCallback = onMessageDelete
+            if (!RealtimeSubscriptionGuard.shouldStartScoped(observedRoomId, roomId, roomRealtimeJob?.isActive == true)) {
+                false
+            } else {
+                observedRoomId = roomId
+                true
+            }
+        }
+        if (!shouldStart) return
+        stopRoomRealtime(keepTargetId = roomId)
+        synchronized(realtimeLock) {
+            observedRoomId = roomId
+            roomUpsertCallback = onMessageUpsert
+            roomDeleteCallback = onMessageDelete
+            roomRealtimeJob = ioScope.launch {
+                try {
+                    val ch = client.realtime.channel("room-stream-$roomId")
+                    synchronized(realtimeLock) { roomRealtimeChannel = ch }
                 val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
                     table = "room_messages"
                     filter("room_id", FilterOperator.EQ, roomId)
@@ -1533,20 +1610,26 @@ class SupabaseSocialRepository private constructor() {
                     }
                 }
                 ch.subscribe()
-            } catch (e: Exception) {
-                Log.w(TAG, "Room realtime warning: ${e.message}")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Room realtime warning: ${e.message}")
+                }
             }
         }
     }
 
-    fun stopRoomRealtime() {
-        observedRoomId = null
-        roomUpsertCallback = null
-        roomDeleteCallback = null
-        roomRealtimeJob?.cancel()
-        roomRealtimeJob = null
-        val ch = roomRealtimeChannel
-        roomRealtimeChannel = null
+    fun stopRoomRealtime(keepTargetId: String? = null) {
+        val ch: RealtimeChannel?
+        synchronized(realtimeLock) {
+            if (keepTargetId == null) {
+                observedRoomId = null
+                roomUpsertCallback = null
+                roomDeleteCallback = null
+            }
+            roomRealtimeJob?.cancel()
+            roomRealtimeJob = null
+            ch = roomRealtimeChannel
+            roomRealtimeChannel = null
+        }
         if (ch != null) {
             ioScope.launch { runCatching { ch.unsubscribe() } }
         }
@@ -1704,6 +1787,16 @@ class SupabaseSocialRepository private constructor() {
                     }
                     .decodeSingle<DirectMessageDto>()
             } catch (insertErr: Exception) {
+                val msg = insertErr.message.orEmpty()
+                if (msg.contains("42501", ignoreCase = true) ||
+                    msg.contains("row-level security", ignoreCase = true) ||
+                    msg.contains("blocked", ignoreCase = true)
+                ) {
+                    throw SecurityException(
+                        "Message blocked: this member is blocked or is not accepting message requests right now.",
+                        insertErr
+                    )
+                }
                 if (!isUniqueConstraintViolation(insertErr)) throw insertErr
                 client.postgrest.from("direct_messages")
                     .select {
@@ -1901,16 +1994,29 @@ class SupabaseSocialRepository private constructor() {
         onTypingEvent: ((senderId: String, isTyping: Boolean) -> Unit)? = null
     ) {
         val client = SupabaseClientProvider.getClientOrNull() ?: return
-        stopDirectConversationRealtime()
-        observedConvId = conversationId
-        dmUpsertCallback = onMessageUpsert
-        dmDeleteCallback = onMessageUnsentOrDeleted
-        dmMusicSyncCallback = onMusicSyncEvent
-        dmRealtimeJob = ioScope.launch {
-            try {
-                val myUid = currentUid()
-                val ch = client.realtime.channel("dm-conv-$conversationId")
-                dmRealtimeChannel = ch
+        val shouldStart = synchronized(realtimeLock) {
+            dmUpsertCallback = onMessageUpsert
+            dmDeleteCallback = onMessageUnsentOrDeleted
+            dmMusicSyncCallback = onMusicSyncEvent
+            if (!RealtimeSubscriptionGuard.shouldStartScoped(observedConvId, conversationId, dmRealtimeJob?.isActive == true)) {
+                false
+            } else {
+                observedConvId = conversationId
+                true
+            }
+        }
+        if (!shouldStart) return
+        stopDirectConversationRealtime(keepTargetId = conversationId)
+        synchronized(realtimeLock) {
+            observedConvId = conversationId
+            dmUpsertCallback = onMessageUpsert
+            dmDeleteCallback = onMessageUnsentOrDeleted
+            dmMusicSyncCallback = onMusicSyncEvent
+            dmRealtimeJob = ioScope.launch {
+                try {
+                    val myUid = currentUid()
+                    val ch = client.realtime.channel("dm-conv-$conversationId")
+                    synchronized(realtimeLock) { dmRealtimeChannel = ch }
                 val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
                     table = "direct_messages"
                     filter("conversation_id", FilterOperator.EQ, conversationId)
@@ -1977,8 +2083,9 @@ class SupabaseSocialRepository private constructor() {
                     }
                 }
                 ch.subscribe()
-            } catch (e: Exception) {
-                Log.w(TAG, "DM realtime warning: ${e.message}")
+                } catch (e: Exception) {
+                    Log.w(TAG, "DM realtime warning: ${e.message}")
+                }
             }
         }
     }
@@ -2010,15 +2117,20 @@ class SupabaseSocialRepository private constructor() {
         }
     }
 
-    fun stopDirectConversationRealtime() {
-        observedConvId = null
-        dmUpsertCallback = null
-        dmDeleteCallback = null
-        dmMusicSyncCallback = null
-        dmRealtimeJob?.cancel()
-        dmRealtimeJob = null
-        val ch = dmRealtimeChannel
-        dmRealtimeChannel = null
+    fun stopDirectConversationRealtime(keepTargetId: String? = null) {
+        val ch: RealtimeChannel?
+        synchronized(realtimeLock) {
+            if (keepTargetId == null) {
+                observedConvId = null
+                dmUpsertCallback = null
+                dmDeleteCallback = null
+                dmMusicSyncCallback = null
+            }
+            dmRealtimeJob?.cancel()
+            dmRealtimeJob = null
+            ch = dmRealtimeChannel
+            dmRealtimeChannel = null
+        }
         if (ch != null) {
             ioScope.launch { runCatching { ch.unsubscribe() } }
         }
@@ -2345,7 +2457,8 @@ class SupabaseSocialRepository private constructor() {
         localPathOrUri: String,
         sourceKind: String,
         partnerId: String? = null,
-        roomId: String? = null
+        roomId: String? = null,
+        isDoodle: Boolean = false
     ): Result<ImageIntakeResult> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
@@ -2357,20 +2470,23 @@ class SupabaseSocialRepository private constructor() {
         } else {
             Uri.parse(localPathOrUri)
         }
-        val compressed = ImageCompressor.compressUri(context, resolvedUri)
-            .getOrElse { return@withContext Result.failure(it) }
+        val prepared = ChatMediaPreparer.prepareChatImage(
+            context = context,
+            uri = resolvedUri,
+            isDoodle = isDoodle || localPathOrUri.contains("doodle", ignoreCase = true)
+        ).getOrElse { return@withContext Result.failure(it) }
 
         val convId = if (sourceKind == "dm" && !partnerId.isNullOrBlank()) {
             getOrCreateConversationId(partnerId).getOrNull()?.takeIf { isUuid(it) }
         } else null
 
-        val b64 = Base64.encodeToString(compressed.bytes, Base64.NO_WRAP)
+        val b64 = Base64.encodeToString(prepared.safetyProbeBytes, Base64.NO_WRAP)
         return@withContext try {
             val response = client.functions.invoke(
                 function = SupabaseConfig.EDGE_FN_VAULT_IMAGE_INTAKE,
                 body = buildJsonObject {
                     put("bytes_base64", b64)
-                    put("mime_type", compressed.mimeType)
+                    put("mime_type", prepared.safetyProbeMimeType)
                     put("source_kind", sourceKind)
                     if (convId != null) put("conversation_id", convId) else put("conversation_id", JsonNull)
                     if (!roomId.isNullOrBlank()) put("room_id", roomId) else put("room_id", JsonNull)
@@ -2398,12 +2514,15 @@ class SupabaseSocialRepository private constructor() {
                 return@withContext Result.success(parsed)
             }
 
-            // Classifier not configured (missing IMAGE_VENDOR secret): do nothing & allow direct upload
-            if (parsed.decision == "unconfigured" || parsed.mediaUrl.isNullOrBlank()) {
-                val objectPath = "$uid/chat_${System.currentTimeMillis()}.${compressed.extension}"
-                val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_PROFILE_IMAGES)
-                bucket.upload(objectPath, compressed.bytes) {
+            // Classifier not configured or did not return chat-media URL: upload full prepared asset to chat-media
+            if (parsed.decision == "unconfigured" || parsed.mediaUrl.isNullOrBlank() ||
+                parsed.mediaUrl.contains("/${SupabaseConfig.STORAGE_BUCKET_PROFILE_IMAGES}/")
+            ) {
+                val objectPath = ChatMediaPreparer.generateObjectPath(uid, prepared.extension)
+                val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_CHAT_MEDIA)
+                bucket.upload(objectPath, prepared.bytes) {
                     upsert = true
+                    contentType = ContentType.parse(prepared.mimeType)
                 }
                 return@withContext Result.success(
                     parsed.copy(
@@ -2417,7 +2536,7 @@ class SupabaseSocialRepository private constructor() {
 
             Result.success(parsed)
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(ChatMediaPreparer.mapFriendlyUploadError(e), e))
         }
     }
 
@@ -2428,20 +2547,40 @@ class SupabaseSocialRepository private constructor() {
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
         val uid = currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
-        val file = File(localFilePath)
-        if (!file.exists() || file.length() <= 0L) {
-            return@withContext Result.failure(IllegalArgumentException("Prepared video file not found."))
-        }
+        val prepared = ChatMediaPreparer.prepareVideoUpload(File(localFilePath))
+            .getOrElse { return@withContext Result.failure(it) }
         return@withContext try {
-            val bytes = file.readBytes()
-            val objectPath = "$uid/chat_video_${System.currentTimeMillis()}.mp4"
-            val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_PROFILE_IMAGES)
-            bucket.upload(objectPath, bytes) {
+            val objectPath = ChatMediaPreparer.generateObjectPath(uid, prepared.extension)
+            val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_CHAT_MEDIA)
+            bucket.upload(objectPath, prepared.bytes) {
                 upsert = true
+                contentType = ContentType.parse(prepared.mimeType)
             }
             Result.success(bucket.publicUrl(objectPath))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(ChatMediaPreparer.mapFriendlyUploadError(e), e))
+        }
+    }
+
+    suspend fun uploadChatAudioFile(
+        localFilePath: String
+    ): Result<String> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(IllegalStateException("Backend is not configured."))
+        val uid = currentUid()
+            ?: return@withContext Result.failure(IllegalStateException("Sign in required."))
+        val prepared = ChatMediaPreparer.prepareAudioUpload(File(localFilePath))
+            .getOrElse { return@withContext Result.failure(it) }
+        return@withContext try {
+            val objectPath = ChatMediaPreparer.generateObjectPath(uid, prepared.extension)
+            val bucket = client.storage.from(SupabaseConfig.STORAGE_BUCKET_CHAT_MEDIA)
+            bucket.upload(objectPath, prepared.bytes) {
+                upsert = true
+                contentType = ContentType.parse(prepared.mimeType)
+            }
+            Result.success(bucket.publicUrl(objectPath))
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(ChatMediaPreparer.mapFriendlyUploadError(e), e))
         }
     }
 

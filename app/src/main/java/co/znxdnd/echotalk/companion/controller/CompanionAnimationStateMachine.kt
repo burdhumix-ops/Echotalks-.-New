@@ -137,7 +137,11 @@ class CompanionAnimationStateMachine(
         horizontalDisplacementPx: Float = -1f,
         personalityBehavior: EmotionPersonalityBehavior = EmotionPersonalityBehavior(),
         landingImpactSpeedPx: Float = 0f,
-        isJumpAnticipating: Boolean = false
+        isJumpAnticipating: Boolean = false,
+        beatPhase: Float = -1f,
+        totalBeats: Float = -1f,
+        danceEnergy: Float = 0.75f,
+        bassPulse: Float = 0f
     ): StateStepResult {
         val safeDt = KinematicsSanitizer.sanitizeDt(dtSec, 0.001f, 0.05f)
         stateElapsedSec += safeDt
@@ -231,7 +235,11 @@ class CompanionAnimationStateMachine(
             strideDistancePx = strideDistParam,
             personalityBehavior = personalityBehavior,
             landingImpactSpeedPx = landingImpactSpeedPx,
-            isJumpAnticipating = isJumpAnticipating
+            isJumpAnticipating = isJumpAnticipating,
+            beatPhase = beatPhase,
+            totalBeats = totalBeats,
+            danceEnergy = danceEnergy,
+            bassPulse = bassPulse
         )
 
         val emitsFootstep = currentState == CharacterState.WALKING ||

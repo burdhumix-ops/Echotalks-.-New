@@ -1,5 +1,6 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -161,6 +162,9 @@ fun TelegramChatBubble(
     musicPartnerId: String? = null,
     musicPartnerName: String? = null,
     onListenTogetherToggle: ((co.znxdnd.echotalk.data.model.MusicTrack) -> Unit)? = null,
+    onReplyClick: ((String?) -> Unit)? = null,
+    isPinned: Boolean = false,
+    isBookmarked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -597,6 +601,9 @@ fun TelegramChatBubble(
                                         if (isMe) Color.White.copy(alpha = 0.14f)
                                         else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
                                     )
+                                    .clickable(enabled = onReplyClick != null) {
+                                        onReplyClick?.invoke(message.replyToId)
+                                    }
                                     .padding(horizontal = 8.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -908,6 +915,53 @@ fun TelegramChatBubble(
                                 audioFilePath = message.mediaUrl,
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
+                            val transcriptText = remember(message) {
+                                co.znxdnd.echotalk.audio.AudioTranscriptionEngine.getTranscript(message)
+                            }
+                            var showTranscript by remember(message.id) {
+                                mutableStateOf(false)
+                            }
+                            if (transcriptText.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isMe) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .padding(top = 2.dp, bottom = 4.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            showTranscript = !showTranscript
+                                        }
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Subtitles,
+                                                contentDescription = null,
+                                                tint = if (isMe) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = if (showTranscript) "Hide transcript" else "Transcript preview",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isMe) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        AnimatedVisibility(visible = showTranscript) {
+                                            Text(
+                                                text = transcriptText,
+                                                fontSize = 11.5.sp,
+                                                color = textColor,
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         // STANDARD / STUDIO PHOTO + TEXT MESSAGE WITH EMBEDDED TIMESTAMP & TICKS
@@ -1034,6 +1088,22 @@ fun TelegramChatBubble(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                if (isPinned) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = "Pinned",
+                                        tint = metaColor,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                                if (isBookmarked) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bookmark,
+                                        contentDescription = "Bookmarked",
+                                        tint = metaColor,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
                                 Text(
                                     text = if (message.status == "sending") "Sending..." else message.timestamp,
                                     fontSize = 10.sp,

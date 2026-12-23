@@ -52,6 +52,7 @@ class ClimbingController(
     val forceSolver = ClimbForceSolver()
     val stabilityController = ClimbStabilityController()
     val recoveryController = ClimbRecoveryController()
+    val ikCoordinator = ClimbingIKCoordinator()
 
     var state: ClimbingState = ClimbingState.NONE
         private set
@@ -210,7 +211,16 @@ class ClimbingController(
         val sx = KinematicsSanitizer.sanitizeFloat(characterX ?: surface.bounds.center.x, surface.bounds.center.x)
         val sy = KinematicsSanitizer.sanitizeFloat(characterY ?: (surface.bounds.top + 34f), surface.bounds.top + 34f)
         contactState = handGripController.reset(sx, sy, surface)
-        contactState = footPlacementController.updateFootContacts(contactState, sx, sy, surface, CollisionBody(), false)
+        ikCoordinator.reset()
+        contactState = ikCoordinator.stepAnchoredFeetAndPhase(
+            current = contactState,
+            dtSec = 0.016f,
+            characterX = sx,
+            characterY = sy,
+            surface = surface,
+            body = CollisionBody(),
+            preferLeftFootStep = handGripController.reachNextIsLeft
+        )
         weightDistribution = BodyWeightDistribution.compute(contactState, sx)
         climbStability = stabilityController.evaluateStability(contactState, gripStamina, surface)
         syncPublicAnchors()
@@ -224,6 +234,7 @@ class ClimbingController(
         rightFootAnchor = null
         contactState = ClimbContactState()
         weightDistribution = BodyWeightDistribution()
+        ikCoordinator.reset()
         climbVelocityX = 0f
         climbVelocityY = 0f
         pullUpProgress = 0f
@@ -602,13 +613,14 @@ class ClimbingController(
             surface = liveSurface,
             reachPlanner = reachPlanner
         )
-        contactState = footPlacementController.updateFootContacts(
+        contactState = ikCoordinator.stepAnchoredFeetAndPhase(
             current = contactState,
+            dtSec = safeDt,
             characterX = nextX,
             characterY = nextY,
             surface = liveSurface,
             body = body,
-            moveLeftFootUp = handGripController.reachNextIsLeft
+            preferLeftFootStep = handGripController.reachNextIsLeft
         )
         weightDistribution = BodyWeightDistribution.compute(contactState, nextX)
         syncPublicAnchors()

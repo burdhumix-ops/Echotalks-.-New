@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
@@ -207,6 +208,7 @@ class MainActivity : ComponentActivity() {
             val vaultEntries by repository.adminVault.collectAsState()
             val ownerPreviewSession by repository.ownerPreviewSession.collectAsState()
             val previewReadOnlyNotice by repository.previewReadOnlyNotice.collectAsState()
+            val isOffline by repository.isOffline.collectAsState()
             val adaptiveLayout = rememberAdaptiveLayoutState()
 
             LaunchedEffect(previewReadOnlyNotice) {
@@ -980,7 +982,15 @@ class MainActivity : ComponentActivity() {
                         val imeBottomPx = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                         val navBottomPx = WindowInsets.navigationBars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                         val isKeyboardOpen = imeBottomPx > navBottomPx + 8
-                        val floatingBarClearance = if (isImmersive || isKeyboardOpen) 0.dp else (78.dp + navBarBottomInset)
+                        val floatingBarClearance = if (
+                            isImmersive ||
+                            isKeyboardOpen ||
+                            adaptiveLayout.navigationMode != AdaptiveNavigationMode.BOTTOM_BAR
+                        ) {
+                            0.dp
+                        } else {
+                            78.dp + navBarBottomInset
+                        }
 
                         CompositionLocalProvider(LocalFloatingBottomBarClearance provides floatingBarClearance) {
                             Box(
@@ -1096,6 +1106,95 @@ class MainActivity : ComponentActivity() {
                                                 )
                                         ) {
                                         Column(modifier = Modifier.fillMaxSize()) {
+                                            val motionReduced = EchoAnimations.isMotionReduced()
+                                            AnimatedVisibility(
+                                                visible = isOffline,
+                                                enter = if (motionReduced) {
+                                                    EnterTransition.None
+                                                } else {
+                                                    expandVertically(
+                                                        animationSpec = androidx.compose.animation.core.spring(
+                                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
+                                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                                        )
+                                                    ) + fadeIn(
+                                                        animationSpec = androidx.compose.animation.core.tween(
+                                                            durationMillis = EchoAnimations.scaledDuration(220),
+                                                            easing = EchoAnimations.SmoothEaseOut
+                                                        )
+                                                    )
+                                                },
+                                                exit = if (motionReduced) {
+                                                    ExitTransition.None
+                                                } else {
+                                                    shrinkVertically(
+                                                        animationSpec = androidx.compose.animation.core.spring(
+                                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                                                        )
+                                                    ) + fadeOut(
+                                                        animationSpec = androidx.compose.animation.core.tween(
+                                                            durationMillis = EchoAnimations.scaledDuration(160)
+                                                        )
+                                                    )
+                                                }
+                                            ) {
+                                                androidx.compose.material3.Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                                        .testTag("offline_cached_banner")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        if (isHydratingRemote) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier
+                                                                    .size(18.dp)
+                                                                    .testTag("offline_retry_progress"),
+                                                                strokeWidth = 2.dp,
+                                                                color = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        } else {
+                                                            Icon(
+                                                                imageVector = Icons.Default.CloudOff,
+                                                                contentDescription = "Offline mode",
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = if (isHydratingRemote) {
+                                                                "Reconnecting · Syncing cached chats & rooms"
+                                                            } else {
+                                                                "Offline · Showing cached chats & rooms"
+                                                            },
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        TextButton(
+                                                            onClick = { repository.hydrateFromSupabase() },
+                                                            enabled = !isHydratingRemote,
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                .testTag("offline_retry_button")
+                                                        ) {
+                                                            Text(
+                                                                text = if (isHydratingRemote) "Syncing" else "Retry",
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             if (openedTimeCapsuleCount > 0) {
                                                 androidx.compose.material3.Surface(
                                                     onClick = {
@@ -1335,7 +1434,7 @@ class MainActivity : ComponentActivity() {
                                     FloatingLivingCompanionOverlay(
                                         controller = companionController,
                                         isImmersiveScreen = isImmersive,
-                                        isPaused = hasBlockingOverlay,
+                                        isPaused = hasBlockingOverlay || !companionUiState.isVisible || !companionUiState.isForegrounded,
                                         onOpenStudio = { showCompanionStudio = true }
                                     )
                                 }
@@ -1425,30 +1524,32 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showSettingsDialog) {
-                    SettingsScreen(
-                        repository = repository,
-                        onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
-                        onOpenVault = { showVaultDialog = true },
-                        onOpenSafetyVault = { showSafetyVaultScreen = true },
-                        onDismiss = { showSettingsDialog = false },
-                        onOpenEditProfile = { showEditProfileDialog = true },
-                        onReplayOnboarding = {
-                            onboardingManager.replayOnboarding(currentUser.id)
-                        },
-                        onOpenUserGuide = {
-                            showUserGuideScreen = true
-                        },
-                        onOpenBlueTickVerification = { showBlueTickVerification = true },
-                        onOpenVerificationReview = { showVerificationReview = true },
-                        onOpenNotificationSettings = { showNotificationSettings = true },
-                        onOpenCollections = { showCollectionsOverlay = true },
-                        onOpenLanguages = { showLanguageSettingsOverlay = true },
-                        onOpenDrafts = { showDraftsOverlay = true },
-                        onOpenSupport = { showSupportScreen = true },
-                        onOpenSafetyCenter = { showSafetyCenterScreen = true },
-                        onOpenPrivacyData = { showPrivacyDataScreen = true },
-                        requestDeleteAccountKey = settingsDeleteRequestKey
-                    )
+                    CompositionLocalProvider(LocalFloatingBottomBarClearance provides 0.dp) {
+                        SettingsScreen(
+                            repository = repository,
+                            onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
+                            onOpenVault = { showVaultDialog = true },
+                            onOpenSafetyVault = { showSafetyVaultScreen = true },
+                            onDismiss = { showSettingsDialog = false },
+                            onOpenEditProfile = { showEditProfileDialog = true },
+                            onReplayOnboarding = {
+                                onboardingManager.replayOnboarding(currentUser.id)
+                            },
+                            onOpenUserGuide = {
+                                showUserGuideScreen = true
+                            },
+                            onOpenBlueTickVerification = { showBlueTickVerification = true },
+                            onOpenVerificationReview = { showVerificationReview = true },
+                            onOpenNotificationSettings = { showNotificationSettings = true },
+                            onOpenCollections = { showCollectionsOverlay = true },
+                            onOpenLanguages = { showLanguageSettingsOverlay = true },
+                            onOpenDrafts = { showDraftsOverlay = true },
+                            onOpenSupport = { showSupportScreen = true },
+                            onOpenSafetyCenter = { showSafetyCenterScreen = true },
+                            onOpenPrivacyData = { showPrivacyDataScreen = true },
+                            requestDeleteAccountKey = settingsDeleteRequestKey
+                        )
+                    }
                 }
 
                 if (showNotificationCenter) {

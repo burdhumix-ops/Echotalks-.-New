@@ -81,6 +81,7 @@ object SupabaseConfig {
     }
 
     const val STORAGE_BUCKET_PROFILE_IMAGES = "profile-images"
+    const val STORAGE_BUCKET_CHAT_MEDIA = "chat-media"
     const val STORAGE_BUCKET_REVIEW_VAULT = "review-vault"
     const val EDGE_FN_SEND_PUSH = "send-push-notification"
     const val EDGE_FN_LIVEKIT_TOKEN = "livekit-token"

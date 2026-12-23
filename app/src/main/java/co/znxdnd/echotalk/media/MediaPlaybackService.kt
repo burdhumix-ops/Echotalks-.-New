@@ -34,6 +34,9 @@ class MediaPlaybackService : Service() {
                 val track = manager.playbackState.value.activeTrack
                 if (track != null) manager.toggleTrackPlayback(track)
             }
+            ACTION_NEXT -> {
+                manager.advanceSharedQueue()
+            }
             ACTION_STOP -> {
                 manager.stop(clearTrack = true)
                 stopForegroundCompat()
@@ -42,7 +45,8 @@ class MediaPlaybackService : Service() {
             }
             ACTION_SYNC -> {
                 val state = manager.playbackState.value
-                if (state.activeTrack == null || state.activeEngine == PlaybackEngine.NONE) {
+                val keepEnabled = manager.keepPlayingInBackground.value
+                if (!keepEnabled || state.activeTrack == null || state.activeEngine == PlaybackEngine.NONE) {
                     stopForegroundCompat()
                     stopSelf()
                     return START_NOT_STICKY
@@ -51,7 +55,8 @@ class MediaPlaybackService : Service() {
             }
             else -> {
                 val state = manager.playbackState.value
-                if (state.activeTrack == null || (!state.isPlaying && !state.isBuffering)) {
+                val keepEnabled = manager.keepPlayingInBackground.value
+                if (!keepEnabled || state.activeTrack == null || (!state.isPlaying && !state.isBuffering)) {
                     stopForegroundCompat()
                     stopSelf()
                     return START_NOT_STICKY
@@ -67,8 +72,9 @@ class MediaPlaybackService : Service() {
         if (stateObserverJob?.isActive == true) return
         stateObserverJob = serviceScope.launch {
             MusicPlaybackManager.getInstance().playbackState.collectLatest { state ->
+                val keepEnabled = MusicPlaybackManager.getInstance().keepPlayingInBackground.value
                 val hasActiveTrack = state.activeTrack != null && state.activeEngine != PlaybackEngine.NONE
-                if (!hasActiveTrack || !MusicPlaybackManager.getInstance().keepPlayingInBackground.value && !state.isPlaying && !state.isBuffering) {
+                if (!hasActiveTrack || !keepEnabled) {
                     stopForegroundCompat()
                     stopSelf()
                     return@collectLatest
@@ -117,6 +123,7 @@ class MediaPlaybackService : Service() {
         const val ACTION_START = "co.znxdnd.echotalk.media.ACTION_START"
         const val ACTION_SYNC = "co.znxdnd.echotalk.media.ACTION_SYNC"
         const val ACTION_TOGGLE = "co.znxdnd.echotalk.media.ACTION_TOGGLE"
+        const val ACTION_NEXT = "co.znxdnd.echotalk.media.ACTION_NEXT"
         const val ACTION_STOP = "co.znxdnd.echotalk.media.ACTION_STOP"
 
         fun sync(context: Context, state: MusicPlaybackState, keepInBackground: Boolean) {

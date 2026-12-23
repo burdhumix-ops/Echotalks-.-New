@@ -14,24 +14,24 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Acceptance test for P4.3: Background music playback toggle defaults ON and persists updates.
+ * Acceptance test for opt-in background music playback: toggle defaults OFF and persists updates.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MusicBackgroundSettingTest {
 
     @Test
-    fun echoSettingsDefaultsKeepMusicPlayingInBackgroundToTrue() {
-        assertTrue(EchoSettings().keepMusicPlayingInBackground)
+    fun echoSettingsDefaultsKeepMusicPlayingInBackgroundToFalse() {
+        assertFalse(EchoSettings().keepMusicPlayingInBackground)
     }
 
     @Test
     fun dataStorePersistsKeepMusicPlayingInBackgroundToggle() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = SettingsDataStore.getInstance(context)
-        store.updateKeepMusicPlayingInBackground(false)
-        assertFalse(store.settingsFlow.first().keepMusicPlayingInBackground)
         store.updateKeepMusicPlayingInBackground(true)
         assertTrue(store.settingsFlow.first().keepMusicPlayingInBackground)
+        store.updateKeepMusicPlayingInBackground(false)
+        assertFalse(store.settingsFlow.first().keepMusicPlayingInBackground)
     }
 }

@@ -29,6 +29,9 @@ object MusicPlaybackNotificationController {
     @Volatile
     private var lastSignature: String = ""
 
+    @Volatile
+    private var cachedLargeIcon: android.graphics.Bitmap? = null
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -101,7 +104,7 @@ object MusicPlaybackNotificationController {
         val hasNext = MusicPlaybackManager.getInstance().listenTogetherState.value.sharedQueue.isNotEmpty()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(track.title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
@@ -109,6 +112,7 @@ object MusicPlaybackNotificationController {
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .setShowWhen(false)
             .setOngoing(state.isPlaying || state.isBuffering)
             .setAutoCancel(false)
             .addAction(playPauseIcon, playPauseLabel, toggleIntent)
@@ -119,9 +123,9 @@ object MusicPlaybackNotificationController {
         builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
-        val albumArtBitmap = runCatching {
+        val albumArtBitmap = cachedLargeIcon ?: runCatching {
             android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
-        }.getOrNull()
+        }.getOrNull()?.also { cachedLargeIcon = it }
         if (albumArtBitmap != null) {
             builder.setLargeIcon(albumArtBitmap)
         }
@@ -141,9 +145,13 @@ object MusicPlaybackNotificationController {
         }
     }
 
-    fun update(context: Context, state: MusicPlaybackState) {
+    fun update(
+        context: Context,
+        state: MusicPlaybackState,
+        keepInBackground: Boolean = MusicPlaybackManager.getInstance().keepPlayingInBackground.value
+    ) {
         val track = state.activeTrack
-        if (track == null || state.activeEngine == PlaybackEngine.NONE) {
+        if (!keepInBackground || track == null || state.activeEngine == PlaybackEngine.NONE) {
             cancel(context)
             return
         }
@@ -157,7 +165,6 @@ object MusicPlaybackNotificationController {
     }
 
     fun cancel(context: Context) {
-        if (lastSignature.isEmpty()) return
         lastSignature = ""
         runCatching {
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)

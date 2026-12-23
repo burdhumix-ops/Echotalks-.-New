@@ -78,6 +78,7 @@ import co.znxdnd.echotalk.ui.components.ChessAnimationSpeed
 import co.znxdnd.echotalk.ui.components.ChessBoardMaterial
 import co.znxdnd.echotalk.ui.components.ChessBottomControlPill
 import co.znxdnd.echotalk.ui.components.ChessDailyPuzzleBannerCard
+import co.znxdnd.echotalk.ui.components.ChessOutcomeSummaryCard
 import co.znxdnd.echotalk.ui.components.ChessFullMoveLogDialog
 import co.znxdnd.echotalk.ui.components.ChessMoveHistoryStrip
 import co.znxdnd.echotalk.ui.components.ChessOnlineArenaView
@@ -1852,11 +1853,39 @@ fun ChessGameView(
                 )
             }
 
+            val currentChessRating = appSettings.getChessRatingHistoryList().lastOrNull() ?: EloRating.START
+            ChessOutcomeSummaryCard(
+                visible = winner != null || puzzleSolved,
+                headline = when {
+                    puzzleSolved -> "Puzzle Solved! Nice tactic"
+                    winner != null -> winner!!
+                    else -> "Game Complete"
+                },
+                currentRating = currentChessRating,
+                winStreak = appSettings.chessWinStreak,
+                isPuzzleMode = currentMode == "puzzle",
+                onRematch = {
+                    haptic.performPixelClick(view)
+                    reset()
+                },
+                onNextPuzzle = {
+                    haptic.performPixelClick(view)
+                    if (currentMode == "puzzle") {
+                        puzzleIndex = (puzzleIndex + 1) % puzzleList.size
+                        loadPuzzle(puzzleIndex)
+                    } else {
+                        currentMode = "puzzle"
+                        loadPuzzle(puzzleIndex)
+                    }
+                }
+            )
+
             if (inspectedPlyIndex != null && moveHistory.isNotEmpty()) {
                 val activePly = inspectedPlyIndex!!.coerceIn(0, moveHistory.lastIndex)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { inspectedPlyIndex = null }
                         .testTag("chess_history_review_banner"),
                     shape = RoundedCornerShape(10.dp),
@@ -1973,27 +2002,32 @@ fun ChessGameView(
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = {
+                            haptic.performPixelClick(view)
                             val nextEnabled = isSoundMuted
                             soundMgr.setMuted(!nextEnabled)
                             isSoundMuted = soundMgr.isMuted()
                             repository.updateChessSoundsEnabled(nextEnabled)
                         },
-                        modifier = Modifier.size(34.dp).testTag("chess_sound_toggle_button")
+                        modifier = Modifier.testTag("chess_sound_toggle_button")
                     ) {
                         Icon(
                             imageVector = if (isSoundMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = if (isSoundMuted) "Unmute Chess Sounds" else "Mute Chess Sounds",
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
-                        onClick = { showAnalyticsDialog = true },
-                        modifier = Modifier.size(34.dp).testTag("chess_analytics_button")
+                        onClick = {
+                            haptic.performPixelClick(view)
+                            showAnalyticsDialog = true
+                        },
+                        modifier = Modifier.testTag("chess_analytics_button")
                     ) {
-                        Icon(Icons.Default.Analytics, contentDescription = "Chess Progress & Accuracy", modifier = Modifier.size(17.dp))
+                        Icon(Icons.Default.Analytics, contentDescription = "Chess Progress & Accuracy", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = {
+                            haptic.performPixelClick(view)
                             val pgn = ChessBoardManager.exportPgn(
                                 movesSan = moveHistory,
                                 winner = winner,
@@ -2006,9 +2040,9 @@ fun ChessGameView(
                             cm?.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn.ifBlank { currentFen }))
                             Toast.makeText(context, "PGN / FEN copied to clipboard", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.size(34.dp).testTag("chess_export_pgn_button")
+                        modifier = Modifier.testTag("chess_export_pgn_button")
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy PGN", modifier = Modifier.size(17.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy PGN", modifier = Modifier.size(18.dp))
                     }
                 }
             }

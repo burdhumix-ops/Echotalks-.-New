@@ -20,10 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Undo
@@ -83,6 +86,10 @@ fun MessengerFloatingTray(
     onTranslate: () -> Unit,
     isTranslated: Boolean = false,
     onSaveMoment: (() -> Unit)? = null,
+    onPin: (() -> Unit)? = null,
+    isPinned: Boolean = false,
+    onBookmark: (() -> Unit)? = null,
+    isBookmarked: Boolean = false,
     onReport: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -372,6 +379,38 @@ fun MessengerFloatingTray(
                                 isAuroraPulse = isAuroraPulse,
                                 onClick = {
                                     handleActionClick("save_moment", onSaveMoment)
+                                }
+                            )
+                        }
+
+                        if (onPin != null) {
+                            IosActionDivider(isAuroraPulse)
+                            IosActionRowItem(
+                                actionId = "pin",
+                                label = if (isPinned) "Unpin Message" else "Pin Message",
+                                icon = Icons.Default.PushPin,
+                                defaultIconColor = if (isAuroraPulse) Color(0xFFEAB308) else Color(0xFFFBBF24),
+                                defaultContainerColor = Color(0x26FBBF24),
+                                isActionPressed = activePressedActionId == "pin",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("pin", onPin)
+                                }
+                            )
+                        }
+
+                        if (onBookmark != null) {
+                            IosActionDivider(isAuroraPulse)
+                            IosActionRowItem(
+                                actionId = "bookmark",
+                                label = if (isBookmarked) "Remove Bookmark" else "Bookmark Message",
+                                icon = if (isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
+                                defaultIconColor = if (isAuroraPulse) Color(0xFF0D9488) else Color(0xFF14B8A6),
+                                defaultContainerColor = Color(0x2614B8A6),
+                                isActionPressed = activePressedActionId == "bookmark",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("bookmark", onBookmark)
                                 }
                             )
                         }

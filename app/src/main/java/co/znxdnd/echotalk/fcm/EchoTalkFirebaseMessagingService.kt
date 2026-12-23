@@ -33,6 +33,10 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_ROOMS_ID = "echotalk_rooms_channel"
         const val CHANNEL_ROOMS_NAME = "EchoTalks Live Audio Rooms"
         const val CHANNEL_ROOMS_DESCRIPTION = "Real-time alerts and invites for Live Audio Rooms"
+        const val GROUP_KEY_MESSAGES = "co.znxdnd.echotalk.GROUP_MESSAGES"
+
+        fun stableNotificationId(key: String): Int =
+            (key.hashCode() and 0x7FFFFFFF).coerceAtLeast(1)
 
         fun createNotificationChannel(context: Context) {
             co.znxdnd.echotalk.data.notifications.NotificationChannels.createAll(context)
@@ -59,19 +63,27 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
                 }
             }
 
+            val idSeed = when {
+                !roomId.isNullOrBlank() -> "room_$roomId"
+                !senderId.isNullOrBlank() && senderId != "u-unknown" -> "dm_$senderId"
+                else -> "msg_$title"
+            }
+            val notificationId = stableNotificationId(idSeed)
+
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                (System.currentTimeMillis() % 10000).toInt(),
+                notificationId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
             val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setGroup(GROUP_KEY_MESSAGES)
                 .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
@@ -82,7 +94,6 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
                 builder.setVibrate(longArrayOf(0, 150, 100, 200))
             }
 
-            val notificationId = (System.currentTimeMillis() % 100000).toInt()
             val isDirectMessage = roomId.isNullOrBlank() && !senderId.isNullOrBlank() && senderId != "u-unknown"
             val quickReplyEnabled = co.znxdnd.echotalk.data.experience.ExperienceFeatureRules.isEnabled(
                 co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository.getInstance(context).toggles.value,
@@ -166,7 +177,7 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
             )
 
             val builder = NotificationCompat.Builder(context, CHANNEL_CALLS_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -243,12 +254,12 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
             ).build()
 
             val builder = NotificationCompat.Builder(context, CHANNEL_ROOMS_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 .setPriority(if (silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setCategory(NotificationCompat.CATEGORY_SOCIAL)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
@@ -280,16 +291,7 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         @Suppress("DEPRECATION")
         super.onNewToken(token)
         Log.i(TAG, "New FCM Registration Token received (len=${token.length})")
-        EchoTalkRepository.getInstance().setFcmToken(token)
-        if (co.znxdnd.echotalk.data.remote.SupabaseConfig.isConfigured) {
-            kotlinx.coroutines.CoroutineScope(
-                kotlinx.coroutines.SupervisorJob() +
-                    kotlinx.coroutines.Dispatchers.IO +
-                    co.znxdnd.echotalk.utils.ResilienceGuardian.safeScopeExceptionHandler(TAG)
-            ).launch {
-                co.znxdnd.echotalk.data.remote.SupabaseSocialRepository.getInstance().registerDeviceToken(token)
-            }
-        }
+        FcmNotificationManager.onTokenRefreshed(token)
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
@@ -317,8 +319,10 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         val senderId = remoteMessage.data["sender_id"] ?: "u-unknown"
         val senderName = remoteMessage.data["sender_name"] ?: title
 
+        val isBlockedSender = senderId != "u-unknown" && prefs.blockedUsers.contains(senderId)
+
         if (notificationType == "incoming_call" && !callId.isNullOrBlank()) {
-            if (!prefs.allowIncomingCalls || !prefs.notifyIncomingCalls) {
+            if (isBlockedSender || !prefs.allowIncomingCalls || !prefs.notifyIncomingCalls) {
                 return
             }
             co.znxdnd.echotalk.calling.CallController.initialize(applicationContext)
@@ -341,7 +345,7 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         if (notificationType == "missed_call") {
-            if (!prefs.notifyMissedCalls) return
+            if (isBlockedSender || !prefs.notifyMissedCalls) return
             if (prefs.notificationVibration) {
                 co.znxdnd.echotalk.utils.EchoHapticManager.getInstance(applicationContext).performAlertReceived()
             }
@@ -358,6 +362,19 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         if (notificationType == "chess_challenge") {
+            val repo = EchoTalkRepository.getInstance()
+            val quietHours = NotificationPreferenceRepository.getInstance(applicationContext).quietHours.value
+            val chessDecision = NotificationRelevanceManager.evaluate(
+                category = NotificationRelevanceManager.classifyType(notificationType, roomId),
+                senderId = senderId,
+                roomId = roomId,
+                activePartnerId = repo.activePartnerId.value,
+                activeRoomId = repo.activeRoomId.value,
+                settings = prefs,
+                quietHours = quietHours
+            )
+            if (!chessDecision.shouldDeliver) return
+
             val challengeId = remoteMessage.data["challenge_id"]
             val challengeCode = remoteMessage.data["challenge_code"]
             val chessGameId = remoteMessage.data["chess_game_id"]
@@ -369,27 +386,35 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
                 putExtra("CHESS_OPPONENT_NAME", senderName)
             }
             createNotificationChannel(applicationContext)
+            val notificationId = stableNotificationId("chess_${challengeId ?: challengeCode ?: senderName}")
             val pendingIntent = PendingIntent.getActivity(
                 applicationContext,
-                ((challengeId ?: challengeCode ?: senderName).hashCode() and 0x7FFF),
+                notificationId,
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle(title.ifBlank { "Chess Challenge" })
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+                .setPriority(if (chessDecision.silent) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
-            if (!prefs.notificationSound && !prefs.notificationVibration) {
+            if (chessDecision.silent || (!prefs.notificationSound && !prefs.notificationVibration)) {
                 builder.setSilent(true)
             } else if (prefs.notificationVibration) {
                 builder.setVibrate(longArrayOf(0, 120, 80, 160))
             }
             val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            runCatching { nm?.notify(((challengeId ?: "chess").hashCode() and 0x7FFFF), builder.build()) }
+            try {
+                nm?.notify(notificationId, builder.build())
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Chess notification skipped (POST_NOTIFICATIONS not granted): ${e.message}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Chess notification display fallback: ${e.message}")
+            }
             return
         }
 

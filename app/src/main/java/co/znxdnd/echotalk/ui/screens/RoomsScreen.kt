@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +58,16 @@ import co.znxdnd.echotalk.ui.components.DoodleCanvasDialog
 import co.znxdnd.echotalk.ui.components.EchoConfirmationSnackbarHost
 import co.znxdnd.echotalk.ui.components.InteractiveFilterPill
 import co.znxdnd.echotalk.ui.components.InteractiveSemanticButton
+import co.znxdnd.echotalk.ui.components.LiveRoomPollCard
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.NavTab
+import co.znxdnd.echotalk.ui.components.RoomLivePoll
+import co.znxdnd.echotalk.ui.components.RoomPollOption
+import co.znxdnd.echotalk.ui.components.RoomSoundboardReactionBar
 import co.znxdnd.echotalk.ui.components.SemanticActionRole
 import co.znxdnd.echotalk.ui.components.RoomAudioWaveVisualizer
+import co.znxdnd.echotalk.ui.components.SpatialAudioMode
+import co.znxdnd.echotalk.ui.components.SpatialAudioModeChip
 import co.znxdnd.echotalk.ui.components.SpeakerActivityState
 import co.znxdnd.echotalk.ui.components.SpeakerAvatarWaveHalo
 import co.znxdnd.echotalk.ui.components.PublicGroupChatTimelineView
@@ -95,6 +102,7 @@ import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoomsScreen(
     repository: EchoTalkRepository,
@@ -108,6 +116,7 @@ fun RoomsScreen(
     val users by repository.users.collectAsState()
     val settings by repository.settings.collectAsState()
     val activeRoomId by repository.activeRoomId.collectAsState()
+    val isHydratingRemote by repository.isHydratingRemote.collectAsState()
     val experienceCoordinator = remember(context) { ExperienceCoordinator.getInstance(context) }
     val personalizationManager = remember(context) { PersonalizationManager.getInstance(context) }
     val personalizationConfig by personalizationManager.config.collectAsState()
@@ -155,6 +164,11 @@ fun RoomsScreen(
     var isHandRaised by remember { mutableStateOf(false) }
     val raisedHandsQueue = remember(activeRoomId) { mutableStateListOf<String>() }
     var floatingReactions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var spatialAudioMode by remember(activeRoomId) { mutableStateOf(SpatialAudioMode.WIDE_STAGE) }
+    var pollPresetIndex by remember(activeRoomId) { mutableIntStateOf(0) }
+    var livePoll by remember(activeRoomId) {
+        mutableStateOf(RoomLivePoll.defaultForRoom("Stage"))
+    }
     var showVoiceRoomChat by remember { mutableStateOf(false) }
     var showVipPasscodeDialog by remember { mutableStateOf(false) }
     var vipPasscodeInput by remember { mutableStateOf("") }
@@ -637,8 +651,13 @@ fun RoomsScreen(
                                                 contentDescription = "Kick $person",
                                                 tint = Color(0xFFFB7185),
                                                 modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
                                                     .size(16.dp)
-                                                    .clickable { repository.kickUserFromRoom(activeRoom.id, person) }
+                                                    .clickable {
+                                                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                                                        repository.kickUserFromRoom(activeRoom.id, person)
+                                                    }
+                                                    .testTag("room_kick_member_$person")
                                             )
                                         }
                                     }
@@ -883,11 +902,13 @@ fun RoomsScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Text(
-                                text = "🔊 HD Spatial Audio",
-                                fontSize = 11.sp,
-                                color = Color(0xFF10B981),
-                                fontWeight = FontWeight.SemiBold
+                            SpatialAudioModeChip(
+                                mode = spatialAudioMode,
+                                onCycle = {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    spatialAudioMode = spatialAudioMode.next()
+                                    confirmationController.show("Audio: ${spatialAudioMode.label} — ${spatialAudioMode.shortHint}")
+                                }
                             )
                         }
 
@@ -1022,26 +1043,13 @@ fun RoomsScreen(
 
                     // Voice Controls Dock
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Emoji soundboard reactions
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            listOf("🔥", "👏", "🎉", "❤️", "⚡", "✨").forEach { emoji ->
-                                Surface(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .clickable { floatingReactions = floatingReactions + emoji },
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = CircleShape
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(text = emoji, fontSize = 18.sp)
-                                    }
-                                }
+                        // Emoji soundboard reactions (48dp touch targets + playful haptics)
+                        RoomSoundboardReactionBar(
+                            onReact = { emoji ->
+                                EchoHapticManager.getInstance(context).performMessengerEmojiBurst(view)
+                                floatingReactions = (floatingReactions + emoji).takeLast(12)
                             }
-                        }
+                        )
 
                         // Speaker Hand-Raise Queue
                         AnimatedVisibility(visible = raisedHandsQueue.isNotEmpty()) {
@@ -1128,13 +1136,48 @@ fun RoomsScreen(
                             }
                         }
 
+                        // Live Room Poll Card (interactive quick audience pulse)
+                        LiveRoomPollCard(
+                            poll = livePoll,
+                            onVote = { optionId ->
+                                EchoHapticManager.getInstance(context).performPixelClick(view)
+                                livePoll = livePoll.vote(optionId)
+                            },
+                            onCycleTopic = {
+                                EchoHapticManager.getInstance(context).performPixelClick(view)
+                                val nextIdx = (pollPresetIndex + 1) % 3
+                                pollPresetIndex = nextIdx
+                                livePoll = when (nextIdx) {
+                                    0 -> RoomLivePoll.defaultForRoom(activeRoom.name)
+                                    1 -> RoomLivePoll(
+                                        question = "Pick our next music vibe?",
+                                        options = listOf(
+                                            RoomPollOption("lofi", "Lo-Fi Chill", 2),
+                                            RoomPollOption("synth", "Night Synthwave", 3),
+                                            RoomPollOption("acoustic", "Soft Acoustic", 1)
+                                        )
+                                    )
+                                    else -> RoomLivePoll(
+                                        question = "Start a lightning Q&A round?",
+                                        options = listOf(
+                                            RoomPollOption("yes", "Yes, open the mic!", 4),
+                                            RoomPollOption("later", "Maybe in 10 min", 1)
+                                        )
+                                    )
+                                }
+                            }
+                        )
+
                         // Mic Toggle & Hand Raise
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { toggleVoiceRoomMic() },
+                                onClick = {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    toggleVoiceRoomMic()
+                                },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (isMicMuted) Color(0xFFE11D48) else Color(0xFF10B981)
                                 ),
@@ -1151,6 +1194,7 @@ fun RoomsScreen(
                             val queuePos = raisedHandsQueue.indexOf(currentUser.name).takeIf { it >= 0 }?.plus(1)
                             FilledTonalButton(
                                 onClick = {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
                                     isHandRaised = !isHandRaised
                                     if (isHandRaised) {
                                         if (!raisedHandsQueue.contains(currentUser.name)) {
@@ -1303,9 +1347,11 @@ fun RoomsScreen(
                         confirmationController.show("Message copied.")
                     },
                     onRetryFailed = { failedMsg ->
-                        val ok = repository.retryFailedRoomMessage(activeRoom.id, failedMsg.id)
-                        if (!ok) {
-                            confirmationController.show("Something went wrong. Try again.")
+                        roomScope.launch {
+                            val (ok, err) = repository.retryFailedRoomMessageWithUpload(context, activeRoom.id, failedMsg.id)
+                            if (!ok) {
+                                confirmationController.show(err ?: "Something went wrong. Try again.")
+                            }
                         }
                     },
                     onOpenDoodle = {
@@ -1496,8 +1542,15 @@ fun RoomsScreen(
 
         val floatingBottomClearance = LocalFloatingBottomBarClearance.current
 
-        Box(
-            modifier = Modifier.fillMaxSize(),
+        PullToRefreshBox(
+            isRefreshing = isHydratingRemote,
+            onRefresh = {
+                EchoHapticManager.getInstance(context).performPixelClick(view)
+                repository.hydrateFromSupabase()
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("rooms_pull_to_refresh"),
             contentAlignment = Alignment.TopCenter
         ) {
         LazyColumn(
@@ -1509,7 +1562,7 @@ fun RoomsScreen(
             contentPadding = PaddingValues(top = 6.dp, bottom = floatingBottomClearance + 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
+            item(key = "rooms_header", contentType = "rooms_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1531,13 +1584,13 @@ fun RoomsScreen(
             }
 
                 item(key = "rooms_categories_row", contentType = "filter_pills") {
-                    val categories = listOf("All Spaces", "🎙️ Audio Rooms", "💬 Text Lounges", "👑 VIP Lounge")
+                    val categories = remember { listOf("All Spaces", "🎙️ Audio Rooms", "💬 Text Lounges", "👑 VIP Lounge") }
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(categories, key = { it }) { cat ->
+                        items(categories, key = { it }, contentType = { "room_category_pill" }) { cat ->
                         InteractiveFilterPill(
                             label = cat,
                             isSelected = selectedCategory == cat,
@@ -1551,7 +1604,7 @@ fun RoomsScreen(
             }
 
             if (recentRoomToResume != null && selectedCategory == "All Spaces") {
-                item(key = "rooms_continue_pill") {
+                item(key = "rooms_continue_pill", contentType = "rooms_continue_pill") {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1758,6 +1811,69 @@ fun RoomsScreen(
                     }
                 }
             }
+
+            if (orderedRooms.isEmpty()) {
+                item(key = "rooms_empty_state", contentType = "rooms_empty_state") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp)
+                            .testTag("rooms_empty_state"),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Forum,
+                                contentDescription = "No rooms found",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = "No rooms in \"$selectedCategory\"",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Switch back to All Spaces or refresh to check for live audio rooms.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                if (selectedCategory != "All Spaces") {
+                                    Button(
+                                        onClick = {
+                                            EchoHapticManager.getInstance(context).performPixelClick(view)
+                                            selectedCategory = "All Spaces"
+                                        },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_empty_show_all_button")
+                                    ) {
+                                        Text("Show All Spaces")
+                                    }
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                                        repository.hydrateFromSupabase()
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("rooms_empty_refresh_button")
+                                ) {
+                                    Text("Refresh")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         }
     }
@@ -1858,11 +1974,13 @@ fun RoomsScreen(
             onSendRenderedDoodle = { viewOnce, strokeCount, renderedPath ->
                 if (!renderedPath.isNullOrBlank()) {
                     roomScope.launch {
+                        val caption = if (viewOnce) "View-Once Doodle ($strokeCount strokes)" else "Doodle Artwork ($strokeCount strokes)"
                         val intake = repository.uploadChatImageWithSafetyIntake(
                             context = context,
                             localPathOrUri = renderedPath,
                             sourceKind = "room",
-                            roomId = activeRoom.id
+                            roomId = activeRoom.id,
+                            isDoodle = true
                         )
                         showRoomDoodleDialog = false
                         intake.onSuccess { res ->
@@ -1872,7 +1990,7 @@ fun RoomsScreen(
                             } else {
                                 val ok = repository.sendRoomMessage(
                                     roomId = activeRoom.id,
-                                    text = if (viewOnce) "View-Once Doodle ($strokeCount strokes)" else "Doodle Artwork ($strokeCount strokes)",
+                                    text = caption,
                                     isDoodle = true,
                                     mediaUrl = res.mediaUrl ?: renderedPath,
                                     isViewOnce = viewOnce,
@@ -1884,10 +2002,24 @@ fun RoomsScreen(
                                     SoundEffectManager.getInstance(context).playSendMessage()
                                     confirmationController.show("Doodle shared in ${activeRoom.name}!")
                                 } else {
+                                    repository.recordFailedRoomMessage(
+                                        roomId = activeRoom.id,
+                                        text = caption,
+                                        isDoodle = true,
+                                        mediaUrl = renderedPath,
+                                        isViewOnce = viewOnce
+                                    )
                                     confirmationController.show("Could not send doodle right now.")
                                 }
                             }
                         }.onFailure { err ->
+                            repository.recordFailedRoomMessage(
+                                roomId = activeRoom.id,
+                                text = caption,
+                                isDoodle = true,
+                                mediaUrl = renderedPath,
+                                isViewOnce = viewOnce
+                            )
                             confirmationController.show(err.message ?: "Could not upload doodle.")
                         }
                     }

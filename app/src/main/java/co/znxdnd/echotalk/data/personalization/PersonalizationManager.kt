@@ -428,6 +428,20 @@ class PersonalizationManager private constructor(context: Context) {
         _config.value = _config.value.copy(activeCustomThemeId = id)
     }
 
+    fun applySyncedCustomThemes(themes: List<CustomTheme>, activeCustomThemeId: String?) {
+        val bounded = themes.take(MAX_CUSTOM_THEMES).map { theme ->
+            theme.copy(colors = ContrastProtector.protectPalette(theme.colors), isBuiltIn = false)
+        }
+        val effectiveThemes = if (bounded.isNotEmpty()) bounded else _config.value.customThemes
+        val validActive = activeCustomThemeId?.takeIf { id -> effectiveThemes.any { it.id == id } }
+        persistThemes(effectiveThemes)
+        prefs.edit().putString("active_custom_theme_id", validActive).apply()
+        _config.value = _config.value.copy(
+            customThemes = effectiveThemes,
+            activeCustomThemeId = validActive
+        )
+    }
+
     // =========================================================================
     // TYPOGRAPHY (8 CURATED FONTS + MAX 2 IMPORTED)
     // =========================================================================

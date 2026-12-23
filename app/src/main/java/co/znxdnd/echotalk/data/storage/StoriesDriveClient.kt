@@ -90,6 +90,9 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
     @Volatile
     private var cachedTokenFetchedAtMs: Long = 0L
 
+    private val _connectedAccountEmail = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val connectedAccountEmail: kotlinx.coroutines.flow.StateFlow<String?> = _connectedAccountEmail
+
     fun cacheAuthorizedToken(token: String?) {
         if (!token.isNullOrBlank()) {
             cachedToken = token
@@ -97,15 +100,21 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
         }
     }
 
-    suspend fun requestOrCheckAuthorization(): DriveAuthOutcome {
+    suspend fun requestOrCheckAuthorization(accountHintEmail: String? = null): DriveAuthOutcome {
         if ("robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true)) {
             return DriveAuthOutcome.Failed("Google Drive authorization is unavailable in Robolectric.")
         }
+        val authMgr = runCatching { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(context) }.getOrNull()
+        val resolvedHint = accountHintEmail
+            ?: authMgr?.takeIf { it.isGoogleAccountSession() }?.userEmail?.value
+        val isGoogleHint = !resolvedHint.isNullOrBlank()
         return kotlinx.coroutines.withTimeoutOrNull(15_000L) {
             suspendCancellableCoroutine { cont ->
-                val request = AuthorizationRequest.builder()
-                    .setRequestedScopes(listOf(Scope(SCOPE_DRIVE_FILE)))
-                    .build()
+                val request = DriveAccountAndErrorHelper.buildAuthorizationRequest(
+                    scopes = listOf(Scope(SCOPE_DRIVE_FILE)),
+                    accountHintEmail = resolvedHint,
+                    isGoogleSession = isGoogleHint
+                )
                 Identity.getAuthorizationClient(context)
                     .authorize(request)
                     .addOnSuccessListener { result ->
@@ -120,6 +129,9 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
                             val token = result.accessToken
                             if (!token.isNullOrBlank()) {
                                 cacheAuthorizedToken(token)
+                                if (!resolvedHint.isNullOrBlank()) {
+                                    _connectedAccountEmail.value = resolvedHint
+                                }
                                 cont.resume(DriveAuthOutcome.Authorized(token))
                             } else {
                                 cont.resume(DriveAuthOutcome.Failed("Google Drive returned no access token."))
@@ -153,6 +165,7 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
     fun clearSessionToken() {
         cachedToken = null
         cachedTokenFetchedAtMs = 0L
+        _connectedAccountEmail.value = null
     }
 
     override suspend fun getAccessTokenSilently(): String? {
@@ -183,13 +196,49 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
         }
     }
 
+    private class StoriesTransientHttpException(message: String) : IllegalStateException(message)
+
     private suspend fun <T> executeWithAuthRetry(
         missingMessage: String,
         block: (token: String) -> T
     ): T {
         val initialToken = resolveTokenOrThrow(missingMessage)
+        suspend fun runWithTransientBackoff(activeToken: String): T {
+            var lastThrowable: Throwable? = null
+            for (attempt in 1..DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES) {
+                try {
+                    return block(activeToken)
+                } catch (authEx: DriveAuthorizationRequiredException) {
+                    throw authEx
+                } catch (t: StoriesTransientHttpException) {
+                    lastThrowable = t
+                    if (attempt == DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES) {
+                        throw IllegalStateException(t.message, t)
+                    }
+                    kotlinx.coroutines.delay(DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
+                } catch (t: Throwable) {
+                    if (DriveAccountAndErrorHelper.isNetworkThrowable(t)) {
+                        lastThrowable = t
+                        if (attempt == DriveAccountAndErrorHelper.MAX_TRANSIENT_RETRIES) {
+                            throw IllegalStateException(
+                                DriveAccountAndErrorHelper.friendlyDriveErrorMessage(null, isNetwork = true),
+                                t
+                            )
+                        }
+                        kotlinx.coroutines.delay(DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
+                    } else {
+                        throw t
+                    }
+                }
+            }
+            throw IllegalStateException(
+                DriveAccountAndErrorHelper.friendlyDriveErrorMessage(null, isNetwork = true),
+                lastThrowable
+            )
+        }
+
         return try {
-            block(initialToken)
+            runWithTransientBackoff(initialToken)
         } catch (authEx: DriveAuthorizationRequiredException) {
             clearSessionToken()
             val refreshed = when (val outcome = requestOrCheckAuthorization()) {
@@ -200,7 +249,7 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
                 )
                 is DriveAuthOutcome.Failed -> throw authEx
             }
-            block(refreshed)
+            runWithTransientBackoff(refreshed)
         }
     }
 
@@ -265,12 +314,20 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
                             .addHeader("Authorization", "Bearer $token")
                             .build()
                         httpClient.newCall(req).execute().use { resp ->
+                            val body = resp.body?.string().orEmpty()
                             if (resp.code == 401) {
                                 clearSessionToken()
                                 throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
                             }
+                            if (DriveAccountAndErrorHelper.isTransientStatusCode(resp.code)) {
+                                throw StoriesTransientHttpException(
+                                    DriveAccountAndErrorHelper.friendlyDriveErrorMessage(resp.code, body)
+                                )
+                            }
                             if (!resp.isSuccessful && resp.code != 404) {
-                                throw IllegalStateException("Drive revoke permission failed (${resp.code})")
+                                throw IllegalStateException(
+                                    DriveAccountAndErrorHelper.friendlyDriveErrorMessage(resp.code, body)
+                                )
                             }
                         }
                     }
@@ -288,12 +345,20 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
                     .addHeader("Authorization", "Bearer $token")
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
                     if (resp.code == 401) {
                         clearSessionToken()
                         throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
                     }
+                    if (DriveAccountAndErrorHelper.isTransientStatusCode(resp.code)) {
+                        throw StoriesTransientHttpException(
+                            DriveAccountAndErrorHelper.friendlyDriveErrorMessage(resp.code, body)
+                        )
+                    }
                     if (!resp.isSuccessful && resp.code != 404) {
-                        throw IllegalStateException("Drive file delete failed (${resp.code})")
+                        throw IllegalStateException(
+                            DriveAccountAndErrorHelper.friendlyDriveErrorMessage(resp.code, body)
+                        )
                     }
                 }
             }
@@ -430,8 +495,17 @@ class StoriesDriveClient(private val context: Context) : StoriesDriveApi {
                             }
                             return id
                         }
+                        401 -> {
+                            clearSessionToken()
+                            throw DriveAuthorizationRequiredException("Google Drive authorization expired (401).")
+                        }
                         else -> {
-                            throw IllegalStateException("Drive upload chunk failed (${resp.code})")
+                            val body = resp.body?.string().orEmpty()
+                            val message = DriveAccountAndErrorHelper.friendlyDriveErrorMessage(resp.code, body)
+                            if (DriveAccountAndErrorHelper.isTransientStatusCode(resp.code)) {
+                                throw StoriesTransientHttpException(message)
+                            }
+                            throw IllegalStateException(message)
                         }
                     }
                 }

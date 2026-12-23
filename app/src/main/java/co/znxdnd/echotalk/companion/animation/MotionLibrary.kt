@@ -97,7 +97,11 @@ object MotionLibrary {
         strideDistancePx: Float = -1f,
         personalityBehavior: EmotionPersonalityBehavior = EmotionPersonalityBehavior(),
         landingImpactSpeedPx: Float = 0f,
-        isJumpAnticipating: Boolean = false
+        isJumpAnticipating: Boolean = false,
+        beatPhase: Float = -1f,
+        totalBeats: Float = -1f,
+        danceEnergy: Float = 0.75f,
+        bassPulse: Float = 0f
     ): PrimaryMotionFrame {
         val cadence = KinematicsSanitizer.sanitizeFloat(personalityBehavior.cadenceMultiplier, 1f, 0.45f, 1.75f)
         val safeElapsed = KinematicsSanitizer.sanitizeFloat(stateElapsedSec * cadence, 0f, 0f, 3600f)
@@ -132,7 +136,7 @@ object MotionLibrary {
             CharacterState.STANDING_UP -> evalStandingUp(tNorm)
             CharacterState.SLEEPING -> evalSleeping(safeElapsed, safeClock)
             CharacterState.WAKING_UP -> evalWakingUp(tNorm)
-            CharacterState.DANCING -> evalDancing(safeElapsed, variant)
+            CharacterState.DANCING -> evalDancing(safeElapsed, variant, beatPhase, totalBeats, danceEnergy, bassPulse)
             CharacterState.TWIRLING -> evalTwirling(tNorm, safeElapsed)
             CharacterState.WAVING -> evalWaving(tNorm, safeElapsed)
             CharacterState.LOOKING_AROUND -> evalLookingAround(tNorm, lookTarget, safeClock, config)
@@ -592,45 +596,25 @@ object MotionLibrary {
     }
 
     /**
-     * Multi-variant playful dance loops (side-step groove, rhythmic hop, arm wave celebration).
+     * Beat-synced multi-move choreography via DanceLibrary (>= 30 moves with 1-beat smooth transitions).
      */
-    private fun evalDancing(elapsed: Float, variant: Int): PrimaryMotionFrame {
-        val beat = elapsed * 2.4f * TAU
-        val stepX = sin(beat * 0.5f) * 6.5f
-        val bounce = -abs(sin(beat)) * 4.2f
-        val style = variant % 3
-        val armWave = sin(beat) * 34f
-        return PrimaryMotionFrame(
-            rootX = stepX,
-            rootY = bounce,
-            rootTiltDeg = sin(beat * 0.5f) * 4.5f,
-            squashX = 1f - abs(sin(beat)) * 0.04f,
-            stretchY = 1f + abs(sin(beat)) * 0.045f,
-            groundShadowScale = (1f + bounce * 0.03f).coerceIn(0.78f, 1.04f),
-            torsoLeanDeg = sin(beat * 0.5f) * 7.5f,
-            torsoTwistX = cos(beat * 0.5f) * 0.42f,
-            leftArm = when (style) {
-                1 -> LimbRigPose(upperDeg = 88f + sin(beat) * 28f, lowerDeg = 24f + cos(beat) * 18f)
-                else -> LimbRigPose(upperDeg = 45f + armWave, lowerDeg = 35f + sin(beat * 2f) * 14f)
-            },
-            rightArm = when (style) {
-                1 -> LimbRigPose(upperDeg = -88f + sin(beat) * 28f, lowerDeg = -24f + cos(beat) * 18f)
-                else -> LimbRigPose(upperDeg = -45f + armWave, lowerDeg = -35f - sin(beat * 2f) * 14f)
-            },
-            leftLeg = legPose(
-                hipDeg = sin(beat * 0.5f) * 16f,
-                kneeDeg = (-sin(beat)).coerceAtLeast(0f) * 24f,
-                liftY = if (sin(beat * 0.5f) > 0f) -abs(sin(beat)) * 3.5f else 0f
-            ),
-            rightLeg = legPose(
-                hipDeg = -sin(beat * 0.5f) * 16f,
-                kneeDeg = (sin(beat)).coerceAtLeast(0f) * 24f,
-                liftY = if (sin(beat * 0.5f) < 0f) -abs(sin(beat)) * 3.5f else 0f
-            ),
-            headTiltDeg = -sin(beat * 0.5f) * 8.5f,
-            headNodDeg = sin(beat * 2f) * 3f,
-            headTurnRatio = sin(beat * 0.5f) * 0.24f,
-            excitementSparkleIntensity = 0.7f
+    private fun evalDancing(
+        elapsed: Float,
+        variant: Int,
+        beatPhase: Float = -1f,
+        totalBeats: Float = -1f,
+        danceEnergy: Float = 0.75f,
+        bassPulse: Float = 0f
+    ): PrimaryMotionFrame {
+        val beats = if (totalBeats >= 0f) totalBeats else elapsed * 2.0f
+        val phase = if (beatPhase in 0f..1f) beatPhase else (beats % 1f)
+        return DanceLibrary.evaluateChoreography(
+            beatPhase = phase,
+            totalBeats = beats,
+            energy = danceEnergy,
+            bassPulse = bassPulse,
+            seed = variant,
+            phraseBeats = 4
         )
     }
 

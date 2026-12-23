@@ -613,9 +613,23 @@ fun DoodleCanvasDialog(
                             scope.launch {
                                 val filePath = withContext(AppDispatchers.default) {
                                     val bmp = exportDoodleBitmap(snapshotPaths, activeBackdrop, canvasSize)
-                                    val saved = ProImageEngine.saveBitmapToCache(context, bmp, prefix = "echotalk_doodle_").getOrNull()
+                                    val saved = ProImageEngine.saveBitmapToCache(
+                                        context = context,
+                                        bitmap = bmp,
+                                        prefix = "echotalk_doodle_",
+                                        losslessPng = true
+                                    ).getOrNull()
                                     bmp.recycle()
                                     saved
+                                }
+                                if (filePath.isNullOrBlank()) {
+                                    isExporting = false
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Could not render doodle artwork. Please try again.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@launch
                                 }
                                 haptic.performTelegramMessageSent(view)
                                 if (onSendRenderedDoodle != null) {

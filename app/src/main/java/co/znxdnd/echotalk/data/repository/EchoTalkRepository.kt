@@ -33,7 +33,9 @@ import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -61,6 +63,14 @@ enum class CrewLoadState {
     LOADED,
     ERROR
 }
+
+private data class HydrationBundle(
+    val rooms: Result<List<ChatRoom>>,
+    val prefs: Result<co.znxdnd.echotalk.data.remote.UserPreferencesDto?>,
+    val privacy: Result<co.znxdnd.echotalk.data.remote.ProfileDto?>,
+    val blocked: Result<Set<String>>,
+    val flags: Result<Pair<Set<String>, Set<String>>>
+)
 
 enum class AppTheme(val id: String, val displayName: String, val description: String) {
     CLASSIC("classic", "Classic Light", "Off-white #F8F9FA, soft elevated white cards, sapphire accents"),
@@ -234,6 +244,14 @@ class EchoTalkRepository private constructor() {
     private val _pinnedPartnerIds = MutableStateFlow<Set<String>>(emptySet())
     val pinnedPartnerIds: StateFlow<Set<String>> = _pinnedPartnerIds.asStateFlow()
 
+    // In-chat pinned message IDs per conversation (conversationId -> Set of message IDs)
+    private val _pinnedMessageIds = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val pinnedMessageIds: StateFlow<Map<String, Set<String>>> = _pinnedMessageIds.asStateFlow()
+
+    // In-chat bookmarked message IDs per conversation (conversationId -> Set of message IDs)
+    private val _bookmarkedMessageIds = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val bookmarkedMessageIds: StateFlow<Map<String, Set<String>>> = _bookmarkedMessageIds.asStateFlow()
+
     // Real-Time Typing Indicators (partnerId -> isTyping)
     private val _typingParticipants = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val typingParticipants: StateFlow<Map<String, Boolean>> = _typingParticipants.asStateFlow()
@@ -249,8 +267,24 @@ class EchoTalkRepository private constructor() {
     private val _declinedRequestPartnerIds = MutableStateFlow<Set<String>>(emptySet())
     val declinedRequestPartnerIds: StateFlow<Set<String>> = _declinedRequestPartnerIds.asStateFlow()
 
+    private val _canceledRequestPartnerIds = MutableStateFlow<Set<String>>(emptySet())
+    val canceledRequestPartnerIds: StateFlow<Set<String>> = _canceledRequestPartnerIds.asStateFlow()
+
     private val _friendRequesterIds = MutableStateFlow<Map<String, String>>(emptyMap())
     val friendRequesterIds: StateFlow<Map<String, String>> = _friendRequesterIds.asStateFlow()
+
+    private val _friendRequestTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val friendRequestTimestamps: StateFlow<Map<String, Long>> = _friendRequestTimestamps.asStateFlow()
+
+    private val _requestHistorySnapshots = MutableStateFlow<Map<String, FriendRequestCardItem>>(emptyMap())
+    val requestHistorySnapshots: StateFlow<Map<String, FriendRequestCardItem>> = _requestHistorySnapshots.asStateFlow()
+
+    private val _privacySyncError = MutableStateFlow<String?>(null)
+    val privacySyncError: StateFlow<String?> = _privacySyncError.asStateFlow()
+
+    fun clearPrivacySyncError() {
+        _privacySyncError.value = null
+    }
 
     private val friendMutationLock = Any()
     private val activeFriendMutations = mutableSetOf<String>()
@@ -281,6 +315,9 @@ class EchoTalkRepository private constructor() {
 
     private val _theme = MutableStateFlow(AppTheme.IOS_GLASS)
     val theme: StateFlow<AppTheme> = _theme.asStateFlow()
+
+    private val _chatUploadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val chatUploadProgress: StateFlow<Map<String, Float>> = _chatUploadProgress.asStateFlow()
 
     // Local-First Offline Engine & Safety Quarantine Queue
     private val _isOffline = MutableStateFlow(false)
@@ -578,6 +615,7 @@ class EchoTalkRepository private constructor() {
                         // Empty backend response must replace with real empty state, never restore demo fixtures
                         _users.value = syncCrewOnlineFirst(remoteCrew)
                         _friendRequesterIds.value = supabaseRepo.getLatestFriendshipRequesterIds()
+                        _friendRequestTimestamps.value = supabaseRepo.getLatestFriendshipTimestamps()
                         _declinedRequestPartnerIds.value = remoteCrew
                             .filter { it.friendStatus == "declined" }
                             .map { it.id }
@@ -596,13 +634,27 @@ class EchoTalkRepository private constructor() {
                     if (resolveCanonicalAccountId() != expectedOwner) return@startFriendshipsRealtime
                     applyRealtimeFriendshipEvent(partnerId, requesterId, status, expectedOwner)
                 }
-                supabaseRepo.fetchRoomsAndActiveMessages().onSuccess { remoteRooms ->
-                    if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                val (roomsRes, prefsRes, privacyRes, blockedRes, flagsRes) = coroutineScope {
+                    val roomsDeferred = async { supabaseRepo.fetchRoomsAndActiveMessages() }
+                    val prefsDeferred = async { supabaseRepo.fetchUserPreferences() }
+                    val privacyDeferred = async { supabaseRepo.fetchCurrentProfilePrivacy() }
+                    val blockedDeferred = async { supabaseRepo.fetchBlockedUserIds() }
+                    val flagsDeferred = async { supabaseRepo.fetchConversationFlags() }
+                    HydrationBundle(
+                        rooms = roomsDeferred.await(),
+                        prefs = prefsDeferred.await(),
+                        privacy = privacyDeferred.await(),
+                        blocked = blockedDeferred.await(),
+                        flags = flagsDeferred.await()
+                    )
+                }
+                if (resolveCanonicalAccountId() != expectedOwner) return@launch
+
+                roomsRes.onSuccess { remoteRooms ->
                     _rooms.value = remoteRooms
                     anySuccess = true
                 }
-                supabaseRepo.fetchUserPreferences().onSuccess { prefs ->
-                    if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                prefsRes.onSuccess { prefs ->
                     if (prefs != null) {
                         val resolvedTheme = AppTheme.entries.find { it.id == prefs.themeId }?.pickerReplacement() ?: _settings.value.theme
                         val resolvedWallpaper = prefs.chatWallpaper.ifBlank { _settings.value.chatWallpaper }
@@ -640,8 +692,7 @@ class EchoTalkRepository private constructor() {
                         anySuccess = true
                     }
                 }
-                supabaseRepo.fetchCurrentProfilePrivacy().onSuccess { privacy ->
-                    if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                privacyRes.onSuccess { privacy ->
                     if (privacy != null) {
                         val uiDmPerm = SupabaseMappers.dmPermissionsToUi(privacy.dmPermissions)
                         _settings.value = _settings.value.copy(
@@ -659,12 +710,10 @@ class EchoTalkRepository private constructor() {
                         anySuccess = true
                     }
                 }
-                supabaseRepo.fetchBlockedUserIds().onSuccess { blocked ->
-                    if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                blockedRes.onSuccess { blocked ->
                     _settings.value = _settings.value.copy(blockedUsers = blocked)
                 }
-                supabaseRepo.fetchConversationFlags().onSuccess { (pinned, archived) ->
-                    if (resolveCanonicalAccountId() != expectedOwner) return@launch
+                flagsRes.onSuccess { (pinned, archived) ->
                     _pinnedPartnerIds.value = pinned
                     _archivedPartnerIds.value = archived
                 }
@@ -1174,25 +1223,69 @@ class EchoTalkRepository private constructor() {
         updateTheme(theme.pickerReplacement())
     }
 
+    private suspend fun syncPrivacyStateToServerOrRevert(
+        prevSettings: EchoSettings,
+        prevUser: User,
+        actionLabel: String
+    ): Result<Unit> {
+        val nextSettings = _settings.value
+        val nextUser = _currentUser.value
+        if (!isCloudSyncActive()) {
+            _privacySyncError.value = null
+            return Result.success(Unit)
+        }
+        val res = supabaseRepo.updateProfilePrivacy(
+            ghostMode = nextSettings.ghostMode,
+            profileVisibility = nextSettings.profileVisibility,
+            showOnlineStatus = nextSettings.onlineStatus,
+            dmPermissions = nextSettings.dmPermissions,
+            isOnline = nextUser.online
+        )
+        if (res.isSuccess) {
+            val effectiveOnline = nextSettings.onlineStatus && !nextSettings.ghostMode
+            supabaseRepo.setPresenceSharingEnabled(effectiveOnline)
+            supabaseRepo.updatePresenceHeartbeat(effectiveOnline, nextSettings.ghostMode, force = true)
+            _privacySyncError.value = null
+            return Result.success(Unit)
+        }
+        // Revert optimistic state if server rejected or failed so UI never lies
+        _settings.value = prevSettings
+        _currentUser.value = prevUser
+        settingsDataStore?.let { ds ->
+            ds.updateGhostMode(prevSettings.ghostMode)
+            ds.updateProfileVisibility(prevSettings.profileVisibility)
+            ds.updateOnlineStatus(prevSettings.onlineStatus)
+            ds.updateDmPermissions(prevSettings.dmPermissions)
+        }
+        val msg = res.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+            ?: "Could not save $actionLabel on the server. Please try again."
+        _privacySyncError.value = msg
+        return Result.failure(IllegalStateException(msg, res.exceptionOrNull()))
+    }
+
+    suspend fun updateGhostModeSuspend(enabled: Boolean): Result<Unit> {
+        if (!guardWritable("Updating ghost mode")) {
+            return Result.failure(IllegalStateException("Read-only session"))
+        }
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        val effectiveOnline = !enabled && prevSettings.onlineStatus
+        _settings.value = prevSettings.copy(ghostMode = enabled)
+        _currentUser.value = prevUser.copy(online = effectiveOnline)
+        settingsDataStore?.updateGhostMode(enabled)
+        return syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Ghost Mode")
+    }
+
     fun updateGhostMode(enabled: Boolean) {
         if (!guardWritable("Updating ghost mode")) return
-        _settings.value = _settings.value.copy(ghostMode = enabled)
-        val effectiveOnline = !enabled && _settings.value.onlineStatus
-        _currentUser.value = _currentUser.value.copy(online = effectiveOnline)
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        val effectiveOnline = !enabled && prevSettings.onlineStatus
+        _settings.value = prevSettings.copy(ghostMode = enabled)
+        _currentUser.value = prevUser.copy(online = effectiveOnline)
         repositoryScope.launch {
             settingsDataStore?.updateGhostMode(enabled)
-        }
-        if (isCloudSyncActive()) {
-            val snapshotUser = _currentUser.value
-            val snapshotSettings = _settings.value
-            ioScope.launch {
-                supabaseRepo.setPresenceSharingEnabled(effectiveOnline)
-                val res = supabaseRepo.upsertProfile(snapshotUser, snapshotSettings)
-                if (res.isFailure && supabaseRepo.currentUid() != null) {
-                    offlineQueueManager?.enqueueProfileSync(snapshotUser.id, snapshotUser.name)
-                }
-                supabaseRepo.updatePresenceHeartbeat(effectiveOnline, enabled, force = true)
-            }
+            syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Ghost Mode")
         }
     }
 
@@ -1200,34 +1293,51 @@ class EchoTalkRepository private constructor() {
         updateGhostMode(hidden)
     }
 
+    suspend fun updateProfileVisibilitySuspend(visible: Boolean): Result<Unit> {
+        if (!guardWritable("Updating profile visibility")) {
+            return Result.failure(IllegalStateException("Read-only session"))
+        }
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        _settings.value = prevSettings.copy(profileVisibility = visible)
+        settingsDataStore?.updateProfileVisibility(visible)
+        return syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Profile visibility")
+    }
+
     fun updateProfileVisibility(visible: Boolean) {
         if (!guardWritable("Updating profile visibility")) return
-        _settings.value = _settings.value.copy(profileVisibility = visible)
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        _settings.value = prevSettings.copy(profileVisibility = visible)
         repositoryScope.launch {
             settingsDataStore?.updateProfileVisibility(visible)
+            syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Profile visibility")
         }
-        upsertProfileWithAutoQueue(_currentUser.value, _settings.value)
+    }
+
+    suspend fun updateOnlineStatusSuspend(online: Boolean): Result<Unit> {
+        if (!guardWritable("Updating online status")) {
+            return Result.failure(IllegalStateException("Read-only session"))
+        }
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        val effectiveOnline = online && !prevSettings.ghostMode
+        _settings.value = prevSettings.copy(onlineStatus = online)
+        _currentUser.value = prevUser.copy(online = effectiveOnline)
+        settingsDataStore?.updateOnlineStatus(online)
+        return syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Online status")
     }
 
     fun updateOnlineStatus(online: Boolean) {
         if (!guardWritable("Updating online status")) return
-        _settings.value = _settings.value.copy(onlineStatus = online)
-        val effectiveOnline = online && !_settings.value.ghostMode
-        _currentUser.value = _currentUser.value.copy(online = effectiveOnline)
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        val effectiveOnline = online && !prevSettings.ghostMode
+        _settings.value = prevSettings.copy(onlineStatus = online)
+        _currentUser.value = prevUser.copy(online = effectiveOnline)
         repositoryScope.launch {
             settingsDataStore?.updateOnlineStatus(online)
-        }
-        if (isCloudSyncActive()) {
-            val snapshotUser = _currentUser.value
-            val snapshotSettings = _settings.value
-            ioScope.launch {
-                supabaseRepo.setPresenceSharingEnabled(effectiveOnline)
-                val res = supabaseRepo.upsertProfile(snapshotUser, snapshotSettings)
-                if (res.isFailure && supabaseRepo.currentUid() != null) {
-                    offlineQueueManager?.enqueueProfileSync(snapshotUser.id, snapshotUser.name)
-                }
-                supabaseRepo.updatePresenceHeartbeat(effectiveOnline, snapshotSettings.ghostMode, force = true)
-            }
+            syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Online status")
         }
     }
 
@@ -1257,13 +1367,26 @@ class EchoTalkRepository private constructor() {
         syncPreferencesToSupabase()
     }
 
+    suspend fun updateDmPermissionsSuspend(perm: String): Result<Unit> {
+        if (!guardWritable("Updating message privacy")) {
+            return Result.failure(IllegalStateException("Read-only session"))
+        }
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        _settings.value = prevSettings.copy(dmPermissions = perm)
+        settingsDataStore?.updateDmPermissions(perm)
+        return syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Message request privacy")
+    }
+
     fun updateDmPermissions(perm: String) {
         if (!guardWritable("Updating message privacy")) return
-        _settings.value = _settings.value.copy(dmPermissions = perm)
+        val prevSettings = _settings.value
+        val prevUser = _currentUser.value
+        _settings.value = prevSettings.copy(dmPermissions = perm)
         repositoryScope.launch {
             settingsDataStore?.updateDmPermissions(perm)
+            syncPrivacyStateToServerOrRevert(prevSettings, prevUser, "Message request privacy")
         }
-        upsertProfileWithAutoQueue(_currentUser.value, _settings.value)
     }
 
     fun updateAskBeforeFriendRequest(enabled: Boolean) {
@@ -1715,6 +1838,8 @@ class EchoTalkRepository private constructor() {
         _activeRoomId.value = null
         _activePartnerId.value = null
         _pinnedPartnerIds.value = emptySet()
+        _pinnedMessageIds.value = emptyMap()
+        _bookmarkedMessageIds.value = emptyMap()
         _archivedPartnerIds.value = emptySet()
         _typingParticipants.value = emptyMap()
         _userTypingStates.value = emptyMap()
@@ -1723,7 +1848,11 @@ class EchoTalkRepository private constructor() {
             _inFlightFriendRequestIds.value = emptySet()
         }
         _declinedRequestPartnerIds.value = emptySet()
+        _canceledRequestPartnerIds.value = emptySet()
         _friendRequesterIds.value = emptyMap()
+        _friendRequestTimestamps.value = emptyMap()
+        _requestHistorySnapshots.value = emptyMap()
+        _privacySyncError.value = null
         _dmHasMore.value = emptyMap()
         dmOldestCursor.clear()
         scrollPositions.clear()
@@ -2360,6 +2489,9 @@ class EchoTalkRepository private constructor() {
         if (recipientId.isBlank()) {
             return Pair(false, "Recipient not selected")
         }
+        if (_settings.value.blockedUsers.contains(recipientId)) {
+            return Pair(false, "Cannot send message: this user is blocked. Unblock them to resume messaging.")
+        }
         val recipient = _users.value.find { it.id == recipientId }
         val recipientLabel = recipient?.name?.ifBlank { "partner" } ?: "partner"
 
@@ -2722,6 +2854,12 @@ class EchoTalkRepository private constructor() {
     fun recordFailedRoomMessage(
         roomId: String,
         text: String,
+        isDoodle: Boolean = false,
+        mediaUrl: String? = null,
+        isAudio: Boolean = false,
+        audioDuration: String? = null,
+        audioWaveform: List<Float> = emptyList(),
+        isViewOnce: Boolean = false,
         replyToId: String? = null,
         replyToSender: String? = null,
         replyToText: String? = null
@@ -2729,11 +2867,17 @@ class EchoTalkRepository private constructor() {
         if (!guardWritable("Recording failed room message")) return null
         if (_rooms.value.none { it.id == roomId }) return null
         val failedMsg = ChatMessage(
-            id = "rm-fail-${System.currentTimeMillis()}",
+            id = "rm-fail-${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(4)}",
             sender = _currentUser.value.name,
             text = text,
             timestamp = now(),
             status = "failed",
+            isViewOnce = isViewOnce,
+            isDoodle = isDoodle,
+            mediaUrl = mediaUrl,
+            isAudio = isAudio,
+            audioDuration = audioDuration,
+            audioWaveform = audioWaveform,
             replyToId = replyToId,
             replyToSender = replyToSender,
             replyToText = replyToText
@@ -2756,6 +2900,9 @@ class EchoTalkRepository private constructor() {
             text = target.text,
             isAudio = target.isAudio,
             duration = target.audioDuration,
+            isDoodle = target.isDoodle,
+            mediaUrl = target.mediaUrl,
+            isViewOnce = target.isViewOnce,
             replyToId = target.replyToId,
             replyToSender = target.replyToSender,
             replyToText = target.replyToText
@@ -2768,6 +2915,153 @@ class EchoTalkRepository private constructor() {
             }
         }
         return ok
+    }
+
+    suspend fun retryFailedDMWithUpload(
+        context: Context,
+        recipientId: String,
+        failedMsgId: String
+    ): Pair<Boolean, String?> {
+        if (!guardWritable("Retrying messages")) return Pair(false, "Action disabled in preview mode")
+        val thread = _dms.value[recipientId] ?: return Pair(false, "Conversation not found")
+        val target = thread.find { it.id == failedMsgId } ?: return Pair(false, "Message not found")
+        val rawUrl = target.mediaUrl
+        val needsUpload = !rawUrl.isNullOrBlank() &&
+            !rawUrl.startsWith("http://", ignoreCase = true) &&
+            !rawUrl.startsWith("https://", ignoreCase = true) &&
+            !target.isSticker && !target.isGif && !target.isMusic
+        if (!needsUpload) {
+            return retryFailedDM(recipientId, failedMsgId)
+        }
+        _chatUploadProgress.update { it + (failedMsgId to 0.25f) }
+        var resolvedUrl: String? = rawUrl
+        var resolvedCaseId = target.safetyCaseId
+        var resolvedBlurred = target.safetyBlurred
+        val uploadResult: Result<Unit> = when {
+            target.isAudio -> uploadChatAudioFile(rawUrl!!).map { url -> resolvedUrl = url }
+            co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(rawUrl) ->
+                uploadChatVideoFile(rawUrl!!).map { url -> resolvedUrl = url }
+            else -> uploadChatImageWithSafetyIntake(
+                context = context,
+                localPathOrUri = rawUrl!!,
+                sourceKind = "dm",
+                partnerId = recipientId,
+                isDoodle = target.isDoodle
+            ).mapCatching { intake ->
+                if (intake.blocked) throw IllegalStateException(intake.message ?: "Delivery blocked due to safety policy.")
+                resolvedUrl = intake.mediaUrl ?: rawUrl
+                resolvedCaseId = intake.caseId
+                resolvedBlurred = intake.blurred
+            }
+        }
+        _chatUploadProgress.update { it - failedMsgId }
+        val uploadErr = uploadResult.exceptionOrNull()
+        if (uploadErr != null) {
+            return Pair(false, uploadErr.message ?: "Upload failed. Tap Retry to try again.")
+        }
+        _dms.update { currentMap ->
+            val latest = currentMap[recipientId] ?: emptyList()
+            currentMap + (recipientId to latest.filter { it.id != failedMsgId })
+        }
+        val result = sendDM(
+            recipientId = recipientId,
+            text = target.text,
+            isViewOnce = target.isViewOnce,
+            isDoodle = target.isDoodle,
+            mediaUrl = resolvedUrl,
+            isAudio = target.isAudio,
+            audioDuration = target.audioDuration,
+            audioWaveform = target.audioWaveform,
+            challengeData = target.challengeData,
+            isSticker = target.isSticker,
+            isGif = target.isGif,
+            stickerPackId = target.stickerPackId,
+            isForwarded = target.isForwarded,
+            forwardedFrom = target.forwardedFrom,
+            replyToId = target.replyToId,
+            replyToSender = target.replyToSender,
+            replyToText = target.replyToText,
+            safetyCaseId = resolvedCaseId,
+            safetyBlurred = resolvedBlurred,
+            isMusic = target.isMusic,
+            musicTrack = target.musicTrack
+        )
+        if (!result.first) {
+            _dms.update { currentMap ->
+                val latestThread = currentMap[recipientId] ?: emptyList()
+                currentMap + (recipientId to (latestThread + target.copy(status = "failed")))
+            }
+        }
+        return result
+    }
+
+    suspend fun retryFailedRoomMessageWithUpload(
+        context: Context,
+        roomId: String,
+        failedMsgId: String
+    ): Pair<Boolean, String?> {
+        if (!guardWritable("Retrying room messages")) return Pair(false, "Action disabled in preview mode")
+        val room = _rooms.value.find { it.id == roomId } ?: return Pair(false, "Room not found")
+        val target = room.messages.find { it.id == failedMsgId } ?: return Pair(false, "Message not found")
+        val rawUrl = target.mediaUrl
+        val needsUpload = !rawUrl.isNullOrBlank() &&
+            !rawUrl.startsWith("http://", ignoreCase = true) &&
+            !rawUrl.startsWith("https://", ignoreCase = true) &&
+            !target.isSticker && !target.isGif
+        if (!needsUpload) {
+            val ok = retryFailedRoomMessage(roomId, failedMsgId)
+            return Pair(ok, if (ok) null else "Something went wrong. Try again.")
+        }
+        _chatUploadProgress.update { it + (failedMsgId to 0.25f) }
+        var resolvedUrl: String? = rawUrl
+        var resolvedCaseId = target.safetyCaseId
+        var resolvedBlurred = target.safetyBlurred
+        val uploadResult: Result<Unit> = when {
+            target.isAudio -> uploadChatAudioFile(rawUrl!!).map { url -> resolvedUrl = url }
+            co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(rawUrl) ->
+                uploadChatVideoFile(rawUrl!!).map { url -> resolvedUrl = url }
+            else -> uploadChatImageWithSafetyIntake(
+                context = context,
+                localPathOrUri = rawUrl!!,
+                sourceKind = "room",
+                roomId = roomId,
+                isDoodle = target.isDoodle
+            ).mapCatching { intake ->
+                if (intake.blocked) throw IllegalStateException(intake.message ?: "Delivery blocked due to safety policy.")
+                resolvedUrl = intake.mediaUrl ?: rawUrl
+                resolvedCaseId = intake.caseId
+                resolvedBlurred = intake.blurred
+            }
+        }
+        _chatUploadProgress.update { it - failedMsgId }
+        val uploadErr = uploadResult.exceptionOrNull()
+        if (uploadErr != null) {
+            return Pair(false, uploadErr.message ?: "Upload failed. Tap Retry to try again.")
+        }
+        deleteRoomMessage(roomId, failedMsgId)
+        val ok = sendRoomMessage(
+            roomId = roomId,
+            text = target.text,
+            isAudio = target.isAudio,
+            duration = target.audioDuration,
+            isDoodle = target.isDoodle,
+            mediaUrl = resolvedUrl,
+            isViewOnce = target.isViewOnce,
+            safetyCaseId = resolvedCaseId,
+            safetyBlurred = resolvedBlurred,
+            replyToId = target.replyToId,
+            replyToSender = target.replyToSender,
+            replyToText = target.replyToText
+        )
+        if (!ok) {
+            _rooms.update { rooms ->
+                rooms.map {
+                    if (it.id == roomId) it.copy(messages = it.messages + target.copy(status = "failed")) else it
+                }
+            }
+            return Pair(false, "Could not send message.")
+        }
+        return Pair(true, null)
     }
 
     fun restoreRoomMessage(roomId: String, msg: ChatMessage, index: Int = Int.MAX_VALUE) {
@@ -2861,6 +3155,7 @@ class EchoTalkRepository private constructor() {
                 if (resolveCanonicalAccountId() == expectedOwner) {
                     _users.value = syncCrewOnlineFirst(remoteCrew)
                     _friendRequesterIds.value = supabaseRepo.getLatestFriendshipRequesterIds()
+                    _friendRequestTimestamps.value = supabaseRepo.getLatestFriendshipTimestamps()
                     _declinedRequestPartnerIds.value = remoteCrew
                         .filter { it.friendStatus == "declined" }
                         .map { it.id }
@@ -2902,7 +3197,24 @@ class EchoTalkRepository private constructor() {
                     return@withContext Result.failure(IllegalStateException("Friend request was not accepted by the server."))
                 }
             }
+            val nowMs = System.currentTimeMillis()
+            val reqId = _friendRequesterIds.value[userId] ?: userId
+            val targetSnapshot = _users.value.firstOrNull { it.id == userId }
+                ?.copy(isFriend = true, friendStatus = "accepted", reqCount = 0)
             _declinedRequestPartnerIds.update { it - userId }
+            _canceledRequestPartnerIds.update { it - userId }
+            _friendRequestTimestamps.update { it + (userId to nowMs) }
+            if (targetSnapshot != null) {
+                _requestHistorySnapshots.update {
+                    it + (userId to FriendRequestCardItem(
+                        user = targetSnapshot,
+                        direction = if (reqId == _currentUser.value.id) RequestDirection.SENT else RequestDirection.RECEIVED,
+                        outcome = RequestOutcome.ACCEPTED,
+                        timestampMillis = nowMs,
+                        requesterId = reqId
+                    ))
+                }
+            }
             val hasUser = _users.value.any { it.id == userId }
             if (hasUser) {
                 // Targeted single-row update: preserve list order without triggering reload/scroll jump.
@@ -2954,7 +3266,24 @@ class EchoTalkRepository private constructor() {
                     return@withContext Result.failure(IllegalStateException("Friend request was not declined by the server."))
                 }
             }
+            val nowMs = System.currentTimeMillis()
+            val reqId = _friendRequesterIds.value[userId] ?: userId
+            val targetSnapshot = _users.value.firstOrNull { it.id == userId }
+                ?.copy(isFriend = false, friendStatus = "declined", reqCount = 0)
             _declinedRequestPartnerIds.update { it + userId }
+            _canceledRequestPartnerIds.update { it - userId }
+            _friendRequestTimestamps.update { it + (userId to nowMs) }
+            if (targetSnapshot != null) {
+                _requestHistorySnapshots.update {
+                    it + (userId to FriendRequestCardItem(
+                        user = targetSnapshot,
+                        direction = if (reqId == _currentUser.value.id) RequestDirection.SENT else RequestDirection.RECEIVED,
+                        outcome = RequestOutcome.DECLINED,
+                        timestampMillis = nowMs,
+                        requesterId = reqId
+                    ))
+                }
+            }
             _friendRequesterIds.update { it - userId }
             _users.update { list -> list.filter { it.id != userId } }
             _dms.update { it - userId }
@@ -2985,7 +3314,24 @@ class EchoTalkRepository private constructor() {
                     return@withContext Result.failure(err)
                 }
             }
+            val nowMs = System.currentTimeMillis()
+            val selfId = resolveCanonicalAccountId() ?: _currentUser.value.id
+            val targetSnapshot = _users.value.firstOrNull { it.id == userId }
+                ?.copy(friendStatus = "none", isFriend = false, reqCount = 0)
             _declinedRequestPartnerIds.update { it - userId }
+            _canceledRequestPartnerIds.update { it + userId }
+            _friendRequestTimestamps.update { it + (userId to nowMs) }
+            if (targetSnapshot != null) {
+                _requestHistorySnapshots.update {
+                    it + (userId to FriendRequestCardItem(
+                        user = targetSnapshot,
+                        direction = RequestDirection.SENT,
+                        outcome = RequestOutcome.CANCELED,
+                        timestampMillis = nowMs,
+                        requesterId = selfId
+                    ))
+                }
+            }
             _friendRequesterIds.update { it - userId }
             _users.update { list ->
                 list.map {
@@ -3011,9 +3357,26 @@ class EchoTalkRepository private constructor() {
 
         when (status) {
             "accepted" -> {
+                val nowMs = System.currentTimeMillis()
                 _declinedRequestPartnerIds.update { it - partnerId }
+                _canceledRequestPartnerIds.update { it - partnerId }
+                _friendRequestTimestamps.update { it + (partnerId to nowMs) }
                 if (requesterId.isNotBlank()) {
                     _friendRequesterIds.update { it + (partnerId to requesterId) }
+                }
+                val selfId = resolveCanonicalAccountId() ?: _currentUser.value.id
+                val existingSnapshot = _users.value.firstOrNull { it.id == partnerId }
+                    ?.copy(isFriend = true, friendStatus = "accepted", reqCount = 0)
+                if (existingSnapshot != null) {
+                    _requestHistorySnapshots.update {
+                        it + (partnerId to FriendRequestCardItem(
+                            user = existingSnapshot,
+                            direction = if (requesterId == selfId) RequestDirection.SENT else RequestDirection.RECEIVED,
+                            outcome = RequestOutcome.ACCEPTED,
+                            timestampMillis = nowMs,
+                            requesterId = requesterId
+                        ))
+                    }
                 }
                 val exists = _users.value.any { it.id == partnerId }
                 if (exists) {
@@ -3034,8 +3397,24 @@ class EchoTalkRepository private constructor() {
                 }
             }
             "declined" -> {
+                val nowMs = System.currentTimeMillis()
+                val selfId = resolveCanonicalAccountId() ?: _currentUser.value.id
+                val existingRequester = requesterId.ifBlank { _friendRequesterIds.value[partnerId].orEmpty() }
                 _declinedRequestPartnerIds.update { it + partnerId }
+                _canceledRequestPartnerIds.update { it - partnerId }
+                _friendRequestTimestamps.update { it + (partnerId to nowMs) }
                 _friendRequesterIds.update { it - partnerId }
+                _users.value.firstOrNull { it.id == partnerId }?.let { u ->
+                    _requestHistorySnapshots.update {
+                        it + (partnerId to FriendRequestCardItem(
+                            user = u.copy(isFriend = false, friendStatus = "declined", reqCount = 0),
+                            direction = if (existingRequester == selfId) RequestDirection.SENT else RequestDirection.RECEIVED,
+                            outcome = RequestOutcome.DECLINED,
+                            timestampMillis = nowMs,
+                            requesterId = existingRequester
+                        ))
+                    }
+                }
                 _users.update { list ->
                     list.map {
                         if (it.id == partnerId) it.copy(isFriend = false, friendStatus = "declined", reqCount = 0) else it
@@ -3043,7 +3422,10 @@ class EchoTalkRepository private constructor() {
                 }
             }
             "pending" -> {
+                val nowMs = System.currentTimeMillis()
                 _declinedRequestPartnerIds.update { it - partnerId }
+                _canceledRequestPartnerIds.update { it - partnerId }
+                _friendRequestTimestamps.update { it + (partnerId to nowMs) }
                 if (requesterId.isNotBlank()) {
                     _friendRequesterIds.update { it + (partnerId to requesterId) }
                 }
@@ -3067,7 +3449,26 @@ class EchoTalkRepository private constructor() {
             }
             else -> {
                 // Deleted / canceled request ("none")
+                val nowMs = System.currentTimeMillis()
+                val prevRequester = _friendRequesterIds.value[partnerId].orEmpty()
+                val selfId = resolveCanonicalAccountId() ?: _currentUser.value.id
+                val wasSentByMe = prevRequester == selfId || requesterId == selfId
                 _declinedRequestPartnerIds.update { it - partnerId }
+                if (wasSentByMe) {
+                    _canceledRequestPartnerIds.update { it + partnerId }
+                    _users.value.firstOrNull { it.id == partnerId }?.let { u ->
+                        _requestHistorySnapshots.update {
+                            it + (partnerId to FriendRequestCardItem(
+                                user = u.copy(isFriend = false, friendStatus = "none", reqCount = 0),
+                                direction = RequestDirection.SENT,
+                                outcome = RequestOutcome.CANCELED,
+                                timestampMillis = nowMs,
+                                requesterId = selfId
+                            ))
+                        }
+                    }
+                }
+                _friendRequestTimestamps.update { it + (partnerId to nowMs) }
                 _friendRequesterIds.update { it - partnerId }
                 _users.update { list ->
                     list.map {
@@ -3279,6 +3680,30 @@ class EchoTalkRepository private constructor() {
         return _pinnedPartnerIds.value.contains(partnerId)
     }
 
+    fun togglePinMessage(conversationId: String, messageId: String): Boolean {
+        if (!guardWritable("Pinning messages")) return false
+        val currentSet = _pinnedMessageIds.value[conversationId] ?: emptySet()
+        val nextSet = if (currentSet.contains(messageId)) currentSet - messageId else currentSet + messageId
+        _pinnedMessageIds.update { it + (conversationId to nextSet) }
+        return nextSet.contains(messageId)
+    }
+
+    fun isMessagePinned(conversationId: String, messageId: String): Boolean {
+        return _pinnedMessageIds.value[conversationId]?.contains(messageId) == true
+    }
+
+    fun toggleBookmarkMessage(conversationId: String, messageId: String): Boolean {
+        if (!guardWritable("Bookmarking messages")) return false
+        val currentSet = _bookmarkedMessageIds.value[conversationId] ?: emptySet()
+        val nextSet = if (currentSet.contains(messageId)) currentSet - messageId else currentSet + messageId
+        _bookmarkedMessageIds.update { it + (conversationId to nextSet) }
+        return nextSet.contains(messageId)
+    }
+
+    fun isMessageBookmarked(conversationId: String, messageId: String): Boolean {
+        return _bookmarkedMessageIds.value[conversationId]?.contains(messageId) == true
+    }
+
     /**
      * Broadcasts real-time typing status of another participant in a conversation.
      */
@@ -3421,10 +3846,14 @@ class EchoTalkRepository private constructor() {
         if (userId.isBlank() || userId == selfId) {
             return Result.failure(IllegalArgumentException("Invalid target user."))
         }
+        if (_settings.value.blockedUsers.contains(userId)) {
+            return Result.failure(SecurityException("Cannot send request: this user is blocked. Unblock them first."))
+        }
         if (!tryAcquireFriendMutation(userId)) {
             return Result.failure(IllegalStateException("Friend request already in progress."))
         }
         try {
+            val nowMs = System.currentTimeMillis()
             if (!isCloudSyncActive()) {
                 val target = _users.value.firstOrNull { it.id == userId }
                 val existingRequester = _friendRequesterIds.value[userId]
@@ -3440,6 +3869,8 @@ class EchoTalkRepository private constructor() {
                     _friendRequesterIds.update { it + (userId to selfId) }
                 }
                 _declinedRequestPartnerIds.update { it - userId }
+                _canceledRequestPartnerIds.update { it - userId }
+                _friendRequestTimestamps.update { it + (userId to nowMs) }
                 _users.update { list ->
                     list.map { u ->
                         if (u.id == userId) {
@@ -3454,6 +3885,8 @@ class EchoTalkRepository private constructor() {
                 val res = supabaseRepo.sendOrAcceptFriendship(userId)
                 res.onSuccess { nextStatus ->
                     _declinedRequestPartnerIds.update { it - userId }
+                    _canceledRequestPartnerIds.update { it - userId }
+                    _friendRequestTimestamps.update { it + (userId to nowMs) }
                     if (nextStatus == "pending" && selfId.isNotBlank()) {
                         _friendRequesterIds.update { it + (userId to selfId) }
                     }
@@ -3831,7 +4264,8 @@ class EchoTalkRepository private constructor() {
         localPathOrUri: String,
         sourceKind: String,
         partnerId: String? = null,
-        roomId: String? = null
+        roomId: String? = null,
+        isDoodle: Boolean = false
     ): Result<ImageIntakeResult> {
         if (!guardWritable("Uploading media")) {
             return Result.failure(SecurityException("Action disabled in preview mode"))
@@ -3846,13 +4280,18 @@ class EchoTalkRepository private constructor() {
                 )
             )
         }
-        return supabaseRepo.uploadChatImageWithSafetyIntake(
+        val opKey = "img-${UUID.randomUUID()}"
+        _chatUploadProgress.update { it + (opKey to 0.25f) }
+        val res = supabaseRepo.uploadChatImageWithSafetyIntake(
             context = context,
             localPathOrUri = localPathOrUri,
             sourceKind = sourceKind,
             partnerId = partnerId,
-            roomId = roomId
+            roomId = roomId,
+            isDoodle = isDoodle
         )
+        _chatUploadProgress.update { it - opKey }
+        return res
     }
 
     suspend fun uploadChatVideoFile(
@@ -3864,7 +4303,27 @@ class EchoTalkRepository private constructor() {
         if (!isCloudSyncActive()) {
             return Result.success(localFilePath)
         }
-        return supabaseRepo.uploadChatVideoFile(localFilePath)
+        val opKey = "vid-${UUID.randomUUID()}"
+        _chatUploadProgress.update { it + (opKey to 0.25f) }
+        val res = supabaseRepo.uploadChatVideoFile(localFilePath)
+        _chatUploadProgress.update { it - opKey }
+        return res
+    }
+
+    suspend fun uploadChatAudioFile(
+        localFilePath: String
+    ): Result<String> {
+        if (!guardWritable("Uploading voice note")) {
+            return Result.failure(SecurityException("Action disabled in preview mode"))
+        }
+        if (!isCloudSyncActive()) {
+            return Result.success(localFilePath)
+        }
+        val opKey = "aud-${UUID.randomUUID()}"
+        _chatUploadProgress.update { it + (opKey to 0.25f) }
+        val res = supabaseRepo.uploadChatAudioFile(localFilePath)
+        _chatUploadProgress.update { it - opKey }
+        return res
     }
 
     suspend fun submitSafetyVaultReport(

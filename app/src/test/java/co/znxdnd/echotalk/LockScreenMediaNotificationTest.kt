@@ -62,7 +62,36 @@ class LockScreenMediaNotificationTest {
             val actionTitles = it.actions.map { action -> action.title.toString() }
             assertTrue("Should contain Pause action", actionTitles.contains("Pause"))
             assertTrue("Should contain Stop action", actionTitles.contains("Stop"))
+            assertEquals(R.drawable.ic_launcher_monochrome, it.smallIcon.resId)
         }
+    }
+
+    @Test
+    fun update_cancelsAndDoesNotPostWhenOptInDisabled() {
+        val track = MusicTrack(
+            videoId = "vid-optin",
+            title = "Quiet Harbor",
+            artist = "Echo",
+            thumbnailUrl = "https://example.com/harbor.jpg"
+        )
+        val state = MusicPlaybackState(
+            activeTrack = track,
+            isPlaying = true,
+            activeEngine = PlaybackEngine.NATIVE_STREAM
+        )
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val shadowManager = org.robolectric.Shadows.shadowOf(notificationManager)
+
+        val built = MusicPlaybackNotificationController.buildNotification(context, state)
+        assertNotNull(built)
+        notificationManager.notify(MusicPlaybackNotificationController.NOTIFICATION_ID, built!!)
+        assertEquals(1, shadowManager.allNotifications.size)
+
+        MusicPlaybackNotificationController.update(context, state, keepInBackground = false)
+        assertTrue(
+            "Opting out of background playback must cancel the playback notification",
+            shadowManager.allNotifications.none { it.extras.getString(NotificationCompat.EXTRA_TITLE) == "Quiet Harbor" }
+        )
     }
 
     @Test

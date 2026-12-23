@@ -77,8 +77,8 @@ val LocalFloatingBottomBarClearance = compositionLocalOf { 0.dp }
 
 /**
  * NavTab: Core navigation destinations for EchoTalk.
- * The bar displays exactly 3 prominent main tabs in the visible window:
- * Profile, Chats, and Discover.
+ * The bar displays 4 prominent main tabs in the visible window:
+ * Profile, Chats, Discover, and Settings.
  * The remaining tabs (Rooms, Arcade, EchoBot AI) appear smoothly after horizontal scroll.
  */
 enum class NavTab(val id: String, val label: String, val icon: ImageVector) {
@@ -96,6 +96,63 @@ enum class NavTab(val id: String, val label: String, val icon: ImageVector) {
         val allTabs = listOf(PROFILE, DMS, DISCOVER, SETTINGS, ROOMS, ARCADE, AI)
         val primaryTabs = allTabs
         val CHATS = DMS
+    }
+}
+
+internal data class BottomBarDimensions(
+    val compactBarWidthDp: Float,
+    val expandedBarWidthDp: Float,
+    val tabWidthDp: Float,
+    val barInnerPaddingDp: Float
+)
+
+internal object BottomBarLayoutMath {
+    const val DEFAULT_BAR_INNER_PADDING_DP = 8f
+    const val MIN_TOUCH_TARGET_DP = 48f
+    const val MAX_TAB_WIDTH_DP = 76f
+    const val MAX_EXPANDED_BAR_WIDTH_DP = 384f
+    const val MAX_COMPACT_BAR_WIDTH_DP = 336f
+
+    fun computeDimensions(
+        maxWidthDp: Float,
+        mainTabCount: Int,
+        barInnerPaddingDp: Float = DEFAULT_BAR_INNER_PADDING_DP,
+        maxTabWidthDp: Float = MAX_TAB_WIDTH_DP
+    ): BottomBarDimensions {
+        val safeCount = mainTabCount.coerceAtLeast(1)
+        val safeMaxWidth = maxWidthDp.coerceAtLeast(0f)
+        val expandedBarWidth = minOf(safeMaxWidth, MAX_EXPANDED_BAR_WIDTH_DP)
+        val minRequiredForMainTabs = safeCount * MIN_TOUCH_TARGET_DP + barInnerPaddingDp * 2f
+        val idealTabWidth = if (safeMaxWidth <= 0f) {
+            maxTabWidthDp
+        } else {
+            val targetCompact = if (safeMaxWidth >= 352f) {
+                minOf(safeMaxWidth - 16f, MAX_COMPACT_BAR_WIDTH_DP)
+            } else {
+                safeMaxWidth
+            }
+            ((targetCompact - barInnerPaddingDp * 2f) / safeCount)
+                .coerceIn(MIN_TOUCH_TARGET_DP, maxTabWidthDp)
+        }
+        val requiredCompact = safeCount * idealTabWidth + barInnerPaddingDp * 2f
+        val compactBarWidth = requiredCompact
+            .coerceAtLeast(minOf(safeMaxWidth, minRequiredForMainTabs))
+            .coerceAtMost(expandedBarWidth)
+        return BottomBarDimensions(
+            compactBarWidthDp = compactBarWidth,
+            expandedBarWidthDp = expandedBarWidth,
+            tabWidthDp = idealTabWidth,
+            barInnerPaddingDp = barInnerPaddingDp
+        )
+    }
+
+    fun targetScrollOffsetPx(
+        tabIndex: Int,
+        mainTabCount: Int,
+        tabWidthPx: Float
+    ): Int {
+        if (tabIndex < mainTabCount) return 0
+        return ((tabIndex - (mainTabCount - 1)) * tabWidthPx).toInt().coerceAtLeast(0)
     }
 }
 
@@ -379,12 +436,12 @@ fun BottomNavBar(
 
         var companionScrollDriven by remember { mutableStateOf(false) }
         val isSliding = !companionScrollDriven && (scrollState.isScrollInProgress || scrollState.value > 10)
-        val expandedBarWidth = minOf(maxWidth, 384.dp)
-        val compactBarWidth = if (maxWidth >= 352.dp) {
-            minOf(maxWidth - 26.dp, 326.dp)
-        } else {
-            (maxWidth - 36.dp).coerceAtLeast(240.dp)
-        }
+        val barDims = BottomBarLayoutMath.computeDimensions(
+            maxWidthDp = maxWidth.value,
+            mainTabCount = NavTab.mainTabs.size
+        )
+        val expandedBarWidth = barDims.expandedBarWidthDp.dp
+        val compactBarWidth = barDims.compactBarWidthDp.dp
         val companionTargetWidth = compactBarWidth + (expandedBarWidth - compactBarWidth) * companionPullProgress.coerceIn(0f, 1f)
 
         val animatedBarWidth by animateDpAsState(
@@ -396,10 +453,10 @@ fun BottomNavBar(
             label = "navBarDynamicWidth"
         )
 
-        val tabWidth = 76.dp
-        val barInnerPadding = 8.dp
+        val tabWidth = barDims.tabWidthDp.dp
+        val barInnerPadding = barDims.barInnerPaddingDp.dp
 
-        LaunchedEffect(companionPullProgress) {
+        LaunchedEffect(companionPullProgress, tabWidth) {
             if (!scrollState.isScrollInProgress &&
                 priorityManager.isAutonomousInteractionAllowed(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
             ) {
@@ -409,11 +466,12 @@ fun BottomNavBar(
                     scrollState.scrollTo(pullPx.toInt().coerceAtLeast(0))
                 } else if (companionScrollDriven) {
                     companionScrollDriven = false
-                    val backTarget = when {
-                        NavTab.allTabs.indexOf(activeTab) < NavTab.mainTabs.size -> 0
-                        else -> ((NavTab.allTabs.indexOf(activeTab) - 3) * with(density) { tabWidth.toPx() }).toInt()
-                    }
-                    scrollState.animateScrollTo(backTarget.coerceAtLeast(0))
+                    val backTarget = BottomBarLayoutMath.targetScrollOffsetPx(
+                        tabIndex = NavTab.allTabs.indexOf(activeTab),
+                        mainTabCount = NavTab.mainTabs.size,
+                        tabWidthPx = with(density) { tabWidth.toPx() }
+                    )
+                    scrollState.animateScrollTo(backTarget)
                 }
             } else {
                 companionScrollDriven = false
@@ -421,17 +479,16 @@ fun BottomNavBar(
         }
 
         val scrollTargetTab = tourFocusTab ?: activeTab
-        LaunchedEffect(scrollTargetTab) {
+        LaunchedEffect(scrollTargetTab, tabWidth) {
             val index = NavTab.allTabs.indexOf(scrollTargetTab)
             if (index >= 0) {
                 coroutineScope.launch {
-                    val tabWidthPx = with(density) { tabWidth.toPx() }
-                    val targetScrollPx = if (index < NavTab.mainTabs.size) {
-                        0
-                    } else {
-                        ((index - 3) * tabWidthPx).toInt()
-                    }
-                    scrollState.animateScrollTo(targetScrollPx.coerceAtLeast(0))
+                    val targetScrollPx = BottomBarLayoutMath.targetScrollOffsetPx(
+                        tabIndex = index,
+                        mainTabCount = NavTab.mainTabs.size,
+                        tabWidthPx = with(density) { tabWidth.toPx() }
+                    )
+                    scrollState.animateScrollTo(targetScrollPx)
                 }
             }
         }

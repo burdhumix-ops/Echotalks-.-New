@@ -73,9 +73,8 @@ class SyncManager private constructor(private val context: Context) {
     val pendingCount: Flow<Int> = queueManager.pendingTasks.map { it.size }
 
     init {
-        // Schedule WorkManager periodic sync and quiet experience refresh in background
+        // Schedule WorkManager periodic sync and quiet experience refresh in background (deduplicated)
         try {
-            SyncWorker.schedulePeriodicSync(context)
             co.znxdnd.echotalk.worker.BackgroundTaskCoordinator.initializeBackgroundSchedules(context)
         } catch (t: Throwable) {
             Log.w(TAG, "WorkManager periodic sync setup fallback: ${t.message}")

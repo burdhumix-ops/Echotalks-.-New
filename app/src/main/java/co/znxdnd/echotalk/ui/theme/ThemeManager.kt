@@ -565,20 +565,24 @@ object ThemeManager {
         get() = LocalSemanticColorTokens.current
 
     /**
-     * Resolves ColorScheme for a user-created Custom Theme.
+     * Resolves ColorScheme for a user-created Custom Theme with guaranteed WCAG contrast on buttons and containers.
      */
     fun getColorSchemeForCustomTheme(customTheme: CustomTheme): ColorScheme {
         val colors = customTheme.colors
+        val resolvedOnPrimary = readableTextOn(colors.primary, Color.White)
+        val resolvedOnPrimaryContainer = readableTextOn(colors.secondaryBackground, colors.primary)
+        val resolvedOnSecondary = readableTextOn(colors.secondary, Color.White)
+        val resolvedOnSecondaryContainer = readableTextOn(colors.cardSurface, colors.secondary)
         return if (customTheme.isDark) {
             darkColorScheme(
                 primary = colors.primary,
-                onPrimary = colors.primaryText,
+                onPrimary = resolvedOnPrimary,
                 primaryContainer = colors.secondaryBackground,
-                onPrimaryContainer = colors.primary,
+                onPrimaryContainer = resolvedOnPrimaryContainer,
                 secondary = colors.secondary,
-                onSecondary = Color.White,
+                onSecondary = resolvedOnSecondary,
                 secondaryContainer = colors.cardSurface,
-                onSecondaryContainer = colors.secondary,
+                onSecondaryContainer = resolvedOnSecondaryContainer,
                 tertiary = colors.accent,
                 background = colors.mainBackground,
                 onBackground = colors.primaryText,
@@ -592,13 +596,13 @@ object ThemeManager {
         } else {
             lightColorScheme(
                 primary = colors.primary,
-                onPrimary = colors.primaryText,
+                onPrimary = resolvedOnPrimary,
                 primaryContainer = colors.secondaryBackground,
-                onPrimaryContainer = colors.primary,
+                onPrimaryContainer = resolvedOnPrimaryContainer,
                 secondary = colors.secondary,
-                onSecondary = Color.White,
+                onSecondary = resolvedOnSecondary,
                 secondaryContainer = colors.cardSurface,
-                onSecondaryContainer = colors.secondary,
+                onSecondaryContainer = resolvedOnSecondaryContainer,
                 tertiary = colors.accent,
                 background = colors.mainBackground,
                 onBackground = colors.primaryText,

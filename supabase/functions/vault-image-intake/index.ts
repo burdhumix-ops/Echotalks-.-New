@@ -60,12 +60,17 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
     .join("");
 }
 
+const CHAT_MEDIA_BUCKET = "chat-media";
+const LEGACY_PROFILE_IMAGES_BUCKET = "profile-images";
+
 function extensionFromMime(mime: string): string {
   switch (mime.toLowerCase()) {
     case "image/png":
       return "png";
     case "image/webp":
       return "webp";
+    case "image/gif":
+      return "gif";
     default:
       return "jpg";
   }
@@ -233,11 +238,19 @@ Deno.serve(async (req: Request) => {
     if (typeof body.bytes_base64 === "string" && body.bytes_base64.trim().length > 0) {
       imageBytes = decodeBase64(body.bytes_base64);
     } else if (typeof body.item_ref === "string" && body.item_ref.trim().length > 0) {
-      const { data: downloaded } = await adminClient.storage
-        .from("profile-images")
-        .download(body.item_ref.trim());
-      if (downloaded) {
-        imageBytes = new Uint8Array(await downloaded.arrayBuffer());
+      const refPath = body.item_ref.trim();
+      const { data: chatDownloaded } = await adminClient.storage
+        .from(CHAT_MEDIA_BUCKET)
+        .download(refPath);
+      if (chatDownloaded) {
+        imageBytes = new Uint8Array(await chatDownloaded.arrayBuffer());
+      } else {
+        const { data: legacyDownloaded } = await adminClient.storage
+          .from(LEGACY_PROFILE_IMAGES_BUCKET)
+          .download(refPath);
+        if (legacyDownloaded) {
+          imageBytes = new Uint8Array(await legacyDownloaded.arrayBuffer());
+        }
       }
     }
 
@@ -269,7 +282,9 @@ Deno.serve(async (req: Request) => {
     if (outcome.kind === "csam") {
       // Delete if caller passed an already-uploaded temporary path
       if (typeof body.item_ref === "string" && body.item_ref.trim().length > 0) {
-        await adminClient.storage.from("profile-images").remove([body.item_ref.trim()]).catch(() => null);
+        const refPath = body.item_ref.trim();
+        await adminClient.storage.from(CHAT_MEDIA_BUCKET).remove([refPath]).catch(() => null);
+        await adminClient.storage.from(LEGACY_PROFILE_IMAGES_BUCKET).remove([refPath]).catch(() => null);
       }
 
       const legalEndpoint = (Deno.env.get("LEGAL_REPORT_ENDPOINT") ?? "").trim();
@@ -360,7 +375,7 @@ Deno.serve(async (req: Request) => {
 
     if (!body.item_ref) {
       const { error: uploadErr } = await adminClient.storage
-        .from("profile-images")
+        .from(CHAT_MEDIA_BUCKET)
         .upload(deliverablePath, imageBytes, {
           contentType: mimeType,
           upsert: true,
@@ -371,7 +386,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: pubUrlData } = adminClient.storage
-      .from("profile-images")
+      .from(CHAT_MEDIA_BUCKET)
       .getPublicUrl(deliverablePath);
     const mediaUrl = pubUrlData?.publicUrl ?? "";
 

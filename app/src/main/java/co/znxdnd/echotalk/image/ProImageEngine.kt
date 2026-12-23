@@ -795,13 +795,25 @@ object ProImageEngine {
     suspend fun saveBitmapToCache(
         context: Context,
         bitmap: Bitmap,
-        prefix: String = "echotalk_edited_"
+        prefix: String = "echotalk_edited_",
+        losslessPng: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val outFile = File(context.cacheDir, "$prefix${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            val usePng = losslessPng || bitmap.hasAlpha()
+            val ext = if (usePng) "png" else "jpg"
+            val outFile = File(context.cacheDir, "$prefix${System.currentTimeMillis()}.$ext")
+            val compressedOk = FileOutputStream(outFile).use { fos ->
+                val ok = if (usePng) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                }
                 fos.flush()
+                ok
+            }
+            if (!compressedOk || !outFile.exists() || outFile.length() <= 0L) {
+                runCatching { outFile.delete() }
+                return@withContext Result.failure(IllegalStateException("Could not encode rendered image."))
             }
             Result.success(outFile.absolutePath)
         } catch (e: Exception) {

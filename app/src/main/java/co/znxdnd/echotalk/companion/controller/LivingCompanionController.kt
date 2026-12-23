@@ -12,6 +12,7 @@ import co.znxdnd.echotalk.companion.animation.BodyLanguageSystem
 import co.znxdnd.echotalk.companion.animation.FacialExpressionController
 import co.znxdnd.echotalk.companion.animation.LayeredAnimationPipeline
 import co.znxdnd.echotalk.companion.animation.MotionLibrary
+import co.znxdnd.echotalk.companion.audio.CompanionBeatDetector
 import co.znxdnd.echotalk.companion.awareness.AttentionController
 import co.znxdnd.echotalk.companion.awareness.AttentionTarget
 import co.znxdnd.echotalk.companion.awareness.EnvironmentAwarenessController
@@ -214,6 +215,8 @@ class LivingCompanionController private constructor(context: Context?) {
     val poseState: State<CharacterRigPose> = _poseState
 
     private val rig3D: CharacterRig = CharacterRig.createDefaultCompanionRig()
+    private val poseScratch3D = LayeredAnimationPipeline.PoseSolveScratch3D()
+    private var isMusicAutoDancing: Boolean = false
     private var clockSec: Float = 0f
     private var lastInteractionMs: Long = System.currentTimeMillis()
     private var lastTapMs: Long = 0L
@@ -441,7 +444,11 @@ class LivingCompanionController private constructor(context: Context?) {
         isLiteQuality: Boolean
     ) {
         val currentUi = _uiState.value
-        if (!currentUi.isCompanionEnabled || currentUi.displayMode == CharacterDisplayMode.DISABLED) {
+        if (!currentUi.isCompanionEnabled ||
+            currentUi.displayMode == CharacterDisplayMode.DISABLED ||
+            !currentUi.isVisible ||
+            !currentUi.isForegrounded
+        ) {
             return
         }
         try {
@@ -452,6 +459,7 @@ class LivingCompanionController private constructor(context: Context?) {
                 isForegrounded = currentUi.isForegrounded
             )
             clockSec += safeDt
+            val beatSnap = CompanionBeatDetector.getInstance().stepFrame(safeDt)
 
             val rawAnchorX = _uiState.value.anchorNormalizedX
             val rawAnchorY = _uiState.value.anchorNormalizedY
@@ -1243,6 +1251,28 @@ class LivingCompanionController private constructor(context: Context?) {
                 behaviourContext.persistIfNeeded(force = false)
             }
 
+            val canDanceToMusic = !isDragging && !isHolding && climbingController.state == ClimbingState.NONE && !isWorldGravityDropActive
+            if (beatSnap.isMusicPlaying && canDanceToMusic) {
+                val curSt = stateMachine.currentState
+                if (curSt == CharacterState.IDLE ||
+                    curSt == CharacterState.OBSERVING ||
+                    curSt == CharacterState.RESTING ||
+                    curSt == CharacterState.LOOKING_AROUND
+                ) {
+                    val outcome = stateMachine.transitionTo(CharacterState.DANCING, force = false)
+                    if (outcome.accepted) {
+                        isMusicAutoDancing = true
+                        expressionController.setExpression(FacialExpression.EXCITED)
+                    }
+                }
+            } else if (!beatSnap.isMusicPlaying && isMusicAutoDancing) {
+                isMusicAutoDancing = false
+                if (stateMachine.currentState == CharacterState.DANCING) {
+                    stateMachine.transitionTo(CharacterState.IDLE, force = true)
+                    expressionController.setExpression(FacialExpression.NEUTRAL)
+                }
+            }
+
             val stepResult = stateMachine.step(
                 dtSec = safeDt,
                 totalClockSec = clockSec,
@@ -1251,7 +1281,11 @@ class LivingCompanionController private constructor(context: Context?) {
                 horizontalDisplacementPx = lastFrameHorizontalDispPx,
                 personalityBehavior = activePersonality,
                 landingImpactSpeedPx = physicsOutcome?.impactSpeed ?: 0f,
-                isJumpAnticipating = physicsOutcome?.isJumpAnticipating ?: false
+                isJumpAnticipating = physicsOutcome?.isJumpAnticipating ?: false,
+                beatPhase = if (beatSnap.isMusicPlaying) beatSnap.beatPhase else -1f,
+                totalBeats = if (beatSnap.isMusicPlaying) beatSnap.totalBeats else -1f,
+                danceEnergy = if (beatSnap.isMusicPlaying) (0.45f + beatSnap.overallEnergy * 0.8f) else 0.75f,
+                bassPulse = if (beatSnap.isMusicPlaying) beatSnap.beatPulse else 0f
             )
             stepResult.recommendedExpression?.let { expressionController.setExpression(it) }
 
@@ -1342,10 +1376,21 @@ class LivingCompanionController private constructor(context: Context?) {
             val energyAmp = (0.28f + (curSpeedPx / 260f).coerceIn(0f, 0.45f) + voicePulseIntensity * 0.52f +
                 if (stateMachine.currentState == CharacterState.DANCING || stateMachine.currentState == CharacterState.BREAKDANCE) 0.42f else 0f)
                 .coerceIn(0.22f, 1.25f)
-            val wave0 = (0.35f + energyAmp * (0.42f + 0.42f * abs(sin(clockSec * 7.2f)))).coerceIn(0.22f, 1.28f)
-            val wave1 = (0.48f + energyAmp * (0.50f + 0.48f * abs(sin(clockSec * 9.6f + 1.1f)))).coerceIn(0.26f, 1.32f)
-            val wave2 = (0.38f + energyAmp * (0.46f + 0.44f * abs(sin(clockSec * 8.1f + 2.3f)))).coerceIn(0.22f, 1.28f)
-            val wave3 = (0.42f + energyAmp * (0.48f + 0.45f * abs(sin(clockSec * 10.4f + 3.4f)))).coerceIn(0.24f, 1.30f)
+            val wave0: Float
+            val wave1: Float
+            val wave2: Float
+            val wave3: Float
+            if (beatSnap.isMusicPlaying) {
+                wave0 = (0.28f + beatSnap.bassEnergy * 0.98f + beatSnap.beatPulse * 0.16f).coerceIn(0.24f, 1.32f)
+                wave1 = (0.28f + beatSnap.lowMidEnergy * 0.96f + beatSnap.beatPulse * 0.10f).coerceIn(0.24f, 1.32f)
+                wave2 = (0.26f + beatSnap.highMidEnergy * 0.96f).coerceIn(0.22f, 1.30f)
+                wave3 = (0.26f + beatSnap.trebleEnergy * 1.00f).coerceIn(0.22f, 1.30f)
+            } else {
+                wave0 = (0.35f + energyAmp * (0.42f + 0.42f * abs(sin(clockSec * 7.2f)))).coerceIn(0.22f, 1.28f)
+                wave1 = (0.48f + energyAmp * (0.50f + 0.48f * abs(sin(clockSec * 9.6f + 1.1f)))).coerceIn(0.26f, 1.32f)
+                wave2 = (0.38f + energyAmp * (0.46f + 0.44f * abs(sin(clockSec * 8.1f + 2.3f)))).coerceIn(0.22f, 1.28f)
+                wave3 = (0.42f + energyAmp * (0.48f + 0.45f * abs(sin(clockSec * 10.4f + 3.4f)))).coerceIn(0.24f, 1.30f)
+            }
             val isMusicState = stateMachine.currentState == CharacterState.DANCING ||
                 stateMachine.currentState == CharacterState.BREAKDANCE ||
                 stateMachine.currentState == CharacterState.WAVING
@@ -1383,7 +1428,7 @@ class LivingCompanionController private constructor(context: Context?) {
                 sleepCueIntensity = primary.sleepCueIntensity,
                 excitementSparkleIntensity = primary.excitementSparkleIntensity,
                 heartCueIntensity = heartPulseIntensity.coerceIn(0f, 1f),
-                musicCueIntensity = if (isMusicState) 0.92f else (voicePulseIntensity * 0.85f).coerceIn(0f, 1f),
+                musicCueIntensity = if (isMusicState || beatSnap.isMusicPlaying) maxOf(0.88f, beatSnap.overallEnergy).coerceIn(0f, 1f) else (voicePulseIntensity * 0.85f).coerceIn(0f, 1f),
                 chestWave0 = wave0,
                 chestWave1 = wave1,
                 chestWave2 = wave2,
@@ -1513,7 +1558,8 @@ class LivingCompanionController private constructor(context: Context?) {
                 bodyRollDeg = physicsOutcome?.bodyRollDeg ?: 0f,
                 impactSquashScale = impactSquash,
                 postureMode = effectivePosture,
-                pendulumAngleDeg = physicsOutcome?.pendulumAngleDeg ?: 0f
+                pendulumAngleDeg = physicsOutcome?.pendulumAngleDeg ?: 0f,
+                scratch = poseScratch3D
             )
 
             // Sync held physical objects with solved 3D hand bone world coordinates

@@ -79,6 +79,15 @@ import co.znxdnd.echotalk.ui.components.*
 import co.znxdnd.echotalk.ui.components.presence.PresencePickerSheet
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
 import co.znxdnd.echotalk.ui.screens.settings.DeviceSessionsSheet
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCategoryGroupHeader
+import co.znxdnd.echotalk.ui.screens.settings.SettingsChessPage
+import co.znxdnd.echotalk.ui.screens.settings.SettingsFaqItem
+import co.znxdnd.echotalk.ui.screens.settings.SettingsFullPageActionRow
+import co.znxdnd.echotalk.ui.screens.settings.SettingsFullPageSwitchCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsHelpPage
+import co.znxdnd.echotalk.ui.screens.settings.SettingsIngredientCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsNotificationsPage
+import co.znxdnd.echotalk.ui.screens.settings.SettingsRoomsPage
 import co.znxdnd.echotalk.ui.screens.settings.SettingsSearchEntry
 import co.znxdnd.echotalk.ui.screens.settings.SettingsSearchSheet
 import co.znxdnd.echotalk.ui.screens.storage.ManageStorageScreen
@@ -171,6 +180,7 @@ fun SettingsScreen(
     var showLittleThingsScreen by remember { mutableStateOf(false) }
     val presenceRepo = remember { PresenceRepository.getInstance() }
     val myPresence by presenceRepo.myPresence.collectAsState()
+    val privacySyncError by repository.privacySyncError.collectAsState()
 
     LaunchedEffect(canOpenOwnerCenter) {
         if (!canOpenOwnerCenter && selectedCategory == "owner") {
@@ -190,6 +200,7 @@ fun SettingsScreen(
 
     // Sub-dialog states
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showChangeEmailDialog by remember { mutableStateOf(false) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
     var showDeactivateConfirmDialog by remember { mutableStateOf(false) }
@@ -339,7 +350,12 @@ fun SettingsScreen(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = echoScaffoldContainerColor(),
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = LocalFloatingBottomBarClearance.current)
+                )
+            },
             topBar = {
             Box(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
@@ -582,6 +598,7 @@ fun SettingsScreen(
                                     },
                                     onOpenLittleThings = { showLittleThingsScreen = true },
                                     onOpenDevices = { showDevicesSheet = true },
+                                    onChangeEmail = { showChangeEmailDialog = true },
                                     onChangePassword = { showChangePasswordDialog = true },
                                     onSignOut = { showLogoutConfirmDialog = true },
                                     onDeactivateAccount = {
@@ -659,7 +676,9 @@ fun SettingsScreen(
                                             repository.updateProfileVisibility(isChecked)
                                         }
                                     },
-                                    onOpenHiddenFromDiscover = { showHiddenListSheet = true }
+                                    onOpenHiddenFromDiscover = { showHiddenListSheet = true },
+                                    privacySyncError = privacySyncError,
+                                    onDismissPrivacySyncError = { repository.clearPrivacySyncError() }
                                 )
                             }
                             "notifications" -> {
@@ -702,7 +721,9 @@ fun SettingsScreen(
                                 SettingsStoragePage(
                                     repository = repository,
                                     roomTasksCount = roomTasks.size,
-                                    semanticTokens = semanticTokens
+                                    googleEmail = googleEmail,
+                                    semanticTokens = semanticTokens,
+                                    onOpenManageStorage = { selectedCategory = "manage_storage" }
                                 )
                             }
                             "manage_storage" -> {
@@ -834,6 +855,13 @@ fun SettingsScreen(
             onDismiss = { showChangePasswordDialog = false },
             onPasswordUpdated = { showChangePasswordDialog = false },
             isGoogleAccount = isGoogleSignedIn
+        )
+    }
+
+    if (showChangeEmailDialog) {
+        ChangeEmailDialog(
+            currentEmail = googleEmail,
+            onDismiss = { showChangeEmailDialog = false }
         )
     }
 
@@ -1666,9 +1694,15 @@ private fun SettingsMainIngredientsPage(
     onOpenEditProfile: () -> Unit,
     onSignOut: () -> Unit = {}
 ) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = floatingBottomClearance + 16.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "settings_search_sheet") {
@@ -1955,105 +1989,7 @@ private fun SettingsMainIngredientsPage(
     }
 }
 
-@Composable
-private fun SettingsCategoryGroupHeader(title: String) {
-    Text(
-        text = title,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        letterSpacing = 1.sp,
-        modifier = Modifier
-            .viewportFadeIn(key = "header_$title", slideOffsetDp = 10f)
-            .padding(start = 4.dp, top = 6.dp)
-    )
-}
-
-@Composable
-private fun SettingsIngredientCard(
-    icon: ImageVector,
-    iconContainerColor: Color,
-    iconTint: Color,
-    title: String,
-    subtitle: String,
-    badge: String? = null,
-    showAikoArtwork: Boolean = false,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .viewportFadeIn(key = title, slideOffsetDp = 14f)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh)
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(iconContainerColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = title,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (badge != null) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                            ) {
-                                Text(
-                                    text = badge,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = subtitle,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForwardIos,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
-            }
-        }
-    }
-}
+// Reusable settings cards and headers extracted to ui/screens/settings/SettingsSharedComponents.kt
 
 // =========================================================
 // SUB-PAGE VIEWS
@@ -2080,6 +2016,7 @@ private fun SettingsAccountPage(
     onOpenNotificationSettings: () -> Unit,
     onOpenLittleThings: () -> Unit = {},
     onOpenDevices: () -> Unit = {},
+    onChangeEmail: () -> Unit = {},
     onChangePassword: () -> Unit,
     onSignOut: () -> Unit,
     onDeactivateAccount: () -> Unit,
@@ -2091,7 +2028,12 @@ private fun SettingsAccountPage(
         val note = myPresence.text.trim()
         if (note.isNotEmpty()) "$statusText • $note" else statusText
     }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
         item {
             SettingsFullPageActionRow(
                 icon = Icons.Default.RadioButtonChecked,
@@ -2179,6 +2121,16 @@ private fun SettingsAccountPage(
                 actionLabel = "View",
                 buttonTestTag = "settings_devices_button",
                 onClick = onOpenDevices
+            )
+        }
+        item {
+            SettingsFullPageActionRow(
+                icon = Icons.Default.Email,
+                title = "Change Email",
+                subtitle = "Update the email address linked to your account",
+                actionLabel = "Change",
+                buttonTestTag = "settings_change_email_button",
+                onClick = onChangeEmail
             )
         }
         item {
@@ -2322,7 +2274,9 @@ private fun SettingsPrivacyPage(
     onOpenPrivacyData: () -> Unit,
     showMeInDiscover: Boolean = true,
     onUpdateShowMeInDiscover: (Boolean) -> Unit = {},
-    onOpenHiddenFromDiscover: () -> Unit = {}
+    onOpenHiddenFromDiscover: () -> Unit = {},
+    privacySyncError: String? = null,
+    onDismissPrivacySyncError: () -> Unit = {}
 ) {
     val view = LocalView.current
     val compContext = LocalContext.current
@@ -2330,7 +2284,42 @@ private fun SettingsPrivacyPage(
         co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance(compContext)
     }
     val companionState by companionCtrl.uiState.collectAsState()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        if (!privacySyncError.isNullOrBlank()) {
+            item(key = "privacy_sync_error_banner") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_privacy_sync_error")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = privacySyncError,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        TextButton(
+                            onClick = onDismissPrivacySyncError,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+            }
+        }
         item {
             Surface(
                 modifier = Modifier
@@ -2524,6 +2513,18 @@ private fun SettingsPrivacyPage(
             )
         }
         item {
+            SettingsFullPageSwitchCard(
+                title = "Stop receiving messages",
+                subtitle = "Block all new incoming message requests from non-friends",
+                checked = settings.dmPermissions.equals("Nobody", ignoreCase = true),
+                switchTestTag = "settings_stop_receiving_messages_switch",
+                onCheckedChange = { stop ->
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onUpdateDmPermissions(if (stop) "Nobody" else "Everyone")
+                }
+            )
+        }
+        item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -2533,22 +2534,28 @@ private fun SettingsPrivacyPage(
                     Text("Direct Message Permissions", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text("Control who can initiate message requests with you:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Everyone", "Approved Connections").forEach { option ->
+                        listOf(
+                            Triple("Everyone", "Everyone", "settings_dm_perm_everyone"),
+                            Triple("Approved Connections", "Friends", "settings_dm_perm_friends"),
+                            Triple("Nobody", "Nobody", "settings_dm_perm_nobody")
+                        ).forEach { (option, label, tag) ->
                             val isSelected = settings.dmPermissions.equals(option, ignoreCase = true)
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         onUpdateDmPermissions(option)
-                                    },
+                                    }
+                                    .testTag(tag),
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isSelected) semanticColors.blueConfirm.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHighest
                             ) {
-                                Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = option,
+                                        text = label,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSelected) semanticColors.blueConfirm else MaterialTheme.colorScheme.onSurface
@@ -2716,175 +2723,7 @@ private fun SettingsPrivacyPage(
     }
 }
 
-@Composable
-private fun SettingsNotificationsPage(
-    settings: EchoSettings,
-    onUpdateNotification: (String, Boolean) -> Unit
-) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val notifPrefRepo = remember(context) {
-        co.znxdnd.echotalk.fcm.NotificationPreferenceRepository.getInstance(context)
-    }
-    val quietHours by notifPrefRepo.quietHours.collectAsState()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Direct Messages",
-                subtitle = "Alert on private 1v1 incoming messages",
-                checked = settings.notifyDirectMessages,
-                onCheckedChange = { onUpdateNotification("dm", it) }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Quiet Hours (23:00 – 07:00)",
-                subtitle = "Silence non-urgent alerts overnight while keeping calls active",
-                checked = quietHours.enabled,
-                onCheckedChange = { enabled ->
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    notifPrefRepo.setQuietHoursEnabled(enabled)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Quiet in Active Conversation",
-                subtitle = "Avoid duplicate alerts for the chat or room you currently have open",
-                checked = quietHours.activeConversationSuppression,
-                onCheckedChange = { enabled ->
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    notifPrefRepo.setActiveConversationSuppression(enabled)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Room Invitations",
-                subtitle = "Notify when invited to live audio lounges or private rooms",
-                checked = settings.notifyRoomInvitations,
-                onCheckedChange = { onUpdateNotification("room_invite", it) }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Missed Voice Calls",
-                subtitle = "Alert on missed calls from connections",
-                checked = settings.notifyMissedCalls,
-                onCheckedChange = { onUpdateNotification("missed_call", it) }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "System Notifications",
-                subtitle = "Important security announcements and maintenance updates",
-                checked = settings.notifySystem,
-                onCheckedChange = { onUpdateNotification("system", it) }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Notification Sound",
-                subtitle = "Synthesize pleasant chime tone on incoming alerts",
-                checked = settings.notificationSound,
-                onCheckedChange = { onUpdateNotification("sound", it) }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Tactile Haptics (Google Pixel Style)",
-                subtitle = "Micro-vibrations for DMs, games, emoji reactions & photo editor",
-                checked = settings.notificationVibration,
-                onCheckedChange = { enabled ->
-                    onUpdateNotification("vibration", enabled)
-                    EchoHapticManager.getInstance(context).isVibrationEnabled = enabled
-                    if (enabled) {
-                        EchoHapticManager.getInstance(context).performPixelClick(view)
-                    }
-                }
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Test Tactile Haptics", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = if (settings.notificationVibration) "Tap buttons to feel subtle haptic waveforms" else "Vibration is currently muted in settings",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(
-                            onClick = {
-                                EchoHapticManager.getInstance(context).performPixelClick(view)
-                                Toast.makeText(context, "Pixel Click", Toast.LENGTH_SHORT).show()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
-                            ),
-                            modifier = Modifier.weight(1f),
-                            enabled = settings.notificationVibration
-                        ) {
-                            Text("Pixel", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        }
-                        Button(
-                            onClick = {
-                                EchoHapticManager.getInstance(context).performTelegramMessageSent(view)
-                                Toast.makeText(context, "Telegram Sent", Toast.LENGTH_SHORT).show()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
-                            ),
-                            modifier = Modifier.weight(1f),
-                            enabled = settings.notificationVibration
-                        ) {
-                            Text("Telegram", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)
-                        }
-                        Button(
-                            onClick = {
-                                EchoHapticManager.getInstance(context).performMessengerEmojiBurst(view)
-                                Toast.makeText(context, "Messenger Burst", Toast.LENGTH_SHORT).show()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
-                            ),
-                            modifier = Modifier.weight(1f),
-                            enabled = settings.notificationVibration
-                        ) {
-                            Text("Messenger", fontSize = 11.sp, color = Color(0xFF7C3AED), fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Button(
-                onClick = {
-                    view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                    FcmNotificationManager.simulateIncomingPush(
-                        context = context,
-                        senderName = "EchoTalk",
-                        message = "This is a local test notification."
-                    )
-                },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Send Test Push Notification", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
+// SettingsNotificationsPage extracted to ui/screens/settings/SettingsSecondaryPages.kt
 
 @Composable
 private fun SettingsChatsPage(
@@ -2900,7 +2739,12 @@ private fun SettingsChatsPage(
     onUpdateOpenSettingsOnLaunch: (Boolean) -> Unit,
     onClearLocalCache: () -> Unit
 ) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
         item {
             SettingsFullPageSwitchCard(
                 title = "Read Receipts",
@@ -2954,7 +2798,7 @@ private fun SettingsChatsPage(
         item {
             SettingsFullPageSwitchCard(
                 title = "Keep music playing in the background",
-                subtitle = "Continue playing music with notification controls when EchoTalk is in the background",
+                subtitle = "Off by default. Turn on to keep music playing with lock-screen controls after you leave EchoTalk",
                 checked = settings.keepMusicPlayingInBackground,
                 onCheckedChange = onUpdateKeepMusicInBackground,
                 modifier = Modifier.testTag("settings_keep_music_background_switch")
@@ -3005,108 +2849,42 @@ private fun SettingsChatsPage(
     }
 }
 
-@Composable
-private fun SettingsRoomsPage(
-    settings: EchoSettings,
-    micPermissionGranted: Boolean,
-    semanticTokens: SemanticColorTokens,
-    onUpdateInvitations: (Boolean) -> Unit,
-    onUpdateCalls: (Boolean) -> Unit,
-    onUpdateMuteRooms: (Boolean) -> Unit,
-    onRequestMicPermission: () -> Unit
-) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Allow Room Invitations",
-                subtitle = "Permit friends to invite you into live voice stages and group rooms",
-                checked = settings.allowRoomInvitations,
-                onCheckedChange = onUpdateInvitations
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Allow Incoming Calls",
-                subtitle = "Receive 1v1 audio and video calls from accepted connections",
-                checked = settings.allowIncomingCalls,
-                onCheckedChange = onUpdateCalls
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Mute Room Notifications",
-                subtitle = "Silence background notifications while participating in voice stages",
-                checked = settings.muteRoomNotifications,
-                onCheckedChange = onUpdateMuteRooms
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            if (micPermissionGranted) Icons.Default.Mic else Icons.Default.MicOff,
-                            contentDescription = null,
-                            tint = if (micPermissionGranted) semanticTokens.success else semanticTokens.error
-                        )
-                        Column {
-                            Text("Microphone Permission", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (micPermissionGranted) "Hardware access granted for live voice stages" else "Permission required for voice rooms and audio calls",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (!micPermissionGranted) {
-                        Button(
-                            onClick = onRequestMicPermission,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text("Grant", fontSize = 11.sp)
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(semanticTokens.success.copy(alpha = 0.2f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text("Active", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = semanticTokens.success)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+// SettingsRoomsPage extracted to ui/screens/settings/SettingsSecondaryPages.kt
 
 @Composable
 private fun SettingsStoragePage(
     repository: EchoTalkRepository,
     roomTasksCount: Int,
-    semanticTokens: SemanticColorTokens
+    googleEmail: String?,
+    semanticTokens: SemanticColorTokens,
+    onOpenManageStorage: () -> Unit
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
     val storiesRepository = remember(context) { StoriesRepository.getInstance(context) }
     val pendingStoryCleanups by storiesRepository.pendingCleanupCount.collectAsState()
+    val driveManager = remember(context) { co.znxdnd.echotalk.data.storage.DriveManager.getInstance(context) }
+    val driveBackupStatus by driveManager.lastBackupStatus.collectAsState()
+    val backupDriveEmail by driveManager.connectedAccountEmail.collectAsState()
+    val isDriveConnected = co.znxdnd.echotalk.data.stories.DriveService.isConnected(context) || driveManager.isConfigured()
+    val resolvedDriveEmail = co.znxdnd.echotalk.data.stories.DriveService.getConnectedEmail(context) ?: backupDriveEmail
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            co.znxdnd.echotalk.ui.screens.storage.DriveConnectionStatusCard(
+                isConnected = isDriveConnected,
+                driveEmail = resolvedDriveEmail,
+                signedInGoogleEmail = googleEmail,
+                backupStatus = driveBackupStatus,
+                onManageOrConnect = onOpenManageStorage
+            )
+        }
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -3349,7 +3127,12 @@ private fun SettingsPerformancePage(
     val view = LocalView.current
     val companionCtrl = remember { co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance() }
     val companionState by companionCtrl.uiState.collectAsState()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -3581,125 +3364,7 @@ private fun SettingsPerformancePage(
     }
 }
 
-@Composable
-private fun SettingsHelpPage(
-    onOpenSupport: () -> Unit,
-    onOpenUserGuide: () -> Unit,
-    onReplayOnboarding: () -> Unit,
-    onShareApp: () -> Unit,
-    onOpenFaq: () -> Unit,
-    onReportProblem: () -> Unit,
-    onOpenPrivacy: () -> Unit,
-    onOpenTerms: () -> Unit,
-    semanticColors: SemanticInteractionColors
-) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.SupportAgent,
-                title = "Help and support",
-                subtitle = "Report a problem, suggest an idea, and track updates",
-                actionLabel = "Open",
-                buttonTestTag = "settings_help_support_button",
-                onClick = onOpenSupport
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.AutoMirrored.Filled.MenuBook,
-                title = "User Guide & Pro Tips",
-                subtitle = "Zero-cloud private DMs, spatial audio, and arcade cheatsheet",
-                actionLabel = "Open Guide",
-                onClick = onOpenUserGuide
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Share,
-                title = "Share EchoTalks App",
-                subtitle = "Invite friends with your handle via Android Share Sheet",
-                actionLabel = "Share",
-                onClick = onShareApp
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.PlayCircleOutline,
-                title = "Replay Onboarding Flow",
-                subtitle = "Walk through the 7-step welcome experience again",
-                actionLabel = "Replay",
-                onClick = onReplayOnboarding
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.AutoMirrored.Filled.HelpOutline,
-                title = "Help & FAQ",
-                subtitle = "Answers to common questions about spatial audio, games, and privacy",
-                actionLabel = "View",
-                onClick = onOpenFaq
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.BugReport,
-                title = "Report a Problem",
-                subtitle = "Send crash reports, audio glitch logs, or general feedback",
-                actionLabel = "Submit",
-                onClick = onReportProblem
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Policy,
-                title = "Privacy Policy",
-                subtitle = "Read our zero cross-syncing and ephemeral chat commitments",
-                actionLabel = "Read",
-                onClick = onOpenPrivacy
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Description,
-                title = "Terms of Service",
-                subtitle = "Community standards, safety rules, and service terms",
-                actionLabel = "Read",
-                onClick = onOpenTerms
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.BLUE) else null
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("EchoTalks for Android", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Version ${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(semanticColors.blueConfirm.copy(alpha = 0.2f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text("Latest", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = semanticColors.blueConfirm)
-                    }
-                }
-            }
-        }
-    }
-}
+// SettingsHelpPage extracted to ui/screens/settings/SettingsSecondaryPages.kt
 
 @Composable
 private fun SettingsOwnerPage(
@@ -3738,7 +3403,12 @@ private fun SettingsOwnerPage(
         }
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -4066,279 +3736,7 @@ private fun SettingsOwnerPage(
     }
 }
 
-@Composable
-private fun SettingsChessPage(
-    settings: co.znxdnd.echotalk.data.local.EchoSettings,
-    repository: EchoTalkRepository
-) {
-    val context = LocalContext.current
-    val chessHaptics = remember(context) { co.znxdnd.echotalk.audio.ChessHaptics.getInstance(context) }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
-    ) {
-        item {
-            SettingsCategoryGroupHeader(title = "BOARD & PIECES")
-        }
-
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.CYAN) else null
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Board Material", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("slate" to "Slate", "wood" to "Wood", "marble" to "Marble", "glass" to "Glass").forEach { (id, label) ->
-                            val selected = settings.chessBoardMaterial == id
-                            FilterChip(
-                                selected = selected,
-                                onClick = { repository.updateChessBoardMaterial(id) },
-                                label = { Text(label, fontSize = 11.sp) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Text("Piece Set", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("staunton" to "Staunton", "neo" to "Neo", "classic" to "Classic", "minimal" to "Minimal").forEach { (id, label) ->
-                            val selected = settings.chessPieceSet == id
-                            FilterChip(
-                                selected = selected,
-                                onClick = { repository.updateChessPieceSet(id) },
-                                label = { Text(label, fontSize = 11.sp) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            SettingsCategoryGroupHeader(title = "MOTION, SOUND & HAPTICS")
-        }
-
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.CYAN) else null
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Animation Speed", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("instant" to "Instant", "fast" to "Fast", "normal" to "Normal").forEach { (id, label) ->
-                            FilterChip(
-                                selected = settings.chessAnimationSpeed == id,
-                                onClick = { repository.updateChessAnimationSpeed(id) },
-                                label = { Text(label, fontSize = 11.sp) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Chess Sound Effects",
-                subtitle = "Soft wooden piece clicks and game cues (off by default)",
-                checked = settings.chessSoundsEnabled,
-                onCheckedChange = { enabled ->
-                    repository.updateChessSoundsEnabled(enabled)
-                    co.znxdnd.echotalk.audio.ChessSoundManager.getInstance(context).setMuted(!enabled)
-                    if (enabled) co.znxdnd.echotalk.audio.ChessSoundManager.playMove(context)
-                }
-            )
-        }
-
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Chess Haptics",
-                subtitle = "Tactile feedback for piece select, capture, check & win (paused in Lite & battery saver)",
-                checked = settings.chessHapticsEnabled,
-                onCheckedChange = { enabled ->
-                    repository.updateChessHapticsEnabled(enabled)
-                    chessHaptics.enabled = enabled
-                    if (enabled) chessHaptics.play(co.znxdnd.echotalk.audio.ChessHaptics.Event.SELECT)
-                }
-            )
-        }
-
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant),
-                border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.CYAN) else null
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Chess Haptics Intensity", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("${(settings.chessHapticsIntensity * 100).toInt()}%", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Slider(
-                        value = settings.chessHapticsIntensity,
-                        onValueChange = {
-                            repository.updateChessHapticsIntensity(it)
-                            chessHaptics.intensity = it
-                        },
-                        valueRange = 0.2f..1.5f,
-                        enabled = settings.chessHapticsEnabled
-                    )
-                }
-            }
-        }
-
-        item {
-            SettingsCategoryGroupHeader(title = "GAMEPLAY & WELLBEING")
-        }
-
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Enable Premoves",
-                subtitle = "Queue your next move while waiting for your opponent",
-                checked = settings.chessPremoveEnabled,
-                onCheckedChange = { repository.updateChessPremoveEnabled(it) }
-            )
-        }
-
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Chess960 Default",
-                subtitle = "Start offline AI / Pass & Play games with Fischer Random setup",
-                checked = settings.chess960Enabled,
-                onCheckedChange = { repository.updateChess960Enabled(it) }
-            )
-        }
-
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Gentle Break Reminders",
-                subtitle = "Suggest a short pause after 45 minutes of continuous play (off by default)",
-                checked = settings.chessBreakRemindersEnabled,
-                onCheckedChange = { repository.updateChessBreakRemindersEnabled(it) }
-            )
-        }
-    }
-}
-
-// =========================================================
-// HELPER UI COMPONENTS FOR FULL PAGE
-// =========================================================
-
-@Composable
-private fun SettingsFullPageSwitchCard(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    switchTestTag: String? = null
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant),
-        border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.CYAN) else null
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsFullPageActionRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    actionLabel: String,
-    isDestructive: Boolean = false,
-    buttonTestTag: String? = null,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant),
-        border = if (ThemeManager.colors.isAuroraPulse) auroraGlassBorder(0.8f, AuroraGlassTint.BLUE) else null
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(if (isDestructive) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column {
-                    Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            Button(
-                onClick = onClick,
-                shape = RoundedCornerShape(10.dp),
-                colors = if (isDestructive) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .then(if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier)
-            ) {
-                Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsFaqItem(q: String, a: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(q, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(a, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+// SettingsChessPage and helper cards extracted to ui/screens/settings/
 
 object AdminSectionRules {
     fun shouldBuildAdminSection(role: String?): Boolean {

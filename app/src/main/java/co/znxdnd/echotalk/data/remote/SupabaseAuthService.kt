@@ -521,6 +521,44 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
+    suspend fun updateEmail(newEmail: String): Result<Unit> = withContext(AppDispatchers.io) {
+        val clean = newEmail.trim()
+        val parsed = AuthIdentifierParser.parse(clean)
+        if (parsed !is ParsedIdentifier.Email) {
+            return@withContext Result.failure(IllegalArgumentException("Enter a valid email address."))
+        }
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(
+                IllegalStateException("Backend is not configured. Email change requires an active Supabase session.")
+            )
+        try {
+            client.auth.updateUser {
+                email = parsed.normalized
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(mapAuthThrowable(e))
+        }
+    }
+
+    suspend fun resendEmailChange(newEmail: String): Result<Unit> = withContext(AppDispatchers.io) {
+        val clean = newEmail.trim()
+        val parsed = AuthIdentifierParser.parse(clean)
+        if (parsed !is ParsedIdentifier.Email) {
+            return@withContext Result.failure(IllegalArgumentException("Enter a valid email address."))
+        }
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(
+                IllegalStateException("Backend is not configured. Resending email confirmation requires an active session.")
+            )
+        try {
+            client.auth.resendEmail(OtpType.Email.EMAIL_CHANGE, parsed.normalized)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(mapAuthThrowable(e))
+        }
+    }
+
     /**
      * Re-authenticates the active Supabase user by verifying their password before sensitive actions
      * like changing the password or permanent account deletion. Never logs or retains the password.

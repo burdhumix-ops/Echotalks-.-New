@@ -86,17 +86,17 @@ data class SemanticColorRoles(
         }
 
         fun defaultPalette(): SemanticColorRoles = SemanticColorRoles(
-            primary = Color(0xFF6366F1),          // Electric Indigo
+            primary = Color(0xFF4F46E5),          // Indigo 600 (>= 4.5:1 with white text)
             secondary = Color(0xFF38BDF8),        // Sky Cyan
             accent = Color(0xFFE85D9E),           // Rose Accent
             mainBackground = Color(0xFF0A0F18),   // Deep Cosmic Midnight
             secondaryBackground = Color(0xFF121B2B), // Deep Frosted Slate
             cardSurface = Color(0xFF1A263C),      // Frosted Slate Card
             primaryText = Color(0xFFF8FAFC),      // Pure Crisp Slate
-            secondaryText = Color(0xFF9BB1D6),    // Cool Luminous Slate-Indigo
+            secondaryText = Color(0xFFCBD5E1),    // Luminous Slate 300 (>= 4.5:1)
             bordersDividers = Color(0xFF253552),  // Translucent Indigo Border
             selectionHighlight = Color(0xFF38BDF8), // Radiant Neon Accent
-            personalDmBubble = Color(0xFF6366F1), // Personal DM outgoing bubble
+            personalDmBubble = Color(0xFF4F46E5), // Personal DM outgoing bubble
             publicRoomAccent = Color(0xFF38BDF8)  // Public room community accent
         )
     }
@@ -138,7 +138,7 @@ object ContrastProtector {
     fun ensureContrast(
         textColor: Color,
         backgroundColor: Color,
-        minRatio: Float = 4.0f
+        minRatio: Float = 4.5f
     ): Color {
         val currentRatio = getContrastRatio(textColor, backgroundColor)
         if (currentRatio >= minRatio) return textColor
@@ -153,12 +153,12 @@ object ContrastProtector {
     }
 
     /**
-     * Sanitizes an entire SemanticColorRoles palette by enforcing contrast
-     * on primaryText, secondaryText, and cardText against their respective backgrounds.
+     * Sanitizes an entire SemanticColorRoles palette by enforcing WCAG AA contrast (>= 4.5:1)
+     * on primaryText and secondaryText against their respective backgrounds.
      */
     fun protectPalette(roles: SemanticColorRoles): SemanticColorRoles {
-        val protectedPrimaryText = ensureContrast(roles.primaryText, roles.mainBackground, 4.2f)
-        val protectedSecondaryText = ensureContrast(roles.secondaryText, roles.mainBackground, 2.8f)
+        val protectedPrimaryText = ensureContrast(roles.primaryText, roles.mainBackground, 4.5f)
+        val protectedSecondaryText = ensureContrast(roles.secondaryText, roles.mainBackground, 4.5f)
         return roles.copy(
             primaryText = protectedPrimaryText,
             secondaryText = protectedSecondaryText

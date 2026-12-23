@@ -9,6 +9,7 @@ import android.util.Log
 import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.local.dao.PendingQueueDao
 import co.znxdnd.echotalk.data.local.entity.PendingQueueEntity
+import co.znxdnd.echotalk.data.media.MediaImportFormatting
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.GameChallengeData
 import co.znxdnd.echotalk.data.remote.SupabaseAuthService
@@ -20,6 +21,7 @@ import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ErrorCategory
 import co.znxdnd.echotalk.utils.ErrorRecoveryManager
 import co.znxdnd.echotalk.utils.ResilienceGuardian
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -693,10 +695,18 @@ class OfflineQueueManager private constructor(
                                         testDispatcher.invoke(task).getOrElse { err -> throw err } ?: draftMessage
                                     isTestHarness -> draftMessage
                                     else -> {
-                                        if (SupabaseSocialRepository.getInstance().currentUid() != task.ownerAccountId) {
+                                        val socialRepo = SupabaseSocialRepository.getInstance()
+                                        if (socialRepo.currentUid() != task.ownerAccountId) {
                                             throw SecurityException("Supabase session mismatch before room send")
                                         }
-                                        SupabaseSocialRepository.getInstance().sendRoomMessage(
+                                        val readyMediaUrl = resolveQueuedRemoteMediaUrl(
+                                            socialRepo = socialRepo,
+                                            draftMessage = draftMessage,
+                                            sourceKind = "room",
+                                            partnerId = null,
+                                            roomId = task.recipientId
+                                        )
+                                        socialRepo.sendRoomMessage(
                                             roomId = task.recipientId,
                                             clientMsgId = stableIdempotencyKey,
                                             senderName = task.senderName,
@@ -704,7 +714,7 @@ class OfflineQueueManager private constructor(
                                             isAudio = draftMessage.isAudio,
                                             duration = draftMessage.audioDuration,
                                             isDoodle = draftMessage.isDoodle,
-                                            mediaUrl = draftMessage.mediaUrl,
+                                            mediaUrl = readyMediaUrl,
                                             replyToId = draftMessage.replyToId,
                                             replyToSender = draftMessage.replyToSender,
                                             replyToText = draftMessage.replyToText
@@ -726,13 +736,21 @@ class OfflineQueueManager private constructor(
                                         testDispatcher.invoke(task).getOrElse { err -> throw err } ?: draftMessage
                                     isTestHarness -> draftMessage
                                     else -> {
-                                        if (SupabaseSocialRepository.getInstance().currentUid() != task.ownerAccountId) {
+                                        val socialRepo = SupabaseSocialRepository.getInstance()
+                                        if (socialRepo.currentUid() != task.ownerAccountId) {
                                             throw SecurityException("Supabase session mismatch before DM send")
                                         }
-                                        SupabaseSocialRepository.getInstance().sendDirectMessage(
+                                        val readyMediaUrl = resolveQueuedRemoteMediaUrl(
+                                            socialRepo = socialRepo,
+                                            draftMessage = draftMessage,
+                                            sourceKind = "dm",
+                                            partnerId = task.recipientId,
+                                            roomId = null
+                                        )
+                                        socialRepo.sendDirectMessage(
                                             partnerId = task.recipientId,
                                             senderName = task.senderName,
-                                            message = draftMessage,
+                                            message = draftMessage.copy(mediaUrl = readyMediaUrl),
                                             clientMsgId = stableIdempotencyKey
                                         ).getOrElse { err -> throw err }
                                     }
@@ -757,6 +775,38 @@ class OfflineQueueManager private constructor(
             }
 
             dispatchedCount
+        }
+    }
+
+    private suspend fun resolveQueuedRemoteMediaUrl(
+        socialRepo: SupabaseSocialRepository,
+        draftMessage: ChatMessage,
+        sourceKind: String,
+        partnerId: String?,
+        roomId: String?
+    ): String? {
+        val raw = draftMessage.mediaUrl ?: return null
+        if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            return raw
+        }
+        val localFile = File(raw)
+        val isLocalRef = raw.startsWith("/") || raw.startsWith("file://") || raw.startsWith("content://")
+        if (!isLocalRef && !localFile.exists()) return raw
+        return when {
+            draftMessage.isAudio -> socialRepo.uploadChatAudioFile(localFile.absolutePath).getOrThrow()
+            MediaImportFormatting.isVideoReference(raw) -> socialRepo.uploadChatVideoFile(localFile.absolutePath).getOrThrow()
+            else -> {
+                val res = socialRepo.uploadChatImageWithSafetyIntake(
+                    context = context,
+                    localPathOrUri = raw,
+                    sourceKind = sourceKind,
+                    partnerId = partnerId,
+                    roomId = roomId,
+                    isDoodle = draftMessage.isDoodle
+                ).getOrThrow()
+                if (res.blocked) throw IllegalStateException(res.message ?: "Delivery blocked due to safety policy.")
+                res.mediaUrl
+            }
         }
     }
 

@@ -95,4 +95,25 @@ class MusicBackgroundPlayTest {
         assertFalse(manager.playbackState.value.isPlaying)
         assertTrue(manager.getPauseReasonsForTests().contains("BACKGROUND_DISABLED"))
     }
+
+    @Test
+    fun defaultOptInIsFalseAndBackgroundingWithoutOptInPausesPlayback() = runTest(testDispatcher) {
+        val manager = MusicPlaybackManager.getInstance()
+        manager.setKeepPlayingInBackground(false)
+        assertFalse("Background music must be opt-in (default false)", manager.keepPlayingInBackground.value)
+
+        manager.configureForTests(
+            resolver = { id, _ ->
+                ResolvedAudioStream(id, "https://example.invalid/b.mp4", "audio/mp4", "EchoTalk/1.0")
+            },
+            backend = FakeBackend(manager)
+        )
+        manager.playTrack(sampleTrack)
+        runCurrent()
+        assertTrue(manager.playbackState.value.isPlaying)
+
+        manager.onAppBackgrounded()
+        assertFalse(manager.playbackState.value.isPlaying)
+        assertTrue(manager.getPauseReasonsForTests().contains("BACKGROUND_DISABLED"))
+    }
 }

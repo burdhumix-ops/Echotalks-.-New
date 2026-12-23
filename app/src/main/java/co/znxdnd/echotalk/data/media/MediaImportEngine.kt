@@ -39,7 +39,7 @@ object MediaImportEngine {
     private const val CHAT_VIDEO_TARGET_SHORT_SIDE = 720
     private const val CHAT_VIDEO_TARGET_BITRATE = 2_200_000
     private const val CHAT_VIDEO_DIRECT_COPY_LIMIT_BYTES = 12L * 1024L * 1024L
-    private const val CHAT_PHOTO_MAX_LONG_SIDE = 1600
+    private const val CHAT_PHOTO_MAX_LONG_SIDE = ChatMediaPreparer.CHAT_IMAGE_MAX_LONG_SIDE
 
     fun stagingDir(context: Context): File =
         File(context.cacheDir, STAGING_DIR).apply { mkdirs() }
@@ -61,6 +61,7 @@ object MediaImportEngine {
             val dir = stagingDir(context)
             val ext = when {
                 isVideo -> "mp4"
+                detectedMime.contains("gif", ignoreCase = true) -> "gif"
                 detectedMime.contains("png", ignoreCase = true) -> "png"
                 detectedMime.contains("webp", ignoreCase = true) -> "webp"
                 else -> "jpg"
@@ -232,14 +233,20 @@ object MediaImportEngine {
                 outFile
             } else {
                 outFile.delete()
-                if (probed.sizeBytes <= StoryRules.MAX_ORIGINAL_VIDEO_BYTES) {
+                if (probed.sizeBytes <= co.znxdnd.echotalk.data.media.ChatMediaPreparer.CHAT_MEDIA_MAX_BYTES) {
                     probed.cachedSourceFile
                 } else {
                     return@withContext MediaPrepStatus.Failed(
-                        message = "Video is too large to send. Try a shorter clip.",
+                        message = "Video exceeds the 20 MB chat limit. Try a shorter clip.",
                         recoverable = true
                     )
                 }
+            }
+            if (finalFile.length() > co.znxdnd.echotalk.data.media.ChatMediaPreparer.CHAT_MEDIA_MAX_BYTES) {
+                return@withContext MediaPrepStatus.Failed(
+                    message = "Video exceeds the 20 MB chat limit. Try a shorter clip.",
+                    recoverable = true
+                )
             }
 
             MediaPrepStatus.Ready(
@@ -278,7 +285,7 @@ object MediaImportEngine {
                 context = context,
                 sourceFile = probed.cachedSourceFile,
                 maxLongSide = CHAT_PHOTO_MAX_LONG_SIDE,
-                jpegQuality = 88,
+                jpegQuality = ChatMediaPreparer.CHAT_IMAGE_JPEG_QUALITY,
                 stripLocation = stripLocation,
                 originalBytes = probed.sizeBytes
             )
@@ -295,85 +302,27 @@ object MediaImportEngine {
     ): MediaPrepStatus {
         return try {
             val dir = stagingDir(context)
-            val targetFile = File(dir, "img_${UUID.randomUUID()}.jpg")
-
-            val exifOrientation = runCatching {
-                ExifInterface(sourceFile.absolutePath).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
-            val srcW = bounds.outWidth
-            val srcH = bounds.outHeight
-            if (srcW <= 0 || srcH <= 0) {
-                // Fallback to direct copy
-                sourceFile.copyTo(targetFile, overwrite = true)
-                return MediaPrepStatus.Ready(
-                    preparedFile = targetFile,
-                    thumbnailFile = targetFile,
-                    mimeType = "image/jpeg",
-                    width = 0,
-                    height = 0,
-                    sizeBytes = targetFile.length(),
-                    originalSizeBytes = originalBytes
+            val prepared = ChatMediaPreparer.prepareChatImage(
+                context = context,
+                uri = Uri.fromFile(sourceFile),
+                isDoodle = false
+            ).getOrElse { err ->
+                return MediaPrepStatus.Failed(
+                    message = err.message ?: "Unsupported or corrupted image.",
+                    recoverable = false
                 )
             }
-
-            val longest = maxOf(srcW, srcH)
-            var inSampleSize = 1
-            while (longest / (inSampleSize * 2) >= maxLongSide) {
-                inSampleSize *= 2
-            }
-
-            val decoded = BitmapFactory.decodeFile(
-                sourceFile.absolutePath,
-                BitmapFactory.Options().apply {
-                    this.inSampleSize = inSampleSize
-                    this.inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-            ) ?: return MediaPrepStatus.Failed("Could not decode image.")
-
-            val rotationDeg = when (exifOrientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-
-            val curLong = maxOf(decoded.width, decoded.height)
-            val scale = if (curLong > maxLongSide) maxLongSide.toFloat() / curLong.toFloat() else 1f
-            val matrix = Matrix().apply {
-                if (scale != 1f) postScale(scale, scale)
-                if (rotationDeg != 0f) postRotate(rotationDeg)
-            }
-
-            val finalBitmap = if (!matrix.isIdentity) {
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-            } else {
-                decoded
-            }
-
-            val outW = finalBitmap.width
-            val outH = finalBitmap.height
+            val targetFile = File(dir, "img_${UUID.randomUUID()}.${prepared.extension}")
             FileOutputStream(targetFile).use { out ->
-                finalBitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+                out.write(prepared.bytes)
+                out.flush()
             }
-            if (finalBitmap !== decoded) decoded.recycle()
-            finalBitmap.recycle()
-
-            if (!stripLocation) {
-                // Keep untouched GPS unless stripped (new JPEG already excludes EXIF by default)
-            }
-
             MediaPrepStatus.Ready(
                 preparedFile = targetFile,
                 thumbnailFile = targetFile,
-                mimeType = "image/jpeg",
-                width = outW,
-                height = outH,
+                mimeType = prepared.mimeType,
+                width = prepared.width,
+                height = prepared.height,
                 durationMs = 0L,
                 sizeBytes = targetFile.length(),
                 originalSizeBytes = originalBytes

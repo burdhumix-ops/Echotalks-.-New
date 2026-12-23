@@ -407,6 +407,7 @@ class LivingCharacterEmotionInteractionTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h915dp")
     fun `bottom_nav_bar_expands_on_elastic_pull_and_character_canvas_reports_collider_contacts`() {
         var reportedContact: ContactResult? = null
         var reportedBodyRect: Rect? = null

@@ -92,6 +92,12 @@ fun ManageStorageScreen(
             ?: runCatching { SupabaseClientProvider.getClientOrNull()?.auth?.currentUserOrNull()?.id }.getOrNull().orEmpty()
     }
 
+    val authManager = remember(context) { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(context) }
+    val signedInEmail = remember { authManager.takeIf { it.isGoogleAccountSession() }?.userEmail?.value }
+    var driveAccountEmail by remember {
+        mutableStateOf(DriveService.getConnectedEmail(context))
+    }
+
     var isConnected by remember { mutableStateOf(DriveService.isConnected(context)) }
     var activeToken by remember { mutableStateOf<String?>(null) }
     var report by remember { mutableStateOf<StorageReport?>(null) }
@@ -121,12 +127,8 @@ fun ManageStorageScreen(
                 selectedFileIds = emptySet()
             }
             is DriveResult.Err -> {
-                errorMessage = when (res.error) {
-                    DriveError.NO_CONSENT -> "Connect Google Drive to manage story files."
-                    DriveError.NETWORK -> "Check your connection and try again."
-                    DriveError.NOT_AUTHORIZED_TO_FILE -> "Connect Google Drive again to continue."
-                    else -> "Couldn't load Google Drive storage right now."
-                }
+                errorMessage = co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper
+                    .friendlyMessageForDriveError(res.error)
             }
         }
         isLoading = false
@@ -153,14 +155,15 @@ fun ManageStorageScreen(
         }
     }
 
-    fun refreshStorage() {
+    fun refreshStorage(accountHint: String? = signedInEmail) {
         val act = activity ?: return
         scope.launch {
             isLoading = true
             errorMessage = null
-            when (val auth = DriveService.authorize(act)) {
+            when (val auth = DriveService.authorize(act, accountHint)) {
                 is DriveService.Auth.Token -> {
                     DriveService.setConnected(context, true)
+                    driveAccountEmail = DriveService.getConnectedEmail(context)
                     isConnected = true
                     activeToken = auth.value
                     loadWithToken(auth.value)
@@ -568,6 +571,48 @@ fun ManageStorageScreen(
                                     Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("Delete selected (${selectedFileIds.size})", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        if (co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.accountsMismatch(signedInEmail, driveAccountEmail)) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("manage_storage_account_mismatch_banner")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Google Drive is connected to $driveAccountEmail instead of $signedInEmail.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val token = activeToken.orEmpty()
+                                                if (token.isNotBlank()) {
+                                                    StorageRepository.disconnectDrive(context, token)
+                                                } else {
+                                                    DriveService.setConnected(context, false)
+                                                }
+                                                activeToken = null
+                                                driveAccountEmail = null
+                                                refreshStorage(accountHint = signedInEmail)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("manage_storage_switch_account_button"),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("Switch to $signedInEmail", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }
