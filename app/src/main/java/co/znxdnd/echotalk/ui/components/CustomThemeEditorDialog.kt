@@ -72,7 +72,7 @@ fun CustomThemeEditorDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(20.dp))
                     }
                 }
@@ -102,7 +102,16 @@ fun CustomThemeEditorDialog(
                                 fontWeight = FontWeight.Bold,
                                 color = roles.primaryText
                             )
-                            val badgeColor = if (validation.isPassing) Color(0xFF10B981) else Color(0xFFEF4444)
+                            val badgeColor = if (validation.isPassing) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                            val badgeTextColor = if (validation.isPassing) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onError
+                            }
                             Surface(shape = RoundedCornerShape(6.dp), color = badgeColor) {
                                 Text(
                                     text = String.format(
@@ -113,7 +122,7 @@ fun CustomThemeEditorDialog(
                                     ),
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = badgeTextColor,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }

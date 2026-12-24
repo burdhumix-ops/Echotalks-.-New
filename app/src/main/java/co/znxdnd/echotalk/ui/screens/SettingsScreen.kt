@@ -1,123 +1,51 @@
 package co.znxdnd.echotalk.ui.screens
 
 import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import co.znxdnd.echotalk.BuildConfig
-import co.znxdnd.echotalk.audio.SoundEffectManager
 import co.znxdnd.echotalk.audio.UiSoundManager
 import co.znxdnd.echotalk.auth.FirebaseAuthManager
-import co.znxdnd.echotalk.auth.OnboardingManager
-import co.znxdnd.echotalk.data.local.AppRoomDatabase
-import co.znxdnd.echotalk.data.local.EchoSettings
+import co.znxdnd.echotalk.data.discover.DiscoverRepository
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
 import co.znxdnd.echotalk.data.local.SyncManager
 import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
-import co.znxdnd.echotalk.data.repository.EchoTalkRepository
-import co.znxdnd.echotalk.data.repository.StoriesRepository
-import co.znxdnd.echotalk.fcm.FcmNotificationManager
 import co.znxdnd.echotalk.data.presence.PresenceRepository
-import co.znxdnd.echotalk.data.presence.PresenceRules
-import co.znxdnd.echotalk.data.presence.PresenceState
+import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.security.AppLockManager
-import co.znxdnd.echotalk.data.discover.DiscoverRepository
-import co.znxdnd.echotalk.data.experience.ExperienceStore
-import co.znxdnd.echotalk.ui.components.discover.DiscoverHiddenListSheet
 import co.znxdnd.echotalk.ui.components.*
+import co.znxdnd.echotalk.ui.components.discover.DiscoverHiddenListSheet
 import co.znxdnd.echotalk.ui.components.presence.PresencePickerSheet
-import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
-import co.znxdnd.echotalk.ui.screens.settings.DeviceSessionsSheet
-import co.znxdnd.echotalk.ui.screens.settings.SettingsCategoryGroupHeader
-import co.znxdnd.echotalk.ui.screens.settings.SettingsChessPage
-import co.znxdnd.echotalk.ui.screens.settings.SettingsFaqItem
-import co.znxdnd.echotalk.ui.screens.settings.SettingsFullPageActionRow
-import co.znxdnd.echotalk.ui.screens.settings.SettingsFullPageSwitchCard
-import co.znxdnd.echotalk.ui.screens.settings.SettingsHelpPage
-import co.znxdnd.echotalk.ui.screens.settings.SettingsIngredientCard
-import co.znxdnd.echotalk.ui.screens.settings.SettingsNotificationsPage
-import co.znxdnd.echotalk.ui.screens.settings.SettingsRoomsPage
-import co.znxdnd.echotalk.ui.screens.settings.SettingsSearchEntry
-import co.znxdnd.echotalk.ui.screens.settings.SettingsSearchSheet
+import co.znxdnd.echotalk.ui.screens.experience.ExperienceSettingsScreen
+import co.znxdnd.echotalk.ui.screens.settings.*
 import co.znxdnd.echotalk.ui.screens.storage.ManageStorageScreen
-import co.znxdnd.echotalk.ui.screens.vault.VaultReasonCodes
-import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
-import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
-import co.znxdnd.echotalk.ui.theme.SemanticColorTokens
-import co.znxdnd.echotalk.ui.theme.SemanticInteractionColors
-import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
-import co.znxdnd.echotalk.ui.theme.ThemeManager
-import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
-import co.znxdnd.echotalk.ui.theme.auroraGlassColor
-import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
-import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
-import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
-import co.znxdnd.echotalk.ui.theme.specialScreenBackground
+import co.znxdnd.echotalk.ui.theme.*
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PerformanceManager
-import co.znxdnd.echotalk.utils.PerformanceProfile
-import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.launch
-
-data class SettingsCategoryItem(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val iconTint: Color? = null,
-    val badge: String? = null
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,11 +77,20 @@ fun SettingsScreen(
     val currentUser by repository.currentUser.collectAsState()
     val activeTheme by repository.theme.collectAsState()
     val users by repository.users.collectAsState()
-    val isOffline by repository.isOffline.collectAsState()
-    val pendingQueue by repository.pendingSyncQueue.collectAsState()
-    val fcmToken by repository.fcmToken.collectAsState()
     val settings by repository.settings.collectAsState()
-    val chatBackground by repository.chatBackground.collectAsState()
+    val isOffline by repository.isOffline.collectAsState()
+
+    val offlineQueueManager = remember { OfflineQueueManager.getInstance(context) }
+    val roomTasks by offlineQueueManager.pendingTasks.collectAsState(initial = emptyList())
+
+    val personalizationManager = remember { PersonalizationManager.getInstance(context) }
+    val personalizationConfig by personalizationManager.config.collectAsState()
+    val myPresence by PresenceRepository.getInstance().myPresence.collectAsState()
+
+    val appLockManager = remember { AppLockManager.getInstance(context) }
+    val isPinLockEnabled by appLockManager.isPinEnabled.collectAsState()
+    val isBiometricLockEnabled by appLockManager.isBiometricEnabled.collectAsState()
+    val lockOnBackground by appLockManager.lockOnBackground.collectAsState()
 
     val authManager = remember { FirebaseAuthManager.getInstance(context) }
     val isAuthSignedIn by authManager.isSignedIn.collectAsState()
@@ -163,33 +100,18 @@ fun SettingsScreen(
     }
     val googleEmail by authManager.userEmail.collectAsState()
 
-    val offlineQueueManager = remember { OfflineQueueManager.getInstance(context) }
-    val roomTasks by offlineQueueManager.pendingTasks.collectAsState(initial = emptyList())
-
     val isRoleGatewayUnlocked by repository.isRoleGatewayUnlocked.collectAsState()
     val safetyReviewerRole by repository.safetyReviewerRole.collectAsState()
     val ownerPreviewSession by repository.ownerPreviewSession.collectAsState()
     val isOfficialOwner = ownerPreviewSession == null &&
         (currentUser.isOfficialOwner || (isRoleGatewayUnlocked && currentUser.role == "owner"))
     val isOwner = isOfficialOwner || (ownerPreviewSession == null && isRoleGatewayUnlocked && currentUser.role == "owner")
-    var isSafetyReviewer = ownerPreviewSession == null && (!safetyReviewerRole.isNullOrBlank() || isOfficialOwner)
+    val isSafetyReviewer = ownerPreviewSession == null && (!safetyReviewerRole.isNullOrBlank() || isOfficialOwner)
     val canOpenOwnerCenter = isOwner || isSafetyReviewer
     var selectedCategory by remember { mutableStateOf<String?>(null) }
-    var initialAppearanceSection by remember { mutableStateOf("themes") }
     var showPresencePicker by remember { mutableStateOf(false) }
     var showLittleThingsScreen by remember { mutableStateOf(false) }
-    val presenceRepo = remember { PresenceRepository.getInstance() }
-    val myPresence by presenceRepo.myPresence.collectAsState()
-    val privacySyncError by repository.privacySyncError.collectAsState()
 
-    LaunchedEffect(canOpenOwnerCenter) {
-        if (!canOpenOwnerCenter && selectedCategory == "owner") {
-            selectedCategory = null
-        }
-    }
-
-    // Intercept back navigation: if on a category sub-page, return to the main Settings page;
-    // if on the main Settings page, close Settings.
     BackHandler {
         if (selectedCategory != null) {
             selectedCategory = null
@@ -198,7 +120,6 @@ fun SettingsScreen(
         }
     }
 
-    // Sub-dialog states
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showChangeEmailDialog by remember { mutableStateOf(false) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
@@ -221,7 +142,6 @@ fun SettingsScreen(
     var showTermsDialog by remember { mutableStateOf(false) }
     var showUserGuideDialog by remember { mutableStateOf(false) }
     var showPrivacyPinDialog by remember { mutableStateOf(false) }
-    var cacheFreedMessage by remember { mutableStateOf<String?>(null) }
     var showHiddenListSheet by remember { mutableStateOf(false) }
     var showConfirmTurnOffDiscoverDialog by remember { mutableStateOf(false) }
     var showDevicesSheet by remember { mutableStateOf(false) }
@@ -229,32 +149,12 @@ fun SettingsScreen(
     val discoverRepo = remember { DiscoverRepository.getInstance() }
     var discoverForEveryone by remember { mutableStateOf(true) }
     var isUpdatingDiscoverSetting by remember { mutableStateOf(false) }
-    val experienceState by ExperienceStore.state.collectAsState()
 
     LaunchedEffect(Unit) {
         runCatching {
             discoverRepo.appSettings().onSuccess { settings ->
                 discoverForEveryone = settings.discoverEnabled
             }
-        }
-    }
-
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                coroutineScope.launch {
-                    runCatching {
-                        discoverRepo.appSettings().onSuccess { settings ->
-                            discoverForEveryone = settings.discoverEnabled
-                        }
-                    }
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -286,36 +186,6 @@ fun SettingsScreen(
         }
     }
 
-    val appLockManager = remember { AppLockManager.getInstance(context) }
-    val isPinLockEnabled by appLockManager.isPinEnabled.collectAsState()
-    val lockOnBackground by appLockManager.lockOnBackground.collectAsState()
-    val isBiometricLockEnabled by appLockManager.isBiometricEnabled.collectAsState()
-
-    val perfManager = remember { PerformanceManager.getInstance(context) }
-    val activePerfProfile by perfManager.activeProfile.collectAsState()
-    val perfMetrics by perfManager.metrics.collectAsState()
-
-    val soundManager = remember { UiSoundManager.getInstance(context) }
-    val soundEffectManager = remember { SoundEffectManager.getInstance(context) }
-    val isUiSoundMuted by soundManager.isMuted.collectAsState()
-    val uiSoundVolume by soundManager.volume.collectAsState()
-
-    val personalizationManager = remember { PersonalizationManager.getInstance(context) }
-    val personalizationConfig by personalizationManager.config.collectAsState()
-
-    val syncManager = remember { SyncManager.getInstance(context) }
-    val syncState by syncManager.syncState.collectAsState()
-    val lastSyncTimestamp by syncManager.lastSyncTimestamp.collectAsState()
-    val pendingSyncCount by syncManager.pendingCount.collectAsState(initial = 0)
-
-    var reduceMotion by remember(settings.reduceAnimations, personalizationConfig.animationLevel) {
-        mutableStateOf(
-            settings.reduceAnimations ||
-                personalizationConfig.animationLevel == AnimationLevel.OFF ||
-                EchoAnimations.reduceMotionGlobal
-        )
-    }
-
     // Mic permission launcher
     var micPermissionGranted by remember {
         mutableStateOf(
@@ -328,11 +198,8 @@ fun SettingsScreen(
         micPermissionGranted = granted
     }
 
-    val semanticColors = remember(activeTheme) { ThemeManager.getSemanticColors(activeTheme) }
-    val semanticTokens = remember(activeTheme) { ThemeManager.getSemanticTokens(activeTheme) }
     val themeColors = ThemeManager.colors
     val isAuroraPulse = themeColors.isAuroraPulse
-    val adaptiveLayout = rememberAdaptiveLayoutState()
 
     Box(modifier = Modifier.fillMaxSize()) {
         themeColors.artworkResId?.let { artworkRes ->
@@ -357,498 +224,455 @@ fun SettingsScreen(
                 )
             },
             topBar = {
-            Box(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = when (selectedCategory) {
-                                null -> "Settings"
-                                "account" -> "Account & Profile"
-                                "appearance" -> "Appearance & Themes"
-                                "privacy" -> "Privacy & Safety"
-                                "notifications" -> "Notifications & Haptics"
-                                "chats" -> "Chats & Messages"
-                                "rooms" -> "Rooms & Voice Calls"
-                                "storage" -> "Local Storage & Cache"
-                                "manage_storage" -> "Storage"
-                                "performance" -> "Performance & Sync"
-                                "chess" -> "Chess & Arcade"
-                                "help" -> "Help & About"
-                                "owner" -> "Owner Command Center"
-                                else -> "Settings"
-                            },
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = when (selectedCategory) {
-                                null -> "Preferences, personalization & controls"
-                                "account" -> "Identity, security & authentication"
-                                "appearance" -> "Themes, semantic colors, fonts & chat styles"
-                                "privacy" -> "Ghost mode, discovery & messaging gates"
-                                "notifications" -> "Alert triggers, chimes & Pixel haptics"
-                                "chats" -> "Read receipts, typing indicators, media & expiration"
-                                "rooms" -> "Live stages, incoming calls & microphone"
-                                "storage" -> "Local SQLite message cache, outbox & media storage"
-                                "manage_storage" -> "Story files & space cleanup"
-                                "performance" -> "Rendering profiles, memory & background sync"
-                                "chess" -> "Board style, pieces, motion, haptics, sound & Chess960"
-                                "help" -> "User guide, FAQ, reports & service policies"
-                                "owner" -> "Quarantine vault, member badges & pipeline"
-                                else -> ""
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            if (selectedCategory != null) {
-                                selectedCategory = null
-                            } else {
-                                onDismiss()
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = if (selectedCategory != null) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                            contentDescription = if (selectedCategory != null) "Back to Settings" else "Close Settings",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                },
-                actions = {
-                    if (selectedCategory == null && canOpenOwnerCenter) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFE8A5C8).copy(alpha = 0.22f),
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    selectedCategory = "owner"
-                                }
-                        ) {
+                    title = {
+                        Column {
                             Text(
-                                text = if (isOwner) "OWNER" else "SAFETY",
-                                color = Color(0xFFE8A5C8),
-                                fontSize = 10.sp,
+                                text = when (selectedCategory) {
+                                    null -> "Settings"
+                                    "account" -> "Account & Profile"
+                                    "appearance" -> "Appearance & Themes"
+                                    "privacy" -> "Privacy & Safety"
+                                    "notifications" -> "Notifications & Haptics"
+                                    "chats" -> "Chats & Messages"
+                                    "rooms" -> "Rooms & Voice Calls"
+                                    "storage" -> "Local Storage & Cache"
+                                    "manage_storage" -> "Storage"
+                                    "performance" -> "Performance & Sync"
+                                    "chess" -> "Chess & Arcade"
+                                    "help" -> "Help & About"
+                                    "owner" -> "Owner Command Center"
+                                    else -> "Settings"
+                                },
+                                fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                color = MaterialTheme.colorScheme.onBackground
                             )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (isAuroraPulse) {
-                        auroraGlassColor(AuroraGlassTint.CYAN)
-                    } else {
-                        specialScreenBackground(MaterialTheme.colorScheme.background)
-                    }
-                )
-            )
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            AnimatedContent(
-                targetState = selectedCategory,
-                label = "SettingsNavigationTransition"
-            ) { category ->
-                if (category == null) {
-                    // MAIN INGREDIENTS LIST PAGE
-                    SettingsMainIngredientsPage(
-                        currentUser = currentUser,
-                        isGoogleSignedIn = isGoogleSignedIn,
-                        googleEmail = googleEmail,
-                        activeThemeName = activeTheme.name,
-                        isOwner = canOpenOwnerCenter,
-                        discoverForEveryone = discoverForEveryone,
-                        isUpdatingDiscoverSetting = isUpdatingDiscoverSetting,
-                        onToggleDiscoverForEveryone = { newValue ->
-                            if (!newValue) {
-                                showConfirmTurnOffDiscoverDialog = true
-                            } else {
-                                applyDiscoverSetting(true)
-                            }
-                        },
-                        onSelectCategory = { catId ->
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            if (catId == "appearance") {
-                                initialAppearanceSection = "themes"
-                            }
-                            selectedCategory = catId
-                        },
-                        onSelectSearchEntry = { entry ->
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            when (entry.id) {
-                                "status" -> showPresencePicker = true
-                                "account_access" -> selectedCategory = "account"
-                                "saved" -> {
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                EchoHapticManager.getInstance(context).performPixelClick(view)
+                                if (selectedCategory != null) {
+                                    selectedCategory = null
+                                } else {
                                     onDismiss()
-                                    onOpenCollections()
-                                }
-                                "languages" -> {
-                                    onDismiss()
-                                    onOpenLanguages()
-                                }
-                                "drafts" -> {
-                                    onDismiss()
-                                    onOpenDrafts()
-                                }
-                                "verification" -> {
-                                    onDismiss()
-                                    onOpenBlueTickVerification()
-                                }
-                                "little_things" -> {
-                                    showLittleThingsScreen = true
-                                }
-                                "notifications" -> {
-                                    onDismiss()
-                                    onOpenNotificationSettings()
-                                }
-                                "privacy_data" -> {
-                                    onDismiss()
-                                    onOpenPrivacyData()
-                                }
-                                "safety_center" -> {
-                                    onDismiss()
-                                    onOpenSafetyCenter()
-                                }
-                                "appearance" -> {
-                                    initialAppearanceSection = "themes"
-                                    selectedCategory = "appearance"
-                                }
-                                "quick_replies" -> {
-                                    initialAppearanceSection = "chat"
-                                    selectedCategory = "appearance"
-                                }
-                                "personalization" -> {
-                                    initialAppearanceSection = "display"
-                                    selectedCategory = "appearance"
-                                }
-                                "my_preferences" -> {
-                                    onDismiss()
-                                    onOpenUserGuide()
-                                }
-                                "chats", "music_background", "open_settings_on_launch" -> selectedCategory = "chats"
-                                "storage_local" -> selectedCategory = "storage"
-                                "storage_drive" -> selectedCategory = "manage_storage"
-                                "support" -> {
-                                    onDismiss()
-                                    onOpenSupport()
                                 }
                             }
-                        },
-                        onOpenEditProfile = {
-                            onDismiss()
-                            onOpenEditProfile()
-                        },
-                        onSignOut = {
-                            showLogoutConfirmDialog = true
+                        ) {
+                            Icon(
+                                imageVector = if (selectedCategory != null) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                                contentDescription = if (selectedCategory != null) "Back to Settings" else "Close Settings",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    },
+                    actions = {
+                        if (selectedCategory == null && canOpenOwnerCenter) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                                        selectedCategory = "owner"
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (isOwner) "OWNER" else "SAFETY",
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = if (isAuroraPulse) {
+                            auroraGlassColor(AuroraGlassTint.CYAN)
+                        } else {
+                            specialScreenBackground(MaterialTheme.colorScheme.background)
                         }
                     )
-                } else {
-                    // DEDICATED FULL-PAGE CATEGORY SCREEN
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        when (category) {
-                            "account" -> {
-                                SettingsAccountPage(
-                                    currentUser = currentUser,
-                                    isGoogleSignedIn = isGoogleSignedIn,
-                                    myPresence = myPresence,
-                                    semanticTokens = semanticTokens,
-                                    onOpenStatus = { showPresencePicker = true },
-                                    onOpenSaved = {
-                                        onDismiss()
-                                        onOpenCollections()
-                                    },
-                                    onOpenLanguages = {
-                                        onDismiss()
-                                        onOpenLanguages()
-                                    },
-                                    onOpenDrafts = {
-                                        onDismiss()
-                                        onOpenDrafts()
-                                    },
-                                    onOpenEditProfile = {
-                                        onDismiss()
-                                        onOpenEditProfile()
-                                    },
-                                    onOpenBlueTickVerification = {
-                                        onDismiss()
-                                        onOpenBlueTickVerification()
-                                    },
-                                    onOpenNotificationSettings = {
-                                        onDismiss()
-                                        onOpenNotificationSettings()
-                                    },
-                                    onOpenLittleThings = { showLittleThingsScreen = true },
-                                    onOpenDevices = { showDevicesSheet = true },
-                                    onChangeEmail = { showChangeEmailDialog = true },
-                                    onChangePassword = { showChangePasswordDialog = true },
-                                    onSignOut = { showLogoutConfirmDialog = true },
-                                    onDeactivateAccount = {
-                                        deactivateErrorMessage = null
-                                        showDeactivateConfirmDialog = true
-                                    },
-                                    onDeleteAccount = {
-                                        deleteAccountStep = 1
-                                        deleteAccountPassword = ""
-                                        deletePasswordVisible = false
-                                        deleteAccountConfirmText = ""
-                                        deleteAccountError = null
-                                        showDeleteAccountDialog = true
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                AnimatedContent(
+                    targetState = selectedCategory,
+                    label = "SettingsNavigationTransition"
+                ) { category ->
+                    when (category) {
+                        null -> {
+                            SettingsMainIngredientsPage(
+                                currentUser = currentUser,
+                                isGoogleSignedIn = isGoogleSignedIn,
+                                googleEmail = googleEmail,
+                                activeThemeName = activeTheme.name,
+                                isOwner = canOpenOwnerCenter,
+                                discoverForEveryone = discoverForEveryone,
+                                isUpdatingDiscoverSetting = isUpdatingDiscoverSetting,
+                                onToggleDiscoverForEveryone = { newValue ->
+                                    if (!newValue) {
+                                        showConfirmTurnOffDiscoverDialog = true
+                                    } else {
+                                        applyDiscoverSetting(true)
                                     }
-                                )
-                            }
-                            "appearance" -> {
-                                PersonalizationSettingsView(
-                                    repository = repository,
-                                    modifier = Modifier.fillMaxSize(),
-                                    initialSection = initialAppearanceSection
-                                )
-                            }
-                            "privacy" -> {
-                                SettingsPrivacyPage(
-                                    settings = settings,
-                                    personalizationEnabled = personalizationConfig.personalizationEnabled,
-                                    isPinLockEnabled = isPinLockEnabled,
-                                    isBiometricLockEnabled = isBiometricLockEnabled,
-                                    lockOnBackground = lockOnBackground,
-                                    semanticColors = semanticColors,
-                                    onUpdateGhostMode = { repository.updateGhostMode(it) },
-                                    onUpdateProfileVisibility = { repository.updateProfileVisibility(it) },
-                                    onUpdateOnlineStatus = { repository.updateOnlineStatus(it) },
-                                    onUpdateReadReceipts = { repository.updateReadReceipts(it) },
-                                    onUpdateTypingIndicators = { repository.updateTypingIndicators(it) },
-                                    onUpdateDmPermissions = { repository.updateDmPermissions(it) },
-                                    onUpdateAskBeforeFriendRequest = { repository.updateAskBeforeFriendRequest(it) },
-                                    onTogglePersonalization = { enabled ->
-                                        personalizationManager.setPersonalizationEnabled(enabled)
-                                        Toast.makeText(context, "Changes saved.", Toast.LENGTH_SHORT).show()
-                                    },
-                                    onClearPersonalizationData = {
-                                        co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(context)
-                                            .personalizationRepository.clearAllPersonalizationSignals()
-                                        Toast.makeText(context, "Personalization data cleared.", Toast.LENGTH_SHORT).show()
-                                    },
-                                    onOpenPinSetup = { showPrivacyPinDialog = true },
-                                    onToggleBiometricLock = { enabled ->
-                                        appLockManager.setBiometricEnabled(enabled)
-                                    },
-                                    onToggleLockOnBackground = { enabled ->
-                                        appLockManager.setLockOnBackground(enabled)
-                                    },
-                                    onLockNow = {
-                                        if (appLockManager.isAppLockEnabled()) {
-                                            appLockManager.lockNow()
-                                            onDismiss()
-                                        }
-                                    },
-                                    onOpenBlockedUsers = { showBlockedUsersDialog = true },
-                                    onOpenReportUser = { showReportUserDialog = true },
-                                    onOpenSafetyCenter = {
-                                        onDismiss()
-                                        onOpenSafetyCenter()
-                                    },
-                                    onOpenPrivacyData = {
-                                        onDismiss()
-                                        onOpenPrivacyData()
-                                    },
-                                    showMeInDiscover = experienceState.shareInterestsForDiscovery,
-                                    onUpdateShowMeInDiscover = { isChecked ->
-                                        coroutineScope.launch {
-                                            ExperienceStore.setShareInterestsForDiscovery(isChecked)
-                                            repository.updateProfileVisibility(isChecked)
-                                        }
-                                    },
-                                    onOpenHiddenFromDiscover = { showHiddenListSheet = true },
-                                    privacySyncError = privacySyncError,
-                                    onDismissPrivacySyncError = { repository.clearPrivacySyncError() }
-                                )
-                            }
-                            "notifications" -> {
-                                SettingsNotificationsPage(
-                                    settings = settings,
-                                    onUpdateNotification = { type, enabled -> repository.updateNotificationOption(type, enabled) }
-                                )
-                            }
-                            "chats" -> {
-                                SettingsChatsPage(
-                                    settings = settings,
-                                    semanticTokens = semanticTokens,
-                                    onUpdateReadReceipts = { repository.updateReadReceipts(it) },
-                                    onUpdateTypingIndicators = { repository.updateTypingIndicators(it) },
-                                    onUpdateEnterKey = { repository.updateEnterKeySends(it) },
-                                    onUpdateTimestamps = { repository.updateShowTimestamps(it) },
-                                    onUpdateAutoDownloadImages = { repository.updateAutoDownloadImages(it) },
-                                    onUpdateAutoDownloadAudio = { repository.updateAutoDownloadAudio(it) },
-                                    onUpdateKeepMusicInBackground = { repository.updateKeepMusicPlayingInBackground(it) },
-                                    onUpdateOpenSettingsOnLaunch = { repository.updateOpenSettingsOnLaunch(it) },
-                                    onClearLocalCache = {
-                                        val freedBytes = repository.clearLocalChatCache()
-                                        val freedKb = (freedBytes / 1024L).coerceAtLeast(128L)
-                                        Toast.makeText(context, "Cleared chat cache (~$freedKb KB)", Toast.LENGTH_SHORT).show()
+                                },
+                                onSelectCategory = { catId ->
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    selectedCategory = catId
+                                },
+                                onSelectSearchEntry = { entry ->
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    when (entry.id) {
+                                        "status" -> showPresencePicker = true
+                                        "account_access", "my_preferences" -> selectedCategory = "account"
+                                        "saved" -> onOpenCollections()
+                                        "languages" -> onOpenLanguages()
+                                        "drafts" -> onOpenDrafts()
+                                        "verification" -> onOpenBlueTickVerification()
+                                        "little_things", "appearance", "high_contrast_accessibility" -> selectedCategory = "appearance"
+                                        "notifications" -> onOpenNotificationSettings()
+                                        "privacy_data" -> onOpenPrivacyData()
+                                        "safety_center" -> onOpenSafetyCenter()
+                                        "privacy" -> selectedCategory = "privacy"
+                                        "chats", "quick_replies", "music_background", "open_settings_on_launch" -> selectedCategory = "chats"
+                                        "rooms" -> selectedCategory = "rooms"
+                                        "storage", "storage_local" -> selectedCategory = "storage"
+                                        "storage_drive" -> selectedCategory = "manage_storage"
+                                        "performance", "personalization" -> selectedCategory = "performance"
+                                        "chess" -> selectedCategory = "chess"
+                                        "help", "support" -> selectedCategory = "help"
+                                        else -> {}
                                     }
-                                )
-                            }
-                            "rooms" -> {
-                                SettingsRoomsPage(
-                                    settings = settings,
-                                    micPermissionGranted = micPermissionGranted,
-                                    semanticTokens = semanticTokens,
-                                    onUpdateInvitations = { repository.updateAllowRoomInvitations(it) },
-                                    onUpdateCalls = { repository.updateAllowIncomingCalls(it) },
-                                    onUpdateMuteRooms = { repository.updateMuteRoomNotifications(it) },
-                                    onRequestMicPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-                                )
-                            }
-                            "storage" -> {
-                                SettingsStoragePage(
-                                    repository = repository,
-                                    roomTasksCount = roomTasks.size,
-                                    googleEmail = googleEmail,
-                                    semanticTokens = semanticTokens,
-                                    onOpenManageStorage = { selectedCategory = "manage_storage" }
-                                )
-                            }
-                            "manage_storage" -> {
-                                ManageStorageScreen(
-                                    posterId = currentUser.id,
-                                    onBack = { selectedCategory = null }
-                                )
-                            }
-                            "performance" -> {
-                                SettingsPerformancePage(
-                                    perfManager = perfManager,
-                                    activePerfProfile = activePerfProfile,
-                                    perfMetrics = perfMetrics,
-                                    soundManager = soundManager,
-                                    isUiSoundMuted = isUiSoundMuted,
-                                    uiSoundVolume = uiSoundVolume,
-                                    reduceMotion = reduceMotion,
-                                    animationLevel = personalizationConfig.animationLevel,
-                                    syncManager = syncManager,
-                                    syncState = syncState.toString(),
-                                    lastSyncTimestamp = lastSyncTimestamp,
-                                    pendingSyncCount = pendingSyncCount,
-                                    semanticColors = semanticColors,
-                                    onToggleSoundEffects = { enabled ->
-                                        soundManager.setMuted(!enabled)
-                                        soundEffectManager.setMuted(!enabled)
-                                        personalizationManager.setSoundEffectsEnabled(enabled)
-                                        Toast.makeText(context, "Changes saved.", Toast.LENGTH_SHORT).show()
-                                    },
-                                    onSelectAnimationLevel = { level ->
-                                        personalizationManager.setAnimationLevel(level)
-                                        EchoAnimations.animationLevelGlobal = level
-                                        val isOff = level == AnimationLevel.OFF
-                                        reduceMotion = isOff
-                                        EchoAnimations.reduceMotionGlobal = isOff
-                                        repository.updateReduceAnimations(isOff)
-                                        Toast.makeText(context, "Changes saved.", Toast.LENGTH_SHORT).show()
-                                    },
-                                    onToggleReduceMotion = { enabled ->
-                                        reduceMotion = enabled
-                                        EchoAnimations.reduceMotionGlobal = enabled
-                                        repository.updateReduceAnimations(enabled)
-                                        val nextLevel = if (enabled) AnimationLevel.OFF else AnimationLevel.NORMAL
-                                        personalizationManager.setAnimationLevel(nextLevel)
-                                        EchoAnimations.animationLevelGlobal = nextLevel
-                                        Toast.makeText(context, "Changes saved.", Toast.LENGTH_SHORT).show()
+                                },
+                                onOpenEditProfile = onOpenEditProfile,
+                                onOpenLanguages = onOpenLanguages,
+                                onSignOut = { showLogoutConfirmDialog = true },
+                                onDeleteAccount = {
+                                    selectedCategory = "account"
+                                    showDeleteAccountDialog = true
+                                }
+                            )
+                        }
+                        "account" -> {
+                            SettingsAccountPage(
+                                currentUser = currentUser,
+                                isGoogleSignedIn = isGoogleSignedIn,
+                                myPresence = myPresence,
+                                semanticTokens = ThemeManager.getSemanticTokens(activeTheme),
+                                onOpenStatus = { showPresencePicker = true },
+                                onOpenSaved = onOpenCollections,
+                                onOpenLanguages = onOpenLanguages,
+                                onOpenDrafts = onOpenDrafts,
+                                onOpenEditProfile = onOpenEditProfile,
+                                onOpenBlueTickVerification = onOpenBlueTickVerification,
+                                onOpenNotificationSettings = onOpenNotificationSettings,
+                                onOpenLittleThings = { selectedCategory = "appearance" },
+                                onOpenDevices = { showDevicesSheet = true },
+                                onChangeEmail = { showChangeEmailDialog = true },
+                                onChangePassword = { showChangePasswordDialog = true },
+                                onSignOut = { showLogoutConfirmDialog = true },
+                                onDeactivateAccount = { showDeactivateConfirmDialog = true },
+                                onDeleteAccount = { showDeleteAccountDialog = true },
+                                currentEmail = googleEmail.orEmpty()
+                            )
+                        }
+                        "appearance" -> {
+                            ExperienceSettingsScreen(
+                                onBack = { selectedCategory = null }
+                            )
+                        }
+                        "privacy" -> {
+                            SettingsPrivacyPage(
+                                settings = settings,
+                                personalizationEnabled = personalizationConfig.personalizationEnabled,
+                                isPinLockEnabled = isPinLockEnabled,
+                                isBiometricLockEnabled = isBiometricLockEnabled,
+                                lockOnBackground = lockOnBackground,
+                                semanticColors = ThemeManager.getSemanticColors(activeTheme),
+                                onUpdateGhostMode = { repository.updateGhostMode(it) },
+                                onUpdateProfileVisibility = { repository.updateProfileVisibility(it) },
+                                onUpdateOnlineStatus = { repository.updateOnlineStatus(it) },
+                                onUpdateReadReceipts = { repository.updateReadReceipts(it) },
+                                onUpdateTypingIndicators = { repository.updateTypingIndicators(it) },
+                                onUpdateDmPermissions = { repository.updateDmPermissions(it) },
+                                onTogglePersonalization = { personalizationManager.setPersonalizationEnabled(it) },
+                                onClearPersonalizationData = { personalizationManager.clearPersonalizationData() },
+                                onOpenPinSetup = { showPrivacyPinDialog = true },
+                                onToggleLockOnBackground = { appLockManager.setLockOnBackground(it) },
+                                onLockNow = { appLockManager.lockNow() },
+                                onOpenBlockedUsers = { showBlockedUsersDialog = true },
+                                onOpenReportUser = { showReportUserDialog = true },
+                                onOpenSafetyCenter = onOpenSafetyCenter,
+                                onOpenPrivacyData = onOpenPrivacyData
+                            )
+                        }
+                        "notifications" -> {
+                            SettingsNotificationsPage(
+                                settings = settings,
+                                onUpdateNotification = { opt, enabled -> repository.updateNotificationOption(opt, enabled) }
+                            )
+                        }
+                        "chats" -> {
+                            SettingsChatsPage(
+                                settings = settings,
+                                semanticTokens = ThemeManager.getSemanticTokens(activeTheme),
+                                onUpdateReadReceipts = { repository.updateReadReceipts(it) },
+                                onUpdateTypingIndicators = { repository.updateTypingIndicators(it) },
+                                onUpdateEnterKey = { repository.updateEnterKeySends(it) },
+                                onUpdateTimestamps = { repository.updateShowTimestamps(it) },
+                                onUpdateAutoDownloadImages = { repository.updateAutoDownloadImages(it) },
+                                onUpdateAutoDownloadAudio = { repository.updateAutoDownloadAudio(it) },
+                                onUpdateKeepMusicInBackground = { repository.updateKeepMusicPlayingInBackground(it) },
+                                onUpdateOpenSettingsOnLaunch = { repository.updateOpenSettingsOnLaunch(it) },
+                                onClearLocalCache = {
+                                    coroutineScope.launch {
+                                        repository.clearLocalChatCache()
+                                        Toast.makeText(context, "Local cache cleared", Toast.LENGTH_SHORT).show()
                                     }
-                                )
-                            }
-                            "chess" -> {
-                                SettingsChessPage(
-                                    settings = settings,
-                                    repository = repository
-                                )
-                            }
-                            "help" -> {
-                                SettingsHelpPage(
-                                    onOpenSupport = {
-                                        onDismiss()
-                                        onOpenSupport()
-                                    },
-                                    onOpenUserGuide = {
-                                        onOpenUserGuide()
-                                    },
-                                    onReplayOnboarding = {
-                                        OnboardingManager.getInstance(context).replayOnboarding(currentUser.id)
-                                        onDismiss()
-                                        onReplayOnboarding()
-                                    },
-                                    onShareApp = {
-                                        val shareText = "Try EchoTalks for private chats, live voice rooms, and arcade challenges! Connect with me: ${currentUser.handle}"
-                                        val intent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "EchoTalks for Android")
-                                            putExtra(Intent.EXTRA_TEXT, shareText)
-                                        }
-                                        runCatching {
-                                            context.startActivity(Intent.createChooser(intent, "Share EchoTalks"))
-                                        }.onFailure {
-                                            Toast.makeText(context, "Unable to open share sheet.", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    onOpenFaq = { showHelpFaqDialog = true },
-                                    onReportProblem = { showReportProblemDialog = true },
-                                    onOpenPrivacy = { showPrivacyPolicyDialog = true },
-                                    onOpenTerms = { showTermsDialog = true },
-                                    semanticColors = semanticColors
-                                )
-                            }
-                            "owner" -> {
-                                SettingsOwnerPage(
-                                    currentUser = currentUser,
-                                    users = users,
-                                    isOffline = isOffline,
-                                    repository = repository,
-                                    isOwner = isOwner,
-                                    isSafetyReviewer = isSafetyReviewer,
-                                    hasVerificationReviewerRole = ownerPreviewSession == null && !safetyReviewerRole.isNullOrBlank(),
-                                    onOpenVault = {
-                                        onDismiss()
-                                        onOpenVault()
-                                    },
-                                    onOpenSafetyVault = {
-                                        onDismiss()
-                                        onOpenSafetyVault()
-                                    },
-                                    onOpenVerificationReview = {
-                                        onDismiss()
-                                        onOpenVerificationReview()
-                                    },
-                                    onChangePassword = { showChangePasswordDialog = true },
-                                    onDismissSettings = onDismiss
-                                )
-                            }
+                                }
+                            )
+                        }
+                        "rooms" -> {
+                            SettingsRoomsPage(
+                                settings = settings,
+                                micPermissionGranted = micPermissionGranted,
+                                semanticTokens = ThemeManager.getSemanticTokens(activeTheme),
+                                onUpdateInvitations = { repository.updateAllowRoomInvitations(it) },
+                                onUpdateCalls = { repository.updateAllowIncomingCalls(it) },
+                                onUpdateMuteRooms = { repository.updateMuteRoomNotifications(it) },
+                                onRequestMicPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                            )
+                        }
+                        "storage" -> {
+                            SettingsStoragePage(
+                                repository = repository,
+                                roomTasksCount = roomTasks.size,
+                                googleEmail = googleEmail,
+                                semanticTokens = ThemeManager.getSemanticTokens(activeTheme),
+                                onOpenManageStorage = { selectedCategory = "manage_storage" },
+                                onChangeEmail = { showChangeEmailDialog = true }
+                            )
+                        }
+                        "manage_storage" -> {
+                            ManageStorageScreen(
+                                posterId = currentUser.id,
+                                onBack = { selectedCategory = "storage" }
+                            )
+                        }
+                        "performance" -> {
+                            val perfManager = remember { PerformanceManager.getInstance(context) }
+                            val activePerfProfile by perfManager.activeProfile.collectAsState()
+                            val perfMetrics by perfManager.metrics.collectAsState()
+                            val soundManager = remember { UiSoundManager.getInstance(context) }
+                            val isUiSoundMuted by soundManager.isMuted.collectAsState()
+                            val uiSoundVolume by soundManager.volume.collectAsState()
+                            val syncManager = remember { SyncManager.getInstance(context) }
+                            val syncState by syncManager.syncState.collectAsState()
+                            val lastSyncTimestamp by syncManager.lastSyncTimestamp.collectAsState()
+                            val pendingSyncCount by syncManager.pendingCount.collectAsState(initial = 0)
+                            val reduceMotion = settings.reduceAnimations || personalizationConfig.animationLevel == AnimationLevel.OFF
+
+                            SettingsPerformancePage(
+                                perfManager = perfManager,
+                                activePerfProfile = activePerfProfile,
+                                perfMetrics = perfMetrics,
+                                soundManager = soundManager,
+                                isUiSoundMuted = isUiSoundMuted,
+                                uiSoundVolume = uiSoundVolume,
+                                reduceMotion = reduceMotion,
+                                animationLevel = personalizationConfig.animationLevel,
+                                syncManager = syncManager,
+                                syncState = syncState.name,
+                                lastSyncTimestamp = lastSyncTimestamp,
+                                pendingSyncCount = pendingSyncCount,
+                                semanticColors = ThemeManager.getSemanticColors(activeTheme),
+                                onToggleSoundEffects = { soundManager.setMuted(!it) },
+                                onSelectAnimationLevel = { personalizationManager.setAnimationLevel(it) },
+                                onToggleReduceMotion = { repository.updateReduceAnimations(it) }
+                            )
+                        }
+                        "chess" -> {
+                            SettingsChessPage(
+                                settings = settings,
+                                repository = repository
+                            )
+                        }
+                        "help" -> {
+                            SettingsHelpPage(
+                                onOpenSupport = onOpenSupport,
+                                onOpenUserGuide = onOpenUserGuide,
+                                onReplayOnboarding = onReplayOnboarding,
+                                onShareApp = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "Check out EchoTalks - the expressive Telegram & chat companion app!")
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share EchoTalks"))
+                                },
+                                onOpenFaq = { showHelpFaqDialog = true },
+                                onReportProblem = { showReportProblemDialog = true },
+                                onOpenPrivacy = { showPrivacyPolicyDialog = true },
+                                onOpenTerms = { showTermsDialog = true },
+                                semanticColors = ThemeManager.getSemanticColors(activeTheme)
+                            )
+                        }
+                        "owner" -> {
+                            SettingsOwnerPage(
+                                currentUser = currentUser,
+                                users = users,
+                                isOffline = isOffline,
+                                repository = repository,
+                                isOwner = isOwner,
+                                isSafetyReviewer = isSafetyReviewer,
+                                hasVerificationReviewerRole = !safetyReviewerRole.isNullOrBlank(),
+                                onOpenVerificationReview = onOpenVerificationReview,
+                                onOpenVault = onOpenVault,
+                                onOpenSafetyVault = onOpenSafetyVault,
+                                onChangePassword = { showChangePasswordDialog = true },
+                                onDismissSettings = onDismiss
+                            )
                         }
                     }
                 }
             }
         }
     }
-    } // end Aurora root Box
 
-    // =========================================================
-    // GLOBAL SUB-DIALOGS (Full functional preservation)
-    // =========================================================
+    // Dialog hosts
+    if (showLogoutConfirmDialog) {
+        SettingsLogoutConfirmDialog(
+            isLoggingOut = isLoggingOut,
+            onLoggingOutChange = { isLoggingOut = it },
+            authManager = authManager,
+            onDismissDialog = { showLogoutConfirmDialog = false },
+            onExitSettings = onDismiss
+        )
+    }
+
+    if (showDeactivateConfirmDialog) {
+        SettingsDeactivateConfirmDialog(
+            isDeactivating = isDeactivating,
+            errorMessage = deactivateErrorMessage,
+            onDeactivatingChange = { isDeactivating = it },
+            onErrorChange = { deactivateErrorMessage = it },
+            authManager = authManager,
+            semanticTokens = ThemeManager.getSemanticTokens(activeTheme),
+            onDismissDialog = { showDeactivateConfirmDialog = false },
+            onExitSettings = onDismiss
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        SettingsDeleteAccountDialog(
+            step = deleteAccountStep,
+            onStepChange = { deleteAccountStep = it },
+            password = deleteAccountPassword,
+            onPasswordChange = { deleteAccountPassword = it },
+            passwordVisible = deletePasswordVisible,
+            onPasswordVisibleChange = { deletePasswordVisible = it },
+            confirmText = deleteAccountConfirmText,
+            onConfirmTextChange = { deleteAccountConfirmText = it },
+            errorMessage = deleteAccountError,
+            onErrorChange = { deleteAccountError = it },
+            isDeleting = isDeletingAccount,
+            onDeletingChange = { isDeletingAccount = it },
+            isGoogleSignedIn = authManager.isGoogleAccountSession(),
+            authManager = authManager,
+            semanticTokens = ThemeManager.getSemanticTokens(activeTheme),
+            semanticColors = ThemeManager.getSemanticColors(activeTheme),
+            onSwitchToDeactivate = {
+                showDeleteAccountDialog = false
+                showDeactivateConfirmDialog = true
+            },
+            onDismissDialog = { showDeleteAccountDialog = false },
+            onExitSettings = onDismiss
+        )
+    }
+
+    if (showBlockedUsersDialog) {
+        SettingsBlockedUsersDialog(
+            blockedUserIds = settings.blockedUsers.toList(),
+            users = users,
+            repository = repository,
+            onDismiss = { showBlockedUsersDialog = false }
+        )
+    }
+
+    if (showReportUserDialog) {
+        SettingsReportUserDialog(
+            repository = repository,
+            semanticColors = ThemeManager.getSemanticColors(activeTheme),
+            snackbarHostState = remember { SnackbarHostState() },
+            onDismiss = { showReportUserDialog = false },
+            onOpenSafetyCenter = onOpenSafetyCenter
+        )
+    }
+
+    if (showHelpFaqDialog) {
+        SettingsHelpFaqDialog(
+            onDismiss = { showHelpFaqDialog = false }
+        )
+    }
+
+    if (showReportProblemDialog) {
+        SettingsReportProblemDialog(
+            onDismiss = { showReportProblemDialog = false }
+        )
+    }
+
+    if (showPrivacyPolicyDialog) {
+        SettingsLegalInfoDialog(
+            title = "Privacy Policy",
+            body = "EchoTalks values your privacy and protects your communications with secure encryption.",
+            confirmLabel = "Close",
+            onDismiss = { showPrivacyPolicyDialog = false }
+        )
+    }
+
+    if (showTermsDialog) {
+        SettingsLegalInfoDialog(
+            title = "Terms of Service",
+            body = "By using EchoTalks, you agree to follow community guidelines and maintain respectful interactions.",
+            confirmLabel = "Close",
+            onDismiss = { showTermsDialog = false }
+        )
+    }
+
+    if (showConfirmTurnOffDiscoverDialog) {
+        SettingsTurnOffDiscoverDialog(
+            onDismiss = { showConfirmTurnOffDiscoverDialog = false },
+            onConfirm = {
+                showConfirmTurnOffDiscoverDialog = false
+                applyDiscoverSetting(false)
+            }
+        )
+    }
+
+    if (showPresencePicker) {
+        PresencePickerSheet(
+            initialState = myPresence,
+            onDismiss = { showPresencePicker = false }
+        )
+    }
+
+    if (showHiddenListSheet) {
+        DiscoverHiddenListSheet(
+            onDismiss = { showHiddenListSheet = false }
+        )
+    }
 
     if (showChangePasswordDialog) {
         ChangePasswordDialog(
@@ -865,2939 +689,27 @@ fun SettingsScreen(
         )
     }
 
-    if (showDevicesSheet) {
-        DeviceSessionsSheet(
-            onDismiss = { showDevicesSheet = false }
-        )
-    }
-
-    if (showLogoutConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isLoggingOut) showLogoutConfirmDialog = false },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Log out of EchoTalks?", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Your active session and local cache on this device will be cleanly purged. You will be instantly redirected to the sign-in screen.",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    enabled = !isLoggingOut,
-                    onClick = {
-                        if (isLoggingOut) return@Button
-                        isLoggingOut = true
-                        EchoHapticManager.getInstance(context).performPixelClick(view)
-                        coroutineScope.launch {
-                            try {
-                                runCatching {
-                                    authManager.performFullLogout(targetContext = context, clearUserLocalData = true)
-                                }
-                            } finally {
-                                isLoggingOut = false
-                                showLogoutConfirmDialog = false
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    runCatching {
-                                        Toast.makeText(context, "Logged out of EchoTalks", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                onDismiss()
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("confirm_logout_button")
-                ) {
-                    if (isLoggingOut) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Text("Log out", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    enabled = !isLoggingOut,
-                    onClick = { showLogoutConfirmDialog = false },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    if (showDeactivateConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isDeactivating) showDeactivateConfirmDialog = false },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            icon = { Icon(Icons.Default.PauseCircleOutline, contentDescription = null, tint = semanticTokens.warning) },
-            title = { Text("Deactivate Account?", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Your profile is hidden from everyone. Your data is kept. Sign in again any time to come back.")
-                    if (deactivateErrorMessage != null) {
-                        Text(
-                            text = deactivateErrorMessage!!,
-                            color = semanticTokens.error,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !isDeactivating,
-                    onClick = {
-                        if (isDeactivating) return@Button
-                        isDeactivating = true
-                        deactivateErrorMessage = null
-                        EchoHapticManager.getInstance(context).performPixelClick(view)
-                        coroutineScope.launch {
-                            val res = authManager.deactivateAccountSuspend(targetContext = context)
-                            isDeactivating = false
-                            res.fold(
-                                onSuccess = {
-                                    showDeactivateConfirmDialog = false
-                                    Toast.makeText(context, "Account deactivated.", Toast.LENGTH_SHORT).show()
-                                    onDismiss()
-                                },
-                                onFailure = { err ->
-                                    deactivateErrorMessage = err.message
-                                        ?: "Could not deactivate account. Check your connection and try again."
-                                }
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("confirm_deactivate_button")
-                ) {
-                    if (isDeactivating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Text("Deactivate", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    enabled = !isDeactivating,
-                    onClick = { showDeactivateConfirmDialog = false },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    if (showDeleteAccountDialog) {
-        val isGoogleOnly = remember(showDeleteAccountDialog, isGoogleSignedIn) {
-            authManager.isGoogleAccountSession()
-        }
-        AlertDialog(
-            onDismissRequest = {
-                if (!isDeletingAccount) {
-                    deleteAccountPassword = ""
-                    deleteAccountConfirmText = ""
-                    deleteAccountError = null
-                    showDeleteAccountDialog = false
-                }
-            },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = semanticTokens.error) },
-            title = {
-                Text(
-                    text = if (deleteAccountStep == 1) "Delete Account Permanently?" else "Confirm Permanent Deletion",
-                    fontWeight = FontWeight.Bold,
-                    color = semanticTokens.error
-                )
-            },
-            text = {
-                if (deleteAccountStep == 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "This action cannot be undone. All of the following will be permanently deleted:",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(
-                                "Your profile, bio, and @username",
-                                "Direct messages, room messages, and conversations",
-                                "Friends, likes, blocks, and arcade match history",
-                                "Uploaded profile photos and all local device data"
-                            ).forEach { line ->
-                                Text(
-                                    text = "• $line",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                deleteAccountPassword = ""
-                                deleteAccountConfirmText = ""
-                                showDeleteAccountDialog = false
-                                deactivateErrorMessage = null
-                                showDeactivateConfirmDialog = true
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("delete_step1_deactivate_instead_button"),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Deactivate instead", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (isGoogleOnly) {
-                            Text(
-                                text = "You will verify with Google Sign-In before your account is permanently deleted.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            OutlinedTextField(
-                                value = deleteAccountPassword,
-                                onValueChange = {
-                                    deleteAccountPassword = it
-                                    deleteAccountError = null
-                                },
-                                label = { Text("Enter your password") },
-                                singleLine = true,
-                                enabled = !isDeletingAccount,
-                                visualTransformation = if (deletePasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password),
-                                trailingIcon = {
-                                    IconButton(
-                                        onClick = { deletePasswordVisible = !deletePasswordVisible },
-                                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (deletePasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = if (deletePasswordVisible) "Hide password" else "Show password"
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("delete_password_input")
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = deleteAccountConfirmText,
-                            onValueChange = {
-                                deleteAccountConfirmText = it
-                                deleteAccountError = null
-                            },
-                            label = { Text("Type DELETE to confirm") },
-                            placeholder = { Text("DELETE") },
-                            singleLine = true,
-                            enabled = !isDeletingAccount,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("delete_phrase_input")
-                        )
-
-                        if (deleteAccountError != null) {
-                            Text(
-                                text = deleteAccountError!!,
-                                color = semanticTokens.error,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                if (deleteAccountStep == 1) {
-                    Button(
-                        onClick = { deleteAccountStep = 2 },
-                        colors = ButtonDefaults.buttonColors(containerColor = semanticColors.redDestructive),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("delete_step1_continue_button")
-                    ) {
-                        Text("Continue", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    val canSubmitDelete = !isDeletingAccount &&
-                        deleteAccountConfirmText.trim() == "DELETE" &&
-                        (isGoogleOnly || deleteAccountPassword.isNotEmpty())
-                    Button(
-                        enabled = canSubmitDelete,
-                        onClick = {
-                            if (isDeletingAccount) return@Button
-                            isDeletingAccount = true
-                            deleteAccountError = null
-                            EchoHapticManager.getInstance(context)
-                                .performViewHaptic(view, HapticFeedbackConstants.LONG_PRESS)
-                            coroutineScope.launch {
-                                val passwordArg = if (isGoogleOnly) null else deleteAccountPassword
-                                val res = authManager.deleteAccountPermanentlySuspend(
-                                    targetContext = context,
-                                    password = passwordArg,
-                                    activity = context.settingsFindActivity()
-                                )
-                                isDeletingAccount = false
-                                res.fold(
-                                    onSuccess = {
-                                        deleteAccountPassword = ""
-                                        deleteAccountConfirmText = ""
-                                        deleteAccountError = null
-                                        showDeleteAccountDialog = false
-                                        Toast.makeText(context, "Account permanently deleted.", Toast.LENGTH_LONG).show()
-                                        onDismiss()
-                                    },
-                                    onFailure = { err ->
-                                        deleteAccountError = err.message
-                                            ?: "Could not delete account right now. Your data was kept."
-                                    }
-                                )
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = semanticColors.redDestructive),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("delete_permanently_button")
-                    ) {
-                        if (isDeletingAccount) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                        } else {
-                            Text("Delete Permanently", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    enabled = !isDeletingAccount,
-                    onClick = {
-                        if (deleteAccountStep == 2) {
-                            deleteAccountStep = 1
-                            deleteAccountError = null
-                        } else {
-                            deleteAccountPassword = ""
-                            deleteAccountConfirmText = ""
-                            deleteAccountError = null
-                            showDeleteAccountDialog = false
-                        }
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(if (deleteAccountStep == 2) "Back" else "Cancel")
-                }
-            }
-        )
-    }
-
-    if (showBlockedUsersDialog) {
-        var hiddenPendingUnblock by remember { mutableStateOf(setOf<String>()) }
-        val dialogSnackbarHost = remember { SnackbarHostState() }
-        AlertDialog(
-            onDismissRequest = { showBlockedUsersDialog = false },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            title = { Text("Blocked Users", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val blocked = settings.blockedUsers.filterNot { it in hiddenPendingUnblock }
-                    if (blocked.isEmpty()) {
-                        Text("You have no blocked users.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.heightIn(max = 240.dp)
-                        ) {
-                            items(blocked, key = { it }) { blockedId ->
-                                val user = users.find { it.id == blockedId }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(user?.name ?: blockedId, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        Text(user?.handle ?: "@$blockedId", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val display = user?.name ?: "account"
-                                            hiddenPendingUnblock = hiddenPendingUnblock + blockedId
-                                            coroutineScope.launch {
-                                                showUndoWithCommit(
-                                                    hostState = dialogSnackbarHost,
-                                                    message = "Unblocked $display",
-                                                    onRestore = {
-                                                        hiddenPendingUnblock = hiddenPendingUnblock - blockedId
-                                                    },
-                                                    onCommit = {
-                                                        repository.unblockUser(blockedId)
-                                                        hiddenPendingUnblock = hiddenPendingUnblock - blockedId
-                                                    }
-                                                )
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                                    ) {
-                                        Text("Unblock", fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    SnackbarHost(hostState = dialogSnackbarHost)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        hiddenPendingUnblock.forEach { repository.unblockUser(it) }
-                        hiddenPendingUnblock = emptySet()
-                        showBlockedUsersDialog = false
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("Done")
-                }
-            }
-        )
-    }
-
-    if (showReportUserDialog) {
-        var targetUser by remember { mutableStateOf("") }
-        var reason by remember { mutableStateOf("") }
-        var selectedReasonCode by remember { mutableStateOf(VaultReasonCodes.USER_REPORT_OPTIONS.first().code) }
-        var isSubmittingReport by remember { mutableStateOf(false) }
-        var reportError by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { if (!isSubmittingReport) showReportUserDialog = false },
-            modifier = Modifier.imePadding(),
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            title = { Text("Report User", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Submit safety concerns to our review team:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        VaultReasonCodes.USER_REPORT_OPTIONS.forEach { rc ->
-                            FilterChip(
-                                selected = selectedReasonCode == rc.code,
-                                onClick = { selectedReasonCode = rc.code },
-                                label = { Text(rc.label, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = targetUser,
-                        onValueChange = { targetUser = it },
-                        label = { Text("User handle or ID") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = reason,
-                        onValueChange = { if (it.length <= 300) reason = it },
-                        label = { Text("Note (optional)") },
-                        supportingText = { Text("${reason.length}/300") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3
-                    )
-                    if (!reportError.isNullOrBlank()) {
-                        Text(
-                            text = reportError!!,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        isSubmittingReport = true
-                        reportError = null
-                        coroutineScope.launch {
-                            val result = repository.submitSafetyVaultReport(
-                                subjectUserId = null,
-                                subjectIdentifier = targetUser,
-                                reasonCode = selectedReasonCode,
-                                itemKind = "text",
-                                itemRef = "profile:${targetUser.trim()}",
-                                itemText = reason.trim().take(300).ifBlank { "Safety report from Settings for ${targetUser.trim()}" },
-                                contextKind = "profile"
-                            )
-                            isSubmittingReport = false
-                            result.onSuccess {
-                                showReportUserDialog = false
-                                coroutineScope.launch {
-                                    val snackRes = snackbarHostState.showSnackbar(
-                                        message = VaultReasonCodes.REPORT_CONFIRMATION_MESSAGE,
-                                        actionLabel = "See your reports",
-                                        duration = SnackbarDuration.Long
-                                    )
-                                    if (snackRes == SnackbarResult.ActionPerformed) {
-                                        onDismiss()
-                                        onOpenSafetyCenter()
-                                    }
-                                }
-                            }.onFailure { err ->
-                                reportError = err.message ?: "Could not submit report."
-                            }
-                        }
-                    },
-                    enabled = !isSubmittingReport && targetUser.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = semanticColors.redRejected),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(if (isSubmittingReport) "Submitting..." else "Submit Report", color = Color.White)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showReportUserDialog = false },
-                    enabled = !isSubmittingReport,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    if (showPresencePicker) {
-        PresencePickerSheet(
-            initialState = myPresence,
-            onDismiss = { showPresencePicker = false }
-        )
-    }
-
-    if (showLittleThingsScreen) {
-        Dialog(
-            onDismissRequest = { showLittleThingsScreen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) {
-            co.znxdnd.echotalk.ui.screens.experience.ExperienceSettingsScreen(
-                onBack = { showLittleThingsScreen = false }
-            )
-        }
-    }
-
-    if (showHelpFaqDialog) {
-        AlertDialog(
-            onDismissRequest = { showHelpFaqDialog = false },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            title = { Text("Help & FAQ", fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.heightIn(max = 300.dp)
-                ) {
-                    item {
-                        SettingsFaqItem(
-                            q = "How does Spatial Audio in Voice Rooms work?",
-                            a = "EchoTalk utilizes binaural multi-channel DSP to place speakers around your soundstage for natural, low-latency live stage audio."
-                        )
-                    }
-                    item {
-                        SettingsFaqItem(
-                            q = "What is the 3-Message Request limit?",
-                            a = "When contacting someone who hasn't accepted your connection, you can send up to 3 messages until they approve to prevent unwanted spam."
-                        )
-                    }
-                    item {
-                        SettingsFaqItem(
-                            q = "How is my chat history stored?",
-                            a = "Chat history stays on your device in an account-scoped Room database and is cleared automatically when you log out or delete your account."
-                        )
-                    }
-                    item {
-                        SettingsFaqItem(
-                            q = "How do 1v1 Chess challenges work?",
-                            a = "Tap the game controller in any conversation to launch a live interactive Chess challenge directly inside the chat with Minimax AI."
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showHelpFaqDialog = false }) {
-                    Text("Close")
-                }
-            }
-        )
-    }
-
-    if (showReportProblemDialog) {
-        var problemDesc by remember { mutableStateOf("") }
-        var includeDiagnostics by remember { mutableStateOf(true) }
-        val diagnosticSummary = remember { ResilienceGuardian.buildDiagnosticSummary(context) }
-        val hasLastCrash = remember { ResilienceGuardian.getLastCrashSummary(context) != null }
-        val clipboard = LocalClipboardManager.current
-        AlertDialog(
-            onDismissRequest = { showReportProblemDialog = false },
-            modifier = Modifier.imePadding(),
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            title = { Text("Report a Problem", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Describe any audio, rendering, or connectivity bug you encountered:", fontSize = 11.sp)
-                    OutlinedTextField(
-                        value = problemDesc,
-                        onValueChange = { problemDesc = it },
-                        label = { Text("Description") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Include sanitized diagnostics",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (hasLastCrash) "Recent crash note detected & attached" else "Device, heap & resilience summary",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = includeDiagnostics,
-                            onCheckedChange = { includeDiagnostics = it }
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val payload = if (problemDesc.isNotBlank()) {
-                                "${problemDesc.trim()}\n\n$diagnosticSummary"
-                            } else {
-                                diagnosticSummary
-                            }
-                            clipboard.setText(AnnotatedString(payload))
-                            Toast.makeText(context, "Diagnostics copied to clipboard", Toast.LENGTH_SHORT).show()
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("copy_diagnostics_button")
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy Diagnostics Summary", fontSize = 11.5.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (includeDiagnostics) {
-                            ResilienceGuardian.clearLastCrashSummary(context)
-                        }
-                        showReportProblemDialog = false
-                        Toast.makeText(
-                            context,
-                            "Diagnostic bug report captured! Thank you for helping EchoTalk.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                ) {
-                    Text("Submit")
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showReportProblemDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
     if (showPrivacyPinDialog) {
         ConfigurePrivacyPinDialog(
             isPinCurrentlyEnabled = isPinLockEnabled,
-            onVerifyCurrentPin = { candidate -> appLockManager.verifyWithoutUnlocking(candidate) },
-            onSaveNewPin = { newPin ->
-                if (appLockManager.setPin(newPin)) {
-                    showPrivacyPinDialog = false
-                    Toast.makeText(context, "Privacy App Lock PIN saved", Toast.LENGTH_SHORT).show()
+            onVerifyCurrentPin = { pin -> appLockManager.verifyWithoutUnlocking(pin) },
+            onSaveNewPin = { pin ->
+                if (appLockManager.setPin(pin)) {
+                    Toast.makeText(context, "Privacy PIN updated", Toast.LENGTH_SHORT).show()
                 }
             },
-            onDisablePin = { verifiedPin ->
-                if (appLockManager.disablePin(verifiedPin)) {
-                    showPrivacyPinDialog = false
-                    Toast.makeText(context, "Privacy App Lock turned off", Toast.LENGTH_SHORT).show()
+            onDisablePin = { pin ->
+                if (appLockManager.disablePin(pin)) {
+                    Toast.makeText(context, "Privacy PIN disabled", Toast.LENGTH_SHORT).show()
                 }
             },
             onDismiss = { showPrivacyPinDialog = false }
         )
     }
 
-    if (showPrivacyPolicyDialog) {
-        AlertDialog(
-            onDismissRequest = { showPrivacyPolicyDialog = false },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            title = { Text("Privacy Policy", fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        Text(
-                            "EchoTalks is built on the principle of client-first data sovereignty. " +
-                            "Private chat histories are stored locally on your device per account and cleared when you log out or delete your account. " +
-                            "Ephemeral direct messages auto-expire after 24 hours. Voice room stages operate with client-side synthesized audio tokens.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showPrivacyPolicyDialog = false }) {
-                    Text("I Understand")
-                }
-            }
+    if (showDevicesSheet) {
+        DeviceSessionsSheet(
+            onDismiss = { showDevicesSheet = false }
         )
-    }
-
-    if (showTermsDialog) {
-        AlertDialog(
-            onDismissRequest = { showTermsDialog = false },
-            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG),
-            title = { Text("Terms of Service", fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        Text(
-                            "By using EchoTalks, you agree to respectful crew collaboration, refraining from automated scraping, harassment, or distributing unauthorized content. " +
-                            "Community moderators enforce 3-message request restrictions and ephemeral lounge rules.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showTermsDialog = false }) {
-                    Text("Accept Terms")
-                }
-            }
-        )
-    }
-
-    if (showUserGuideDialog) {
-        Dialog(
-            onDismissRequest = { showUserGuideDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            UserGuideScreen(onBack = { showUserGuideDialog = false })
-        }
-    }
-
-    if (showConfirmTurnOffDiscoverDialog) {
-        AlertDialog(
-            onDismissRequest = { showConfirmTurnOffDiscoverDialog = false },
-            title = {
-                Text("Turn Discover off for everyone?", fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text("Turn Discover off for everyone? People won't see Discover until you turn it on again. Friends and messages are not affected.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showConfirmTurnOffDiscoverDialog = false
-                        applyDiscoverSetting(false)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("admin_turn_off_confirm_btn")
-                ) {
-                    Text("Turn off")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showConfirmTurnOffDiscoverDialog = false
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("admin_turn_off_cancel_btn")
-                ) {
-                    Text("Cancel")
-                }
-            },
-            modifier = Modifier.testTag("admin_turn_off_confirm_dialog")
-        )
-    }
-
-    if (showHiddenListSheet) {
-        DiscoverHiddenListSheet(onDismiss = { showHiddenListSheet = false })
-    }
-}
-
-// =========================================================
-// MAIN INGREDIENTS LIST PAGE
-// =========================================================
-
-@Composable
-private fun SettingsMainIngredientsPage(
-    currentUser: co.znxdnd.echotalk.data.model.User,
-    isGoogleSignedIn: Boolean,
-    googleEmail: String?,
-    activeThemeName: String,
-    isOwner: Boolean,
-    discoverForEveryone: Boolean = true,
-    isUpdatingDiscoverSetting: Boolean = false,
-    onToggleDiscoverForEveryone: (Boolean) -> Unit = {},
-    onSelectCategory: (String) -> Unit,
-    onSelectSearchEntry: (SettingsSearchEntry) -> Unit,
-    onOpenEditProfile: () -> Unit,
-    onSignOut: () -> Unit = {}
-) {
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = floatingBottomClearance + 16.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item(key = "settings_search_sheet") {
-            SettingsSearchSheet(onSelectEntry = onSelectSearchEntry)
-        }
-
-        // User Profile Summary Card
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .viewportFadeIn(staggerIndex = 0, key = "settings_profile_summary")
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onSelectCategory("account") },
-                shape = RoundedCornerShape(20.dp),
-                color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
-                tonalElevation = 1.dp
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
-                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = currentUser.name.take(1).uppercase(),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = currentUser.name,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (currentUser.isVerified) {
-                                    BlueTickBadge(size = 14.dp)
-                                }
-                            }
-                            val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "echotalker" }
-                            Text(
-                                text = "@$cleanHandle • ${if (isGoogleSignedIn) "Google Account" else "Password Account"}",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        // Direct Sign Out Card (always accessible regardless of data loads)
-        item(key = "settings_direct_sign_out_card") {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onSignOut)
-                    .testTag("settings_main_sign_out_button"),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.34f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign out",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Sign out",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Clear this session on this device and return to sign in",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        }
-
-        // Section: Personalization & Interface
-        item {
-            SettingsCategoryGroupHeader(title = "PERSONALIZATION & DISPLAY")
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Palette,
-                iconContainerColor = Color(0xFF6366F1).copy(alpha = 0.15f),
-                iconTint = Color(0xFF818CF8),
-                title = "Appearance & Themes",
-                subtitle = "Controlled themes, semantic colors, fonts & chat styles",
-                badge = activeThemeName,
-                showAikoArtwork = true,
-                onClick = { onSelectCategory("appearance") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Speed,
-                iconContainerColor = Color(0xFF10B981).copy(alpha = 0.15f),
-                iconTint = Color(0xFF34D399),
-                title = "Performance & Sync",
-                subtitle = "Rendering profiles, UI chimes, Pixel haptics & battery saver",
-                onClick = { onSelectCategory("performance") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Extension,
-                iconContainerColor = Color(0xFF3B82F6).copy(alpha = 0.15f),
-                iconTint = Color(0xFF60A5FA),
-                title = "Chess & Arcade",
-                subtitle = "Board material, piece sets, animation speed, haptics & Chess960",
-                onClick = { onSelectCategory("chess") }
-            )
-        }
-
-        // Section: Communication & Privacy
-        item {
-            SettingsCategoryGroupHeader(title = "COMMUNICATION & PRIVACY")
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.AutoMirrored.Filled.Chat,
-                iconContainerColor = Color(0xFF38BDF8).copy(alpha = 0.15f),
-                iconTint = Color(0xFF38BDF8),
-                title = "Chats & Messages",
-                subtitle = "Enter key sends, timestamps, media auto-download & local cache",
-                onClick = { onSelectCategory("chats") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Phone,
-                iconContainerColor = Color(0xFFF59E0B).copy(alpha = 0.15f),
-                iconTint = Color(0xFFFBBF24),
-                title = "Rooms & Voice Calls",
-                subtitle = "Stage invites, incoming calls, spatial audio & mic permission",
-                onClick = { onSelectCategory("rooms") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Security,
-                iconContainerColor = Color(0xFFEC4899).copy(alpha = 0.15f),
-                iconTint = Color(0xFFF472B6),
-                title = "Privacy & Safety",
-                subtitle = "Ghost mode, discovery visibility, blocked users & reports",
-                onClick = { onSelectCategory("privacy") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Notifications,
-                iconContainerColor = Color(0xFF8B5CF6).copy(alpha = 0.15f),
-                iconTint = Color(0xFFA78BFA),
-                title = "Notifications",
-                subtitle = "Direct messages, room invitations, missed calls & push alerts",
-                onClick = { onSelectCategory("notifications") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Storage,
-                iconContainerColor = Color(0xFF14B8A6).copy(alpha = 0.15f),
-                iconTint = Color(0xFF2DD4BF),
-                title = "Storage",
-                subtitle = "Google Drive story files, free up space & disconnect",
-                onClick = { onSelectCategory("manage_storage") }
-            )
-        }
-
-        // Section: Storage & Maintenance
-        item {
-            SettingsCategoryGroupHeader(title = "DATA & SYSTEM")
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.Default.Storage,
-                iconContainerColor = Color(0xFF06B6D4).copy(alpha = 0.15f),
-                iconTint = Color(0xFF22D3EE),
-                title = "Local Storage & Cache",
-                subtitle = "SQLite chat cache, offline queue & media storage",
-                onClick = { onSelectCategory("storage") }
-            )
-        }
-
-        item {
-            SettingsIngredientCard(
-                icon = Icons.AutoMirrored.Filled.HelpOutline,
-                iconContainerColor = Color(0xFF64748B).copy(alpha = 0.15f),
-                iconTint = Color(0xFF94A3B8),
-                title = "Help & About",
-                subtitle = "User guide, FAQ, bug reports, privacy policy & build info",
-                onClick = { onSelectCategory("help") }
-            )
-        }
-
-        if (AdminSectionRules.shouldBuildAdminSection(currentUser.role)) {
-            item(key = "admin_section_header") {
-                SettingsCategoryGroupHeader(title = "ADMINISTRATION")
-            }
-
-            item(key = "admin_discover_switch_card") {
-                AdminDiscoverSwitchCard(
-                    checked = discoverForEveryone,
-                    isUpdating = isUpdatingDiscoverSetting,
-                    onToggle = onToggleDiscoverForEveryone
-                )
-            }
-        }
-
-        if (isOwner) {
-            item(key = "owner_command_card") {
-                SettingsIngredientCard(
-                    icon = Icons.Default.AdminPanelSettings,
-                    iconContainerColor = Color(0xFFE11D48).copy(alpha = 0.15f),
-                    iconTint = Color(0xFFFB7185),
-                    title = "Owner Command Center",
-                    subtitle = "Quarantine vault, member verification badges & pipeline",
-                    badge = "VIP",
-                    onClick = { onSelectCategory("owner") }
-                )
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-}
-
-// Reusable settings cards and headers extracted to ui/screens/settings/SettingsSharedComponents.kt
-
-// =========================================================
-// SUB-PAGE VIEWS
-// =========================================================
-
-private tailrec fun Context.settingsFindActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.settingsFindActivity()
-    else -> null
-}
-
-@Composable
-private fun SettingsAccountPage(
-    currentUser: co.znxdnd.echotalk.data.model.User,
-    isGoogleSignedIn: Boolean,
-    myPresence: PresenceState,
-    semanticTokens: SemanticColorTokens,
-    onOpenStatus: () -> Unit,
-    onOpenSaved: () -> Unit,
-    onOpenLanguages: () -> Unit,
-    onOpenDrafts: () -> Unit,
-    onOpenEditProfile: () -> Unit,
-    onOpenBlueTickVerification: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onOpenLittleThings: () -> Unit = {},
-    onOpenDevices: () -> Unit = {},
-    onChangeEmail: () -> Unit = {},
-    onChangePassword: () -> Unit,
-    onSignOut: () -> Unit,
-    onDeactivateAccount: () -> Unit,
-    onDeleteAccount: () -> Unit
-) {
-    val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "echotalker" }
-    val statusLabel = remember(myPresence) {
-        val statusText = PresenceRules.statusLabel(myPresence.status, myPresence.online)
-        val note = myPresence.text.trim()
-        if (note.isNotEmpty()) "$statusText • $note" else statusText
-    }
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.RadioButtonChecked,
-                title = "Status",
-                subtitle = "$statusLabel • Choose availability and who sees it",
-                actionLabel = "Change",
-                buttonTestTag = "settings_status_button",
-                onClick = onOpenStatus
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Edit,
-                title = "Edit Profile",
-                subtitle = "Change name, avatar, bio, and audio preview title",
-                actionLabel = "Edit",
-                onClick = onOpenEditProfile
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.BookmarkBorder,
-                title = "Saved",
-                subtitle = "Browse your private collections and bookmarks",
-                actionLabel = "Open",
-                buttonTestTag = "settings_saved_collections_button",
-                onClick = onOpenSaved
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Translate,
-                title = "Languages",
-                subtitle = "Choose languages you speak and languages you are learning",
-                actionLabel = "Manage",
-                buttonTestTag = "settings_languages_button",
-                onClick = onOpenLanguages
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Drafts,
-                title = "Drafts",
-                subtitle = "Review and clean up unsent message and discussion drafts",
-                actionLabel = "Open",
-                buttonTestTag = "settings_drafts_button",
-                onClick = onOpenDrafts
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Verified,
-                title = "Get the blue tick",
-                subtitle = "Verify with a quick camera picture",
-                actionLabel = "Open",
-                buttonTestTag = "settings_get_blue_tick_button",
-                onClick = onOpenBlueTickVerification
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Notifications,
-                title = "Notifications",
-                subtitle = "Categories, quiet hours, focus mode, and sounds",
-                actionLabel = "Manage",
-                buttonTestTag = "settings_account_notifications_button",
-                onClick = onOpenNotificationSettings
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.AutoAwesome,
-                title = "Little things",
-                subtitle = "Optional calm features you can turn on or off",
-                actionLabel = "Open",
-                buttonTestTag = "settings_little_things_button",
-                onClick = onOpenLittleThings
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Devices,
-                title = "Devices",
-                subtitle = "Review active sessions and sign out other devices",
-                actionLabel = "View",
-                buttonTestTag = "settings_devices_button",
-                onClick = onOpenDevices
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Email,
-                title = "Change Email",
-                subtitle = "Update the email address linked to your account",
-                actionLabel = "Change",
-                buttonTestTag = "settings_change_email_button",
-                onClick = onChangeEmail
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.LockReset,
-                title = if (isGoogleSignedIn) "Set a Password" else "Change Password",
-                subtitle = if (isGoogleSignedIn) {
-                    "Create an app password so you can also sign in with email"
-                } else {
-                    "Update authentication password securely"
-                },
-                actionLabel = if (isGoogleSignedIn) "Set" else "Update",
-                buttonTestTag = "settings_change_password_button",
-                onClick = onChangePassword
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }
-                        Column {
-                            Text("Connected Account", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "@$cleanHandle • ${if (isGoogleSignedIn) "Google Account" else "Password Account"}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(semanticTokens.info.copy(alpha = 0.2f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = if (isGoogleSignedIn) "Google ID" else "Signed In",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = semanticTokens.info
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.AutoMirrored.Filled.Logout,
-                title = "Log out",
-                subtitle = "Disconnect this device and return to sign in",
-                actionLabel = "Log out",
-                buttonTestTag = "settings_account_sign_out_button",
-                onClick = onSignOut
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.PauseCircleOutline,
-                title = "Deactivate Account",
-                subtitle = "Hide your profile from others; keep your data",
-                actionLabel = "Deactivate",
-                onClick = onDeactivateAccount
-            )
-        }
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Danger zone",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = semanticTokens.error
-                    )
-                    SettingsFullPageActionRow(
-                        icon = Icons.Default.DeleteForever,
-                        title = "Delete Account",
-                        subtitle = "Permanently delete your account, messages, and device data",
-                        actionLabel = "Delete",
-                        isDestructive = true,
-                        onClick = onDeleteAccount
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsPrivacyPage(
-    settings: EchoSettings,
-    personalizationEnabled: Boolean,
-    isPinLockEnabled: Boolean,
-    isBiometricLockEnabled: Boolean = false,
-    lockOnBackground: Boolean,
-    semanticColors: SemanticInteractionColors,
-    onUpdateGhostMode: (Boolean) -> Unit,
-    onUpdateProfileVisibility: (Boolean) -> Unit,
-    onUpdateOnlineStatus: (Boolean) -> Unit,
-    onUpdateReadReceipts: (Boolean) -> Unit,
-    onUpdateTypingIndicators: (Boolean) -> Unit,
-    onUpdateDmPermissions: (String) -> Unit,
-    onUpdateAskBeforeFriendRequest: (Boolean) -> Unit = {},
-    onTogglePersonalization: (Boolean) -> Unit,
-    onClearPersonalizationData: () -> Unit,
-    onOpenPinSetup: () -> Unit,
-    onToggleBiometricLock: (Boolean) -> Unit = {},
-    onToggleLockOnBackground: (Boolean) -> Unit,
-    onLockNow: () -> Unit,
-    onOpenBlockedUsers: () -> Unit,
-    onOpenReportUser: () -> Unit,
-    onOpenSafetyCenter: () -> Unit,
-    onOpenPrivacyData: () -> Unit,
-    showMeInDiscover: Boolean = true,
-    onUpdateShowMeInDiscover: (Boolean) -> Unit = {},
-    onOpenHiddenFromDiscover: () -> Unit = {},
-    privacySyncError: String? = null,
-    onDismissPrivacySyncError: () -> Unit = {}
-) {
-    val view = LocalView.current
-    val compContext = LocalContext.current
-    val companionCtrl = remember(compContext) {
-        co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance(compContext)
-    }
-    val companionState by companionCtrl.uiState.collectAsState()
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        if (!privacySyncError.isNullOrBlank()) {
-            item(key = "privacy_sync_error_banner") {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_privacy_sync_error")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = privacySyncError,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        TextButton(
-                            onClick = onDismissPrivacySyncError,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("Dismiss")
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_privacy_pin_card"),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = if (isPinLockEnabled) Icons.Default.Lock else Icons.Default.LockOpen,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column {
-                                Text("Privacy App Lock (PIN)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = if (isPinLockEnabled) "Enabled locally with salted SHA-256 PIN" else "Require a 4-6 digit PIN to open EchoTalks",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Button(
-                            onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onOpenPinSetup()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_pin_setup_btn")
-                        ) {
-                            Text(if (isPinLockEnabled) "Manage" else "Set PIN", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Phone biometrics / device lock",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Unlock with fingerprint, face unlock, or phone PIN",
-                                fontSize = 10.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = isBiometricLockEnabled,
-                            onCheckedChange = { enabled ->
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onToggleBiometricLock(enabled)
-                            },
-                            modifier = Modifier.testTag("settings_biometric_lock_switch")
-                        )
-                    }
-
-                    if (isPinLockEnabled || isBiometricLockEnabled) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Auto-lock after 1 minute in background",
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = lockOnBackground,
-                                onCheckedChange = onToggleLockOnBackground,
-                                modifier = Modifier.testTag("settings_pin_autolock_switch")
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onLockNow()
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_pin_lock_now_btn")
-                        ) {
-                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Lock App Now", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Ghost Mode (Incognito)",
-                subtitle = "Hide profile and live presence from Crew discovery",
-                checked = settings.ghostMode,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateGhostMode(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Profile Visibility",
-                subtitle = "Show profile card in Crew search and discovery",
-                checked = settings.profileVisibility,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateProfileVisibility(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Show me in Discover",
-                subtitle = "When this is off, people won't see you in Discover. You can still message and be messaged.",
-                checked = showMeInDiscover,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateShowMeInDiscover(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.VisibilityOff,
-                title = "Hidden from Discover",
-                subtitle = "View and unhide people you hid from the daily deck",
-                actionLabel = "View",
-                buttonTestTag = "settings_hidden_discover_button",
-                onClick = onOpenHiddenFromDiscover
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Online Status",
-                subtitle = "Share active green presence indicator with other users",
-                checked = settings.onlineStatus,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateOnlineStatus(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Read Receipts",
-                subtitle = "Share 'seen' status when you read incoming messages",
-                checked = settings.readReceipts,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateReadReceipts(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Typing Indicators",
-                subtitle = "Broadcast real-time typing status when composing messages",
-                checked = settings.typingIndicators,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateTypingIndicators(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Stop receiving messages",
-                subtitle = "Block all new incoming message requests from non-friends",
-                checked = settings.dmPermissions.equals("Nobody", ignoreCase = true),
-                switchTestTag = "settings_stop_receiving_messages_switch",
-                onCheckedChange = { stop ->
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateDmPermissions(if (stop) "Nobody" else "Everyone")
-                }
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Direct Message Permissions", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Control who can initiate message requests with you:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            Triple("Everyone", "Everyone", "settings_dm_perm_everyone"),
-                            Triple("Approved Connections", "Friends", "settings_dm_perm_friends"),
-                            Triple("Nobody", "Nobody", "settings_dm_perm_nobody")
-                        ).forEach { (option, label, tag) ->
-                            val isSelected = settings.dmPermissions.equals(option, ignoreCase = true)
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        onUpdateDmPermissions(option)
-                                    }
-                                    .testTag(tag),
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) semanticColors.blueConfirm.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHighest
-                            ) {
-                                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) semanticColors.blueConfirm else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Ask before sending a friend request",
-                subtitle = "Confirm before sending a friend request from profiles and Discover",
-                checked = settings.askBeforeFriendRequest,
-                switchTestTag = "settings_ask_before_friend_request_switch",
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onUpdateAskBeforeFriendRequest(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Local Personalization",
-                subtitle = "Remember theme, room order, recent searches, filters & drafts locally on device",
-                checked = personalizationEnabled,
-                onCheckedChange = {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    onTogglePersonalization(it)
-                }
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.RestartAlt,
-                title = "Clear Personalization Data",
-                subtitle = "Reset locally stored room visits, recent conversations, searches & drafts",
-                actionLabel = "Clear Data",
-                isDestructive = true,
-                onClick = onClearPersonalizationData
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Shield,
-                title = "Safety center",
-                subtitle = "View your reports, blocked accounts, and account status",
-                actionLabel = "Open",
-                buttonTestTag = "settings_safety_center_button",
-                onClick = onOpenSafetyCenter
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.PrivacyTip,
-                title = "Privacy and data control",
-                subtitle = "Download your data, see what others see, or delete account",
-                actionLabel = "Open",
-                buttonTestTag = "settings_privacy_data_button",
-                onClick = onOpenPrivacyData
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Block,
-                title = "Blocked Users (${settings.blockedUsers.size})",
-                subtitle = "View and unblock restricted contacts",
-                actionLabel = "Manage",
-                onClick = onOpenBlockedUsers
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Flag,
-                title = "Report User",
-                subtitle = "Submit community guideline violation or safety report",
-                actionLabel = "Report",
-                isDestructive = true,
-                onClick = onOpenReportUser
-            )
-        }
-        item {
-            val milestoneRepo = remember(compContext) {
-                co.znxdnd.echotalk.data.milestones.MilestonesRepository.getInstance(compContext)
-            }
-            val milestonePrefs by milestoneRepo.preferencesFlow.collectAsState(
-                initial = co.znxdnd.echotalk.data.milestones.MilestonePreferences()
-            )
-            val milestoneScope = rememberCoroutineScope()
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_friendship_milestones_card"),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Friendship milestones",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Celebrate friend anniversaries and save shared memory notes on friend profiles.",
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Show milestone cards", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "Display friendship duration and next milestone on friend profiles",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = milestonePrefs.showMilestoneCards,
-                            onCheckedChange = { enabled ->
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                milestoneScope.launch {
-                                    milestoneRepo.setShowMilestoneCards(enabled)
-                                }
-                            },
-                            modifier = Modifier.testTag("settings_milestones_show_cards_switch")
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Milestone reminders", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "Receive quiet notifications on friendship anniversaries",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = milestonePrefs.notifyFriendshipMilestones,
-                            onCheckedChange = { enabled ->
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                milestoneScope.launch {
-                                    milestoneRepo.setNotifyFriendshipMilestones(enabled)
-                                }
-                            },
-                            modifier = Modifier.testTag("settings_milestones_notify_switch")
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// SettingsNotificationsPage extracted to ui/screens/settings/SettingsSecondaryPages.kt
-
-@Composable
-private fun SettingsChatsPage(
-    settings: EchoSettings,
-    semanticTokens: SemanticColorTokens,
-    onUpdateReadReceipts: (Boolean) -> Unit,
-    onUpdateTypingIndicators: (Boolean) -> Unit,
-    onUpdateEnterKey: (Boolean) -> Unit,
-    onUpdateTimestamps: (Boolean) -> Unit,
-    onUpdateAutoDownloadImages: (Boolean) -> Unit,
-    onUpdateAutoDownloadAudio: (Boolean) -> Unit,
-    onUpdateKeepMusicInBackground: (Boolean) -> Unit,
-    onUpdateOpenSettingsOnLaunch: (Boolean) -> Unit,
-    onClearLocalCache: () -> Unit
-) {
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Read Receipts",
-                subtitle = "Let friends see when you have read their messages",
-                checked = settings.readReceipts,
-                onCheckedChange = onUpdateReadReceipts,
-                modifier = Modifier.testTag("settings_chats_read_receipts_switch")
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Typing Indicators",
-                subtitle = "Show when you are typing and see when friends are typing",
-                checked = settings.typingIndicators,
-                onCheckedChange = onUpdateTypingIndicators,
-                modifier = Modifier.testTag("settings_chats_typing_indicators_switch")
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Enter Key Sends",
-                subtitle = "Pressing enter on the software keyboard immediately sends message",
-                checked = settings.enterKeySends,
-                onCheckedChange = onUpdateEnterKey
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Show Timestamps",
-                subtitle = "Display send and receive timestamps next to message bubbles",
-                checked = settings.showTimestamps,
-                onCheckedChange = onUpdateTimestamps
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Auto-download Images",
-                subtitle = "Automatically load photo attachments over Wi-Fi and mobile data",
-                checked = settings.autoDownloadImages,
-                onCheckedChange = onUpdateAutoDownloadImages
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Auto-download Audio",
-                subtitle = "Preload voice note waveforms and audio clips for instant playback",
-                checked = settings.autoDownloadAudio,
-                onCheckedChange = onUpdateAutoDownloadAudio
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Keep music playing in the background",
-                subtitle = "Off by default. Turn on to keep music playing with lock-screen controls after you leave EchoTalk",
-                checked = settings.keepMusicPlayingInBackground,
-                onCheckedChange = onUpdateKeepMusicInBackground,
-                modifier = Modifier.testTag("settings_keep_music_background_switch")
-            )
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Open Settings when I open the app",
-                subtitle = "Start directly on the Settings tab instead of Discover",
-                checked = settings.openSettingsOnLaunch,
-                onCheckedChange = onUpdateOpenSettingsOnLaunch,
-                modifier = Modifier.testTag("settings_open_on_launch_switch")
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = semanticTokens.info.copy(alpha = 0.14f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.HourglassBottom, contentDescription = null, tint = semanticTokens.info, modifier = Modifier.size(18.dp))
-                    Column {
-                        Text("24-Hour DM Retention Active", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semanticTokens.info)
-                        Text(
-                            "Direct messages expire server-side and clear from local cache 24 hours after creation (separate from view-once opening). Standard rooms purge at 24h and VIP rooms at 48h.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.CleaningServices,
-                title = "Clear Local Chat Cache",
-                subtitle = "Purge local message cache from Room SQLite database",
-                actionLabel = "Clear Cache",
-                isDestructive = true,
-                onClick = onClearLocalCache
-            )
-        }
-    }
-}
-
-// SettingsRoomsPage extracted to ui/screens/settings/SettingsSecondaryPages.kt
-
-@Composable
-private fun SettingsStoragePage(
-    repository: EchoTalkRepository,
-    roomTasksCount: Int,
-    googleEmail: String?,
-    semanticTokens: SemanticColorTokens,
-    onOpenManageStorage: () -> Unit
-) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val coroutineScope = rememberCoroutineScope()
-    val storiesRepository = remember(context) { StoriesRepository.getInstance(context) }
-    val pendingStoryCleanups by storiesRepository.pendingCleanupCount.collectAsState()
-    val driveManager = remember(context) { co.znxdnd.echotalk.data.storage.DriveManager.getInstance(context) }
-    val driveBackupStatus by driveManager.lastBackupStatus.collectAsState()
-    val backupDriveEmail by driveManager.connectedAccountEmail.collectAsState()
-    val isDriveConnected = co.znxdnd.echotalk.data.stories.DriveService.isConnected(context) || driveManager.isConfigured()
-    val resolvedDriveEmail = co.znxdnd.echotalk.data.stories.DriveService.getConnectedEmail(context) ?: backupDriveEmail
-
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            co.znxdnd.echotalk.ui.screens.storage.DriveConnectionStatusCard(
-                isConnected = isDriveConnected,
-                driveEmail = resolvedDriveEmail,
-                signedInGoogleEmail = googleEmail,
-                backupStatus = driveBackupStatus,
-                onManageOrConnect = onOpenManageStorage
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Storage, contentDescription = null, tint = semanticTokens.info, modifier = Modifier.size(18.dp))
-                        Text("Local History Only", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = "Chat history stays in your account-scoped local Room database and is cleared on sign-out or account delete.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        item {
-            var cacheBytes by remember {
-                mutableLongStateOf(context.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L)
-            }
-            val dbBytes = remember(roomTasksCount) {
-                context.databaseList()?.sumOf { dbName -> context.getDatabasePath(dbName).takeIf { it.exists() }?.length() ?: 0L } ?: 0L
-            }
-            val totalFormatted = android.text.format.Formatter.formatShortFileSize(context, cacheBytes + dbBytes)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Local Storage Usage", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("$totalFormatted SQLite & Cache", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Text(
-                        text = "Includes Room message cache, rendered studio exports (${android.text.format.Formatter.formatShortFileSize(context, cacheBytes)}), and offline tasks.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = {
-                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                            val before = cacheBytes
-                            context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
-                            cacheBytes = context.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
-                            val freedFormatted = android.text.format.Formatter.formatShortFileSize(context, (before - cacheBytes).coerceAtLeast(0L))
-                            Toast.makeText(context, "Cleared $freedFormatted of temporary cached files", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) {
-                        Text("Clear Cached Files", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-        item {
-            val musicCacheManager = remember(context) {
-                co.znxdnd.echotalk.media.MusicCacheManager.getInstance(context)
-            }
-            val musicCacheStats by musicCacheManager.stats.collectAsState()
-            val musicSizeLabel = android.text.format.Formatter.formatShortFileSize(context, musicCacheStats.usedBytes)
-            val musicCapLabel = android.text.format.Formatter.formatShortFileSize(context, musicCacheStats.maxBytes)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_music_cache_card"),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Cached Music", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "$musicSizeLabel / $musicCapLabel",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.testTag("settings_music_cache_size")
-                        )
-                    }
-                    Text(
-                        text = "${musicCacheStats.trackCount} licensed or uploaded tracks cached offline. YouTube tracks are online only and never cached.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = {
-                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                            val freed = musicCacheManager.clearAll()
-                            val freedFormatted = android.text.format.Formatter.formatShortFileSize(context, freed)
-                            Toast.makeText(context, "Cleared $freedFormatted of cached music", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_clear_music_cache_button")
-                    ) {
-                        Text(
-                            "Clear Cached Music",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Pending Offline Messages", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(semanticTokens.warning.copy(alpha = 0.2f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text("$roomTasksCount in queue", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = semanticTokens.warning)
-                        }
-                    }
-                    Text(
-                        text = "Messages sent during offline mode are queued locally in SQLite and flushed automatically when online.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = {
-                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                            coroutineScope.launch {
-                                OfflineQueueManager.getInstance(context).flushQueue()
-                                repository.flushPendingQueue()
-                                Toast.makeText(context, "Flushed offline queue", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Flush Offline Messages Now", fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        if (pendingStoryCleanups > 0) {
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Expired Stories Cleanup", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "$pendingStoryCleanups pending",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = semanticTokens.warning
-                            )
-                        }
-                        Text(
-                            text = "Some expired stories are waiting for Google Drive or network availability to complete 3-step cleanup.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                coroutineScope.launch {
-                                    storiesRepository.sweepExpiredStories()
-                                    Toast.makeText(context, "Retried expired stories cleanup", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retry Story Cleanup", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsPerformancePage(
-    perfManager: PerformanceManager,
-    activePerfProfile: PerformanceProfile,
-    perfMetrics: co.znxdnd.echotalk.utils.PerformanceMetrics,
-    soundManager: UiSoundManager,
-    isUiSoundMuted: Boolean,
-    uiSoundVolume: Float,
-    reduceMotion: Boolean,
-    animationLevel: AnimationLevel,
-    syncManager: SyncManager,
-    syncState: String,
-    lastSyncTimestamp: Long,
-    pendingSyncCount: Int,
-    semanticColors: SemanticInteractionColors,
-    onToggleSoundEffects: (Boolean) -> Unit,
-    onSelectAnimationLevel: (AnimationLevel) -> Unit,
-    onToggleReduceMotion: (Boolean) -> Unit
-) {
-    val view = LocalView.current
-    val companionCtrl = remember { co.znxdnd.echotalk.companion.controller.LivingCompanionController.getInstance() }
-    val companionState by companionCtrl.uiState.collectAsState()
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Rendering Profile", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(activePerfProfile.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PerformanceProfile.entries.forEach { p ->
-                            val isSelected = activePerfProfile == p
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    perfManager.setProfile(p)
-                                },
-                                label = { Text(p.name, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("Heap Memory Telemetry", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text("Used: ${perfMetrics.memoryUsageMb} MB / Max: ${perfMetrics.maxHeapMb} MB", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Surface(
-                        color = if (perfMetrics.isLowMemory) semanticColors.redDestructive.copy(alpha = 0.2f) else semanticColors.greenSuccess.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = if (perfMetrics.isLowMemory) "Low RAM" else "Optimal",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (perfMetrics.isLowMemory) semanticColors.redDestructive else semanticColors.greenSuccess,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("UI Sound Effects", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text("Chimes on message send, receive, and arcade taps", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = !isUiSoundMuted,
-                            onCheckedChange = onToggleSoundEffects
-                        )
-                    }
-                    if (!isUiSoundMuted) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("Audio Volume: ${(uiSoundVolume * 100).toInt()}%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Slider(
-                            value = uiSoundVolume,
-                            onValueChange = { soundManager.setVolume(it) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { soundManager.playMessageSent() }, modifier = Modifier.weight(1f)) {
-                                Text("Test Send", fontSize = 11.sp)
-                            }
-                            OutlinedButton(onClick = { soundManager.playMessageReceived() }, modifier = Modifier.weight(1f)) {
-                                Text("Test Receive", fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("UI Animations", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(animationLevel.displayName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AnimationLevel.entries.forEach { level ->
-                            val isSelected = animationLevel == level
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    onSelectAnimationLevel(level)
-                                },
-                                label = { Text(level.displayName.substringBefore(" "), fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Reduce Motion",
-                subtitle = "Disable spring physics bouncing and scale transitions",
-                checked = reduceMotion,
-                onCheckedChange = onToggleReduceMotion
-            )
-        }
-        item(key = "settings_companion_power_card", contentType = "switch_card") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Echo Living Companion", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(
-                                text = if (companionState.isCompanionEnabled) {
-                                    "Active in 3D (${companionState.displayMode.label}) • Hair & cloth physics on"
-                                } else {
-                                    "Turned off • Hidden & stopped in background"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = companionState.isCompanionEnabled,
-                            onCheckedChange = { enabled ->
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                companionCtrl.setCompanionEnabled(enabled)
-                            },
-                            modifier = Modifier.testTag("settings_companion_power_switch")
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        co.znxdnd.echotalk.companion.model.CharacterDisplayMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = companionState.displayMode == mode,
-                                onClick = {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    companionCtrl.setDisplayMode(mode)
-                                },
-                                label = { Text(mode.label, fontSize = 11.sp) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_companion_mode_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Companion Sound Effects", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Switch(
-                            checked = companionState.soundEnabled,
-                            onCheckedChange = { companionCtrl.setSoundEnabled(it) }
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Offline Queue & Sync Engine", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Status: $syncState • Pending Queue: $pendingSyncCount items", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (lastSyncTimestamp > 0) {
-                        Text("Last Sync: ${java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date(lastSyncTimestamp))}", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Button(
-                        onClick = {
-                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
-                            syncManager.triggerSyncNow()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sync With Cloud Now", fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// SettingsHelpPage extracted to ui/screens/settings/SettingsSecondaryPages.kt
-
-@Composable
-private fun SettingsOwnerPage(
-    currentUser: co.znxdnd.echotalk.data.model.User,
-    users: List<co.znxdnd.echotalk.data.model.User>,
-    isOffline: Boolean,
-    repository: EchoTalkRepository,
-    isOwner: Boolean,
-    isSafetyReviewer: Boolean,
-    hasVerificationReviewerRole: Boolean,
-    onOpenVault: () -> Unit,
-    onOpenSafetyVault: () -> Unit,
-    onOpenVerificationReview: () -> Unit,
-    onChangePassword: () -> Unit = {},
-    onDismissSettings: () -> Unit = {}
-) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val coroutineScope = rememberCoroutineScope()
-    var previewSearchQuery by remember { mutableStateOf("") }
-    var selectedPreviewTheme by remember { mutableStateOf<co.znxdnd.echotalk.data.repository.AppTheme?>(null) }
-    var isRefreshingPreviewUsers by remember { mutableStateOf(false) }
-    var showAuditLog by remember { mutableStateOf(false) }
-    var isLoadingAuditLog by remember { mutableStateOf(false) }
-    var auditLogEntries by remember { mutableStateOf<List<co.znxdnd.echotalk.data.remote.OwnerAuditLogEntry>>(emptyList()) }
-    var auditLogError by remember { mutableStateOf<String?>(null) }
-
-    val activePreviewCandidates = remember(users, currentUser.id, previewSearchQuery) {
-        val clean = previewSearchQuery.trim()
-        users.filter {
-            it.id != currentUser.id &&
-                it.accountState == "active" &&
-                (clean.isEmpty() ||
-                    it.name.contains(clean, ignoreCase = true) ||
-                    it.handle.contains(clean, ignoreCase = true))
-        }
-    }
-
-    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0x28E8A5C8)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Owner Command Center", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8A5C8))
-                        if (currentUser.isOfficialOwner || isOwner) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0x33F59E0B)
-                            ) {
-                                Text(
-                                    text = if (currentUser.isOfficialOwner) "OFFICIAL OWNER" else "OWNER",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFF59E0B),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = if (currentUser.isOfficialOwner) {
-                            "Verified Official Account (${currentUser.handle}) • Super Admin & Safety Vault Operations"
-                        } else {
-                            "Moderation & safety operations portal."
-                        },
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-        item {
-            OutlinedButton(
-                onClick = onChangePassword,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("owner_change_password_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.LockReset,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Change Account Password", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (isSafetyReviewer) {
-            item {
-                Button(
-                    onClick = onOpenSafetyVault,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("owner_open_safety_vault_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = "Open Safety Review Vault",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Safety Review Vault", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (hasVerificationReviewerRole) {
-            item {
-                OutlinedButton(
-                    onClick = onOpenVerificationReview,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("owner_open_verification_review_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = "Open blue tick verification review",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Blue tick review", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (isOwner) {
-            // Read-Only Preview as User Section (Official Owner Only)
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("owner_preview_as_user_section"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Preview as User (Read-Only)",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Inspect app UI & themes as an active user without altering accounts or reading private messages.",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    isRefreshingPreviewUsers = true
-                                    coroutineScope.launch {
-                                        repository.loadOwnerPreviewUsers()
-                                        isRefreshingPreviewUsers = false
-                                    }
-                                },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                if (isRefreshingPreviewUsers) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh active users", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = previewSearchQuery,
-                            onValueChange = { previewSearchQuery = it },
-                            placeholder = { Text("Search active user or @handle", fontSize = 12.sp) },
-                            singleLine = true,
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("owner_preview_user_search")
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedPreviewTheme == null,
-                                onClick = { selectedPreviewTheme = null },
-                                label = { Text("Current Theme", fontSize = 10.sp) }
-                            )
-                            co.znxdnd.echotalk.data.repository.AppTheme.entries.take(5).forEach { themeOption ->
-                                FilterChip(
-                                    selected = selectedPreviewTheme == themeOption,
-                                    onClick = { selectedPreviewTheme = themeOption },
-                                    label = { Text(themeOption.displayName, fontSize = 10.sp) }
-                                )
-                            }
-                        }
-
-                        if (activePreviewCandidates.isEmpty()) {
-                            Text(
-                                text = "No matching active users loaded yet. Tap refresh to sync from Supabase.",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            activePreviewCandidates.take(8).forEach { member ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(member.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                            Text("${member.handle} • ${member.role}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                val result = repository.startOwnerPreviewAsUser(
-                                                    target = member,
-                                                    targetTheme = selectedPreviewTheme
-                                                )
-                                                if (result.isSuccess) {
-                                                    onDismissSettings()
-                                                } else {
-                                                    Toast.makeText(context, result.exceptionOrNull()?.message ?: "Preview unavailable", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 36.dp)
-                                                .testTag("preview_user_${member.id}")
-                                        ) {
-                                            Text("Preview", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Owner Audit Log Viewer
-            item {
-                OutlinedButton(
-                    onClick = {
-                        showAuditLog = !showAuditLog
-                        if (showAuditLog && auditLogEntries.isEmpty()) {
-                            isLoadingAuditLog = true
-                            auditLogError = null
-                            coroutineScope.launch {
-                                repository.fetchOwnerAuditLogs(30)
-                                    .onSuccess { entries ->
-                                        auditLogEntries = entries
-                                        isLoadingAuditLog = false
-                                    }
-                                    .onFailure { err ->
-                                        auditLogError = err.message ?: "Audit log unavailable offline"
-                                        isLoadingAuditLog = false
-                                    }
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("owner_toggle_audit_log_button")
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (showAuditLog) "Hide Owner Audit Log" else "View Owner Audit Log", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            if (showAuditLog) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            when {
-                                isLoadingAuditLog -> Text("Loading audit trail...", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                !auditLogError.isNullOrBlank() -> Text(auditLogError!!, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                                auditLogEntries.isEmpty() -> Text("No recorded owner audit events yet.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                else -> auditLogEntries.take(15).forEach { entry ->
-                                    Text(
-                                        text = "${entry.action} • ${entry.targetUserId ?: "system"} • ${entry.createdAt.take(19)}",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                Button(
-                    onClick = onOpenVault,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Security, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Inspect Owner Quarantine Vault", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Simulated Offline Mode", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (isOffline) "Device offline: writes stored in SQLite with 0ms latency" else "Device online: live socket network sync active",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = isOffline,
-                            onCheckedChange = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                repository.toggleOfflineMode()
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// SettingsChessPage and helper cards extracted to ui/screens/settings/
-
-object AdminSectionRules {
-    fun shouldBuildAdminSection(role: String?): Boolean {
-        return role?.trim()?.equals("admin", ignoreCase = true) == true
-    }
-}
-
-@Composable
-fun AdminDiscoverSwitchCard(
-    checked: Boolean,
-    isUpdating: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("admin_discover_card"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 12.dp)
-            ) {
-                Text(
-                    text = "Discover for everyone",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("admin_discover_switch_title")
-                )
-                Text(
-                    text = "Allow members to see and explore the daily Discover deck",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("admin_discover_switch_subtitle")
-                )
-            }
-            if (isUpdating) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .testTag("admin_discover_switch_progress"),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Switch(
-                    checked = checked,
-                    onCheckedChange = onToggle,
-                    modifier = Modifier.testTag("admin_discover_switch")
-                )
-            }
-        }
     }
 }

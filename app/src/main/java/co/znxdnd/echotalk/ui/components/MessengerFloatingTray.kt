@@ -90,6 +90,8 @@ fun MessengerFloatingTray(
     isPinned: Boolean = false,
     onBookmark: (() -> Unit)? = null,
     isBookmarked: Boolean = false,
+    onTagMood: (() -> Unit)? = null,
+    onReplyLater: (() -> Unit)? = null,
     onReport: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -411,6 +413,38 @@ fun MessengerFloatingTray(
                                 isAuroraPulse = isAuroraPulse,
                                 onClick = {
                                     handleActionClick("bookmark", onBookmark)
+                                }
+                            )
+                        }
+
+                        if (onTagMood != null) {
+                            IosActionDivider(isAuroraPulse)
+                            IosActionRowItem(
+                                actionId = "tag_mood",
+                                label = "Mood Tag",
+                                icon = Icons.Default.Star,
+                                defaultIconColor = Color(0xFFA78BFA),
+                                defaultContainerColor = Color(0x26A78BFA),
+                                isActionPressed = activePressedActionId == "tag_mood",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("tag_mood", onTagMood)
+                                }
+                            )
+                        }
+
+                        if (onReplyLater != null) {
+                            IosActionDivider(isAuroraPulse)
+                            IosActionRowItem(
+                                actionId = "reply_later",
+                                label = "Reply Later",
+                                icon = Icons.Default.BookmarkBorder,
+                                defaultIconColor = Color(0xFF38BDF8),
+                                defaultContainerColor = Color(0x2638BDF8),
+                                isActionPressed = activePressedActionId == "reply_later",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("reply_later", onReplyLater)
                                 }
                             )
                         }

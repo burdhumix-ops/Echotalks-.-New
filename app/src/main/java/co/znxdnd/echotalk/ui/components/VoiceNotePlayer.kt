@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.ui.motion.GestureSafetyPhysics
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import kotlinx.coroutines.delay
 import java.io.File
@@ -123,7 +124,7 @@ fun VoiceNotePlayer(
         activePlaybackHandle = null
         releaseMediaPlayer()
         isPlaying = false
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
     }
 
     fun startPlayback(fromFraction: Float) {
@@ -157,7 +158,7 @@ fun VoiceNotePlayer(
                         isPlaying = false
                         progress = 0f
                         releaseMediaPlayer()
-                        view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                        co.znxdnd.echotalk.utils.EchoHaptics.confirm(view, hapticManager.isVibrationEnabled)
                     }
                     setOnErrorListener { _, _, _ ->
                         releaseMediaPlayer()
@@ -167,7 +168,7 @@ fun VoiceNotePlayer(
                     prepareAsync()
                 }
                 activeMediaPlayer = mp
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                co.znxdnd.echotalk.utils.EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                 return
             } catch (_: Throwable) {
                 releaseMediaPlayer()
@@ -175,7 +176,7 @@ fun VoiceNotePlayer(
         }
 
         isPlaying = true
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        co.znxdnd.echotalk.utils.EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
 
         activePlaybackHandle = PoliteSoundSynthesizer.playSimulatedVoiceNote(
             seed = audioSeed,
@@ -189,7 +190,7 @@ fun VoiceNotePlayer(
             onCompletion = {
                 isPlaying = false
                 progress = 0f
-                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                co.znxdnd.echotalk.utils.EchoHaptics.confirm(view, hapticManager.isVibrationEnabled)
             }
         )
     }
@@ -249,7 +250,7 @@ fun VoiceNotePlayer(
                         detectTapGestures { offset ->
                             val seekFraction = (offset.x / size.width).coerceIn(0f, 1f)
                             progress = seekFraction
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             if (isPlaying) {
                                 val mp = activeMediaPlayer
                                 if (mp != null && mp.duration > 0) {
@@ -357,7 +358,7 @@ fun VoiceNotePlayer(
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                         playbackSpeed = when (playbackSpeed) {
                             1f -> 1.5f
                             1.5f -> 2f
@@ -475,7 +476,7 @@ fun VoiceNoteSnippetPreview(
                         activeHandle = null
                         isPlaying = false
                     } else {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                         isPlaying = true
                         activeHandle = PoliteSoundSynthesizer.playSimulatedVoiceNote(
                             seed = audioSeed,

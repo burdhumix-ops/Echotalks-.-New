@@ -149,15 +149,37 @@ object SettingsSearchIndex {
             explanation = "Report a problem, suggest a feature, or open the guide",
             sectionName = "Support",
             keywords = listOf("help", "bug", "feedback", "feature", "guide", "support")
+        ),
+        SettingsSearchEntry(
+            id = "high_contrast_accessibility",
+            title = "High contrast accessibility",
+            explanation = "Boost text and surface contrast across themes for comfortable reading",
+            sectionName = "Comfort & look",
+            keywords = listOf("accessibility", "high contrast", "wcag", "readability", "vision", "large text")
         )
     )
 
     fun search(query: String): List<SettingsSearchEntry> {
         val clean = query.trim().lowercase()
         if (clean.isEmpty()) return emptyList()
+        val tokens = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
         return entries.filter { entry ->
-            entry.title.lowercase().contains(clean) ||
-                entry.keywords.any { it.lowercase().contains(clean) }
+            val titleLower = entry.title.lowercase()
+            val keywordsLower = entry.keywords.map { it.lowercase() }
+            if (titleLower.contains(clean) || keywordsLower.any { it.contains(clean) }) {
+                true
+            } else {
+                val haystack = buildString {
+                    append(titleLower)
+                    append(' ')
+                    append(entry.explanation.lowercase())
+                    append(' ')
+                    append(entry.sectionName.lowercase())
+                    append(' ')
+                    append(keywordsLower.joinToString(" "))
+                }
+                tokens.all { token -> haystack.contains(token) }
+            }
         }
     }
 }

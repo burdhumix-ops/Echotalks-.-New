@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -31,9 +30,10 @@ import kotlinx.coroutines.delay
  */
 object EchoAnimations {
 
-    // Global toggle for accessibility (Reduce Motion) or Lite Performance Profile
+    // Global toggle for accessibility (Reduce Motion), system animator duration scale, or Lite Performance Profile
     var reduceMotionGlobal: Boolean by mutableStateOf(false)
     var liteModeGlobal: Boolean by mutableStateOf(false)
+    var systemAnimatorDisabledGlobal: Boolean by mutableStateOf(false)
 
     @androidx.annotation.VisibleForTesting
     fun testHookSetReduceMotion(enabled: Boolean) {
@@ -51,6 +51,7 @@ object EchoAnimations {
 
     fun isMotionReduced(): Boolean =
         reduceMotionGlobal ||
+            systemAnimatorDisabledGlobal ||
             animationLevelGlobal == AnimationLevel.OFF ||
             isRobolectricEnv ||
             MotionTestHooks.isMotionPaused
@@ -198,7 +199,10 @@ fun Modifier.tactilePress(
     )
 
     this
-        .scale(scale)
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
         .clickable(
             interactionSource = interactionSource,
             indication = null,

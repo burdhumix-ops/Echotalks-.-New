@@ -33,20 +33,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.ui.components.design.ESectionHeader
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 
 @Composable
 internal fun SettingsCategoryGroupHeader(title: String) {
-    Text(
-        text = title,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        letterSpacing = 1.sp,
+    ESectionHeader(
+        title = title,
         modifier = Modifier
             .viewportFadeIn(key = "header_$title", slideOffsetDp = 10f)
             .padding(start = 4.dp, top = 6.dp)
@@ -115,7 +113,7 @@ internal fun SettingsIngredientCard(
                             ) {
                                 Text(
                                     text = badge,
-                                    fontSize = 9.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -125,9 +123,9 @@ internal fun SettingsIngredientCard(
                     }
                     Text(
                         text = subtitle,
-                        fontSize = 11.sp,
+                        fontSize = EchoTypeScale.minFontSize,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -166,8 +164,8 @@ internal fun SettingsFullPageSwitchCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = title, fontSize = EchoTypeScale.body.fontSize, fontWeight = FontWeight.Bold)
+                Text(text = subtitle, fontSize = EchoTypeScale.minFontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(
                 checked = checked,
@@ -224,8 +222,8 @@ internal fun SettingsFullPageActionRow(
                     )
                 }
                 Column {
-                    Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(text = subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = title, fontSize = EchoTypeScale.body.fontSize, fontWeight = FontWeight.Bold)
+                    Text(text = subtitle, fontSize = EchoTypeScale.minFontSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -242,7 +240,7 @@ internal fun SettingsFullPageActionRow(
                     .heightIn(min = 48.dp)
                     .then(if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier)
             ) {
-                Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(actionLabel, fontSize = EchoTypeScale.minFontSize, fontWeight = FontWeight.Bold)
             }
         }
     }

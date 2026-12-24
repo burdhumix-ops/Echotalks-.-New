@@ -138,7 +138,7 @@ fun ChangePasswordDialog(
         }
         if (localValidationError != null) {
             errorMessage = localValidationError
-            runCatching { view.performHapticFeedback(EchoHapticManager.HAPTIC_REJECT) }
+            co.znxdnd.echotalk.utils.EchoHaptics.reject(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
             return
         }
 
@@ -161,11 +161,11 @@ fun ChangePasswordDialog(
             }
             isUpdating = false
             result.onSuccess {
-                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                co.znxdnd.echotalk.utils.EchoHaptics.confirm(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                 Toast.makeText(context, successToastText, Toast.LENGTH_SHORT).show()
                 onPasswordUpdated()
             }.onFailure { err ->
-                view.performHapticFeedback(EchoHapticManager.HAPTIC_REJECT)
+                co.znxdnd.echotalk.utils.EchoHaptics.reject(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                 errorMessage = err.message?.takeIf { it.isNotBlank() } ?: "Could not update password."
             }
         }

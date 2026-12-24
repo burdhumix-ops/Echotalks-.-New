@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.ui.components
 import android.content.Intent
 import android.net.Uri
 import android.view.HapticFeedbackConstants
+import co.znxdnd.echotalk.utils.EchoHaptics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -196,7 +197,7 @@ fun MusicPickerSheet(
                     if (upwardOverscrollPx >= 28f) {
                         upwardOverscrollPx = 0f
                         isExpandedFullPage = true
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                     }
                     return Offset(0f, available.y)
                 }
@@ -216,7 +217,7 @@ fun MusicPickerSheet(
                     if (downwardOverscrollPx >= 56f) {
                         downwardOverscrollPx = 0f
                         isExpandedFullPage = false
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                     }
                     return Offset(0f, available.y)
                 }
@@ -297,7 +298,7 @@ fun MusicPickerSheet(
                                         if (totalDrag < -28f && !isExpandedFullPage) {
                                             isExpandedFullPage = true
                                             totalDrag = 0f
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                                         } else if (totalDrag > 44f) {
                                             totalDrag = 0f
                                             if (isExpandedFullPage) {
@@ -306,7 +307,7 @@ fun MusicPickerSheet(
                                                 playbackManager.pausePreviewIfActive()
                                                 onDismiss()
                                             }
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                                         }
                                     }
                                 )

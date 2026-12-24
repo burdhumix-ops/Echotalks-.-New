@@ -717,6 +717,10 @@ fun DynamicThemeProvider(
     val personalizationConfig by personalizationManager.config.collectAsState()
     val experienceSettingsRepo = remember(context) { ExperienceSettingsRepository.getInstance(context) }
     val experienceToggles by experienceSettingsRepo.toggles.collectAsState()
+    val part4Store = remember(context) { co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(context) }
+    val part4Toggles by part4Store.toggleStates.collectAsState()
+    val highContrastEnabled = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.HIGH_CONTRAST_ACCESSIBILITY] == true
+    val largeTextEnabled = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.LARGE_TEXT_ACCESSIBILITY] == true
     val seasonalLookEnabled = ExperienceFeatureRules.isEnabled(
         experienceToggles,
         ExperienceToggleKeys.SEASONAL_LOOK
@@ -726,7 +730,7 @@ fun DynamicThemeProvider(
         personalizationConfig.customThemes.find { it.id == personalizationConfig.activeCustomThemeId }
     }
 
-    val themePair = remember(theme, activeCustomTheme, seasonalLookEnabled) {
+    val themePair = remember(theme, activeCustomTheme, seasonalLookEnabled, highContrastEnabled) {
         val baseCustomColors = if (activeCustomTheme != null) {
             ThemeManager.getCustomColorsForCustomTheme(activeCustomTheme)
         } else {
@@ -737,7 +741,7 @@ fun DynamicThemeProvider(
         } else {
             ThemeManager.getColorScheme(theme)
         }
-        if (activeCustomTheme != null) {
+        val adjustedPair = if (activeCustomTheme != null) {
             baseColorScheme to baseCustomColors
         } else {
             ThemeManager.applySeasonalAccentShift(
@@ -746,6 +750,14 @@ fun DynamicThemeProvider(
                 custom = baseCustomColors,
                 enabled = seasonalLookEnabled
             )
+        }
+        if (highContrastEnabled) {
+            AccessibilityThemeHelper.applyHighContrastScheme(
+                base = adjustedPair.first,
+                isDark = adjustedPair.second.isDark
+            ) to adjustedPair.second
+        } else {
+            adjustedPair
         }
     }
     val colorScheme = themePair.first
@@ -772,10 +784,13 @@ fun DynamicThemeProvider(
         }
     }
 
-    val typography = remember(personalizationConfig.activeCuratedFont, personalizationConfig.interfaceTextScale) {
+    val effectiveScale = remember(personalizationConfig.interfaceTextScale, largeTextEnabled) {
+        AccessibilityThemeHelper.effectiveTextScale(personalizationConfig.interfaceTextScale, largeTextEnabled)
+    }
+    val typography = remember(personalizationConfig.activeCuratedFont, effectiveScale) {
         getCustomTypography(
             fontFamily = personalizationConfig.activeCuratedFont.fontFamily,
-            scale = personalizationConfig.interfaceTextScale
+            scale = effectiveScale
         )
     }
 

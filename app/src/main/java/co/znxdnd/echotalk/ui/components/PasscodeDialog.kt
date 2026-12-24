@@ -37,6 +37,7 @@ import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlinx.coroutines.launch
 
 /**
@@ -185,11 +186,11 @@ fun PasscodeDialog(
                                 val result = repository.verifyAndUnlockRoleGateway()
                                 isVerifying = false
                                 result.onSuccess { verifiedRole ->
-                                    view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                                    co.znxdnd.echotalk.utils.EchoHaptics.confirm(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                                     onRoleGranted(verifiedRole)
                                     onDismiss()
                                 }.onFailure { err ->
-                                    view.performHapticFeedback(EchoHapticManager.HAPTIC_REJECT)
+                                    co.znxdnd.echotalk.utils.EchoHaptics.reject(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                                     EchoHapticManager.getInstance(context).performAlertReceived(view)
                                     errorMessage = err.message ?: "Admin or owner account role required."
                                 }
@@ -238,7 +239,7 @@ fun PasscodeDialog(
 
                     Button(
                         onClick = {
-                            view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                            EchoHaptics.confirm(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             repository.lockRoleGateway()
                             onDismiss()
                         },
@@ -272,7 +273,7 @@ fun PasscodeDialog(
                     OutlinedButton(
                         enabled = !isVerifying,
                         onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             showChangePasswordDialog = true
                         },
                         shape = RoundedCornerShape(14.dp),

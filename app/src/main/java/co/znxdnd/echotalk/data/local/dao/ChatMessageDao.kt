@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import co.znxdnd.echotalk.data.local.entity.LocalChatMessageEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -79,6 +80,13 @@ interface ChatMessageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessages(messages: List<LocalChatMessageEntity>)
+
+    @Transaction
+    suspend fun upsertMessagesInTransaction(messages: List<LocalChatMessageEntity>) {
+        if (messages.isNotEmpty()) {
+            insertMessages(messages)
+        }
+    }
 
     @Query("UPDATE chat_messages SET status = :status WHERE id = :messageId AND ownerAccountId = :ownerAccountId")
     suspend fun updateMessageStatusForOwner(messageId: String, ownerAccountId: String, status: String)

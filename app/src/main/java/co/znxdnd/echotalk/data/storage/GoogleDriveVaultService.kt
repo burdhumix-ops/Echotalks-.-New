@@ -91,8 +91,8 @@ class GoogleDriveVaultService private constructor(
             }
             val committed = initialPayload.copy(driveFileId = metadata.id)
             _lastBackupPayload.value = committed
-            _syncStatusMessage.value = "Backup committed to Google Drive ($DRIVE_APP_DATA_ENDPOINT)"
-            Log.i(TAG, "Private Drive Backup successful: ${committed.driveFileId}")
+            _syncStatusMessage.value = "Backup committed to Google Drive"
+            Log.i(TAG, "Private Drive Backup successful")
             committed
         } finally {
             _isSyncing.value = false

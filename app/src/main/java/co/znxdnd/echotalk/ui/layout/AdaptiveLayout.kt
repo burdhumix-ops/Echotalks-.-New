@@ -250,11 +250,11 @@ fun computeAdaptiveLayoutState(
 }
 
 /**
- * Bubble width rule: max width stays about 78 percent of the pane,
- * but never more than 560dp so bubbles are not overstretched on wide screens.
+ * Bubble width rule: max width stays at 75 percent of the pane,
+ * and never more than 560dp so bubbles are not overstretched on wide screens.
  */
 fun maxBubbleWidthForPane(paneWidthDp: Dp): Dp {
-    return minOf(paneWidthDp * 0.78f, 560.dp)
+    return minOf(paneWidthDp * co.znxdnd.echotalk.ui.theme.EchoMetrics.bubbleMaxWidthFraction, 560.dp)
 }
 
 private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {

@@ -132,7 +132,7 @@ fun ChangeEmailDialog(
         val err = EmailChangeRules.validate(newEmail, currentEmail)
         if (err != null) {
             errorMessage = err
-            runCatching { view.performHapticFeedback(EchoHapticManager.HAPTIC_REJECT) }
+            co.znxdnd.echotalk.utils.EchoHaptics.reject(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
             return
         }
         isSubmitting = true
@@ -142,11 +142,11 @@ fun ChangeEmailDialog(
                 ?: authManager.requestEmailChange(newEmail.trim())
             isSubmitting = false
             res.onSuccess { msg ->
-                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                co.znxdnd.echotalk.utils.EchoHaptics.confirm(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                 confirmationMessage = msg.ifBlank { EmailChangeRules.CONFIRMATION_SENT_MESSAGE }
                 resendCooldownSec = EmailChangeRules.RESEND_COOLDOWN_SECONDS
             }.onFailure { throwable ->
-                runCatching { view.performHapticFeedback(EchoHapticManager.HAPTIC_REJECT) }
+                co.znxdnd.echotalk.utils.EchoHaptics.reject(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                 errorMessage = throwable.message?.takeIf { it.isNotBlank() }
                     ?: "Couldn't update your email right now. Please try again."
             }
@@ -162,7 +162,7 @@ fun ChangeEmailDialog(
                 ?: authManager.resendEmailChangeConfirmation(newEmail.trim())
             isSubmitting = false
             res.onSuccess {
-                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                co.znxdnd.echotalk.utils.EchoHaptics.confirm(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                 resendCooldownSec = EmailChangeRules.RESEND_COOLDOWN_SECONDS
                 Toast.makeText(context, EmailChangeRules.CONFIRMATION_SENT_MESSAGE, Toast.LENGTH_SHORT).show()
             }.onFailure { throwable ->

@@ -31,6 +31,13 @@ class MusicCacheManager(
 
     private val httpClient = OkHttpClient.Builder().build()
 
+    @Volatile
+    private var protectedFileKeys: Set<String> = emptySet()
+
+    fun setProtectedTracks(tracks: List<MusicTrack>) {
+        protectedFileKeys = tracks.filter { canAutoDownload(it) }.map { fileKey(it) }.toSet()
+    }
+
     init {
         refreshStats()
     }
@@ -102,7 +109,10 @@ class MusicCacheManager(
             ?: return
         var total = files.sumOf { it.length() }
         if (total <= maxCacheBytes) return
-        val oldestFirst = files.sortedBy { it.lastModified() }
+        val protectedSnapshot = protectedFileKeys
+        val oldestFirst = files
+            .filterNot { it.name in protectedSnapshot }
+            .sortedBy { it.lastModified() }
         for (file in oldestFirst) {
             if (total <= maxCacheBytes) break
             val size = file.length()
@@ -110,6 +120,7 @@ class MusicCacheManager(
                 total -= size
             }
         }
+        refreshStats()
     }
 
     fun clearAll(): Long {

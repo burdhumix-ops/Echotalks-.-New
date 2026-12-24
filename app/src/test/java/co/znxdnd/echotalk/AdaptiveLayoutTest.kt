@@ -183,9 +183,9 @@ class AdaptiveLayoutTest {
     }
 
     @Test
-    fun `maxBubbleWidthForPane respects 78 percent cap and 560dp hard limit`() {
-        assertEquals(234f, maxBubbleWidthForPane(300.dp).value, 0.01f)
-        assertEquals(312f, maxBubbleWidthForPane(400.dp).value, 0.01f)
+    fun `maxBubbleWidthForPane respects 75 percent cap and 560dp hard limit`() {
+        assertEquals(225f, maxBubbleWidthForPane(300.dp).value, 0.01f)
+        assertEquals(300f, maxBubbleWidthForPane(400.dp).value, 0.01f)
         assertEquals(560f, maxBubbleWidthForPane(1000.dp).value, 0.01f)
     }
 }

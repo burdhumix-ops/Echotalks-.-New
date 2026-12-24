@@ -13,7 +13,14 @@ class OpenSettingsOnLaunchTest {
         val defaults = EchoSettings()
         assertFalse(defaults.openSettingsOnLaunch)
 
-        val settingsScreen = File("src/main/java/co/znxdnd/echotalk/ui/screens/SettingsScreen.kt").readText()
+        val settingsFile = File("src/main/java/co/znxdnd/echotalk/ui/screens/SettingsScreen.kt")
+        val settingsDir = File(settingsFile.parentFile, "settings")
+        val settingsScreen = buildString {
+            append(settingsFile.readText())
+            settingsDir.listFiles { f -> f.extension == "kt" }?.sortedBy { it.name }?.forEach {
+                append('\n').append(it.readText())
+            }
+        }
         val mainActivity = File("src/main/java/co/znxdnd/echotalk/MainActivity.kt").readText()
 
         assertTrue(settingsScreen.contains("Open Settings when I open the app"))

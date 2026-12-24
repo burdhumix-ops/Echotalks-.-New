@@ -53,5 +53,7 @@ data class ChatMessage(
     val clientMsgId: String? = null,
     val isPinned: Boolean = false,
     val isBookmarked: Boolean = false,
-    val audioTranscript: String? = null
+    val audioTranscript: String? = null,
+    val editedAt: String? = null,
+    val isSilent: Boolean = false
 )

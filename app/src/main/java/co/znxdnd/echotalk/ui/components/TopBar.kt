@@ -21,18 +21,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import co.znxdnd.echotalk.companion.interaction.AnchorRole
-import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
-import co.znxdnd.echotalk.companion.interaction.InteractiveResponseType
-import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
-import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
-import co.znxdnd.echotalk.companion.physics.SurfaceShape
-import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
+import co.znxdnd.echotalk.ui.theme.EchoMetrics
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
+import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseCyan
@@ -62,7 +59,9 @@ fun TopBar(
     onOpenExploreHub: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
+    val hapticManager = remember(context) { EchoHapticManager.getInstance(context) }
     val themeColors = ThemeManager.colors
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val isAuroraPulse = themeColors.isAuroraPulse
@@ -84,17 +83,9 @@ fun TopBar(
         if (logoTapCount >= 15) {
             logoTapCount = 0
             firstTapTime = 0L
-            // Double-pulse haptic feedback
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            hapticManager.performPixelHeavyClick(view)
             view.postDelayed({
-                try {
-                    val confirmCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        HapticFeedbackConstants.CONFIRM
-                    } else {
-                        HapticFeedbackConstants.VIRTUAL_KEY
-                    }
-                    view.performHapticFeedback(confirmCode)
-                } catch (_: Exception) {}
+                hapticManager.performPixelConfirm(view)
             }, 100)
             onTriggerBackdoor()
         }
@@ -136,29 +127,11 @@ fun TopBar(
         modifier = modifier
             .fillMaxWidth()
             .background(headerBrush)
-            .registerPhysicsSurface(
-                surfaceId = "top_bar_header_surface",
-                material = SurfaceMaterial.WALKABLE_BAR,
-                shape = SurfaceShape.ROUNDED_BAR
-            )
-            .registerInteractiveElement(
-                elementId = "top_bar_header_surface",
-                isInteractive = true,
-                isGrabbable = true,
-                isSittable = true,
-                anchors = listOf(
-                    InteractionAnchor("top_bar_sit", AnchorRole.SIT_SPOT, 0.5f, 0f),
-                    InteractionAnchor("top_bar_hang", AnchorRole.HANG_EDGE, 0.2f, 1f),
-                    InteractionAnchor("top_bar_peek", AnchorRole.PEEK_CORNER, 0.88f, 1f)
-                ),
-                responseType = InteractiveResponseType.PEEK_EDGE,
-                isSafeForAutonomousPlay = true
-            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (isCoverScreen) 38.dp else 46.dp)
+                .heightIn(min = if (isCoverScreen) 48.dp else EchoMetrics.topBarHeight)
                 .padding(horizontal = if (isCoverScreen) 8.dp else 14.dp, vertical = if (isCoverScreen) 2.dp else 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -315,16 +288,23 @@ fun TopBar(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier
-                                .offset(x = (-2).dp, y = 4.dp)
-                                .size(if (isCoverScreen) 14.dp else 16.dp)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .defaultMinSize(
+                                    minWidth = EchoMetrics.unreadBadgeMinSize,
+                                    minHeight = EchoMetrics.unreadBadgeMinSize
+                                )
                                 .testTag("top_bar_notifications_badge")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            ) {
                                 Text(
                                     text = if (notificationUnreadTotal > 9) "9+" else "$notificationUnreadTotal",
                                     color = MaterialTheme.colorScheme.onError,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = EchoTypeScale.minFontSize,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -351,7 +331,7 @@ fun TopBar(
                             ) {
                                 Text(
                                     text = currentUser.name.take(1),
-                                    fontSize = 10.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
@@ -359,7 +339,7 @@ fun TopBar(
 
                             Text(
                                 text = currentUser.name.split(" ")[0],
-                                fontSize = 11.5.sp,
+                                fontSize = EchoTypeScale.label.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1

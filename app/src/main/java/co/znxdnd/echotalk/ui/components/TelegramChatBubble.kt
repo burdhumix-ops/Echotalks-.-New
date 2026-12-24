@@ -51,6 +51,7 @@ import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.specialBubbleBorder
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlinx.coroutines.launch
 
 /**
@@ -67,15 +68,18 @@ fun TelegramDateDivider(text: String, modifier: Modifier = Modifier) {
     ) {
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, Color.Black.copy(alpha = 0.38f)),
+            color = echoAdaptiveSurfaceColor(
+                AuroraGlassTint.BLUE,
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.86f)
+            ),
             border = null
         ) {
             Text(
                 text = text,
-                color = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White.copy(alpha = 0.92f),
-                fontSize = 11.sp,
+                color = if (isAuroraPulse) AuroraPulseInkPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }
     }
@@ -88,9 +92,10 @@ fun TelegramDateDivider(text: String, modifier: Modifier = Modifier) {
 fun TelegramStatusTicks(
     status: String,
     isOutgoing: Boolean,
-    tint: Color = if (status == "seen") Color(0xFF34B7F1) else Color.White.copy(alpha = 0.78f),
+    tint: Color = if (status == "seen") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
     modifier: Modifier = Modifier
 ) {
+    if (!isOutgoing) return
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -102,21 +107,21 @@ fun TelegramStatusTicks(
                     imageVector = Icons.Default.Schedule,
                     contentDescription = "Sending",
                     tint = tint,
-                    modifier = Modifier.size(11.dp)
+                    modifier = Modifier.size(12.dp)
                 )
             }
             "failed" -> {
                 Icon(
                     imageVector = Icons.Default.ErrorOutline,
                     contentDescription = "Failed to send",
-                    tint = Color(0xFFFCA5A5),
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(12.dp)
                 )
             }
             "seen" -> {
                 Text(
                     text = "✓✓",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = tint,
                     letterSpacing = (-1.5).sp
@@ -125,7 +130,7 @@ fun TelegramStatusTicks(
             else -> {
                 Text(
                     text = "✓",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = tint
                 )
@@ -165,6 +170,7 @@ fun TelegramChatBubble(
     onReplyClick: ((String?) -> Unit)? = null,
     isPinned: Boolean = false,
     isBookmarked: Boolean = false,
+    moodTag: co.znxdnd.echotalk.data.experience.MessageMoodTag? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -270,14 +276,14 @@ fun TelegramChatBubble(
                             ) {
                                 Text(
                                     text = message.timestamp,
-                                    fontSize = 9.sp,
+                                    fontSize = 12.sp,
                                     color = metaColor
                                 )
                                 if (isMe) {
                                     TelegramStatusTicks(
                                         status = message.status,
                                         isOutgoing = true,
-                                        tint = if (message.status == "seen") Color(0xFF34B7F1) else metaColor
+                                        tint = if (message.status == "seen") MaterialTheme.colorScheme.onPrimary else metaColor
                                     )
                                 }
                             }
@@ -929,7 +935,7 @@ fun TelegramChatBubble(
                                         .padding(top = 2.dp, bottom = 4.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                                             showTranscript = !showTranscript
                                         }
                                 ) {
@@ -1154,14 +1160,22 @@ fun TelegramChatBubble(
                 }
             }
 
+            if (moodTag != null) {
+                Spacer(modifier = Modifier.height(3.dp))
+                co.znxdnd.echotalk.ui.components.part4.MessageMoodChip(tag = moodTag)
+            }
+
             // Attached Emoji Reactions Row (Telegram bubble footer)
-            if (message.reactions.isNotEmpty()) {
+            val positiveReactions = remember(message.reactions) {
+                message.reactions.filterValues { it > 0 }
+            }
+            if (positiveReactions.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    message.reactions.forEach { (emoji, count) ->
+                    positiveReactions.forEach { (emoji, count) ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,

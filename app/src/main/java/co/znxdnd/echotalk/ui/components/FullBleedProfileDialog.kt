@@ -62,6 +62,7 @@ import co.znxdnd.echotalk.ui.components.profile.QuestionCardsSection
 import co.znxdnd.echotalk.ui.components.profile.SavedStoryViewer
 import co.znxdnd.echotalk.ui.screens.albums.AlbumDetailScreen
 import co.znxdnd.echotalk.ui.screens.vault.VaultReasonCodes
+import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkSecondary
@@ -69,6 +70,7 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
@@ -93,7 +95,7 @@ val VIRTUAL_GIFTS = listOf(
     VirtualGiftItem("crown", "Crown of Honor", "\uD83D\uDC51", "500 Sparks")
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FullBleedProfileDialog(
     user: User,
@@ -138,6 +140,8 @@ fun FullBleedProfileDialog(
     var showReportProfileDialog by remember { mutableStateOf(false) }
     var showBlockProfileDialog by remember { mutableStateOf(false) }
     var showFriendRequestConfirm by remember { mutableStateOf(false) }
+    var showMoreActionsMenu by remember { mutableStateOf(false) }
+    var bioExpanded by remember { mutableStateOf(false) }
     var selectedSavedStory by remember { mutableStateOf<SavedStoryRow?>(null) }
     var showLetterThread by remember { mutableStateOf(false) }
     var showCollectionSheet by remember { mutableStateOf(false) }
@@ -214,7 +218,7 @@ fun FullBleedProfileDialog(
             }
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = if (isAuroraPulse) Color.Transparent else Color(0xFF0B0F17)
+                color = if (isAuroraPulse) Color.Transparent else MaterialTheme.colorScheme.background
             ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -297,15 +301,19 @@ fun FullBleedProfileDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
+                            IconButton(
+                                onClick = onDismiss,
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onDismiss() },
-                                shape = CircleShape,
-                                color = Color(0x66000000)
+                                    .size(48.dp)
+                                    .testTag("profile_close_button")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(
                                         Icons.Default.Close,
                                         contentDescription = "Close",
@@ -380,44 +388,48 @@ fun FullBleedProfileDialog(
                     }
                 }
 
-                // Action Bar (Like, Message, Call, Video, Friend, Gift 🎁)
+                // Action Bar: Primary Message + Secondary Like, Gift, Request + More Menu (Call, Video, Write a letter, Report, Block)
                 item {
-                    val actionBarScrollState = rememberScrollState()
-                    Row(
+                    val isInFlight = inFlightFriendIds.contains(liveUser.id)
+                    val isPending = liveUser.friendStatus == "pending"
+                    val isAccepted = liveUser.friendStatus == "accepted" || liveUser.isFriend
+                    val isDeclined = liveUser.friendStatus == "declined" || declinedFriendIds.contains(liveUser.id)
+                    val requesterId = friendRequesterIds[liveUser.id]
+                    val isOutgoingPending = isPending && (requesterId == null || requesterId == viewerUser.id)
+
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            .drawWithContent {
-                                drawContent()
-                                if (actionBarScrollState.canScrollForward) {
-                                    drawRect(
-                                        brush = Brush.horizontalGradient(
-                                            colorStops = arrayOf(
-                                                0.88f to Color.Black,
-                                                1.0f to Color.Transparent
-                                            )
-                                        ),
-                                        blendMode = BlendMode.DstIn
-                                    )
-                                }
-                            }
-                            .horizontalScroll(actionBarScrollState)
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .testTag("profile_action_bar_row"),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Like Button: Pill container with heart icon and total like counter
+                        // Primary Action: Message
+                        EPrimaryButton(
+                            text = "Message",
+                            onClick = {
+                                EchoHapticManager.getInstance(context).performPixelClick(view)
+                                onDismiss()
+                                onStartDM(user)
+                            },
+                            modifier = Modifier.testTag("profile_message_button"),
+                            leadingIcon = Icons.AutoMirrored.Filled.Send
+                        )
+
+                        // Secondary: Like
                         Surface(
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     heartPop = true
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
                                     repository.toggleLikeUser(user.id)
-                                },
+                                }
+                                .testTag("profile_like_button"),
                             shape = RoundedCornerShape(20.dp),
-                            color = Color(0x26EF4444)
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -427,117 +439,67 @@ fun FullBleedProfileDialog(
                                 Icon(
                                     imageVector = if (user.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                     contentDescription = "Like",
-                                    tint = Color(0xFFEF4444),
+                                    tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier
                                         .size(18.dp)
                                         .scale(heartScale)
                                 )
                                 Text(
                                     text = "${user.likesCount}",
-                                    fontSize = 13.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFEF4444),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                         }
 
-                        // Message Button: Primary accent color, triggers lead-to-request DM
-                        Button(
-                            onClick = {
-                                onDismiss()
-                                onStartDM(user)
-                            },
+                        // Secondary: Gift
+                        Surface(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    showGiftSheet = true
+                                }
+                                .testTag("profile_gift_button"),
                             shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF2563EB),
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                            color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(text = "\uD83C\uDF81", fontSize = 14.sp, maxLines = 1, softWrap = false)
                                 Text(
-                                    text = "Message",
-                                    fontSize = 13.sp,
+                                    text = "Gift",
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                         }
 
-                        // Voice Call Icon Pill
-                        Surface(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    onDismiss()
-                                    CallController.getInstance().startOutgoingCall(user, CallType.AUDIO)
-                                },
-                            shape = CircleShape,
-                            color = Color(0x2610B981)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Call,
-                                    contentDescription = "Voice Call ${user.name}",
-                                    tint = Color(0xFF10B981),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // Video Call Icon Pill
-                        Surface(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    onDismiss()
-                                    CallController.getInstance().startOutgoingCall(user, CallType.VIDEO)
-                                },
-                            shape = CircleShape,
-                            color = Color(0x266366F1)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Videocam,
-                                    contentDescription = "Video Call ${user.name}",
-                                    tint = Color(0xFF818CF8),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        // + Friend Button: State-driven container with confirmation, double-tap guard & cancel
-                        val isInFlight = inFlightFriendIds.contains(liveUser.id)
-                        val isPending = liveUser.friendStatus == "pending"
-                        val isAccepted = liveUser.friendStatus == "accepted" || liveUser.isFriend
-                        val isDeclined = liveUser.friendStatus == "declined" || declinedFriendIds.contains(liveUser.id)
-                        val requesterId = friendRequesterIds[liveUser.id]
-                        val isOutgoingPending = isPending && (requesterId == null || requesterId == viewerUser.id)
+                        // Secondary: Friend Request
                         Surface(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable(enabled = !isInFlight && !isAccepted) {
-                                    view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                                    EchoHapticManager.getInstance(context).performPixelConfirm(view)
                                     if (isOutgoingPending) {
                                         dialogScope.launch {
                                             repository.cancelFriendRequestSuspend(liveUser.id)
                                                 .onFailure { err ->
-                                                    android.widget.Toast.makeText(
+                                                    Toast.makeText(
                                                         context,
                                                         err.message ?: "Could not cancel request.",
-                                                        android.widget.Toast.LENGTH_SHORT
+                                                        Toast.LENGTH_SHORT
                                                     ).show()
                                                 }
                                         }
@@ -547,10 +509,10 @@ fun FullBleedProfileDialog(
                                         dialogScope.launch {
                                             repository.sendFriendRequestSuspend(liveUser.id, confirmedByUser = true)
                                                 .onFailure { err ->
-                                                    android.widget.Toast.makeText(
+                                                    Toast.makeText(
                                                         context,
                                                         err.message ?: "Could not send request.",
-                                                        android.widget.Toast.LENGTH_SHORT
+                                                        Toast.LENGTH_SHORT
                                                     ).show()
                                                 }
                                         }
@@ -559,13 +521,11 @@ fun FullBleedProfileDialog(
                                 .testTag("profile_friend_action_button"),
                             shape = RoundedCornerShape(20.dp),
                             color = when {
-                                isAccepted -> Color(0x3310B981)
-                                isPending -> Color(0x33F59E0B)
-                                isDeclined -> Color(0x33EF4444)
-                                isAuroraPulse -> auroraGlassColor(AuroraGlassTint.CYAN)
-                                else -> Color(0x26FFFFFF)
-                            },
-                            border = null
+                                isAccepted -> MaterialTheme.colorScheme.primaryContainer
+                                isPending -> MaterialTheme.colorScheme.tertiaryContainer
+                                isDeclined -> MaterialTheme.colorScheme.errorContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -578,23 +538,114 @@ fun FullBleedProfileDialog(
                                         isAccepted -> "✓ Friends"
                                         isOutgoingPending -> "Cancel request"
                                         isPending -> "Accept"
-                                        isDeclined -> "Request declined"
-                                        else -> "+ Friend"
+                                        isDeclined -> "Declined"
+                                        else -> "Request"
                                     },
-                                    fontSize = 12.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = when {
-                                        isAccepted -> if (isAuroraPulse) Color(0xFF047857) else Color(0xFF10B981)
-                                        isPending -> if (isAuroraPulse) Color(0xFF92400E) else Color(0xFFFBBF24)
-                                        isDeclined -> Color(0xFFFCA5A5)
-                                        isAuroraPulse -> AuroraPulseInkPrimary
-                                        else -> Color.White
+                                        isAccepted -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        isPending -> MaterialTheme.colorScheme.onTertiaryContainer
+                                        isDeclined -> MaterialTheme.colorScheme.onErrorContainer
+                                        else -> MaterialTheme.colorScheme.onSurface
                                     },
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                         }
+
+                        // More Menu (Voice Call, Video Call, Write a letter, Report, Block)
+                        Box {
+                            IconButton(
+                                onClick = {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    showMoreActionsMenu = true
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .testTag("profile_more_actions_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "More actions",
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreActionsMenu,
+                                onDismissRequest = { showMoreActionsMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Voice Call") },
+                                    leadingIcon = { Icon(Icons.Default.Call, contentDescription = null) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                                        onDismiss()
+                                        CallController.getInstance().startOutgoingCall(user, CallType.AUDIO)
+                                    },
+                                    modifier = Modifier.testTag("profile_voice_call_menu_item")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Video Call") },
+                                    leadingIcon = { Icon(Icons.Default.Videocam, contentDescription = null) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                                        onDismiss()
+                                        CallController.getInstance().startOutgoingCall(user, CallType.VIDEO)
+                                    },
+                                    modifier = Modifier.testTag("profile_video_call_menu_item")
+                                )
+                                if (isAccepted && user.id != viewerUser.id) {
+                                    DropdownMenuItem(
+                                        text = { Text("Write a letter") },
+                                        leadingIcon = { Icon(Icons.Default.MailOutline, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showLetterThread = true
+                                        },
+                                        modifier = Modifier.testTag("profile_write_letter_button")
+                                    )
+                                }
+                                if (user.id != viewerUser.id) {
+                                    DropdownMenuItem(
+                                        text = { Text("Report") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Flag,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showReportProfileDialog = true
+                                        },
+                                        modifier = Modifier.testTag("profile_report_button")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isPartnerBlocked) "Unblock" else "Block") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Default.Block,
+                                                contentDescription = null,
+                                                tint = if (isPartnerBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showBlockProfileDialog = true
+                                        },
+                                        modifier = Modifier.testTag("profile_block_button")
+                                    )
+                                }
+                            }
+                        }
+
                         if (showFriendRequestConfirm) {
                             val isIncoming = isPending && !requesterId.isNullOrBlank() && requesterId != viewerUser.id
                             FriendRequestConfirmDialog(
@@ -606,153 +657,15 @@ fun FullBleedProfileDialog(
                                     dialogScope.launch {
                                         repository.sendFriendRequestSuspend(liveUser.id, confirmedByUser = true)
                                             .onFailure { err ->
-                                                android.widget.Toast.makeText(
+                                                Toast.makeText(
                                                     context,
                                                     err.message ?: "Could not send request.",
-                                                    android.widget.Toast.LENGTH_SHORT
+                                                    Toast.LENGTH_SHORT
                                                 ).show()
                                             }
                                     }
                                 }
                             )
-                        }
-
-                        // Gift 🎁 Button: Gradient accent button
-                        Surface(
-                            modifier = Modifier
-                                .widthIn(min = 72.dp)
-                                .heightIn(min = 40.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { showGiftSheet = true }
-                                .testTag("profile_gift_button"),
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color.Transparent
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(
-                                                Color(0xFF8B5CF6),
-                                                Color(0xFFEC4899)
-                                            )
-                                        )
-                                    )
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(text = "\uD83C\uDF81", fontSize = 14.sp, maxLines = 1, softWrap = false)
-                                    Text(
-                                        text = "Gift",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        if (isAccepted && user.id != viewerUser.id) {
-                            Surface(
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable { showLetterThread = true }
-                                    .testTag("profile_write_letter_button"),
-                                shape = RoundedCornerShape(20.dp),
-                                color = Color(0x266366F1)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MailOutline,
-                                        contentDescription = "Write a letter",
-                                        tint = Color(0xFF818CF8),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Write a letter",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        if (user.id != viewerUser.id) {
-                            Surface(
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable { showReportProfileDialog = true }
-                                    .testTag("profile_report_button"),
-                                shape = RoundedCornerShape(20.dp),
-                                color = Color(0x26EF4444)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Flag,
-                                        contentDescription = "Report ${user.name}",
-                                        tint = Color(0xFFEF4444),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Report",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFEF4444),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable { showBlockProfileDialog = true }
-                                    .testTag("profile_block_button"),
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isPartnerBlocked) Color(0x2610B981) else Color(0x1FFFFFFF)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Block,
-                                        contentDescription = if (isPartnerBlocked) "Unblock ${user.name}" else "Block ${user.name}",
-                                        tint = if (isPartnerBlocked) Color(0xFF10B981) else Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (isPartnerBlocked) "Unblock" else "Block",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isPartnerBlocked) Color(0xFF10B981) else Color.White,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -922,7 +835,10 @@ fun FullBleedProfileDialog(
                                     text = user.name,
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Black,
-                                    color = Color.White
+                                    color = if (isAuroraPulse) AuroraPulseInkPrimary else MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 val ageDisplay = visibleAgeText(user)
                                 if (ageDisplay != null) {
@@ -930,7 +846,7 @@ fun FullBleedProfileDialog(
                                         text = ageDisplay,
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White.copy(alpha = 0.85f)
+                                        color = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
                                     )
                                 }
                                 if (user.isVerified) {
@@ -949,8 +865,8 @@ fun FullBleedProfileDialog(
                             }
                             Text(
                                 text = handleSubtitle,
-                                fontSize = 12.sp,
-                                color = if (isAuroraPulse) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.6f)
+                                fontSize = EchoTypeScale.minFontSize,
+                                color = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -1067,28 +983,55 @@ fun FullBleedProfileDialog(
                             }
                         }
 
-                        // Bio Text Block
+                        // Bio Text Block (3 lines collapsed with Read more / Show less toggle)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val resolvedBio = user.bio.ifBlank { "No bio added yet. Discover more on EchoTalk!" }
+                            var hasBioOverflow by remember(resolvedBio) { mutableStateOf(false) }
                             Text(
                                 text = "ABOUT",
-                                fontSize = 11.sp,
+                                fontSize = EchoTypeScale.minFontSize,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isAuroraPulse) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.5f),
+                                color = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 letterSpacing = 1.sp
                             )
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
-                                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, Color(0x0FFFFFFF)),
+                                color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh),
                                 border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else null
                             ) {
-                                Text(
-                                    text = user.bio.ifBlank { "No bio added yet. Discover more on EchoTalk!" },
-                                    fontSize = 13.sp,
-                                    color = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White.copy(alpha = 0.9f),
-                                    lineHeight = 19.sp,
-                                    modifier = Modifier.padding(14.dp)
-                                )
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = resolvedBio,
+                                        fontSize = EchoTypeScale.body.fontSize,
+                                        color = if (isAuroraPulse) AuroraPulseInkPrimary else MaterialTheme.colorScheme.onSurface,
+                                        lineHeight = 20.sp,
+                                        maxLines = if (bioExpanded) Int.MAX_VALUE else 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { layoutResult ->
+                                            if (!bioExpanded) {
+                                                hasBioOverflow = layoutResult.hasVisualOverflow
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("profile_bio_text")
+                                    )
+                                    if (hasBioOverflow || bioExpanded) {
+                                        TextButton(
+                                            onClick = { bioExpanded = !bioExpanded },
+                                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("profile_bio_toggle_button")
+                                        ) {
+                                            Text(
+                                                text = if (bioExpanded) "Show less" else "Read more",
+                                                fontSize = EchoTypeScale.minFontSize,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1182,7 +1125,7 @@ fun FullBleedProfileDialog(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(14.dp))
                                             .clickable {
-                                                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                                                EchoHapticManager.getInstance(context).performPixelConfirm(view)
                                                 repository.sendVirtualGift(user.id, gift.name, gift.emoji)
                                                 Toast.makeText(context, "Sent ${gift.emoji} ${gift.name} to ${user.name}!", Toast.LENGTH_SHORT).show()
                                                 showGiftSheet = false

@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.ui.screens.settings
 
 import android.view.HapticFeedbackConstants
+import co.znxdnd.echotalk.utils.EchoHaptics
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +97,7 @@ internal fun SettingsNotificationsPage(
                 subtitle = "Silence non-urgent alerts overnight while keeping calls active",
                 checked = quietHours.enabled,
                 onCheckedChange = { enabled ->
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                     notifPrefRepo.setQuietHoursEnabled(enabled)
                 }
             )
@@ -107,7 +108,7 @@ internal fun SettingsNotificationsPage(
                 subtitle = "Avoid duplicate alerts for the chat or room you currently have open",
                 checked = quietHours.activeConversationSuppression,
                 onCheckedChange = { enabled ->
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                     notifPrefRepo.setActiveConversationSuppression(enabled)
                 }
             )
@@ -225,7 +226,7 @@ internal fun SettingsNotificationsPage(
         item {
             Button(
                 onClick = {
-                    view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                    EchoHaptics.confirm(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                     FcmNotificationManager.simulateIncomingPush(
                         context = context,
                         senderName = "EchoTalk",

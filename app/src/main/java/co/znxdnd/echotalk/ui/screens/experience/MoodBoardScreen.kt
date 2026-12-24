@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +53,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -182,6 +184,10 @@ fun MoodBoardScreen(
         containerColor = screenBg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            val part4Store = remember(context) { co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(context) }
+            val part4Toggles by part4Store.toggleStates.collectAsState()
+            val canExportBoardImage = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.MOOD_BOARD_IMAGE_EXPORT] == true
+
             TopAppBar(
                 title = {
                     Column {
@@ -190,13 +196,17 @@ fun MoodBoardScreen(
                             color = primaryText,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (friendName.isNotBlank()) {
-                            Text(
-                                text = friendName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = secondaryText
-                            )
+                        val privacyLabel = if (friendName.isNotBlank()) {
+                            "Private board • Between you and $friendName"
+                        } else {
+                            "Private board • Just between the two of you"
                         }
+                        Text(
+                            text = privacyLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = secondaryText,
+                            modifier = Modifier.testTag("mood_board_privacy_subtitle")
+                        )
                     }
                 },
                 navigationIcon = {
@@ -211,6 +221,40 @@ fun MoodBoardScreen(
                             contentDescription = "Back",
                             tint = primaryText
                         )
+                    }
+                },
+                actions = {
+                    if (canExportBoardImage) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    runCatching {
+                                        val file = co.znxdnd.echotalk.utils.MoodBoardBitmapExporter.exportMoodBoardToPngFile(
+                                            context = context,
+                                            friendName = friendName,
+                                            items = items
+                                        )
+                                        val intent = co.znxdnd.echotalk.utils.MoodBoardBitmapExporter.createShareIntent(
+                                            context = context,
+                                            file = file,
+                                            friendName = friendName
+                                        )
+                                        context.startActivity(android.content.Intent.createChooser(intent, "Share board image"))
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Could not export board image.")
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("mood_board_export_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share board as image",
+                                tint = primaryText
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = screenBg)

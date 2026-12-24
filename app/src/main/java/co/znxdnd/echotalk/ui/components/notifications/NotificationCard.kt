@@ -558,7 +558,7 @@ fun categoryCornerIcon(category: NotificationCategory): ImageVector = when (cate
     NotificationCategory.MESSAGE_REQUEST -> Icons.Default.PersonAddAlt
     NotificationCategory.CALL -> Icons.Default.Call
     NotificationCategory.FRIEND -> Icons.Default.Group
-    NotificationCategory.VERIFICATION -> Icons.Default.Shield
+    NotificationCategory.VERIFICATION -> Icons.Default.VerifiedUser
     NotificationCategory.FORUM -> Icons.Default.Forum
     NotificationCategory.LETTER -> Icons.Default.MailOutline
     NotificationCategory.COMMUNITY -> Icons.Default.Event

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class StickerDrawerTab(val title: String, val icon: String) {
@@ -74,6 +76,12 @@ fun TelegramStickerDrawer(
     var selectedTab by remember { mutableStateOf(StickerDrawerTab.STICKERS) }
     var selectedPackId by remember { mutableStateOf(allPacks.firstOrNull()?.id ?: "duck_classics") }
     var selectedGifCategory by remember { mutableStateOf("Trending") }
+    var gifSearchInput by remember { mutableStateOf("") }
+    var debouncedGifQuery by remember { mutableStateOf("") }
+    LaunchedEffect(gifSearchInput) {
+        delay(280L)
+        debouncedGifQuery = gifSearchInput
+    }
 
     val currentPack = allPacks.find { it.id == selectedPackId } ?: allPacks.firstOrNull()
 
@@ -303,6 +311,31 @@ fun TelegramStickerDrawer(
             // TAB 2: GIFS VIEW
             else if (selectedTab == StickerDrawerTab.GIFS) {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    OutlinedTextField(
+                        value = gifSearchInput,
+                        onValueChange = { gifSearchInput = it },
+                        placeholder = { Text("Search GIFs...", fontSize = 12.sp) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = "Search GIFs", modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = if (gifSearchInput.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { gifSearchInput = "" },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear GIF search", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .testTag("gif_search_input")
+                    )
+
                     // Category Filters Row
                     val gifCategories = listOf("Trending", "Reactions", "Gaming", "Laughter", "Celebration")
                     LazyRow(
@@ -317,21 +350,25 @@ fun TelegramStickerDrawer(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { selectedGifCategory = category }
                             ) {
-                                Text(
-                                    text = category,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = category,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
 
-                    val gifs = remember(selectedGifCategory) { stickerManager.getCuratedGifs(selectedGifCategory) }
+                    val gifs = remember(selectedGifCategory, debouncedGifQuery) {
+                        stickerManager.searchCuratedGifs(debouncedGifQuery, selectedGifCategory)
+                    }
 
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
@@ -554,7 +591,7 @@ fun TelegramStickerDrawer(
                                         if (pack.id != "duck_classics") {
                                             IconButton(
                                                 onClick = { stickerManager.deleteDownloadedPack(pack.id) },
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,

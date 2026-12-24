@@ -81,7 +81,11 @@ fun MessageRequestsHub(
     onOpenPartner: (User) -> Unit,
     onUpdateDmPermissions: (String) -> Unit,
     onDismissPrivacyError: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ghostMode: Boolean = false,
+    showOnlineStatus: Boolean = true,
+    onUpdateGhostMode: (Boolean) -> Unit = {},
+    onUpdateShowOnlineStatus: (Boolean) -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf(RequestSubTab.RECEIVED) }
     var confirmState by remember { mutableStateOf<ConfirmDialogState?>(null) }
@@ -111,8 +115,12 @@ fun MessageRequestsHub(
         item(key = "requests_privacy_quick_card") {
             RequestPrivacyQuickCard(
                 dmPermissions = dmPermissions,
+                ghostMode = ghostMode,
+                showOnlineStatus = showOnlineStatus,
                 privacySyncError = privacySyncError,
                 onSelectPermission = onUpdateDmPermissions,
+                onToggleGhostMode = onUpdateGhostMode,
+                onToggleShowOnlineStatus = onUpdateShowOnlineStatus,
                 onDismissError = onDismissPrivacyError
             )
         }
@@ -364,11 +372,16 @@ private fun RequestItemCard(
 @Composable
 private fun RequestPrivacyQuickCard(
     dmPermissions: String,
+    ghostMode: Boolean,
+    showOnlineStatus: Boolean,
     privacySyncError: String?,
     onSelectPermission: (String) -> Unit,
+    onToggleGhostMode: (Boolean) -> Unit,
+    onToggleShowOnlineStatus: (Boolean) -> Unit,
     onDismissError: () -> Unit
 ) {
-    val isNobody = dmPermissions.equals("Nobody", ignoreCase = true)
+    val isFriendsOnly = dmPermissions.equals("Approved Connections", ignoreCase = true) ||
+        dmPermissions.equals("friends", ignoreCase = true)
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -382,14 +395,16 @@ private fun RequestPrivacyQuickCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text("Stop receiving messages", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("Blocks new non-friend message requests", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Only approved friends can message you when this is on", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
-                    checked = isNobody,
-                    onCheckedChange = { checked -> onSelectPermission(if (checked) "Nobody" else "Everyone") },
+                    checked = isFriendsOnly,
+                    onCheckedChange = { checked -> onSelectPermission(if (checked) "Approved Connections" else "Everyone") },
                     modifier = Modifier.testTag("requests_stop_messages_switch")
                 )
             }
+            Text("Who can message me", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text("Choose who is allowed to start a new chat with you", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Everyone" to "Everyone", "Approved Connections" to "Friends", "Nobody" to "Nobody").forEach { (value, label) ->
                     val selected = dmPermissions.equals(value, ignoreCase = true)
@@ -408,6 +423,36 @@ private fun RequestPrivacyQuickCard(
                         }
                     }
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("Ghost mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Hide your profile and live presence from discovery", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = ghostMode,
+                    onCheckedChange = onToggleGhostMode,
+                    modifier = Modifier.testTag("requests_ghost_mode_switch")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text("Show online status", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Let people see when you are active right now", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = showOnlineStatus,
+                    onCheckedChange = onToggleShowOnlineStatus,
+                    modifier = Modifier.testTag("requests_show_online_switch")
+                )
             }
             if (!privacySyncError.isNullOrBlank()) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

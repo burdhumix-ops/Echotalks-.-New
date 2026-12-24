@@ -65,8 +65,10 @@ class RequestPrivacyControlsTest {
     }
 
     @Test
-    fun privacyQuickCard_togglesNobodyAndDisplaysSyncErrors() {
+    fun privacyQuickCard_togglesFriendsOnlyGhostAndOnlineStatus() {
         var selectedPerm = "Everyone"
+        var ghostMode = false
+        var showOnline = true
         composeRule.setContent {
             EchoTalkTheme {
                 MessageRequestsHub(
@@ -75,7 +77,7 @@ class RequestPrivacyControlsTest {
                     crewLoadState = CrewLoadState.LOADED,
                     crewLoadError = null,
                     inFlightIds = emptySet(),
-                    dmPermissions = "Everyone",
+                    dmPermissions = selectedPerm,
                     privacySyncError = "Server sync error",
                     bottomClearance = 0.dp,
                     onRetryLoad = {},
@@ -84,15 +86,25 @@ class RequestPrivacyControlsTest {
                     onCancel = {},
                     onOpenPartner = {},
                     onUpdateDmPermissions = { selectedPerm = it },
-                    onDismissPrivacyError = {}
+                    onDismissPrivacyError = {},
+                    ghostMode = ghostMode,
+                    showOnlineStatus = showOnline,
+                    onUpdateGhostMode = { ghostMode = it },
+                    onUpdateShowOnlineStatus = { showOnline = it }
                 )
             }
         }
         RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
         composeRule.onNodeWithTag("requests_stop_messages_switch").performClick()
+        assertEquals("Approved Connections", selectedPerm)
+        composeRule.onNodeWithTag("requests_perm_chip_nobody").performClick()
         assertEquals("Nobody", selectedPerm)
         composeRule.onNodeWithTag("requests_perm_chip_friends").performClick()
         assertEquals("Approved Connections", selectedPerm)
+        composeRule.onNodeWithTag("requests_ghost_mode_switch").performClick()
+        assertTrue(ghostMode)
+        composeRule.onNodeWithTag("requests_show_online_switch").performClick()
+        assertFalse(showOnline)
         composeRule.onNodeWithTag("requests_privacy_card").assertIsDisplayed()
     }
 }

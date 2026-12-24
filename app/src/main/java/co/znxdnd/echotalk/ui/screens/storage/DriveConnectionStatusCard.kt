@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -23,11 +24,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,15 +47,26 @@ fun DriveConnectionStatusCard(
     backupStatus: String,
     onManageOrConnect: () -> Unit,
     onSwitchAccount: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    needsAttention: Boolean = false,
+    onDisconnect: (() -> Unit)? = null,
+    onChangeEmail: (() -> Unit)? = null
 ) {
+    var confirmDisconnect by remember { mutableStateOf(false) }
     val hasMismatch = isConnected && DriveAccountAndErrorHelper.accountsMismatch(
         signedInEmail = signedInGoogleEmail,
         driveEmail = driveEmail
     )
-    val badgeBg = if (isConnected) Color(0xFF10B981).copy(alpha = 0.16f)
-    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
-    val badgeFg = if (isConnected) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+    val badgeBg = when {
+        needsAttention -> MaterialTheme.colorScheme.errorContainer
+        isConnected -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val badgeFg = when {
+        needsAttention -> MaterialTheme.colorScheme.onErrorContainer
+        isConnected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Surface(
         modifier = modifier
@@ -113,7 +129,11 @@ fun DriveConnectionStatusCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = if (isConnected) "Connected" else "Disconnected",
+                        text = when {
+                            needsAttention -> "Needs attention"
+                            isConnected -> "Connected"
+                            else -> "Disconnected"
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = badgeFg,
@@ -161,6 +181,17 @@ fun DriveConnectionStatusCard(
                                 Text("Switch to $signedInGoogleEmail", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
+                        if (onChangeEmail != null) {
+                            TextButton(
+                                onClick = onChangeEmail,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("drive_change_email_button")
+                            ) {
+                                Text("Change email", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             }
@@ -180,6 +211,42 @@ fun DriveConnectionStatusCard(
                     fontWeight = FontWeight.Bold
                 )
             }
+
+            if (isConnected && onDisconnect != null) {
+                OutlinedButton(
+                    onClick = { confirmDisconnect = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_drive_disconnect_button")
+                ) {
+                    Text("Disconnect Google Drive", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
+    }
+
+    if (confirmDisconnect && onDisconnect != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = false },
+            title = { Text("Disconnect Google Drive?", fontWeight = FontWeight.Bold) },
+            text = { Text("This removes the saved Drive connection on this device. Existing files in your Drive stay untouched.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDisconnect = false
+                        onDisconnect()
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_drive_disconnect_confirm")
+                ) { Text("Disconnect") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmDisconnect = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Cancel") }
+            }
+        )
     }
 }

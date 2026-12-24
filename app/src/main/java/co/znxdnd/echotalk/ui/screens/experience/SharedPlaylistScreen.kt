@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -227,7 +228,12 @@ fun SharedPlaylistScreen(
                             modifier = Modifier.padding(24.dp)
                         ) {
                             Text(text = errorMessage ?: "", color = primaryText)
-                            Button(onClick = { loadPlaylist() }) { Text("Retry") }
+                            Button(
+                                onClick = { loadPlaylist() },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("shared_playlist_retry_btn")
+                            ) { Text("Retry") }
                         }
                     }
                     tracks.isEmpty() -> {

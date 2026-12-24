@@ -172,6 +172,7 @@ dependencies {
   implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.common)
   implementation(libs.androidx.exifinterface)
+  implementation(libs.androidx.profileinstaller)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(enforcedPlatform(libs.androidx.compose.bom))

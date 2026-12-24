@@ -44,9 +44,12 @@ import co.znxdnd.echotalk.data.remote.ProfileIdentityLimits
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
+import co.znxdnd.echotalk.ui.components.design.ESectionHeader
 import co.znxdnd.echotalk.ui.components.discover.DiscoverProfileCard
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
@@ -359,112 +362,14 @@ fun EditProfileDialog(
                                     onClick = { isPublicPreviewOn = !isPublicPreviewOn },
                                     colors = IconButtonDefaults.iconButtonColors(
                                         containerColor = if (isPublicPreviewOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                                    ),
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isPublicPreviewOn) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                         contentDescription = "View as Public",
-                                        tint = if (isPublicPreviewOn) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                Button(
-                                    onClick = {
-                                        if (isSaving) return@Button
-                                        saveErrorMessage = null
-                                        val didChangeCountry = countryChanged &&
-                                            selectedCountryCode.isNotBlank() &&
-                                            (!isCountrySetOnServer || !selectedCountryCode.equals(serverUser.countryCode, ignoreCase = true))
-                                        val didChangeAge = ageChanged &&
-                                            (!isAgeSetOnServer || selectedAge != serverUser.age)
-                                        val draftUser = serverUser.copy(
-                                            name = name.trim().ifBlank { serverUser.name },
-                                            handle = "@" + handle.trim().removePrefix("@").ifBlank { serverUser.handle.removePrefix("@") },
-                                            bio = bio.trim(),
-                                            gender = gender,
-                                            age = if (didChangeAge) selectedAge else serverUser.age,
-                                            ageDeclared = serverUser.ageDeclared || didChangeAge,
-                                            country = if (didChangeCountry) (countryNameForCode(selectedCountryCode) ?: serverUser.country) else serverUser.country,
-                                            countryCode = if (didChangeCountry) selectedCountryCode else serverUser.countryCode,
-                                            countryDeclared = serverUser.countryDeclared || didChangeCountry,
-                                            countryVerification = if (didChangeCountry) "none" else serverUser.countryVerification,
-                                            photos = if (photos.isNotEmpty()) photos.toList() else listOf(serverUser.avatarUrl).filter { it.isNotBlank() },
-                                            avatarUrl = photos.firstOrNull() ?: serverUser.avatarUrl,
-                                            bannerUrl = bannerUrl,
-                                            audioPreviewTitle = audioPreviewTitle
-                                        )
-
-                                        val canSaveCloud = SupabaseConfig.isConfigured &&
-                                            supabaseRepo.currentUid() != null &&
-                                            !repository.isPreSignInPreviewSession.value
-                                        if (!canSaveCloud) {
-                                            if (didChangeAge && selectedAge !in 18..120) {
-                                                saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveErrorMessage("Age must be between 18 and 120")
-                                                return@Button
-                                            }
-                                            if (didChangeCountry && countryNameForCode(selectedCountryCode) == null) {
-                                                saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveErrorMessage("Country code must be two letters")
-                                                return@Button
-                                            }
-                                            repository.setAuthoritativeCurrentUser(draftUser)
-                                            serverUser = draftUser
-                                            ageChanged = false
-                                            countryChanged = false
-                                            if (didChangeCountry) {
-                                                postCountryChangeNotice = "Verification starts again for your new country."
-                                            } else {
-                                                Toast.makeText(context, "Profile updated.", Toast.LENGTH_SHORT).show()
-                                                onDismiss()
-                                            }
-                                            return@Button
-                                        }
-
-                                        isSaving = true
-                                        scope.launch {
-                                            val result = supabaseRepo.saveProfileEdits(
-                                                user = draftUser,
-                                                settings = settings,
-                                                changedAge = if (didChangeAge) selectedAge else null,
-                                                changedCountryCode = if (didChangeCountry) selectedCountryCode else null
-                                            )
-                                            result.onSuccess { savedFromServer ->
-                                                val resolvedUser = (savedFromServer ?: draftUser).copy(
-                                                    photos = savedFromServer?.photos?.ifEmpty { draftUser.photos } ?: draftUser.photos,
-                                                    avatarUrl = savedFromServer?.avatarUrl?.ifBlank { draftUser.avatarUrl } ?: draftUser.avatarUrl
-                                                )
-                                                repository.setAuthoritativeCurrentUser(resolvedUser)
-                                                serverUser = resolvedUser
-                                                ageChanged = false
-                                                countryChanged = false
-                                                // Refresh limits silently after saving
-                                                supabaseRepo.fetchProfileIdentityLimits().onSuccess { updatedLimits ->
-                                                    identityLimits = updatedLimits
-                                                    limitsReadSucceeded = updatedLimits != null
-                                                }
-                                                isSaving = false
-                                                if (didChangeCountry) {
-                                                    postCountryChangeNotice = "Verification starts again for your new country."
-                                                } else {
-                                                    Toast.makeText(context, "Profile updated.", Toast.LENGTH_SHORT).show()
-                                                    onDismiss()
-                                                }
-                                            }.onFailure { err ->
-                                                isSaving = false
-                                                saveErrorMessage = IdentityChangeRules.errorMessage(err.message)
-                                                    ?: SupabaseSocialRepository.mapIdentitySaveError(err)
-                                            }
-                                        }
-                                    },
-                                    enabled = !isSaving && !isRefreshingServer,
-                                    shape = RoundedCornerShape(14.dp),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                    modifier = Modifier.testTag("edit_profile_save_button")
-                                ) {
-                                    Text(
-                                        text = if (isSaving) "Saving..." else "Save",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
+                                        tint = if (isPublicPreviewOn) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -562,7 +467,8 @@ fun EditProfileDialog(
                         // Form Editor
                         LazyColumn(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .weight(1f)
+                                .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                             contentPadding = PaddingValues(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -570,24 +476,12 @@ fun EditProfileDialog(
                             // 1. Photo Carousel Manager (up to 6 photos, reorder/set thumbnail)
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "PHOTO CAROUSEL (${photos.size}/6)",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            letterSpacing = 1.sp
-                                        )
-                                        Text(
-                                            text = "First photo is primary thumbnail",
-                                            fontSize = 10.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    ESectionHeader(title = "Photo Carousel (${photos.size}/6)")
+                                    Text(
+                                        text = "First photo is primary thumbnail",
+                                        fontSize = EchoTypeScale.minFontSize,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
 
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -639,7 +533,7 @@ fun EditProfileDialog(
                                                     }
                                                 }
 
-                                                // Remove Photo Button
+                                                // Remove Photo Button (48dp touch target, compact inner visual)
                                                 IconButton(
                                                     onClick = {
                                                         if (photos.size > 1) {
@@ -650,11 +544,16 @@ fun EditProfileDialog(
                                                     },
                                                     modifier = Modifier
                                                         .align(Alignment.TopEnd)
-                                                        .size(26.dp)
-                                                        .padding(2.dp)
-                                                        .background(Color(0x99000000), CircleShape)
+                                                        .size(48.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Close, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(14.dp))
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(24.dp)
+                                                            .background(Color(0x99000000), CircleShape),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(Icons.Default.Close, contentDescription = "Delete photo", tint = Color.White, modifier = Modifier.size(14.dp))
+                                                    }
                                                 }
                                             }
                                         }
@@ -726,13 +625,7 @@ fun EditProfileDialog(
                             // 2. Banner Customization
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "PROFILE BANNER HEADER",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        letterSpacing = 1.sp
-                                    )
+                                    ESectionHeader(title = "Profile Banner Header")
 
                                     if (bannerUrl.isNotBlank()) {
                                         Box(
@@ -782,16 +675,10 @@ fun EditProfileDialog(
                             // 3. Audio Preview Snippet (5-Second voice / music teaser)
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "5-SECOND AUDIO PREVIEW SNIPPET",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        letterSpacing = 1.sp
-                                    )
+                                    ESectionHeader(title = "5-Second Audio Preview")
                                     Text(
                                         text = "Visitors can tap play when viewing your profile carousel.",
-                                        fontSize = 11.sp,
+                                        fontSize = EchoTypeScale.minFontSize,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
 
@@ -828,13 +715,7 @@ fun EditProfileDialog(
                             // 4. Personal Information Stack
                             item {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(
-                                        text = "PERSONAL INFORMATION",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        letterSpacing = 1.sp
-                                    )
+                                    ESectionHeader(title = "Personal Information")
 
                                     val nameRequester = remember { BringIntoViewRequester() }
                                     val handleRequester = remember { BringIntoViewRequester() }
@@ -966,6 +847,118 @@ fun EditProfileDialog(
                                         actionTag = "edit_profile_country_action"
                                     )
                                 }
+                            }
+                        }
+                    }
+
+                    // Sticky bottom Save bar (always reachable with keyboard or scrolling)
+                    if (!isPublicPreviewOn) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("edit_profile_sticky_save_bar"),
+                            color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface),
+                            tonalElevation = if (isAuroraPulse) 0.dp else 4.dp,
+                            border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.CYAN) else null
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                EPrimaryButton(
+                                    text = if (isSaving) "Saving..." else "Save",
+                                    enabled = !isSaving && !isRefreshingServer,
+                                    isLoading = isSaving,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("edit_profile_save_button"),
+                                    onClick = {
+                                        if (isSaving) return@EPrimaryButton
+                                        saveErrorMessage = null
+                                        val didChangeCountry = countryChanged &&
+                                            selectedCountryCode.isNotBlank() &&
+                                            (!isCountrySetOnServer || !selectedCountryCode.equals(serverUser.countryCode, ignoreCase = true))
+                                        val didChangeAge = ageChanged &&
+                                            (!isAgeSetOnServer || selectedAge != serverUser.age)
+                                        val draftUser = serverUser.copy(
+                                            name = name.trim().ifBlank { serverUser.name },
+                                            handle = "@" + handle.trim().removePrefix("@").ifBlank { serverUser.handle.removePrefix("@") },
+                                            bio = bio.trim(),
+                                            gender = gender,
+                                            age = if (didChangeAge) selectedAge else serverUser.age,
+                                            ageDeclared = serverUser.ageDeclared || didChangeAge,
+                                            country = if (didChangeCountry) (countryNameForCode(selectedCountryCode) ?: serverUser.country) else serverUser.country,
+                                            countryCode = if (didChangeCountry) selectedCountryCode else serverUser.countryCode,
+                                            countryDeclared = serverUser.countryDeclared || didChangeCountry,
+                                            countryVerification = if (didChangeCountry) "none" else serverUser.countryVerification,
+                                            photos = if (photos.isNotEmpty()) photos.toList() else listOf(serverUser.avatarUrl).filter { it.isNotBlank() },
+                                            avatarUrl = photos.firstOrNull() ?: serverUser.avatarUrl,
+                                            bannerUrl = bannerUrl,
+                                            audioPreviewTitle = audioPreviewTitle
+                                        )
+
+                                        val canSaveCloud = SupabaseConfig.isConfigured &&
+                                            supabaseRepo.currentUid() != null &&
+                                            !repository.isPreSignInPreviewSession.value
+                                        if (!canSaveCloud) {
+                                            if (didChangeAge && selectedAge !in 18..120) {
+                                                saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveErrorMessage("Age must be between 18 and 120")
+                                                return@EPrimaryButton
+                                            }
+                                            if (didChangeCountry && countryNameForCode(selectedCountryCode) == null) {
+                                                saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveErrorMessage("Country code must be two letters")
+                                                return@EPrimaryButton
+                                            }
+                                            repository.setAuthoritativeCurrentUser(draftUser)
+                                            serverUser = draftUser
+                                            ageChanged = false
+                                            countryChanged = false
+                                            if (didChangeCountry) {
+                                                postCountryChangeNotice = "Verification starts again for your new country."
+                                            } else {
+                                                Toast.makeText(context, "Profile updated.", Toast.LENGTH_SHORT).show()
+                                                onDismiss()
+                                            }
+                                            return@EPrimaryButton
+                                        }
+
+                                        isSaving = true
+                                        scope.launch {
+                                            val result = supabaseRepo.saveProfileEdits(
+                                                user = draftUser,
+                                                settings = settings,
+                                                changedAge = if (didChangeAge) selectedAge else null,
+                                                changedCountryCode = if (didChangeCountry) selectedCountryCode else null
+                                            )
+                                            result.onSuccess { savedFromServer ->
+                                                val resolvedUser = (savedFromServer ?: draftUser).copy(
+                                                    photos = savedFromServer?.photos?.ifEmpty { draftUser.photos } ?: draftUser.photos,
+                                                    avatarUrl = savedFromServer?.avatarUrl?.ifBlank { draftUser.avatarUrl } ?: draftUser.avatarUrl
+                                                )
+                                                repository.setAuthoritativeCurrentUser(resolvedUser)
+                                                serverUser = resolvedUser
+                                                ageChanged = false
+                                                countryChanged = false
+                                                supabaseRepo.fetchProfileIdentityLimits().onSuccess { updatedLimits ->
+                                                    identityLimits = updatedLimits
+                                                    limitsReadSucceeded = updatedLimits != null
+                                                }
+                                                isSaving = false
+                                                if (didChangeCountry) {
+                                                    postCountryChangeNotice = "Verification starts again for your new country."
+                                                } else {
+                                                    Toast.makeText(context, "Profile updated.", Toast.LENGTH_SHORT).show()
+                                                    onDismiss()
+                                                }
+                                            }.onFailure { err ->
+                                                isSaving = false
+                                                saveErrorMessage = IdentityChangeRules.errorMessage(err.message)
+                                                    ?: SupabaseSocialRepository.mapIdentitySaveError(err)
+                                            }
+                                        }
+                                    }
+                                )
                             }
                         }
                     }

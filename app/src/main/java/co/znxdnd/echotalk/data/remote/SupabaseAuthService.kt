@@ -618,13 +618,33 @@ class SupabaseAuthService private constructor(private val context: Context) {
             return@withContext Result.success(listOf(fallbackCurrent))
         }
         val rpcResult = runCatching {
-            val response = client.postgrest.rpc("list_my_auth_sessions")
+            val response = client.postgrest.rpc("my_active_sessions")
             val body = response.data
             val jsonArr = SupabaseClientProvider.json.parseToJsonElement(body).jsonArray
             parseSignedInSessionsJson(jsonArr, currentSessionId)
         }.getOrNull()
         val finalSessions = if (!rpcResult.isNullOrEmpty()) rpcResult else listOf(fallbackCurrent)
         Result.success(finalSessions)
+    }
+
+    suspend fun endMySession(sessionId: String): Result<Unit> = withContext(AppDispatchers.io) {
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(Exception(AuthConstants.OFFLINE_ERROR_MESSAGE))
+        return@withContext try {
+            client.postgrest.rpc(
+                function = "end_my_session",
+                parameters = buildJsonObject {
+                    put("p_session", sessionId)
+                }
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (isNetworkError(e)) {
+                Result.failure(Exception(AuthConstants.OFFLINE_ERROR_MESSAGE, e))
+            } else {
+                Result.failure(mapAuthThrowable(e))
+            }
+        }
     }
 
     suspend fun signOutOtherDevices(): Result<Unit> = withContext(AppDispatchers.io) {

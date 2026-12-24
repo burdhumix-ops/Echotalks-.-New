@@ -37,6 +37,11 @@ import co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest
 import co.znxdnd.echotalk.ui.components.visibleAgeText
 import co.znxdnd.echotalk.ui.components.visibleCountryFlag
 import co.znxdnd.echotalk.ui.components.visibleCountryName
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalContext
+import co.znxdnd.echotalk.ui.theme.EchoMetrics
+import co.znxdnd.echotalk.ui.theme.EchoMotion
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.specialCardTint
 import co.znxdnd.echotalk.utils.EchoHapticManager
@@ -54,18 +59,20 @@ fun DiscoverProfileCard(
     isDeclined: Boolean = user.friendStatus == "declined",
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
+    val hapticManager = remember(context) { EchoHapticManager.getInstance(context) }
     var isPressed by remember { mutableStateOf(false) }
     val scaleAnim by animateFloatAsState(
-        targetValue = if (isPressed && !EchoAnimations.isMotionReduced()) 0.97f else 1.0f,
-        animationSpec = EchoAnimations.cardSelectionSpring,
+        targetValue = if (isPressed && !EchoAnimations.isMotionReduced()) EchoMotion.pressedCardScale else 1.0f,
+        animationSpec = tween(durationMillis = EchoMotion.pressDurationMs, easing = EchoMotion.standardEasing),
         label = "CardPressScale"
     )
 
     var heartPop by remember { mutableStateOf(false) }
     val heartScale by animateFloatAsState(
-        targetValue = if (heartPop && !EchoAnimations.isMotionReduced()) 1.35f else 1.0f,
-        animationSpec = EchoAnimations.cardSelectionSpring,
+        targetValue = if (heartPop && !EchoAnimations.isMotionReduced()) 1.25f else 1.0f,
+        animationSpec = tween(durationMillis = EchoMotion.pressDurationMs, easing = EchoMotion.standardEasing),
         finishedListener = { heartPop = false },
         label = "HeartPop"
     )
@@ -75,7 +82,7 @@ fun DiscoverProfileCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(3f / 4f)
+            .aspectRatio(EchoMetrics.discoverCardAspectRatio)
             .scale(scaleAnim)
             .clip(RoundedCornerShape(20.dp))
             .background(specialCardTint())
@@ -87,7 +94,7 @@ fun DiscoverProfileCard(
                         isPressed = false
                     },
                     onTap = {
-                        view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                        hapticManager.performPixelConfirm(view)
                         onCardClick()
                     }
                 )
@@ -111,9 +118,9 @@ fun DiscoverProfileCard(
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                Color(0xFF6366F1),
-                                Color(0xFF8B5CF6),
-                                Color(0xFFEC4899)
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary,
+                                MaterialTheme.colorScheme.tertiary
                             )
                         )
                     ),
@@ -123,7 +130,7 @@ fun DiscoverProfileCard(
                     text = user.name.take(2).uppercase(),
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
@@ -174,7 +181,10 @@ fun DiscoverProfileCard(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (user.online) Color(0xFF10B981) else Color(0xFF9CA3AF))
+                        .background(
+                            if (user.online) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        )
                 )
             }
         }
@@ -226,33 +236,29 @@ fun DiscoverProfileCard(
             val declaredCountry = visibleCountryName(user)
             Text(
                 text = if (declaredCountry != null) "${user.handle} • $declaredCountry" else user.handle,
-                fontSize = 10.sp,
-                color = Color.White.copy(alpha = 0.8f),
+                fontSize = EchoTypeScale.minFontSize,
+                color = Color.White.copy(alpha = 0.88f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+
+            // Readable reason line directly under handle
+            if (!subtleHint.isNullOrBlank()) {
+                Text(
+                    text = subtleHint,
+                    fontSize = EchoTypeScale.minFontSize,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("discover_card_reason_${user.id}")
+                )
+            }
 
             TrustBadgesChipRow(
                 user = user,
                 compact = true
             )
-
-            if (!subtleHint.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.White.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        text = subtleHint,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -261,57 +267,61 @@ fun DiscoverProfileCard(
             ) {
                 Surface(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             heartPop = true
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            hapticManager.performPixelClick(view)
                             onLikeClick()
-                        },
+                        }
+                        .testTag("discover_like_button_${user.id}"),
                     shape = RoundedCornerShape(12.dp),
-                    color = if (user.isLiked) Color(0x33EF4444) else Color(0x33000000)
+                    color = if (user.isLiked) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.45f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = if (user.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Like",
-                            tint = if (user.isLiked) Color(0xFFEF4444) else Color.White,
+                            tint = if (user.isLiked) MaterialTheme.colorScheme.error else Color.White,
                             modifier = Modifier
-                                .size(14.dp)
+                                .size(16.dp)
                                 .scale(heartScale)
                         )
                         Text(
                             text = "${user.likesCount}",
-                            fontSize = 10.sp,
+                            fontSize = EchoTypeScale.minFontSize,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = if (user.isLiked) MaterialTheme.colorScheme.onErrorContainer else Color.White
                         )
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            hapticManager.performPixelHeavyClick(view)
+                            onChallengeClick()
+                        },
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                onChallengeClick()
-                            },
-                        shape = CircleShape,
-                        color = Color(0x336366F1)
+                            .size(48.dp)
+                            .testTag("discover_challenge_button_${user.id}")
                     ) {
                         Box(
-                            modifier = Modifier.padding(6.dp),
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SportsEsports,
                                 contentDescription = "1v1 Game Challenge",
-                                tint = Color(0xFF818CF8),
-                                modifier = Modifier.size(14.dp)
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -323,16 +333,16 @@ fun DiscoverProfileCard(
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = !isFriendActionInFlight && !isAccepted) {
-                                view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                                hapticManager.performPixelConfirm(view)
                                 onAddFriendClick()
                             }
                             .testTag("discover_friend_button_${user.id}"),
                         shape = RoundedCornerShape(12.dp),
                         color = when {
-                            isAccepted -> Color(0x3310B981)
-                            isPending -> Color(0x33F59E0B)
-                            isDeclined -> Color(0x33EF4444)
-                            else -> Color(0x33FFFFFF)
+                            isAccepted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                            isPending -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f)
+                            isDeclined -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+                            else -> Color.White.copy(alpha = 0.24f)
                         }
                     ) {
                         Box(
@@ -344,15 +354,15 @@ fun DiscoverProfileCard(
                                     isFriendActionInFlight -> "Sending..."
                                     isAccepted -> "✓ Friends"
                                     isPending -> "Pending"
-                                    isDeclined -> "Request declined"
-                                    else -> "+ Add"
+                                    isDeclined -> "Declined"
+                                    else -> "Request"
                                 },
-                                fontSize = 10.sp,
+                                fontSize = EchoTypeScale.minFontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = when {
-                                    isAccepted -> Color(0xFF10B981)
-                                    isPending -> Color(0xFFFBBF24)
-                                    isDeclined -> Color(0xFFFCA5A5)
+                                    isAccepted -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    isPending -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    isDeclined -> MaterialTheme.colorScheme.onErrorContainer
                                     else -> Color.White
                                 }
                             )

@@ -42,6 +42,7 @@ import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.ui.components.AudioWaveformBar
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 
 enum class GalleryTab(val title: String) {
     MEDIA("Media"),
@@ -101,7 +102,7 @@ fun SharedMediaGalleryDialog(
                 ) {
                     IconButton(
                         onClick = {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                             onDismiss()
                         },
                         modifier = Modifier.testTag("gallery_close_button")
@@ -152,7 +153,7 @@ fun SharedMediaGalleryDialog(
                         Tab(
                             selected = selectedTab == tab,
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                                 selectedTab = tab
                             },
                             text = { Text("${tab.title} ($count)", fontSize = 12.5.sp, maxLines = 1) },
@@ -186,7 +187,7 @@ fun SharedMediaGalleryDialog(
                                                     if (isSelectMode) {
                                                         if (isSelected) selectedIds.remove(msg.id)
                                                         else selectedIds.add(msg.id)
-                                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                        EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                                                     } else {
                                                         onJumpToMessage(msg.id)
                                                         onDismiss()
@@ -241,7 +242,7 @@ fun SharedMediaGalleryDialog(
                                                 .clickable {
                                                     if (isSelectMode) {
                                                         if (isSelected) selectedIds.remove(msg.id) else selectedIds.add(msg.id)
-                                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                        EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                                                     } else {
                                                         onJumpToMessage(msg.id)
                                                         onDismiss()
@@ -358,7 +359,7 @@ fun SharedMediaGalleryDialog(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         val texts = messages.filter { selectedIds.contains(it.id) }.joinToString("\n") { it.text }
                                         clipboard.setPrimaryClip(ClipData.newPlainText("Exported Messages", texts))
@@ -374,7 +375,7 @@ fun SharedMediaGalleryDialog(
                                 }
                                 Button(
                                     onClick = {
-                                        view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                                        EchoHaptics.confirm(view, hapticManager.isVibrationEnabled)
                                         onDeleteMessages(selectedIds.toList())
                                         isSelectMode = false
                                         selectedIds.clear()

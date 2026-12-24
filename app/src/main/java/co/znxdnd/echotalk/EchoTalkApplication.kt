@@ -76,8 +76,20 @@ class EchoTalkApplication : Application(), ImageLoaderFactory {
                     .maxSizeBytes(diskCacheBytes)
                     .build()
             }
+            .okHttpClient { co.znxdnd.echotalk.network.NetHttp.client }
             .allowRgb565(true)
             .crossfade(true)
             .build()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            runCatching {
+                coil.Coil.imageLoader(this).memoryCache?.clear()
+                PerformanceManager.getInstance(this).refreshMetrics()
+            }
+        }
     }
 }

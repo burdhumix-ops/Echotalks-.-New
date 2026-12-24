@@ -57,11 +57,14 @@ import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.EditProfileDialog
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.NavTab
+import co.znxdnd.echotalk.ui.components.design.EChip
 import co.znxdnd.echotalk.ui.components.discover.DiscoverProfileCard
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.components.visibleCountryFlag
 import co.znxdnd.echotalk.ui.components.visibleCountryName
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
+import co.znxdnd.echotalk.ui.theme.EchoMetrics
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.ui.theme.specialBorderOrNull
 import co.znxdnd.echotalk.ui.theme.specialCardTint
@@ -282,7 +285,7 @@ fun DiscoverScreen(
                         )
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF10B981).copy(alpha = 0.14f)
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -293,13 +296,13 @@ fun DiscoverScreen(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
+                                        .background(MaterialTheme.colorScheme.primary)
                                 )
                                 Text(
                                     text = "${filteredUsers.count { it.online }} Online",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF10B981),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -374,12 +377,7 @@ fun DiscoverScreen(
                 tonalElevation = if (isSearchFocused) 2.dp else 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .registerPhysicsSurface(
-                        surfaceId = "discover_search_bar_surface",
-                        material = SurfaceMaterial.WALKABLE_BAR,
-                        shape = SurfaceShape.ROUNDED_BAR
-                    )
+                    .heightIn(min = EchoMetrics.searchBarHeight)
             ) {
                 Row(
                     modifier = Modifier
@@ -492,10 +490,10 @@ fun DiscoverScreen(
                     item {
                         TextButton(
                             onClick = { personalizationManager.clearDiscoverRecentSearches() },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.height(24.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Clear", fontSize = 10.sp)
+                            Text("Clear", fontSize = EchoTypeScale.minFontSize)
                         }
                     }
                 }
@@ -509,102 +507,50 @@ fun DiscoverScreen(
                 .padding(bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
+            // Single horizontally scrollable filter chip row
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .testTag("discover_filter_chip_row"),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 val genderOptions = listOf("All", "Male", "Female", "Non-Binary")
-                genderOptions.forEach { gender ->
+                items(genderOptions, key = { "gender_$it" }) { gender ->
                     val isSelected = selectedGender == gender
-                    Surface(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { selectedGender = gender },
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = when (gender) {
-                                    "Male" -> "\u2642\uFE0F Male"
-                                    "Female" -> "\u2640\uFE0F Female"
-                                    "Non-Binary" -> "\u2728 Non-Binary"
-                                    else -> "All Genders"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                    val label = when (gender) {
+                        "Male" -> "\u2642\uFE0F Male"
+                        "Female" -> "\u2640\uFE0F Female"
+                        "Non-Binary" -> "\u2728 Non-Binary"
+                        else -> "All Genders"
                     }
+                    EChip(
+                        label = label,
+                        selected = isSelected,
+                        onClick = { selectedGender = gender },
+                        modifier = Modifier.testTag("discover_gender_chip_$gender")
+                    )
                 }
 
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 36.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable {
-                            InteractionPriorityManager.instance.notifyUserTouchedElement("discover_age_filter_chip")
-                            showAgeFilterMenu = !showAgeFilterMenu
-                        },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (minAge > 18f || maxAge < 35f) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Default.Tune, contentDescription = "Age Range", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = "Age: ${minAge.toInt()}–${maxAge.toInt()}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                item(key = "discover_age_filter_chip") {
+                    EChip(
+                        label = "Age: ${minAge.toInt()}–${maxAge.toInt()}",
+                        selected = minAge > 18f || maxAge < 35f,
+                        onClick = { showAgeFilterMenu = !showAgeFilterMenu },
+                        modifier = Modifier.testTag("discover_age_filter_chip")
+                    )
                 }
 
                 if (personalizationConfig.personalizationEnabled) {
-                    val selectedTopicCount = personalizationConfig.selectedInterests.size
-                    Surface(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { showTopicsDrawer = !showTopicsDrawer },
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (selectedTopicCount > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = "Topics", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(
-                                text = if (selectedTopicCount > 0) "Topics ($selectedTopicCount)" else "Topics",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                    item(key = "discover_topics_filter_chip") {
+                        val selectedTopicCount = personalizationConfig.selectedInterests.size
+                        EChip(
+                            label = if (selectedTopicCount > 0) "Topics ($selectedTopicCount)" else "Topics",
+                            selected = selectedTopicCount > 0,
+                            onClick = { showTopicsDrawer = !showTopicsDrawer },
+                            modifier = Modifier.testTag("discover_topics_filter_chip")
+                        )
                     }
                 }
             }

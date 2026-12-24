@@ -43,8 +43,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.data.experience.ExperienceFeatureRules
+import co.znxdnd.echotalk.data.experience.ExperiencePart4Store
 import co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository
 import co.znxdnd.echotalk.data.experience.ExperienceToggleGroup
+import co.znxdnd.echotalk.data.experience.Part4ToggleKeys
+import co.znxdnd.echotalk.ui.components.part4.Part4LittleThingsToggleRow
 import co.znxdnd.echotalk.ui.theme.activeSpecialPalette
 import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
 import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
@@ -65,6 +68,8 @@ fun ExperienceSettingsScreen(
     val context = LocalContext.current
     val repo = remember(context) { ExperienceSettingsRepository.getInstance(context) }
     val toggles by repo.toggles.collectAsState()
+    val part4Store = remember(context) { ExperiencePart4Store.getInstance(context) }
+    val part4Toggles by part4Store.toggleStates.collectAsState()
     val scope = rememberCoroutineScope()
     var visible by remember { mutableStateOf(false) }
 
@@ -193,6 +198,30 @@ fun ExperienceSettingsScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                item(key = "group_part4_optional") {
+                    Text(
+                        text = "Calm reflections & accessibility (Off by default)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
+                    )
+                }
+                Part4ToggleKeys.allMeta.forEach { meta ->
+                    item(key = "part4_${meta.key}") {
+                        Part4LittleThingsToggleRow(
+                            key = meta.key,
+                            checked = part4Toggles[meta.key] ?: false,
+                            cardColor = cardColor,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            onCheckedChange = { next ->
+                                part4Store.setEnabled(meta.key, next)
+                            }
+                        )
                     }
                 }
 

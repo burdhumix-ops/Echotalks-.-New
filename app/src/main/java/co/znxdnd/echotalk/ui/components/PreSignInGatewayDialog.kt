@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 
 /**
  * Debug-only local UI preview modal.
@@ -50,6 +52,7 @@ fun PreSignInGatewayDialog(
         return
     }
 
+    val context = LocalContext.current
     val view = LocalView.current
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
     val accentColor = if (isAuroraPulse) AuroraPulseViolet else Color(0xFFE8A5C8)
@@ -136,7 +139,7 @@ fun PreSignInGatewayDialog(
 
                 Button(
                     onClick = {
-                        view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                        EchoHaptics.confirm(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                         val result = repository.enterDebugDemoPreview(isDebugBuild = BuildConfig.DEBUG)
                         result.onSuccess { previewUser ->
                             onAccessGranted(previewUser.id)

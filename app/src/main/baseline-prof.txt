@@ -1,0 +1,16 @@
+# Baseline Profile rules for EchoTalks startup and chat critical paths.
+# Device-compiled binary profile generation is recorded as NEEDS_DEVICE_CHECK.
+Lco/znxdnd/echotalk/EchoTalkApplication;
+Lco/znxdnd/echotalk/MainActivity;
+Lco/znxdnd/echotalk/startup/CacheFirst;
+Lco/znxdnd/echotalk/startup/LocalCache;
+Lco/znxdnd/echotalk/data/repository/EchoTalkRepository;
+Lco/znxdnd/echotalk/ui/motion/EchoMotion;
+Lco/znxdnd/echotalk/network/NetHttp;
+Lco/znxdnd/echotalk/reliability/RealtimeHub;
+Lco/znxdnd/echotalk/utils/EchoHaptics;
+Lco/znxdnd/echotalk/ui/screens/DMsScreenKt;
+Lco/znxdnd/echotalk/ui/screens/DiscoverScreenKt;
+Lco/znxdnd/echotalk/ui/screens/SettingsScreenKt;
+Lco/znxdnd/echotalk/ui/components/BottomNavBarKt;
+Lco/znxdnd/echotalk/ui/components/MusicChatCardKt;

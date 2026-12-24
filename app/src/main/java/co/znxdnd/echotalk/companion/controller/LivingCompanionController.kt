@@ -471,8 +471,12 @@ class LivingCompanionController private constructor(context: Context?) {
             }
 
             val inactivityMs = (System.currentTimeMillis() - lastInteractionMs).coerceAtLeast(0L)
+            val part4Store = appContext?.let { co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(it) }
+            val isQuietHoursCalm = part4Store?.isEnabled(co.znxdnd.echotalk.data.experience.Part4ToggleKeys.COMPANION_QUIET_HOURS) == true &&
+                co.znxdnd.echotalk.data.experience.ExperiencePart4Store.isWithinQuietHours()
+            val effectiveReduced = isMotionReduced || isQuietHoursCalm
 
-            if (isMotionReduced) {
+            if (effectiveReduced) {
                 val frame = stateMachine.step(safeDt, clockSec, inactivityMs, _uiState.value.isVisible)
                 frame.recommendedExpression?.let { expressionController.setExpression(it, immediate = true) }
                 val facial = expressionController.step(safeDt, stateMachine.currentState, isMotionReduced = true)
@@ -1656,7 +1660,10 @@ class LivingCompanionController private constructor(context: Context?) {
                     )
                 }
                 physicsController.applyImpulse(verticalVel = -26f, squashKick = 1.4f)
-                CompanionAudioBridge.playCue(appContext, CompanionSoundEvent.TAP_BOUNCE, _uiState.value.soundEnabled)
+                val part4Quiet = appContext?.let { co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(it) }
+                val muteForQuietHours = part4Quiet?.isEnabled(co.znxdnd.echotalk.data.experience.Part4ToggleKeys.COMPANION_QUIET_HOURS) == true &&
+                    co.znxdnd.echotalk.data.experience.ExperiencePart4Store.isWithinQuietHours()
+                CompanionAudioBridge.playCue(appContext, CompanionSoundEvent.TAP_BOUNCE, _uiState.value.soundEnabled && !muteForQuietHours)
             }
             CharacterState.SITTING -> {
                 worldPhysicsEngine.setPostureMode(PhysicalPostureMode.SITTING)

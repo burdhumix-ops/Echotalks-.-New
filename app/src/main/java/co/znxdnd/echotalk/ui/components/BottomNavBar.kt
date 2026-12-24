@@ -65,6 +65,9 @@ import co.znxdnd.echotalk.ui.theme.navBrush
 import co.znxdnd.echotalk.ui.theme.borderUnlessArtwork
 import co.znxdnd.echotalk.ui.theme.specialBarBorder
 import co.znxdnd.echotalk.ui.theme.specialBarBrush
+import co.znxdnd.echotalk.ui.theme.EchoMetrics
+import co.znxdnd.echotalk.ui.theme.EchoMotion
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import kotlinx.coroutines.launch
@@ -186,7 +189,7 @@ private fun NavTabItem(
             )
         )
     } else null
-    val pillAnimMs = EchoAnimations.scaledDuration(200)
+    val pillAnimMs = EchoAnimations.scaledDuration(EchoMotion.fadeDurationMs)
     val animatedPillColor by animateColorAsState(
         targetValue = if (isSelected) activePillBg else Color.Transparent,
         animationSpec = tween(durationMillis = pillAnimMs),
@@ -202,7 +205,8 @@ private fun NavTabItem(
         modifier = modifier
             .width(tabWidth)
             .fillMaxHeight()
-            .springButton(pressedScale = 0.90f, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .springButton(pressedScale = EchoMotion.pressedCardScale, onClick = onClick)
             .testTag("nav_tab_${tab.id}"),
         contentAlignment = Alignment.Center
     ) {
@@ -254,21 +258,21 @@ private fun NavTabItem(
                                         when {
                                             isSelected -> activeColor
                                             isAuroraPulse -> AuroraPulseElectricBlue
-                                            else -> Color(0xFF475569)
+                                            else -> MaterialTheme.colorScheme.secondary
                                         }
                                     )
                                     .borderUnlessArtwork(
                                         width = if (isSelected) 1.5.dp else 0.5.dp,
-                                        color = if (isSelected) activeColor else Color.White.copy(alpha = 0.65f),
+                                        color = if (isSelected) activeColor else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
                                         shape = CircleShape
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = (currentUser?.name?.take(1) ?: "U").uppercase(),
-                                    fontSize = 11.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                         }
@@ -285,17 +289,22 @@ private fun NavTabItem(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .offset(x = 6.dp, y = (-4).dp)
-                                .size(15.dp)
+                                .offset(x = 8.dp, y = (-5).dp)
+                                .defaultMinSize(
+                                    minWidth = EchoMetrics.unreadBadgeMinSize,
+                                    minHeight = EchoMetrics.unreadBadgeMinSize
+                                )
                                 .clip(CircleShape)
-                                .background(Color(0xFF229ED9)),
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(horizontal = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = if (dmBadgeCount > 99) "99+" else "$dmBadgeCount",
-                                fontSize = 8.5.sp,
+                                fontSize = EchoTypeScale.minFontSize,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1
                             )
                         }
                     }
@@ -305,7 +314,7 @@ private fun NavTabItem(
 
                 Text(
                     text = tab.label,
-                    fontSize = 11.sp,
+                    fontSize = EchoTypeScale.label.fontSize,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (isSelected) activeColor else inactiveTextColor,
                     letterSpacing = 0.15.sp,
@@ -519,7 +528,8 @@ fun BottomNavBar(
             tonalElevation = 0.dp,
             modifier = Modifier
                 .width(animatedBarWidth)
-                .height(58.dp)
+                .heightIn(min = 62.dp)
+                .height(62.dp)
                 .graphicsLayer {
                     translationX = (companionDisplacementPx * 0.14f).coerceIn(-16f, 16f)
                 }

@@ -524,7 +524,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                     )
                 }
 
-                Log.i(TAG, "Google Sign-In successful for uid=$canonicalUid")
+                Log.i(TAG, "Google Sign-In successful")
                 Result.success(token)
             } else {
                 val msg = "Unexpected credential type returned: ${credential.type}"
@@ -1681,7 +1681,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
 
         // Pass token to DriveManager
         DriveManager.getInstance(context).setAccessToken(mockToken)
-        Log.i(TAG, "Simulated Google Sign-In complete for uid=$userId")
+        Log.i(TAG, "Simulated Google Sign-In complete")
     }
 
     fun dismissRestorePrompt() {

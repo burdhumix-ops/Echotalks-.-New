@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="privacy_exports" path="exports/" />
     <cache-path name="editor_exports" path="editor_exports/" />
+    <cache-path name="board_exports" path="board_exports/" />
 </paths>

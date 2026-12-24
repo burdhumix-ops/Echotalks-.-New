@@ -340,7 +340,7 @@ class OfflineQueueManager private constructor(
             status = PendingQueueEntity.STATUS_PENDING
         )
         dao.upsertNonProcessingTask(entity)
-        if (BuildConfig.DEBUG) Log.d(TAG, "Enqueued pending DM in Room for owner=$resolvedOwner: ${entity.id}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Enqueued pending DM in Room")
 
         if (!isTestHarness && _isConnected.value && SupabaseConfig.isConfigured && !ResilienceGuardian.isSchemaCircuitOpen()) {
             scope.launch { flushQueue() }
@@ -403,7 +403,7 @@ class OfflineQueueManager private constructor(
             status = PendingQueueEntity.STATUS_PENDING
         )
         dao.upsertNonProcessingTask(entity)
-        if (BuildConfig.DEBUG) Log.d(TAG, "Enqueued pending room message in Room for owner=$resolvedOwner: ${entity.id}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Enqueued pending room message in Room")
 
         if (!isTestHarness && _isConnected.value && SupabaseConfig.isConfigured && !ResilienceGuardian.isSchemaCircuitOpen()) {
             scope.launch { flushQueue() }
@@ -594,7 +594,7 @@ class OfflineQueueManager private constructor(
                     maxRetries = MAX_RETRY_ATTEMPTS,
                     limit = DEFAULT_CLAIM_BATCH_SIZE
                 )
-                if (BuildConfig.DEBUG) Log.d(TAG, "Claimed ${claimedBatch.size} tasks for owner=$activeOwnerAtStart (token=${claimToken.take(8)})")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Claimed ${claimedBatch.size} tasks for owner dispatch")
                 val pendingSnapshot = dao.getPendingForOwnerList(activeOwnerAtStart)
                 val blockedConversationKeys = mutableSetOf<String>()
                 val deliveredInBatchIds = mutableSetOf<String>()
@@ -604,8 +604,7 @@ class OfflineQueueManager private constructor(
                     if (!isValidAccountOwner(currentOwner) || currentOwner != task.ownerAccountId) {
                         Log.w(
                             TAG,
-                            "Ownership changed mid-flush (expected=${task.ownerAccountId}, actual=$currentOwner); " +
-                                "reverting claim for task=${task.id} cleanly without sending."
+                            "Ownership changed mid-flush; reverting claimed task cleanly without sending."
                         )
                         dao.revertClaimToPending(
                             id = task.id,

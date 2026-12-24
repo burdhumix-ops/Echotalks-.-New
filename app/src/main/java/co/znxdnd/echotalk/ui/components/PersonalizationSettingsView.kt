@@ -2,6 +2,7 @@ package co.znxdnd.echotalk.ui.components
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import co.znxdnd.echotalk.utils.EchoHaptics
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -170,7 +171,7 @@ fun PersonalizationSettingsView(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             activeSubSection = id
                         }
                         .testTag("personalization_tab_$id"),
@@ -529,6 +530,60 @@ private fun ThemesAndColorsSection(
         contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item(key = "accessibility_contrast_card") {
+            val part4Ctx = LocalContext.current
+            val part4Store = remember(part4Ctx) {
+                co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(part4Ctx)
+            }
+            val part4Toggles by part4Store.toggleStates.collectAsState()
+            val hcOn = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.HIGH_CONTRAST_ACCESSIBILITY] == true
+            val ltOn = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.LARGE_TEXT_ACCESSIBILITY] == true
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("accessibility_contrast_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("High contrast mode", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Boost text and surface contrast (WCAG AAA)", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = hcOn,
+                            onCheckedChange = {
+                                part4Store.setEnabled(co.znxdnd.echotalk.data.experience.Part4ToggleKeys.HIGH_CONTRAST_ACCESSIBILITY, it)
+                            },
+                            modifier = Modifier.testTag("high_contrast_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Larger accessible text", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Increase interface font scale to 1.25x", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = ltOn,
+                            onCheckedChange = {
+                                part4Store.setEnabled(co.znxdnd.echotalk.data.experience.Part4ToggleKeys.LARGE_TEXT_ACCESSIBILITY, it)
+                            },
+                            modifier = Modifier.testTag("large_text_accessibility_switch")
+                        )
+                    }
+                }
+            }
+        }
+
         // Light & Dark Schedule Card
         item(key = "theme_schedule_card") {
             Surface(

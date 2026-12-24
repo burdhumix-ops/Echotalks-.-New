@@ -16,9 +16,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class FrameJankSummary(
+    val totalFrames: Int = 0,
+    val jankyFrames: Int = 0,
+    val p95FrameTimeMs: Float = 0f,
+    val jankPercent: Float = 0f
+)
+
 /**
  * PerformanceManager: Controls adaptive visual rendering fidelity, memory consumption,
- * and animation complexity based on selected profile or device conditions.
+ * frame jank instrumentation, and animation complexity based on selected profile or device conditions.
  */
 class PerformanceManager private constructor(private val context: Context) {
 
@@ -52,6 +59,11 @@ class PerformanceManager private constructor(private val context: Context) {
 
     private val _metrics = MutableStateFlow(computeMetrics(_activeProfile.value))
     val metrics: StateFlow<PerformanceMetrics> = _metrics.asStateFlow()
+
+    private val frameWindowLock = Any()
+    private val recentFrameDurationsMs = ArrayDeque<Float>()
+    private val _jankSummary = MutableStateFlow(FrameJankSummary())
+    val jankSummary: StateFlow<FrameJankSummary> = _jankSummary.asStateFlow()
 
     init {
         applyProfileEffects(_activeProfile.value)
@@ -135,5 +147,38 @@ class PerformanceManager private constructor(private val context: Context) {
 
     fun refreshMetrics() {
         _metrics.value = computeMetrics(_activeProfile.value)
+    }
+
+    fun recordFrameDurationMs(frameDurationMs: Float): FrameJankSummary {
+        if (frameDurationMs.isNaN() || frameDurationMs.isInfinite() || frameDurationMs < 0f) {
+            return _jankSummary.value
+        }
+        val summary = synchronized(frameWindowLock) {
+            if (recentFrameDurationsMs.size >= 120) {
+                recentFrameDurationsMs.removeFirst()
+            }
+            recentFrameDurationsMs.addLast(frameDurationMs)
+            val snapshot = recentFrameDurationsMs.sorted()
+            val total = snapshot.size
+            val janky = snapshot.count { it > 16.67f }
+            val p95Index = (kotlin.math.ceil(total * 0.95).toInt() - 1).coerceIn(0, (total - 1).coerceAtLeast(0))
+            val p95 = if (total == 0) 0f else snapshot[p95Index]
+            val jankPct = if (total == 0) 0f else (janky.toFloat() / total.toFloat()) * 100f
+            FrameJankSummary(
+                totalFrames = total,
+                jankyFrames = janky,
+                p95FrameTimeMs = p95,
+                jankPercent = jankPct
+            )
+        }
+        _jankSummary.value = summary
+        return summary
+    }
+
+    fun resetJankStats() {
+        synchronized(frameWindowLock) {
+            recentFrameDurationsMs.clear()
+            _jankSummary.value = FrameJankSummary()
+        }
     }
 }

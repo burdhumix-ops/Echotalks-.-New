@@ -24,7 +24,13 @@ class ListStabilityTest {
     @Test
     fun dmsScreenMemoizesListsAndUsesStateSetsInRows() {
         val dmsFile = locateRepoFile("app/src/main/java/co/znxdnd/echotalk/ui/screens/DMsScreen.kt")
-        val content = dmsFile.readText()
+        val dmsDir = locateRepoFile("app/src/main/java/co/znxdnd/echotalk/ui/screens/dms")
+        val content = buildString {
+            append(dmsFile.readText())
+            dmsDir.listFiles { f -> f.extension == "kt" }?.sortedBy { it.name }?.forEach {
+                append('\n').append(it.readText())
+            }
+        }
         assertTrue(content.contains("val unreadPartners = remember("))
         assertTrue(content.contains("val archivedPartners = remember("))
         assertTrue(content.contains("val displayedPartners = remember("))

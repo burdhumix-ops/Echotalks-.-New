@@ -333,7 +333,7 @@ class OnboardingManager private constructor(private val context: Context) {
         additionalData: Map<String, Any> = emptyMap()
     ): Result<Unit> = withContext(AppDispatchers.io) {
         if (!isCompletingGuard.compareAndSet(false, true)) {
-            Log.w(TAG, "Completion already in progress for $userId. Suppressing duplicate call.")
+            Log.w(TAG, "Completion already in progress. Suppressing duplicate call.")
             return@withContext Result.success(Unit)
         }
 
@@ -367,7 +367,7 @@ class OnboardingManager private constructor(private val context: Context) {
                 _state.value = OnboardingState.Completed(userId)
                 Result.success(Unit)
             } else {
-                Log.w(TAG, "Completion watchdog timeout triggered for $userId. Applying safe fallback.")
+                Log.w(TAG, "Completion watchdog timeout triggered. Applying safe fallback.")
                 if (isProfileCompleted(userId)) {
                     if (prefs.getBoolean(KEY_TOUR_DONE_PREFIX + userId, false).not()) {
                         startTourForUser(userId)
@@ -400,7 +400,7 @@ class OnboardingManager private constructor(private val context: Context) {
         setLocalProfileCompleted(userId, true)
         setLocalGuideCompleted(userId, true)
         _state.value = OnboardingState.Completed(userId)
-        Log.i(TAG, "Emergency enter app triggered for $userId")
+        Log.i(TAG, "Emergency enter app triggered")
     }
 
     /**
@@ -424,7 +424,7 @@ class OnboardingManager private constructor(private val context: Context) {
         prefs.edit().putInt(KEY_RECOVERY_ATTEMPTS + userId, attempts + 1).apply()
 
         if (attempts > 3 && BuildConfig.DEBUG) {
-            Log.w(TAG, "Multiple stuck-state recoveries detected for $userId in DEBUG build. Applying emergency unlock.")
+            Log.w(TAG, "Multiple stuck-state recoveries detected in DEBUG build. Applying emergency unlock.")
             emergencyEnterApp(userId)
             return
         }

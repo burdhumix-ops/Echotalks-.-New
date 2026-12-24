@@ -28,12 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +74,9 @@ import co.znxdnd.echotalk.media.MusicPlaybackManager
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkSecondary
+import co.znxdnd.echotalk.ui.theme.EchoMetrics
+import co.znxdnd.echotalk.ui.theme.EchoRadius
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
@@ -80,7 +86,7 @@ import co.znxdnd.echotalk.utils.EchoHapticManager
  * (48dp Play/Pause, interactive seekbar, numeric progress, and Listen Together sync toggle).
  * Backed by the single global MusicPlaybackManager so audio plays inline without leaving EchoTalk.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MusicChatCard(
     track: MusicTrack,
@@ -176,14 +182,14 @@ fun MusicChatCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(60.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(EchoMetrics.musicArtworkSize)
+                        .clip(RoundedCornerShape(EchoRadius.r12))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 ) {
                     AsyncImage(
                         model = rememberBoundedImageRequest(
                             data = track.thumbnailUrl,
-                            width = 60.dp
+                            width = EchoMetrics.musicArtworkSize
                         ),
                         contentDescription = "${track.title} album art",
                         contentScale = ContentScale.Crop,
@@ -241,13 +247,13 @@ fun MusicChatCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(EchoRadius.r8),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
                             border = null
                         ) {
                             Text(
                                 text = track.sourceBadgeLabel,
-                                fontSize = 9.5.sp,
+                                fontSize = EchoTypeScale.minFontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (track.isOnlineOnly) inkSecondary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
@@ -257,13 +263,13 @@ fun MusicChatCard(
                         }
                         if (isSyncedHere) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(EchoRadius.r8),
                                 color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
                                 border = null
                             ) {
                                 Text(
                                     text = "LIVE SYNC",
-                                    fontSize = 9.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -272,6 +278,14 @@ fun MusicChatCard(
                         }
                     }
                 }
+                Icon(
+                    imageVector = if (track.isOnlineOnly) Icons.Rounded.CloudQueue else Icons.Rounded.CloudDone,
+                    contentDescription = if (track.isOnlineOnly) "Online only stream" else "Licensed track available",
+                    tint = if (track.isOnlineOnly) inkSecondary else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .testTag("music_download_state_${track.videoId}")
+                )
                 if (onLongPress != null) {
                     IconButton(
                         onClick = {
@@ -373,9 +387,17 @@ fun MusicChatCard(
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
                                     inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                                 ),
+                                thumb = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(EchoMetrics.musicSliderThumbSize)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(22.dp)
+                                    .height(24.dp)
                                     .testTag("music_seek_slider_${track.videoId}")
                             )
                             Row(
@@ -386,12 +408,12 @@ fun MusicChatCard(
                             ) {
                                 Text(
                                     text = MusicTrackCodec.formatSeconds(displayedSeconds.toInt()),
-                                    fontSize = 10.5.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     color = inkSecondary
                                 )
                                 Text(
                                     text = MusicTrackCodec.formatSeconds(totalDurationSec),
-                                    fontSize = 10.5.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     color = inkSecondary
                                 )
                             }
@@ -459,7 +481,7 @@ fun MusicChatCard(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = syncLabel,
-                                        fontSize = 11.sp,
+                                        fontSize = EchoTypeScale.minFontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (isSyncedHere) MaterialTheme.colorScheme.primary else inkPrimary,
                                         maxLines = 1,
@@ -503,7 +525,7 @@ fun MusicChatCard(
                         ) {
                             Text(
                                 text = playbackState.errorMessage!!,
-                                fontSize = 10.5.sp,
+                                fontSize = EchoTypeScale.minFontSize,
                                 color = MaterialTheme.colorScheme.error,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -523,7 +545,7 @@ fun MusicChatCard(
                                     .heightIn(min = 48.dp)
                                     .testTag("music_card_retry_${track.videoId}")
                             ) {
-                                Text("Retry", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Retry", fontSize = EchoTypeScale.minFontSize, fontWeight = FontWeight.Bold)
                             }
                             if (playbackState.canOpenExternalFallback) {
                                 TextButton(
@@ -539,7 +561,7 @@ fun MusicChatCard(
                                         .heightIn(min = 48.dp)
                                         .testTag("music_card_open_youtube_${track.videoId}")
                                 ) {
-                                    Text("YouTube", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("YouTube", fontSize = EchoTypeScale.minFontSize, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

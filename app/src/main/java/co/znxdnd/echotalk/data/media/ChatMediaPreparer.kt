@@ -39,7 +39,8 @@ data class PreparedBinaryUpload(
 object ChatMediaPreparer {
     const val CHAT_MEDIA_MAX_BYTES: Long = 20L * 1024L * 1024L
     const val CHAT_IMAGE_MAX_LONG_SIDE: Int = 2048
-    const val CHAT_IMAGE_JPEG_QUALITY: Int = 85
+    const val CHAT_IMAGE_JPEG_QUALITY: Int = 90
+    const val CHAT_IMAGE_MAX_UPLOAD_BYTES: Int = 900 * 1024
     private const val SAFETY_PROBE_MAX_BYTES: Int = 900 * 1024
     private const val SAFETY_PROBE_MAX_SIDE: Int = 1024
 
@@ -201,30 +202,34 @@ object ChatMediaPreparer {
             }
 
             val keepAlpha = isDoodle || (format == ChatImageFormat.PNG && (oriented.hasAlpha() || hasTransparentPixel(oriented)))
-            val outFormat: Bitmap.CompressFormat
-            val outMime: String
-            val outExt: String
-            val outBytes: ByteArray
+            var outMime: String
+            var outExt: String
+            var outBytes: ByteArray
             if (keepAlpha) {
-                outFormat = Bitmap.CompressFormat.PNG
-                outMime = ChatImageFormat.PNG.mimeType
-                outExt = ChatImageFormat.PNG.extension
                 val baos = ByteArrayOutputStream()
-                if (!oriented.compress(outFormat, 100, baos)) {
+                if (!oriented.compress(Bitmap.CompressFormat.PNG, 100, baos)) {
                     oriented.recycle()
                     return Result.failure(IllegalStateException("Could not encode PNG image."))
                 }
-                outBytes = baos.toByteArray()
+                val pngBytes = baos.toByteArray()
+                if (pngBytes.size <= CHAT_IMAGE_MAX_UPLOAD_BYTES) {
+                    outMime = ChatImageFormat.PNG.mimeType
+                    outExt = ChatImageFormat.PNG.extension
+                    outBytes = pngBytes
+                } else {
+                    outMime = ChatImageFormat.JPEG.mimeType
+                    outExt = ChatImageFormat.JPEG.extension
+                    outBytes = compressJpegWithinLimit(oriented, CHAT_IMAGE_JPEG_QUALITY, CHAT_IMAGE_MAX_UPLOAD_BYTES.toLong())
+                }
             } else {
-                outFormat = Bitmap.CompressFormat.JPEG
                 outMime = ChatImageFormat.JPEG.mimeType
                 outExt = ChatImageFormat.JPEG.extension
-                outBytes = compressJpegWithinLimit(oriented, CHAT_IMAGE_JPEG_QUALITY, CHAT_MEDIA_MAX_BYTES)
+                outBytes = compressJpegWithinLimit(oriented, CHAT_IMAGE_JPEG_QUALITY, CHAT_IMAGE_MAX_UPLOAD_BYTES.toLong())
             }
 
-            if (outBytes.size.toLong() > CHAT_MEDIA_MAX_BYTES) {
+            if (outBytes.size > CHAT_IMAGE_MAX_UPLOAD_BYTES) {
                 oriented.recycle()
-                return Result.failure(IllegalArgumentException("Prepared image exceeds the 20 MB limit."))
+                return Result.failure(IllegalArgumentException("This image is too large. Choose a smaller one."))
             }
 
             val probeBytes = if (outMime == "image/jpeg" && outBytes.size <= SAFETY_PROBE_MAX_BYTES) {
@@ -311,12 +316,12 @@ object ChatMediaPreparer {
 
     private fun compressJpegWithinLimit(bitmap: Bitmap, startQuality: Int, maxBytes: Long): ByteArray {
         val baos = ByteArrayOutputStream()
-        var quality = startQuality.coerceIn(45, 95)
+        var quality = startQuality.coerceIn(10, 95)
         do {
             baos.reset()
             bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
-            quality -= 8
-        } while (baos.size().toLong() > maxBytes && quality >= 50)
+            quality -= 5
+        } while (baos.size().toLong() > maxBytes && quality >= 10)
         return baos.toByteArray()
     }
 

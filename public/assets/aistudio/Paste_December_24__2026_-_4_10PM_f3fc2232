@@ -1,0 +1,885 @@
+ECHOTALKS PART 2: UI DESIGN SYSTEM, CHAT AND PROFILE LAYOUTS, MUSIC CARD LAYOUT, DISCOVER, NOTIFICATION LAYOUT, SIGN-IN UI, COMPANION DANCE AND CLIMB, THEME PAGES, TEXT AND ACCESSIBILITY. Package co.znxdnd.echotalk.
+Complete in one pass. Follow the sections in order. Do not skip, reorder or add sections, and do not change this plan. Do not stop to ask questions. Record everything in the final report.
+
+THE ONE RULE (read it three times, and again before the report)
+DO NOT DISABLE, DELETE, HIDE, COMMENT OUT, FEATURE-FLAG OR SKIP ANYTHING TO FIX OR CLEAR A BUG OR AN ERROR.
+FIX THE CAUSE CLEANLY AND PROPERLY. IF A SCREEN OR CONTROL HAS AN ERROR, FIX THAT SCREEN OR CONTROL. DO NOT CLOSE IT OFF.
+Keep every feature, screen, button and setting. Change how things look, are arranged and respond.
+
+THE METHOD (for every item)
+1. REASON: find why it looks wrong or is missing. Name the file, the function and the line.
+2. PROBLEM: describe what the person sees, in one sentence.
+3. FIX: change the cause. Explain it in one sentence.
+4. TEST: name the acceptance test. It must fail before the fix and pass after it.
+
+WORKSPACE RULES
+1. Create and change files only with the file-write and file-edit tools. Never use shell commands.
+2. Write one file per section. Keep each file under 300 lines.
+3. Never generate binary files.
+4. Do not run the build or the tests. Verify by reading the code and writing the tests.
+5. Report every changed file path. Never paste whole files into the chat.
+
+RULES
+1. Colours come only from the theme. Special themes (Aiko and Ichiro) keep every text readable, and use specialCardTint() and specialScreenBackground() for glass surfaces.
+2. Never print or log a user id, a name, a message, a token, a file path or a picture address.
+3. No server change. No new dependency. Use the Material 3 version the project already has. If a component is missing from that version, use the closest one and record it.
+4. Out of scope here, because they are already built or belong to another part: accounts and sign-in logic, music playback, ambient sound, the offline song rule, the music card's border, chat suggestion logic, the outbox, local chat history, read-receipt switches, accepting from a notification, the notification error state, languages and translation, GIFs, the open-Settings-on-launch setting, the complete Settings page, the speed items, and the request pages, media sending, Google Drive, email change and Telegram chat features (those belong to Part 1). Where this part touches one of those files, keep its behaviour exactly as it is.
+5. Anything that needs something outside the code is marked NEEDS_OUTSIDE_CODE, with the exact step.
+
+ALLOWED FILES
+- ui/design/ (new), ui/components/design/ (new), ui/components/part2/ (new), ui/settings/ (only the theme entry), ui/theme/, and ui/motion/ (only to read EchoMotion).
+- The bottom navigation bar, the NavTab definition, and the top bars.
+- Chat screens and bubble, composer, banner and list files (find them by searching for "ChatScreen", "DMsScreen", "MessageBubble", "Composer" and "RequestBanner").
+- Profile editor, full profile dialog and the profile screen (search for "EditProfile", "FullBleedProfileDialog" and "ProfileScreen").
+- Music card files (search for "MusicChatCard" and "MusicCard").
+- Discover screen and card files (search for "DiscoverScreen" and "DiscoverProfileCard").
+- Notification list files (search for "NotificationCenter" and "NotificationCard").
+- Sign-in and onboarding UI files (search for "AuthScreen" and "Onboarding").
+- Companion files (search for "companion", "LivingCompanionController" and "Character").
+- New test files under app/src/test/java/co/znxdnd/echotalk/.
+- PART2_REPORT.md (new file at the project root).
+No other file may change.
+
+SECTION 1: DESIGN FOUNDATION (write these first, then use them everywhere in this part)
+1.1 Problem: spacing, corners and touch targets are literal numbers on every screen. Reason to find: search for literal dp values in the screens named above. Fix: one set of tokens.
+
+```kotlin
+package co.znxdnd.echotalk.ui.design
+
+import androidx.compose.ui.unit.dp
+
+object Spacing {
+    val xs = 4.dp
+    val s = 8.dp
+    val m = 12.dp
+    val l = 16.dp
+    val xl = 24.dp
+    val xxl = 32.dp
+}
+
+object Radius {
+    val s = 8.dp
+    val m = 12.dp
+    val l = 16.dp
+    val xl = 20.dp
+    val xxl = 28.dp
+}
+
+object TouchTarget {
+    val min = 48.dp
+}
+```
+
+Test: DesignTokenTest.
+
+1.2 Problem: cards, buttons, chips, headers, empty states and loading states are built differently on each screen. Reason to find: list each Surface, Button and Chip used for the same purpose. Fix: one set of shared components. Test: ComponentTokenTest.
+
+```kotlin
+package co.znxdnd.echotalk.ui.design
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.ui.theme.specialCardTint
+
+@Composable
+fun ECardSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.xl),
+        color = specialCardTint()
+    ) {
+        Column(Modifier.padding(Spacing.l), content = content)
+    }
+}
+
+@Composable
+fun EPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = TouchTarget.min)) { Text(text) }
+}
+
+@Composable
+fun ESecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = TouchTarget.min)) { Text(text) }
+}
+
+// Used only at the bottom of Settings, for destructive actions.
+@Composable
+fun EDestructiveButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = TouchTarget.min),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        )
+    ) { Text(text) }
+}
+
+@Composable
+fun EChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = TouchTarget.min),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.m)
+    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
+}
+
+@Composable
+fun ESectionHeader(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)
+    )
+}
+
+@Composable
+fun EEmptyState(title: String, line: String, icon: ImageVector? = null, action: (@Composable () -> Unit)? = null) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(Spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.s)
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        action?.invoke()
+    }
+}
+
+@Composable
+fun EErrorState(message: String, onRetry: () -> Unit) {
+    EEmptyState(title = "Something went wrong", line = message) {
+        EPrimaryButton(text = "Retry", onClick = onRetry)
+    }
+}
+
+@Composable
+fun EToggleRow(title: String, explanation: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.size(Spacing.s))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+```
+
+Note for the loading state: ELoadingState is a block that fades in once and never loops. Part 3 supplies that composable. Use it here and do not write a second one.
+
+SECTION 2: NAVIGATION, TOP BARS AND THE SETTINGS TAB (item F1 of the original list)
+2.1 Problem: the bottom bar has no Settings icon. Reason to find: the NavTab definition and the bar. Fix: add one entry with the same fields the existing entries use. Keep every existing entry. Test: BottomBarSettingsTest.
+
+```kotlin
+// Add to the existing NavTab list. Match the field names the existing entries use.
+SETTINGS(id = "settings", label = "Settings", icon = Icons.Default.Settings)
+```
+
+2.2 Problem: content sits under the bottom bar on phones with gesture navigation. Reason to find: the Scaffold and the padding each screen receives. Fix: every screen receives the bar's height as bottom padding.
+
+```kotlin
+Scaffold(bottomBar = { EchoBottomBar(tabs = tabs, selected = selected, onSelect = onSelect) }) { inner ->
+    ScreenContent(modifier = Modifier.padding(bottom = inner.calculateBottomPadding()))
+}
+```
+
+Test: BottomBarLayoutTest.
+
+2.3 Problem: top bars differ in height, title position and action placement. Fix: one top bar. It is 56 dp tall, sits below the status bar, has a 48 dp back button at the start, the title next to it, and actions at the end.
+
+```kotlin
+@Composable
+fun EchoTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack, modifier = Modifier.size(TouchTarget.min)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = Spacing.s)
+        )
+        Row(content = actions)
+    }
+}
+```
+
+Test: TopBarConsistencyTest.
+
+SECTION 3: CHATS (list rows, date labels, bubbles, composer, banner, chips and the new-messages pill)
+3.1 Problem: chat list rows are uneven. Reason to find: the row for the chat list and its text styles. Fix: a 48 dp avatar, one-line name and preview with ellipsis, a time label, and an unread badge. Message requests show "Request". Test: ChatRowLayoutTest.
+
+```kotlin
+@Composable
+fun ChatRow(
+    name: String,
+    preview: String,
+    timeLabel: String,
+    unread: Int,
+    avatarUrl: String?,
+    isRequest: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick)
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(model = avatarUrl, contentDescription = null, modifier = Modifier.size(48.dp).clip(CircleShape))
+        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = if (isRequest) "Request" else preview,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(timeLabel, style = MaterialTheme.typography.labelSmall)
+            if (unread > 0) Badge { Text("$unread") }
+        }
+    }
+}
+```
+
+3.2 Problem: messages have no date separators, and bubbles are too wide. Fix: "Today", "Yesterday" and dates between days, a bubble at most 75 percent of the width, the time under the last bubble of each group, and the read tick only on sent messages. Test: MessageGroupingTest.
+
+```kotlin
+fun dayLabel(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val date = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate()
+    val today = LocalDate.now(zone)
+    return when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()).format(date)
+    }
+}
+
+@Composable
+fun MessageBubble(text: String, isMine: Boolean, showTime: Boolean, timeLabel: String, showReadTick: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Column(
+            horizontalAlignment = if (isMine) Alignment.End else Alignment.Start,
+            modifier = Modifier.widthIn(max = maxWidth * 0.75f)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(Radius.xl),
+                color = if (isMine) MaterialTheme.colorScheme.primaryContainer else specialCardTint()
+            ) {
+                Text(text, modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
+            }
+            if (showTime) {
+                Text(
+                    text = if (showReadTick && isMine) "$timeLabel ✓" else timeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+```
+
+3.3 Problem: the composer has several controls in the bottom area. Reason to find: each control in the composer area. Fix: one input bar, one send button, and a "+" button for attachments, voice and the other actions. Every action that was there moves behind the "+" button. Nothing is removed. Test: SingleInputBarTest.
+
+```kotlin
+@Composable
+fun ChatComposer(
+    text: String,
+    onTextChange: (String) -> Unit,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    onPlus: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .imePadding()
+            .navigationBarsPadding()
+            .padding(horizontal = Spacing.m, vertical = Spacing.s),
+        verticalAlignment = Alignment.Bottom
+    ) {
+        IconButton(onClick = onPlus, modifier = Modifier.size(TouchTarget.min)) {
+            Icon(Icons.Default.Add, contentDescription = "More actions")
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier.weight(1f),
+            placeholder = { Text("Message") },
+            maxLines = 5,
+            shape = RoundedCornerShape(Radius.xl)
+        )
+        IconButton(onClick = onSend, enabled = canSend, modifier = Modifier.size(TouchTarget.min)) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+        }
+    }
+}
+```
+
+3.4 Problem: the request banner covers the top of the chat. Reason to find: where the banner is drawn and whether the list is padded below it. Fix: a slim banner under the top bar. The message list is padded below it. Accept and Decline are 48 dp targets. Test: RequestBannerLayoutTest.
+
+```kotlin
+@Composable
+fun RequestBanner(text: String, onAccept: () -> Unit, onDecline: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onDecline, modifier = Modifier.heightIn(min = TouchTarget.min)) { Text("Decline") }
+            EPrimaryButton(text = "Accept", onClick = onAccept)
+        }
+    }
+}
+```
+
+3.5 Problem: suggested replies look like permanent buttons. Fix: a horizontal row of chips above the input bar, each at least 48 dp tall. The logic that decides when they show is in Part 4 and is not changed here. Test: SuggestionChipStyleTest.
+
+```kotlin
+@Composable
+fun SuggestionChipRow(suggestions: List<String>, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s)
+    ) {
+        suggestions.forEach { text -> EChip(label = text, onClick = { onPick(text) }) }
+    }
+}
+```
+
+3.6 Problem: new messages do not come into view while the person is reading older ones. Reason to find: the scroll logic for new messages. Fix: at the bottom, a new message scrolls into view. Scrolled up, a "New messages" pill appears and scrolls to the newest message when tapped. Test: AutoScrollTest.
+
+```kotlin
+@Composable
+fun NewMessagesPill(visible: Boolean, onClick: () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 2 },
+        exit = fadeOut(tween(200))
+    ) {
+        EChip(label = "New messages", onClick = onClick)
+    }
+}
+
+// In the chat screen:
+// LaunchedEffect(messages.lastOrNull()?.id) {
+//     if (isAtBottom) listState.animateScrollToItem(0) else hasNewBelow = true
+// }
+```
+
+SECTION 4: PROFILE (editor, action row, bio and photo text)
+4.1 Problem: the profile editor's Save button cannot be reached. Reason to find: nested scrolling, a gesture that takes the touch, and fixed heights. Fix: a full-screen scrollable column that respects the keyboard, with Save in a sticky bar above it. Change the gesture so it does not take the touch. Do not delete the gesture. Test: ProfileScrollTest.
+
+```kotlin
+@Composable
+fun ProfileEditorScreen(canSave: Boolean, onSave: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Scaffold(
+        bottomBar = {
+            Surface(tonalElevation = 3.dp, modifier = Modifier.navigationBarsPadding().imePadding()) {
+                EPrimaryButton(
+                    text = "Save",
+                    onClick = onSave,
+                    enabled = canSave,
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.l)
+                )
+            }
+        }
+    ) { inner ->
+        Column(
+            Modifier.padding(inner)
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            content = content
+        )
+    }
+}
+```
+
+4.2 Problem: the full profile page crowds its buttons. Reason to find: the action row in the full profile page. Fix: Message is the primary button. Like, Gift and Request are secondary, with labels. Call, Video, Report and Block move into a More menu. Nothing is removed, and the row wraps on narrow screens. Test: ProfileActionRowTest.
+
+```kotlin
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ProfileActionRow(
+    onMessage: () -> Unit,
+    onLike: () -> Unit,
+    onGift: () -> Unit,
+    onRequest: () -> Unit,
+    onMore: () -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s)
+    ) {
+        EPrimaryButton(text = "Message", onClick = onMessage)
+        EChip(label = "Like", onClick = onLike)
+        EChip(label = "Gift", onClick = onGift)
+        EChip(label = "Request", onClick = onRequest)
+        EChip(label = "More", onClick = onMore)
+    }
+}
+```
+
+4.3 Problem: long names and bios overlap the photo. Fix: name and bio sit on a scrim with at least 4.5 to 1 contrast. Text wraps. A bio shows three lines, with a Read more control. Test: ProfileTextLayoutTest.
+
+```kotlin
+@Composable
+fun BioText(bio: String, color: Color) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column {
+        Text(
+            text = bio,
+            color = color,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (bio.length > 140) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Show less" else "Read more", color = color)
+            }
+        }
+    }
+}
+
+// The scrim behind name and bio:
+// Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
+```
+
+SECTION 5: MUSIC CARD LAYOUT (the border itself is handled in Part 4)
+5.1 Problem: the music card's controls do not line up. Reason to find: the card layout. Fix: 64 dp artwork with 12 dp corners, one-line title and artist, a source chip that reads "Licensed" or "Online only", a progress slider with a 12 dp thumb, and play and pause as 48 dp targets. A download-state icon sits at the end of the row. Test: MusicCardLayoutTest.
+
+```kotlin
+@Composable
+fun MusicCardContent(
+    title: String,
+    artist: String,
+    artworkUrl: String?,
+    sourceLabel: String,
+    progress: Float,
+    isPlaying: Boolean,
+    onToggle: () -> Unit,
+    onSeek: (Float) -> Unit,
+    trailing: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().padding(Spacing.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = artworkUrl,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(Radius.m))
+            )
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AssistChip(onClick = {}, label = { Text(sourceLabel) })
+            }
+            trailing()
+        }
+        Slider(
+            value = progress,
+            onValueChange = onSeek,
+            interactionSource = interaction,
+            thumb = { SliderDefaults.Thumb(interactionSource = interaction, thumbSize = DpSize(12.dp, 12.dp)) }
+        )
+        IconButton(onClick = onToggle, modifier = Modifier.size(TouchTarget.min)) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play"
+            )
+        }
+    }
+}
+```
+
+SECTION 6: DISCOVER (the grid and its header)
+6.1 Problem: Discover cards are different sizes, and the reason line is hard to read. Reason to find: the grid and the card in DiscoverScreen. Fix: two columns, every card at 3:4, 12 dp spacing, one reason line with ellipsis under the handle, and a row of Like, Gift and Request, each 48 dp. If the earlier "restore the previous Discover screen" prompt was run, check this grid against that layout and change nothing that differs from it. Test: DiscoverGridTest.
+
+```kotlin
+@Composable
+fun DiscoverGrid(cards: List<DiscoverCardUi>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        contentPadding = PaddingValues(Spacing.m)
+    ) {
+        items(items = cards, key = { it.id }, contentType = { "discover" }) { card ->
+            Column(
+                Modifier.fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(Radius.xl))
+                    .clickable { onOpen(card.id) }
+            ) {
+                AsyncImage(
+                    model = card.photoUrl,
+                    contentDescription = null,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentScale = ContentScale.Crop
+                )
+                Column(Modifier.padding(Spacing.s)) {
+                    Text(card.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    card.reason?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class DiscoverCardUi(val id: String, val name: String, val photoUrl: String?, val reason: String?)
+```
+
+6.2 Problem: the search and filter area takes too much height. Fix: the filter chips form one row that scrolls sideways, and the search bar is 48 dp tall. Test: DiscoverHeaderHeightTest.
+
+SECTION 7: NOTIFICATION LIST LAYOUT (accept and the error state are built in Part 4)
+7.1 Problem: the notification list is one flat list with no groups, and dismissing an item is not undoable. Reason to find: the list composable. Fix: groups Today and Earlier with sticky headers, a swipe to dismiss, an Undo message after a dismiss, and an unread dot. Test: NotificationListLayoutTest.
+
+```kotlin
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NotificationList(
+    groups: List<Pair<String, List<NotificationUi>>>,
+    onDismiss: (NotificationUi) -> Unit,
+    onOpen: (NotificationUi) -> Unit
+) {
+    LazyColumn {
+        groups.forEach { (header, items) ->
+            stickyHeader { ESectionHeader(header) }
+            items(items = items, key = { it.id }, contentType = { "notification" }) { item ->
+                val state = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        if (value != SwipeToDismissBoxValue.Settled) { onDismiss(item); true } else false
+                    }
+                )
+                SwipeToDismissBox(
+                    state = state,
+                    backgroundContent = {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer))
+                    }
+                ) {
+                    NotificationRow(item = item, onClick = { onOpen(item) })
+                }
+            }
+        }
+    }
+}
+
+data class NotificationUi(val id: String, val title: String, val time: String, val unread: Boolean, val isRequest: Boolean)
+```
+
+The Undo message is shown by the caller with a snackbar and the existing undo helper. Test: UndoAfterDismissTest.
+
+SECTION 8: SIGN-IN AND ONBOARDING UI
+8.1 Problem: password errors are vague. Reason to find: the password field and its helper text. Fix: a checklist under the field, with one line per rule. Each line turns into a check mark when it is met. The field names the first missing rule. The button is disabled until every rule is met, and it shows a spinner while the request runs. Use the rule that Part 4 already defines in PasswordRule. Test: PasswordChecklistTest.
+
+```kotlin
+@Composable
+fun PasswordChecklist(password: String) {
+    val missing = PasswordRule.missingRequirements(password)
+    val rules = listOf("at least ${PasswordRule.MIN_LENGTH} characters", "a letter", "a number")
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        rules.forEach { rule ->
+            val met = rule !in missing
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (met) Icons.Default.Check else Icons.Default.Close,
+                    contentDescription = if (met) "Met" else "Not met",
+                    tint = if (met) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(Spacing.s))
+                Text(rule, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+```
+
+8.2 Problem: onboarding is long and cannot be paused. Reason to find: the onboarding screens. Fix: three or four short steps with progress dots. "Skip for now" and "Finish later" are always visible. Onboarding never blocks the app. The rule for who sees onboarding is in Part 4 and is not changed here. Test: OnboardingStepsTest.
+
+```kotlin
+@Composable
+fun OnboardingSteps(
+    stepCount: Int,
+    current: Int,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+    onSkipForNow: () -> Unit,
+    onFinishLater: () -> Unit,
+    content: @Composable (Int) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(Spacing.l)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            repeat(stepCount) { index ->
+                Box(
+                    Modifier.size(8.dp).clip(CircleShape).background(
+                        if (index == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.l))
+        Box(Modifier.weight(1f)) { content(current) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onFinishLater) { Text("Finish later") }
+            TextButton(onClick = onSkipForNow) { Text("Skip for now") }
+            EPrimaryButton(text = if (current == stepCount - 1) "Done" else "Next", onClick = onNext)
+        }
+    }
+}
+```
+
+SECTION 9: COMPANION (dance, beat detection, climb, placement and safety)
+9.1 Problem: the companion does not dance to music. Reason to find: whether the companion knows what is playing. Fix: read samples from the player's audio output with an audio processor. No microphone and no recording permission. Estimate the tempo from the energy in short windows, on a background thread. Send the beat times to the companion. Test: BeatDetectorTest.
+
+```kotlin
+class OnsetBeatDetector(
+    private val windowSamples: Int = 1024,
+    private val historySize: Int = 43,
+    private val threshold: Float = 1.5f,
+    private val refractoryMs: Long = 250L
+) {
+    private val history = ArrayDeque<Float>()
+    private var accumulator = 0f
+    private var count = 0
+    private var lastBeatMs = Long.MIN_VALUE
+
+    // Feed 16-bit PCM samples. Returns true when a beat lands in this block.
+    fun feed(samples: ShortArray, nowMs: Long): Boolean {
+        var beat = false
+        for (sample in samples) {
+            val v = sample / 32768f
+            accumulator += v * v
+            count++
+            if (count == windowSamples) {
+                val energy = accumulator / windowSamples
+                accumulator = 0f
+                count = 0
+                val average = if (history.isEmpty()) energy else history.average().toFloat()
+                if (history.size == historySize) history.removeFirst()
+                history.addLast(energy)
+                if (energy > average * threshold && average > 1e-6f && nowMs - lastBeatMs > refractoryMs) {
+                    lastBeatMs = nowMs
+                    beat = true
+                }
+            }
+        }
+        return beat
+    }
+}
+
+// Tempo from the last beats. Returns null until there are enough beats.
+fun bpmFromBeats(beatTimesMs: List<Long>): Int? {
+    if (beatTimesMs.size < 4) return null
+    val intervals = beatTimesMs.zipWithNext { a, b -> (b - a).toDouble() }.filter { it in 250.0..1000.0 }
+    if (intervals.isEmpty()) return null
+    val median = intervals.sorted()[intervals.size / 2]
+    return (60_000.0 / median).roundToInt()
+}
+```
+
+9.2 Problem: there are no dance steps. Fix: a library of at least 30 steps. Each step has a name, a length of 4, 8 or 16 beats, a tempo range and a pose list. The library includes slow, medium and fast steps, body rolls, arm waves, hip bounces, shuffles, spins and freeze poses. Steps change on the beat. Two steps blend for one beat, so nothing jumps. Test: DanceLibraryTest.
+
+```kotlin
+data class DanceStep(val id: String, val name: String, val beats: Int, val minBpm: Int, val maxBpm: Int, val poses: List<String>)
+
+fun pickDanceStep(bpm: Int, library: List<DanceStep>, lastId: String?): DanceStep =
+    library.filter { bpm in it.minBpm..it.maxBpm && it.id != lastId }.randomOrNull() ?: library.first()
+```
+
+9.3 Problem: the companion dances when there is no music, or over the screen's controls. Fix: it dances only while music plays, stops when the music stops, keeps its idle motion without music, and never dances over text, buttons or messages. Test: DanceSyncTest.
+
+9.4 Problem: the companion's body moves as one block, and its hands, elbows, knees and hips are hard to see. Reason to find: whether limbs use joint angles or whole-body movement. Fix: a skeleton with shoulders, elbows, wrists, hips, knees, ankles, a spine and a pelvis. Each arm and leg is solved with two-bone inverse kinematics, so the hand or foot reaches a grip point. The pelvis moves toward the reaching hand, the hips and glutes shift, and the body leans. Test: ClimbIKTest.
+
+```kotlin
+data class Vec2(val x: Float, val y: Float)
+
+// Returns the elbow (or knee) and the end point for a two-bone limb.
+// The target is clamped to the limb's reach, so no joint ever breaks.
+fun twoBoneIK(root: Vec2, target: Vec2, upper: Float, lower: Float, bendSign: Float): Pair<Vec2, Vec2> {
+    val dx = target.x - root.x
+    val dy = target.y - root.y
+    val rawDistance = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-6f)
+    val distance = rawDistance.coerceIn(abs(upper - lower) + 1e-4f, upper + lower - 1e-4f)
+    val ux = dx / rawDistance
+    val uy = dy / rawDistance
+    val cosAtRoot = ((upper * upper) + (distance * distance) - (lower * lower)) / (2f * upper * distance)
+    val angleAtRoot = acos(cosAtRoot.coerceIn(-1f, 1f))
+    val baseAngle = atan2(uy, ux)
+    val jointAngle = baseAngle + bendSign * angleAtRoot
+    val joint = Vec2(root.x + upper * cos(jointAngle), root.y + upper * sin(jointAngle))
+    val end = Vec2(root.x + ux * distance, root.y + uy * distance)
+    return joint to end
+}
+
+fun clampJointAngle(angleRad: Float, minRad: Float, maxRad: Float): Float = angleRad.coerceIn(minRad, maxRad)
+```
+
+9.5 Problem: the climb has no rhythm. Fix: four phases, Reach, Pull, Step and Rest, in a fixed order. Each limb reaches a grip point with a short ease. Hands and feet stay on their grips. No limb is hidden behind the body. Test: ClimbPhaseTest.
+
+```kotlin
+enum class ClimbPhase { REACH, PULL, STEP, REST }
+
+fun nextClimbPhase(phase: ClimbPhase): ClimbPhase = ClimbPhase.entries[(phase.ordinal + 1) % ClimbPhase.entries.size]
+```
+
+9.6 Art: if the companion's model file exists in the assets, use its skeleton. If it does not, draw the 2D skeleton with joints as circles and limbs as segments, using the same joint names. The missing model is NEEDS_OUTSIDE_CODE, with its exact file name.
+
+9.7 Placement. Problem: the companion rests on or pulls on the search bar, the age chip, the cards and other controls, which covers text and blocks scrolling. Reason to find: every interactive-element and physics-surface registration on a control or card. Fix: the companion may rest only on empty space and on the top edge of the bottom bar. It never rests on text, inputs, buttons or cards, and its overlay ignores touches on content. Keep the companion. Restrict where it can go. Test: CompanionPlacementTest.
+
+```kotlin
+enum class RestSurface { EMPTY_SPACE, BOTTOM_BAR_EDGE, TEXT, INPUT, BUTTON, CARD }
+
+fun isAllowedRestSurface(surface: RestSurface): Boolean =
+    surface == RestSurface.EMPTY_SPACE || surface == RestSurface.BOTTOM_BAR_EDGE
+```
+
+9.8 Problem: the companion can press buttons that send friend requests or accept them. Reason to find: the autonomous-play flag on each registered element. Fix: the companion may only move, look, dance and climb. It never presses a control that sends a request, accepts one, sends a message or changes an account. Test: NoAutonomousRequestTest.
+
+```kotlin
+enum class CompanionAction { MOVE, LOOK, DANCE, CLIMB, SEND_REQUEST, ACCEPT_REQUEST, SEND_MESSAGE, CHANGE_ACCOUNT }
+
+fun isAllowedForCompanion(action: CompanionAction): Boolean =
+    action in setOf(CompanionAction.MOVE, CompanionAction.LOOK, CompanionAction.DANCE, CompanionAction.CLIMB)
+```
+
+9.9 Performance: the dance and climb logic runs off the main thread, the companion pauses when it is not on screen, and the target is 60 frames per second on a mid-range phone. Test: CompanionPerfTest.
+
+SECTION 10: THEME PAGES AND YOUR OWN THEME
+10.1 Problem: themes are hidden in a list. Fix: a Themes entry in Settings → Appearance opens a full page. Every theme is a large card showing its real background, accent and text, and the artwork for Aiko and Ichiro. Tapping a card applies it at once. Test: ThemeGalleryTest.
+
+```kotlin
+data class ThemePreview(val id: String, val name: String, val background: Color, val accent: Color, val text: Color)
+
+@Composable
+fun ThemeGallery(themes: List<ThemePreview>, selectedId: String, onSelect: (String) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m)
+    ) {
+        items(items = themes, key = { it.id }, contentType = { "theme" }) { theme ->
+            Surface(
+                shape = RoundedCornerShape(Radius.xl),
+                color = theme.background,
+                border = if (theme.id == selectedId) BorderStroke(2.dp, theme.accent) else null,
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.7f).clickable { onSelect(theme.id) }
+            ) {
+                Column(Modifier.padding(Spacing.m)) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).background(theme.accent))
+                    Spacer(Modifier.weight(1f))
+                    Text(theme.name, color = theme.text, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+}
+```
+
+10.2 Problem: there is no way to make a theme. Fix: a custom theme editor with four colours, which are background, card, accent and text. Each has a live preview and a contrast readout. Saving is blocked when body text is below 4.5 to 1, and the message names the colour to change. Up to ten custom themes per account, saved to the account's preferences through the existing preferences path. Rename or delete a theme. Delete asks first, and removes only that theme. Test: CustomThemeEditorTest.
+
+```kotlin
+data class CustomThemeSpec(val name: String, val background: Long, val card: Long, val accent: Long, val text: Long)
+
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    val hi = max(la, lb)
+    val lo = min(la, lb)
+    return (hi + 0.05f) / (lo + 0.05f)
+}
+
+// Returns the colour that fails, or null when the theme is readable.
+fun unreadableColour(spec: CustomThemeSpec): String? {
+    val text = Color(spec.text)
+    return when {
+        contrastRatio(text, Color(spec.background)) < 4.5f -> "background"
+        contrastRatio(text, Color(spec.card)) < 4.5f -> "card"
+        else -> null
+    }
+}
+```
+
+10.3 Custom themes follow the same readability rules as the built-in themes, including the special themes' text rules. Test: CustomThemeContrastTest.
+
+10.4 Problem: text on artwork is hard to read. Fix: a scrim behind text on artwork, so body text reaches 4.5 to 1 and large text reaches 3 to 1. Check all nine themes. Test: ThemeTextContrastTest.
+
+SECTION 11: TEXT AND SHAPES
+11.1 Problem: text is stretched, cropped or set in a distorted shape. Reason to find: non-uniform scale (scaleX and scaleY with different values) on text or on any container holding text, squash-and-stretch that reaches text, fixed heights on text, and clipping with maxLines. Fix: remove non-uniform scale from text and from its containers. Text wraps and never has a fixed height. Squash-and-stretch applies to the character only. Test: TextShapeTest.
+
+```kotlin
+// Forbidden on text and on containers that hold text:
+// Modifier.graphicsLayer { scaleX = 1.1f; scaleY = 0.9f }
+// Allowed: uniform scale on a whole card, when a press needs feedback.
+// Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+```
+
+11.2 Problem: cards and bars are cropped or the wrong shape. Fix: cards keep their designed shape, and content wraps inside it. Test: CardShapeTest.
+
+SECTION 12: ACCESSIBILITY
+12.1 Problem: some controls have no label or are too small. Fix: every control has a content description. Every target is at least 48 dp, which `minimumInteractiveComponentSize()` gives. The focus order runs from the top bar to the content and then to the bottom bar. The primary action stays visible at 200 percent font scale. Test: AccessibilityTargetTest.
+
+```kotlin
+Modifier
+    .minimumInteractiveComponentSize()
+    .semantics { contentDescription = label }
+```
+
+SECTION 13: TESTS AND REPORT
+13.1 Write every named test file. Each covers its items. All tests compile against the current code.
+13.2 Write PART2_REPORT.md with one block per item: Problem, Reason (file, function, line), Fix, Test, Status (DONE, NOT_DONE with the reason, NEEDS_OUTSIDE_CODE with the exact step, or NEEDS_DEVICE_CHECK).
+13.3 The report lists each changed file, the outside steps (the companion model file if it is missing, and the Discover restore check if that prompt was not run), and these device checks: the Settings icon is in the bottom bar and opens Settings; no content sits under the bar; chat rows, bubbles and the composer look as specified above the keyboard; a new message scrolls into view; the profile editor reaches Save; the profile action row wraps on a narrow screen; the music card has no border and its controls line up; Discover cards are the same size; the notification list is grouped and a swipe can be undone; the password checklist ticks each rule; onboarding can be skipped or finished later; the companion dances to a song and stops with the music; the companion climbs with visible hands and knees; the companion never sits on a button or on text; the themes page shows every theme; a custom theme saves only when the contrast passes; no text is stretched or cut; every target is at least 48 dp.
+
+One more time: DO NOT DISABLE, DELETE, HIDE OR SKIP ANYTHING TO FIX OR CLEAR A BUG OR AN ERROR. FIX IT CLEANLY AND PROPERLY.

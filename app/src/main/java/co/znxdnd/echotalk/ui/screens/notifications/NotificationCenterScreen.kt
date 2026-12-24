@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -76,8 +77,14 @@ import co.znxdnd.echotalk.data.notifications.NotificationPermission
 import co.znxdnd.echotalk.data.notifications.NotificationRepository
 import co.znxdnd.echotalk.data.notifications.NotificationRow
 import co.znxdnd.echotalk.data.remote.SupabaseMappers
+import co.znxdnd.echotalk.ui.components.design.EEmptyState
+import co.znxdnd.echotalk.ui.components.design.EErrorState
+import co.znxdnd.echotalk.ui.components.design.ELoadingState
+import co.znxdnd.echotalk.ui.components.design.EchoTopBar
 import co.znxdnd.echotalk.ui.components.notifications.NotificationCard
 import co.znxdnd.echotalk.ui.components.showUndo
+import co.znxdnd.echotalk.ui.theme.EchoMetrics
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.activeSpecialPalette
 import co.znxdnd.echotalk.ui.theme.specialScreenBackground
 import kotlinx.coroutines.launch
@@ -162,7 +169,6 @@ fun NotificationCenterScreen(
 
     val groupedSections = remember(filteredNotifications, nowMillis) {
         val today = mutableListOf<NotificationRow>()
-        val yesterday = mutableListOf<NotificationRow>()
         val earlier = mutableListOf<NotificationRow>()
 
         val calNow = Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -176,19 +182,15 @@ fun NotificationCenterScreen(
             val rowYear = calRow.get(Calendar.YEAR)
 
             val isToday = (nowYear == rowYear && nowDay == rowDay)
-            val isYesterday = (nowYear == rowYear && (nowDay - rowDay) == 1) ||
-                (nowYear - rowYear == 1 && rowDay == calRow.getActualMaximum(Calendar.DAY_OF_YEAR) && nowDay == 1)
-
-            when {
-                isToday -> today += row
-                isYesterday -> yesterday += row
-                else -> earlier += row
+            if (isToday) {
+                today += row
+            } else {
+                earlier += row
             }
         }
 
         buildList {
             if (today.isNotEmpty()) add("Today" to today)
-            if (yesterday.isNotEmpty()) add("Yesterday" to yesterday)
             if (earlier.isNotEmpty()) add("Earlier" to earlier)
         }
     }
@@ -202,48 +204,35 @@ fun NotificationCenterScreen(
         containerColor = screenBg,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Notifications",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        if (unreadTotal > 0) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.testTag("notification_center_unread_pill")
+            EchoTopBar(
+                title = "Notifications",
+                onBack = onBack,
+                backContentDescription = "Back",
+                actions = {
+                    if (unreadTotal > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(EchoMetrics.unreadBadgeMinSize),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .testTag("notification_center_unread_pill")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = EchoMetrics.unreadBadgeMinSize, height = EchoMetrics.unreadBadgeMinSize)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (unreadTotal > 99) "99+" else "$unreadTotal",
                                     color = MaterialTheme.colorScheme.onPrimary,
-                                    fontSize = 11.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("notification_center_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                actions = {
                     IconButton(
                         onClick = { showFocusSheet = true },
                         modifier = Modifier
@@ -388,55 +377,35 @@ fun NotificationCenterScreen(
 
                 when {
                     isLoading && notifications.isEmpty() -> {
-                        Box(
+                        ELoadingState(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                                .padding(top = 8.dp),
+                            blockCount = 4
+                        )
                     }
 
                     errorMessage != null && notifications.isEmpty() -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = errorMessage ?: "Could not load notifications.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center
+                            EErrorState(
+                                message = errorMessage ?: "Could not load notifications.",
+                                onRetry = { loadData(isPull = false) }
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = { loadData(isPull = false) },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("notifications_retry_button")
-                            ) {
-                                Text("Retry")
-                            }
                         }
                     }
 
                     filteredNotifications.isEmpty() -> {
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(32.dp),
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Nothing new right now. Messages, calls and updates will appear here.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
+                            EEmptyState(
+                                icon = Icons.Default.NotificationsNone,
+                                title = "You're all caught up",
+                                description = "Messages, calls and updates will appear here.",
                                 modifier = Modifier.testTag("notification_empty_state_text")
                             )
                         }

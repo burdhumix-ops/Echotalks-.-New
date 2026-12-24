@@ -56,6 +56,7 @@ import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -151,7 +152,7 @@ fun AppLockScreenOverlay(
         if (next.length == expectedLength) {
             when (val res = appLockManager.verifyPin(next)) {
                 is AppLockManager.PinVerifyResult.Success -> {
-                    view.performHapticFeedback(EchoHapticManager.HAPTIC_CONFIRM)
+                    EchoHaptics.confirm(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
                     enteredPin = ""
                     errorMessage = null
                 }

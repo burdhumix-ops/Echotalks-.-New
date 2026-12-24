@@ -174,6 +174,15 @@ class TelegramStickerManager private constructor(private val context: Context) {
         }
     }
 
+    fun searchCuratedGifs(query: String, category: String? = null): List<TelegramGifItem> {
+        val base = getCuratedGifs(category)
+        val clean = query.trim().lowercase()
+        if (clean.isEmpty()) return base
+        return base.filter {
+            it.title.lowercase().contains(clean) || it.category.lowercase().contains(clean)
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "echotalk_telegram_stickers"
         private const val KEY_DOWNLOADED_PACKS = "installed_sticker_packs"

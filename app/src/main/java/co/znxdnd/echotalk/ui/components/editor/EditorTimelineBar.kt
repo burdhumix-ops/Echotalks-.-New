@@ -1,6 +1,6 @@
 package co.znxdnd.echotalk.ui.components.editor
 
-import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.data.editor.EditDocument
 import co.znxdnd.echotalk.data.editor.EditRules
+import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -69,7 +71,9 @@ fun EditorTimelineBar(
     showCoverButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
+    val hapticManager = remember(context) { EchoHapticManager.getInstance(context) }
     val duration = doc.sourceDurationMs.coerceAtLeast(1L)
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
     val primary = MaterialTheme.colorScheme.primary
@@ -135,14 +139,14 @@ fun EditorTimelineBar(
                                     draggingStart -> {
                                         val nextStart = targetMs.coerceIn(0L, (doc.effectiveEndMs - EditRules.MIN_TRIM_DURATION_MS).coerceAtLeast(0L))
                                         if (nextStart == 0L || abs(nextStart - playheadMs) < 120L) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                            EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                                         }
                                         onTrimChange(nextStart, doc.effectiveEndMs)
                                     }
                                     draggingEnd -> {
                                         val nextEnd = targetMs.coerceIn((doc.trimStartMs + EditRules.MIN_TRIM_DURATION_MS).coerceAtMost(duration), duration)
                                         if (nextEnd == duration || abs(nextEnd - playheadMs) < 120L) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                            EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                                         }
                                         onTrimChange(doc.trimStartMs, nextEnd)
                                     }

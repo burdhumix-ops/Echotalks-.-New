@@ -37,7 +37,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -310,7 +313,7 @@ fun InteractiveFilterPill(
                 interactionSource = interactionSource,
                 indication = ripple(color = targetContent)
             ) {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                 onSelect()
             },
         shape = RoundedCornerShape(16.dp),

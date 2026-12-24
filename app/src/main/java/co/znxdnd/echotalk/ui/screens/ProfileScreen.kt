@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.view.HapticFeedbackConstants
+import co.znxdnd.echotalk.utils.EchoHaptics
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -175,7 +176,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             clipboardManager.setText(AnnotatedString(currentUser.handle))
                             Toast.makeText(context, "Copied ${currentUser.handle}", Toast.LENGTH_SHORT).show()
                         }
@@ -450,7 +451,7 @@ fun ProfileScreen(
 
                         OutlinedButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                                 val shareText = "Join me on EchoTalks! Find me at ${currentUser.handle} (${currentUser.name})."
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
@@ -483,7 +484,7 @@ fun ProfileScreen(
 
                         OutlinedButton(
                             onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                                 onOpenSetupPreferences()
                             },
                             modifier = Modifier

@@ -1,6 +1,6 @@
 package co.znxdnd.echotalk.ui.components
 
-import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,6 +27,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlinx.coroutines.delay
 
 @Composable
@@ -36,7 +38,9 @@ fun AudioWaveformBar(
     isSentByMe: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
+    val hapticManager = remember(context) { EchoHapticManager.getInstance(context) }
     var isPlaying by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
@@ -84,7 +88,7 @@ fun AudioWaveformBar(
                 .clip(CircleShape)
                 .background(if (isSentByMe) primaryColor else MaterialTheme.colorScheme.primary)
                 .clickable {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                     isPlaying = !isPlaying
                 },
             contentAlignment = Alignment.Center
@@ -106,7 +110,7 @@ fun AudioWaveformBar(
                     detectTapGestures { offset ->
                         val seekFraction = (offset.x / size.width).coerceIn(0f, 1f)
                         progress = seekFraction
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                     }
                 }
                 .pointerInput(Unit) {
@@ -114,7 +118,7 @@ fun AudioWaveformBar(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         isDragging = true
                         progress = (down.position.x / size.width).coerceIn(0f, 1f)
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -123,7 +127,7 @@ fun AudioWaveformBar(
                             progress = (change.position.x / size.width).coerceIn(0f, 1f)
                         }
                         isDragging = false
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        EchoHaptics.tick(view, hapticManager.isVibrationEnabled)
                     }
                 }
         ) {

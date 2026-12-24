@@ -56,7 +56,8 @@ fun DeviceSessionsSheet(
     onDismiss: () -> Unit,
     sessionsOverride: List<SignedInDeviceSession>? = null,
     onFetchSessions: (suspend () -> Result<List<SignedInDeviceSession>>)? = null,
-    onSignOutOthers: (suspend () -> Result<Unit>)? = null
+    onSignOutOthers: (suspend () -> Result<Unit>)? = null,
+    onEndSession: (suspend (String) -> Result<Unit>)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -180,7 +181,31 @@ fun DeviceSessionsSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(sessions, key = { it.sessionId }) { session ->
-                                DeviceSessionRow(session = session)
+                                DeviceSessionRow(
+                                    session = session,
+                                    enabled = !isSigningOutOthers,
+                                    onEndClick = {
+                                        if (session.isThisDevice || isSigningOutOthers) return@DeviceSessionRow
+                                        isSigningOutOthers = true
+                                        errorMessage = null
+                                        statusNotice = null
+                                        scope.launch {
+                                            val res = onEndSession?.invoke(session.sessionId)
+                                                ?: authService.endMySession(session.sessionId)
+                                            isSigningOutOthers = false
+                                            res.fold(
+                                                onSuccess = {
+                                                    sessions = sessions.filterNot { it.sessionId == session.sessionId }
+                                                    statusNotice = "Session ended."
+                                                },
+                                                onFailure = { err ->
+                                                    errorMessage = err.message?.takeIf { it.isNotBlank() }
+                                                        ?: "Couldn't end that session right now."
+                                                }
+                                            )
+                                        }
+                                    }
+                                )
                             }
                         }
                     }
@@ -256,7 +281,11 @@ fun DeviceSessionsSheet(
 }
 
 @Composable
-private fun DeviceSessionRow(session: SignedInDeviceSession) {
+private fun DeviceSessionRow(
+    session: SignedInDeviceSession,
+    enabled: Boolean = true,
+    onEndClick: () -> Unit = {}
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -302,6 +331,17 @@ private fun DeviceSessionRow(session: SignedInDeviceSession) {
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("device_session_this_device_badge")
                     )
+                }
+            } else {
+                OutlinedButton(
+                    enabled = enabled,
+                    onClick = onEndClick,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("device_session_end_${session.sessionId}")
+                ) {
+                    Text("End", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -106,6 +106,7 @@ import co.znxdnd.echotalk.ui.screens.safety.SafetyCenterScreen
 import co.znxdnd.echotalk.ui.screens.search.SearchScreen
 import co.znxdnd.echotalk.ui.screens.support.SupportScreen
 import co.znxdnd.echotalk.calling.CallType
+import co.znxdnd.echotalk.ui.motion.requestHighestRefreshRate
 
 class MainActivity : ComponentActivity() {
 
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
 
         // STEP 1: Mandatory App Check configuration with launch Intent before UI or Firebase operations
         configureAppCheck(this, intent)
+        syncSystemAnimatorScale()
 
         // Create notification channels once at app start
         NotificationChannels.createAll(this)
@@ -179,6 +181,7 @@ class MainActivity : ComponentActivity() {
         // Defer non-first-frame audio SoundPool preloads, WorkManager schedules, FCM, CallController,
         // ExperienceCoordinator, and startup self-repair off the synchronous onCreate critical path.
         lifecycleScope.launch(co.znxdnd.echotalk.utils.AppDispatchers.default) {
+            co.znxdnd.echotalk.startup.CacheFirst.warm(applicationContext)
             co.znxdnd.echotalk.utils.ResilienceGuardian.runStartupSelfRepair(applicationContext, repository, queueMgr)
             co.znxdnd.echotalk.calling.CallController.initialize(applicationContext)
             co.znxdnd.echotalk.fcm.FcmNotificationManager.initialize(applicationContext)
@@ -989,7 +992,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             0.dp
                         } else {
-                            78.dp + navBarBottomInset
+                            82.dp + navBarBottomInset
                         }
 
                         CompositionLocalProvider(LocalFloatingBottomBarClearance provides floatingBarClearance) {
@@ -2193,6 +2196,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestHighestRefreshRate()
+        syncSystemAnimatorScale()
         NotificationRealtime.getInstance(this).onAppForegrounded()
         co.znxdnd.echotalk.audio.ChessHaptics.getInstance(this).isAppInForeground = true
         co.znxdnd.echotalk.security.AppLockManager.getInstance(this).onAppForegrounded()
@@ -2231,6 +2236,17 @@ class MainActivity : ComponentActivity() {
         co.znxdnd.echotalk.audio.SoundEffectManager.getInstance(this).release()
         co.znxdnd.echotalk.audio.UiSoundManager.getInstance(this).release()
         super.onDestroy()
+    }
+
+    private fun syncSystemAnimatorScale() {
+        val scale = runCatching {
+            android.provider.Settings.Global.getFloat(
+                contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        }.getOrDefault(1f)
+        EchoAnimations.systemAnimatorDisabledGlobal = scale <= 0f
     }
 }
 

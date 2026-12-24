@@ -3539,6 +3539,67 @@ class EchoTalkRepository private constructor() {
         }
     }
 
+    fun toggleReactionOnDM(recipientId: String, msgId: String, emoji: String): Boolean {
+        if (!guardWritable("Reacting to messages")) return false
+        val reactorName = _currentUser.value.name.ifBlank { _currentUser.value.id }
+        var added = false
+        var updatedReactions: Map<String, Int>? = null
+        var updatedMsgForRoom: ChatMessage? = null
+        _dms.update { currentMap ->
+            val thread = currentMap[recipientId] ?: return@update currentMap
+            currentMap + (recipientId to thread.map { msg ->
+                if (msg.id == msgId) {
+                    val currentReactors = msg.userReactions[emoji].orEmpty()
+                    val alreadyReacted = currentReactors.contains(reactorName)
+                    val nextReactors = if (alreadyReacted) currentReactors - reactorName else currentReactors + reactorName
+                    val currentCount = msg.reactions[emoji] ?: 0
+                    val nextCount = if (alreadyReacted) (currentCount - 1).coerceAtLeast(0) else currentCount + 1
+                    added = !alreadyReacted
+                    val cleanedReactions = (msg.reactions + (emoji to nextCount)).filterValues { it > 0 }
+                    val cleanedUserReactions = if (nextReactors.isEmpty()) {
+                        msg.userReactions - emoji
+                    } else {
+                        msg.userReactions + (emoji to nextReactors)
+                    }
+                    updatedReactions = cleanedReactions
+                    msg.copy(reactions = cleanedReactions, userReactions = cleanedUserReactions)
+                        .also { updatedMsgForRoom = it }
+                } else msg
+            })
+        }
+        val reactionsToSync = updatedReactions
+        if (isCloudSyncActive() && reactionsToSync != null) {
+            sessionIoScope.launch { supabaseRepo.updateDirectMessageReactions(msgId, reactionsToSync) }
+        }
+        val ownerId = resolveCanonicalAccountId()
+        val roomMsg = updatedMsgForRoom
+        if (!ownerId.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED && roomMsg != null) {
+            roomDatabase?.let { db ->
+                sessionIoScope.launch {
+                    runCatching {
+                        val existing = db.chatMessageDao().getMessageByIdForOwner(msgId, ownerId)
+                        val ts = roomMsg.timestampMillis.takeIf { it > 0L }
+                            ?: existing?.timestampMillis
+                            ?: System.currentTimeMillis()
+                        val exp = roomMsg.expiresAtMillis.takeIf { it > 0L }
+                            ?: existing?.expiresAtMillis
+                            ?: (ts + DM_EXPIRATION_MILLIS)
+                        db.chatMessageDao().insertMessage(
+                            LocalChatMessageEntity.fromChatMessage(
+                                conversationId = recipientId,
+                                msg = roomMsg,
+                                timestampMillis = ts,
+                                ownerAccountId = ownerId,
+                                expiresAtMillis = exp
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return added
+    }
+
     fun deleteDM(recipientId: String, msgId: String) {
         if (!guardWritable("Deleting messages")) return
         var threadPresent = false
@@ -4255,7 +4316,7 @@ class EchoTalkRepository private constructor() {
         )
         _sysSecVaultQueue.update { listOf(entry) + it }
         _adminVault.update { listOf(entry) + it }
-        Log.i("EchoTalkRepository", "Safety report submitted against $cleanTarget")
+        Log.i("EchoTalkRepository", "Safety report submitted")
         return true
     }
 

@@ -713,6 +713,7 @@ class MusicPlaybackManager private constructor() {
     ) {
         playbackGeneration += 1L
         val generation = playbackGeneration
+        syncProtectedCacheTracks(activeTrack = track)
 
         streamLoadJob?.cancel()
         watchdogJob?.cancel()
@@ -1599,6 +1600,7 @@ class MusicPlaybackManager private constructor() {
                 lastUpdatedMs = clockMsProvider()
             )
         }
+        syncProtectedCacheTracks()
         if (convId.isNotBlank()) {
             broadcastSyncEvent(
                 MusicSyncEvent(
@@ -1616,7 +1618,16 @@ class MusicPlaybackManager private constructor() {
         return item
     }
 
-    fun removeSharedQueueTrack(queueItemId: String) {
+    fun removeSharedQueueTrack(queueItemId: String): Boolean {
+        val localUid = localUserIdProvider()
+        val currentTarget = _listenTogetherState.value.sharedQueue.firstOrNull { it.id == queueItemId }
+            ?: return false
+        if (currentTarget.addedByUserId.isNotBlank() &&
+            localUid.isNotBlank() &&
+            currentTarget.addedByUserId != localUid
+        ) {
+            return false
+        }
         val convId = _listenTogetherState.value.conversationId.orEmpty()
         _listenTogetherState.update { state ->
             state.copy(
@@ -1624,10 +1635,11 @@ class MusicPlaybackManager private constructor() {
                 lastUpdatedMs = clockMsProvider()
             )
         }
+        syncProtectedCacheTracks()
         if (convId.isNotBlank()) {
             broadcastSyncEvent(
                 MusicSyncEvent(
-                    senderId = localUserIdProvider(),
+                    senderId = localUid,
                     senderName = localUserNameProvider(),
                     conversationId = convId,
                     action = "queue_remove",
@@ -1636,6 +1648,7 @@ class MusicPlaybackManager private constructor() {
                 )
             )
         }
+        return true
     }
 
     fun reorderSharedQueue(fromIndex: Int, toIndex: Int) {
@@ -1706,7 +1719,16 @@ class MusicPlaybackManager private constructor() {
                 )
             }
         }
+        syncProtectedCacheTracks()
         return popped
+    }
+
+    private fun syncProtectedCacheTracks(activeTrack: MusicTrack? = _playbackState.value.activeTrack) {
+        val protected = buildList {
+            if (activeTrack != null) add(activeTrack)
+            _listenTogetherState.value.sharedQueue.forEach { add(it.track) }
+        }
+        appContext?.let { MusicCacheManager.getInstance(it) }?.setProtectedTracks(protected)
     }
 
     private fun broadcastSyncIfJoined(

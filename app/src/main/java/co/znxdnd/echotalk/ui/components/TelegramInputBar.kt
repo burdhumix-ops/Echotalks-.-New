@@ -28,13 +28,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import co.znxdnd.echotalk.companion.interaction.AnchorRole
-import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
-import co.znxdnd.echotalk.companion.interaction.InteractiveResponseType
-import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
-import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
-import co.znxdnd.echotalk.companion.physics.SurfaceShape
-import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
+import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseCyan
 import co.znxdnd.echotalk.ui.theme.AuroraPulseElectricBlue
@@ -188,46 +182,7 @@ fun TelegramInputBar(
     } else emptyList()
 
     val dockModifier = Modifier
-        .registerPhysicsSurface(
-            surfaceId = "${surfaceIdPrefix}_input_dock_surface",
-            material = SurfaceMaterial.WALKABLE_BAR,
-            shape = SurfaceShape.RECTANGLE
-        )
-        .registerInteractiveElement(
-            elementId = "${surfaceIdPrefix}_input_dock_surface",
-            isInteractive = true,
-            isGrabbable = true,
-            isPullable = true,
-            isSittable = true,
-            anchors = listOf(
-                InteractionAnchor("${surfaceIdPrefix}_dock_sit", AnchorRole.SIT_SPOT, 0.5f, 0f),
-                InteractionAnchor("${surfaceIdPrefix}_dock_hang", AnchorRole.HANG_EDGE, 0.14f, 0f),
-                InteractionAnchor("${surfaceIdPrefix}_dock_pull", AnchorRole.PULL_HANDLE, 0.85f, 0f)
-            ),
-            responseType = InteractiveResponseType.ELASTIC_NUDGE,
-            isSafeForAutonomousPlay = true
-        )
-
     val pillPhysicsModifier = Modifier
-        .registerPhysicsSurface(
-            surfaceId = "${surfaceIdPrefix}_box_input_surface",
-            material = SurfaceMaterial.INTERACTIVE_CARD,
-            shape = SurfaceShape.ROUNDED_BAR
-        )
-        .registerInteractiveElement(
-            elementId = "${surfaceIdPrefix}_box_input_surface",
-            isInteractive = true,
-            isGrabbable = true,
-            isPullable = true,
-            isSittable = true,
-            anchors = listOf(
-                InteractionAnchor("${surfaceIdPrefix}_box_sit", AnchorRole.SIT_SPOT, 0.5f, 0f),
-                InteractionAnchor("${surfaceIdPrefix}_box_hang", AnchorRole.HANG_EDGE, 0.12f, 0f),
-                InteractionAnchor("${surfaceIdPrefix}_box_peek", AnchorRole.PEEK_CORNER, 0.9f, 0f)
-            ),
-            responseType = InteractiveResponseType.ELASTIC_NUDGE,
-            isSafeForAutonomousPlay = true
-        )
 
     MinimalAdaptiveChatPill(
         text = messageText,
@@ -308,7 +263,7 @@ fun TelegramInputBar(
                                 )
                                 Text(
                                     text = "Edit: $editingMessageText",
-                                    fontSize = 11.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     color = inkPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -351,7 +306,7 @@ fun TelegramInputBar(
                                 )
                                 Text(
                                     text = "Reply • $replyingToText",
-                                    fontSize = 11.sp,
+                                    fontSize = EchoTypeScale.minFontSize,
                                     color = inkPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

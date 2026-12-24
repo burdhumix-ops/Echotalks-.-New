@@ -64,16 +64,28 @@ fun getCustomTypography(
             lineHeight = (16 * s).sp,
             letterSpacing = 0.4.sp
         ),
+        displaySmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (28 * s).sp,
+            lineHeight = (36 * s).sp
+        ),
         labelLarge = TextStyle(
             fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = (14 * s).sp,
             lineHeight = (20 * s).sp
         ),
+        labelMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = (12 * s).sp,
+            lineHeight = (16 * s).sp
+        ),
         labelSmall = TextStyle(
             fontFamily = fontFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = (11 * s).sp,
+            fontSize = (12 * s).sp,
             lineHeight = (16 * s).sp
         )
     )

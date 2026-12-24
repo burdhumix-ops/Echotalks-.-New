@@ -42,7 +42,13 @@ class MusicStorageSettingsTest {
         val settingsFile = File("src/main/java/co/znxdnd/echotalk/ui/screens/SettingsScreen.kt")
             .takeIf { it.exists() }
             ?: File("app/src/main/java/co/znxdnd/echotalk/ui/screens/SettingsScreen.kt")
-        val content = settingsFile.readText()
+        val settingsDir = File(settingsFile.parentFile, "settings")
+        val content = buildString {
+            append(settingsFile.readText())
+            settingsDir.listFiles { f -> f.extension == "kt" }?.sortedBy { it.name }?.forEach {
+                append('\n').append(it.readText())
+            }
+        }
         assertTrue(content.contains("settings_music_cache_card"))
         assertTrue(content.contains("settings_clear_music_cache_button"))
         assertTrue(content.contains("Clear Cached Music"))
