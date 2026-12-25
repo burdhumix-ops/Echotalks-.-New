@@ -170,6 +170,13 @@ fun CollectionsScreen(
                     }
                 }
                 else -> {
+                    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                        isRefreshing = loading,
+                        onRefresh = { scope.launch { load() } },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("collections_pull_refresh")
+                    ) {
                     LazyColumn(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -180,7 +187,7 @@ fun CollectionsScreen(
                             var visible by remember(col.id) { mutableStateOf(false) }
                             LaunchedEffect(col.id) { visible = true }
 
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = visible,
                                 enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 6 }
                             ) {
@@ -238,6 +245,7 @@ fun CollectionsScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

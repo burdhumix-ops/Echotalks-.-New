@@ -64,6 +64,7 @@ private data class ConfirmDialogState(
     val action: PendingConfirmAction
 )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MessageRequestsHub(
     partitioned: PartitionedFriendRequests,
@@ -105,8 +106,15 @@ fun MessageRequestsHub(
         filterList(if (selectedTab == RequestSubTab.RECEIVED) partitioned.receivedDone else partitioned.sentDone)
     }
 
-    LazyColumn(
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = crewLoadState == CrewLoadState.LOADING,
+        onRefresh = onRetryLoad,
         modifier = modifier
+            .fillMaxSize()
+            .testTag("message_requests_pull_refresh")
+    ) {
+    LazyColumn(
+        modifier = Modifier
             .fillMaxSize()
             .testTag("message_requests_hub"),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottomClearance + 24.dp),
@@ -232,6 +240,7 @@ fun MessageRequestsHub(
                 }
             }
         }
+    }
     }
 
     confirmState?.let { pending ->

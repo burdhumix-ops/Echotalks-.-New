@@ -60,6 +60,7 @@ import co.znxdnd.echotalk.data.albums.ProfileAlbum
 import co.znxdnd.echotalk.data.presence.PresenceRepository
 import co.znxdnd.echotalk.data.stories.SavedStoryRow
 import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
+import co.znxdnd.echotalk.premium.LazyPremiumBadge
 import co.znxdnd.echotalk.ui.components.BlueTickBadge
 import co.znxdnd.echotalk.ui.components.EditProfileDialog
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
@@ -302,6 +303,7 @@ fun ProfileScreen(
                                 if (currentUser.isVerified) {
                                     BlueTickBadge(size = 16.dp)
                                 }
+                                LazyPremiumBadge(userId = currentUser.id)
                             }
 
                             Row(

@@ -96,7 +96,11 @@ fun isBatterySaverOn(context: Context): Boolean =
 
 fun Activity.requestHighestRefreshRate() {
     if (Build.VERSION.SDK_INT >= 30) {
-        val best = display?.supportedModes?.maxByOrNull { it.refreshRate } ?: return
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
+        val activeDisplay = runCatching { display }.getOrNull()
+            ?: dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            ?: return
+        val best = activeDisplay.supportedModes?.maxByOrNull { it.refreshRate } ?: return
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 }

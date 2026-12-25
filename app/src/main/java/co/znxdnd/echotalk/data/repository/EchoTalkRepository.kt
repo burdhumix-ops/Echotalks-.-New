@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.data.repository
 import android.content.Context
 import android.util.Log
 import co.znxdnd.echotalk.data.local.AppRoomDatabase
+import co.znxdnd.echotalk.core.cache.MessageWindow
 import co.znxdnd.echotalk.data.local.EchoSettings
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
 import co.znxdnd.echotalk.data.local.SettingsDataStore
@@ -171,7 +172,7 @@ class EchoTalkRepository private constructor() {
                 }
             }
             val result = if (replaced) updated else (updated + incoming)
-            return sortMessagesChronologically(result.distinctBy { it.id })
+            return MessageWindow.capLatest(sortMessagesChronologically(result.distinctBy { it.id })).visibleMessages
         }
 
         internal fun mergeRemoteAndLocalMessages(
@@ -243,6 +244,9 @@ class EchoTalkRepository private constructor() {
 
     private val _pinnedPartnerIds = MutableStateFlow<Set<String>>(emptySet())
     val pinnedPartnerIds: StateFlow<Set<String>> = _pinnedPartnerIds.asStateFlow()
+
+    private val _mutedPartnerIds = MutableStateFlow<Set<String>>(emptySet())
+    val mutedPartnerIds: StateFlow<Set<String>> = _mutedPartnerIds.asStateFlow()
 
     // In-chat pinned message IDs per conversation (conversationId -> Set of message IDs)
     private val _pinnedMessageIds = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -1838,6 +1842,7 @@ class EchoTalkRepository private constructor() {
         _activeRoomId.value = null
         _activePartnerId.value = null
         _pinnedPartnerIds.value = emptySet()
+        _mutedPartnerIds.value = emptySet()
         _pinnedMessageIds.value = emptyMap()
         _bookmarkedMessageIds.value = emptyMap()
         _archivedPartnerIds.value = emptySet()
@@ -2577,7 +2582,8 @@ class EchoTalkRepository private constructor() {
         // Instant optimistic write to UI state and owner-isolated Room cache
         _dms.update { currentMap ->
             val currentThread = filterActiveUnexpiredMessages(currentMap[recipientId] ?: emptyList(), nowMs)
-            currentMap + (recipientId to sortMessagesChronologically(currentThread + newMsg))
+            val capped = MessageWindow.capLatest(sortMessagesChronologically(currentThread + newMsg)).visibleMessages
+            currentMap + (recipientId to capped)
         }
 
         if (!ownerSnapshot.isNullOrBlank() && _sessionMode.value == SessionMode.AUTHENTICATED) {
@@ -3539,18 +3545,34 @@ class EchoTalkRepository private constructor() {
         }
     }
 
+    fun currentReactionLimit(): Int =
+        co.znxdnd.echotalk.premium.PremiumRepository.peek()?.state?.value?.limits?.reactions
+            ?: co.znxdnd.echotalk.premium.Entitlements.FREE.limits.reactions
+
+    fun premiumReactionLimit(): Int =
+        co.znxdnd.echotalk.premium.Entitlements.PREMIUM_DEFAULT_LIMITS.reactions
+
+    fun canAddReactionEmoji(msg: ChatMessage, emoji: String): Boolean {
+        if (msg.reactions.containsKey(emoji)) return true
+        return msg.reactions.size < currentReactionLimit()
+    }
+
     fun toggleReactionOnDM(recipientId: String, msgId: String, emoji: String): Boolean {
         if (!guardWritable("Reacting to messages")) return false
         val reactorName = _currentUser.value.name.ifBlank { _currentUser.value.id }
         var added = false
         var updatedReactions: Map<String, Int>? = null
         var updatedMsgForRoom: ChatMessage? = null
+        val reactionLimit = currentReactionLimit()
         _dms.update { currentMap ->
             val thread = currentMap[recipientId] ?: return@update currentMap
             currentMap + (recipientId to thread.map { msg ->
                 if (msg.id == msgId) {
                     val currentReactors = msg.userReactions[emoji].orEmpty()
                     val alreadyReacted = currentReactors.contains(reactorName)
+                    if (!alreadyReacted && !msg.reactions.containsKey(emoji) && msg.reactions.size >= reactionLimit) {
+                        return@map msg
+                    }
                     val nextReactors = if (alreadyReacted) currentReactors - reactorName else currentReactors + reactorName
                     val currentCount = msg.reactions[emoji] ?: 0
                     val nextCount = if (alreadyReacted) (currentCount - 1).coerceAtLeast(0) else currentCount + 1
@@ -3706,9 +3728,23 @@ class EchoTalkRepository private constructor() {
         return deleted
     }
 
+    fun currentPinnedChatsLimit(): Int =
+        co.znxdnd.echotalk.premium.PremiumRepository.peek()?.state?.value
+            ?.let { it.limits.pinnedChats }
+            ?: co.znxdnd.echotalk.premium.Entitlements.FREE.limits.pinnedChats
+
+    fun premiumPinnedChatsLimit(): Int =
+        co.znxdnd.echotalk.premium.Entitlements.PREMIUM_DEFAULT_LIMITS.pinnedChats
+
+    fun canPinMoreConversations(partnerId: String): Boolean =
+        _pinnedPartnerIds.value.contains(partnerId) || _pinnedPartnerIds.value.size < currentPinnedChatsLimit()
+
     fun togglePinConversation(partnerId: String): Boolean {
         if (!guardWritable("Pinning conversations")) return _pinnedPartnerIds.value.contains(partnerId)
         val currentlyPinned = _pinnedPartnerIds.value.contains(partnerId)
+        if (!currentlyPinned && _pinnedPartnerIds.value.size >= currentPinnedChatsLimit()) {
+            return false
+        }
         val nextPinned = !currentlyPinned
         _pinnedPartnerIds.value = if (currentlyPinned) {
             _pinnedPartnerIds.value - partnerId
@@ -3723,6 +3759,9 @@ class EchoTalkRepository private constructor() {
 
     fun pinConversation(partnerId: String) {
         if (!guardWritable("Pinning conversations")) return
+        if (!_pinnedPartnerIds.value.contains(partnerId) && _pinnedPartnerIds.value.size >= currentPinnedChatsLimit()) {
+            return
+        }
         _pinnedPartnerIds.value = _pinnedPartnerIds.value + partnerId
         if (isCloudSyncActive()) {
             ioScope.launch { supabaseRepo.updateConversationFlags(partnerId, pinned = true) }
@@ -3739,6 +3778,31 @@ class EchoTalkRepository private constructor() {
 
     fun isConversationPinned(partnerId: String): Boolean {
         return _pinnedPartnerIds.value.contains(partnerId)
+    }
+
+    fun toggleMuteConversation(partnerId: String): Boolean {
+        if (!guardWritable("Muting conversations")) return _mutedPartnerIds.value.contains(partnerId)
+        val currentlyMuted = _mutedPartnerIds.value.contains(partnerId)
+        _mutedPartnerIds.value = if (currentlyMuted) {
+            _mutedPartnerIds.value - partnerId
+        } else {
+            _mutedPartnerIds.value + partnerId
+        }
+        return !currentlyMuted
+    }
+
+    fun muteConversation(partnerId: String) {
+        if (!guardWritable("Muting conversations")) return
+        _mutedPartnerIds.value = _mutedPartnerIds.value + partnerId
+    }
+
+    fun unmuteConversation(partnerId: String) {
+        if (!guardWritable("Unmuting conversations")) return
+        _mutedPartnerIds.value = _mutedPartnerIds.value - partnerId
+    }
+
+    fun isConversationMuted(partnerId: String): Boolean {
+        return _mutedPartnerIds.value.contains(partnerId)
     }
 
     fun togglePinMessage(conversationId: String, messageId: String): Boolean {

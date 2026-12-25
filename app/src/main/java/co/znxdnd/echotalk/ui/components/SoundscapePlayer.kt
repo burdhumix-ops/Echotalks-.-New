@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import co.znxdnd.echotalk.core.cache.BackgroundAudioReleaser
 import kotlinx.coroutines.*
 import kotlin.math.sin
 
@@ -14,11 +15,12 @@ enum class SoundscapeMode(val id: String, val title: String, val icon: String, v
     SYNTHWAVE("synthwave", "Synthwave", "\u2728", "Dreamy retro neon bassline & pads")
 }
 
-class SoundscapePlayer {
+class SoundscapePlayer : java.io.Closeable {
     private var audioTrack: AudioTrack? = null
     private var playbackJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var coordinatorToken: Pair<co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner, co.znxdnd.echotalk.media.SingleAudioCoordinator.PauseCallback>? = null
+    private val backgroundRef = BackgroundAudioReleaser.register { stop() }
 
     var activeMode: SoundscapeMode = SoundscapeMode.NONE
         private set
@@ -124,5 +126,12 @@ class SoundscapePlayer {
         } catch (_: Exception) {}
         audioTrack = null
         activeMode = SoundscapeMode.NONE
+    }
+
+    override fun close() {
+        stop()
+        BackgroundAudioReleaser.unregister(backgroundRef)
+        coordinatorToken = null
+        scope.cancel()
     }
 }

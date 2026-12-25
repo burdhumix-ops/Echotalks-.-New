@@ -288,6 +288,8 @@ class MusicPlaybackManager private constructor() {
             }
         }
 
+        fun getInstanceOrNull(): MusicPlaybackManager? = instance
+
         /**
          * Pure helper for drift-correction math used by Listen Together sync.
          * Returns a target seek position if drift exceeds [toleranceSeconds], or null if within tolerance.
@@ -1156,6 +1158,13 @@ class MusicPlaybackManager private constructor() {
     fun resetForSessionEnd() {
         _listenTogetherState.value = ListenTogetherState()
         stop(clearTrack = true)
+    }
+
+    fun releaseHeavyResources() {
+        if (!_playbackState.value.isPlaying) {
+            stop(clearTrack = false)
+            runCatching { nativeBackend?.release() }
+        }
     }
 
     fun onVoiceRecordingOrCallStarted() {

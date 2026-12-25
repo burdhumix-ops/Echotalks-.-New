@@ -75,16 +75,16 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
         accent = Color(0xFFE0687F),
         accentEnd = Color(0xFFF6B8C8),
         onAccent = Color(0xFF210811),
-        card = Color(0xB8FFF4F7),
-        glassTop = Color(0xD6FFF6F9),
-        glassBottom = Color(0xA8FFF0F5),
+        card = Color(0xCCFFF5F8),
+        glassTop = Color(0xE0FFF7FA),
+        glassBottom = Color(0xC2FFF0F5),
         glow = Color(0x59E0687F),
         faceRes = R.drawable.special_aiko_face,
         textureRes = R.drawable.special_aiko_paper,
         spiderRes = null,
         isDark = false,
-        textPrimary = Color(0xFF3A1320),   // deep rose-brown (>= 7:1 on Aiko glass)
-        textSecondary = Color(0xFF6B3242), // muted rose-brown (>= 4.5:1 on Aiko glass)
+        textPrimary = Color(0xFF330F1B),   // deep rose-brown (>= 7:1 on Aiko glass)
+        textSecondary = Color(0xFF562333), // richer muted rose-brown (>= 5.5:1 on Aiko glass)
         textOnAccent = Color(0xFF210811)   // very dark plum (>= 4.5:1 on pink accent)
     )
     AppTheme.SPECIAL_WEB -> SpecialPalette(
@@ -92,16 +92,16 @@ fun specialPaletteFor(theme: AppTheme): SpecialPalette? = when (theme) {
         accent = Color(0xFFC9A7EB),
         accentEnd = Color(0xFFE88AC0),
         onAccent = Color(0xFF160B22),
-        card = Color(0xB81A1024),
-        glassTop = Color(0xD6261836),
-        glassBottom = Color(0xA8140B20),
+        card = Color(0xD01A1024),
+        glassTop = Color(0xE2241634),
+        glassBottom = Color(0xC0140B20),
         glow = Color(0x66C9A7EB),
         faceRes = R.drawable.special_ichiro_face,
         textureRes = R.drawable.special_ichiro_web,
         spiderRes = R.drawable.special_ichiro_spider,
         isDark = true,
-        textPrimary = Color(0xFFF6F0FF),   // near-white lavender (>= 7:1 on Ichiro glass)
-        textSecondary = Color(0xFFCBB6E2), // soft lavender (>= 4.5:1 on Ichiro glass)
+        textPrimary = Color(0xFFFAF6FF),   // crisp near-white lavender (>= 10:1 on Ichiro glass)
+        textSecondary = Color(0xFFD7C7EC), // brighter soft lavender (>= 6:1 on Ichiro glass)
         textOnAccent = Color(0xFF160B22)   // very dark violet (>= 4.5:1 on lavender accent)
     )
     else -> null

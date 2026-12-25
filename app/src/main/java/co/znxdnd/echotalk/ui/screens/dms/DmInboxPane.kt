@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Edit
@@ -29,25 +30,32 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,10 +64,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.experience.ExperiencePart4Store
 import co.znxdnd.echotalk.data.experience.Part4ToggleKeys
 import co.znxdnd.echotalk.data.experience.ReplyLaterEntry
@@ -72,8 +82,14 @@ import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.CrewLoadState
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.repository.StoriesRepository
+import co.znxdnd.echotalk.premium.Entitlements
+import co.znxdnd.echotalk.premium.LimitKey
+import co.znxdnd.echotalk.premium.limit
+import co.znxdnd.echotalk.premium.premiumTargetLimit
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.StoriesBar
+import co.znxdnd.echotalk.ui.components.UNDO_SNACKBAR_DURATION_MS
+import co.znxdnd.echotalk.ui.components.showUndo
 import co.znxdnd.echotalk.ui.components.part4.ReplyLaterSectionCard
 import co.znxdnd.echotalk.ui.components.part4.WeeklyFriendshipPulseCard
 import co.znxdnd.echotalk.ui.components.part4.WhileYouWereAwayCard
@@ -92,6 +108,7 @@ import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DmInboxPane(
     paneModifier: Modifier,
@@ -143,11 +160,20 @@ internal fun DmInboxPane(
     ghostMode: Boolean = false,
     showOnlineStatus: Boolean = true,
     onUpdateGhostMode: (Boolean) -> Unit = {},
-    onUpdateShowOnlineStatus: (Boolean) -> Unit = {}
+    onUpdateShowOnlineStatus: (Boolean) -> Unit = {},
+    entitlements: Entitlements = Entitlements.FREE,
+    onPinLimitReached: ((Int, Int) -> Unit)? = null,
+    onFolderLimitReached: ((Int, Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
+    val mutedPartnerIds by repository.mutedPartnerIds.collectAsState()
+    var openSwipePartnerId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedFolderTab) {
+        openSwipePartnerId = null
+    }
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     val isAuroraPulseList = ThemeManager.colors.isAuroraPulse
 
@@ -303,6 +329,54 @@ internal fun DmInboxPane(
                         }
                     }
                 }
+                item(key = "dm_add_folder_pill", contentType = "dm_folder_tab") {
+                    val folderLimit = entitlements.limit(LimitKey.FOLDERS)
+                    val premiumFolderLimit = entitlements.premiumTargetLimit(LimitKey.FOLDERS)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = echoAdaptiveSurfaceColor(
+                            AuroraGlassTint.CYAN,
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        ),
+                        border = if (isAuroraPulseList) auroraGlassBorder(0.75f, AuroraGlassTint.CYAN) else null,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .testTag("dm_add_folder_button")
+                            .clickable {
+                                EchoHapticManager.getInstance(context).performTelegramDmContextMenu(view)
+                                if (folderTabs.size >= folderLimit) {
+                                    onFolderLimitReached?.invoke(folderLimit, premiumFolderLimit)
+                                } else {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = "Custom folders are ready (${folderTabs.size}/$folderLimit used).",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                    }
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add folder",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Folder",
+                                fontSize = EchoTypeScale.label.fontSize,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
 
             Box(
@@ -344,7 +418,8 @@ internal fun DmInboxPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = EchoMetrics.searchBarHeight)
-                        .clip(RoundedCornerShape(16.dp)),
+                        .clip(RoundedCornerShape(16.dp))
+                        .testTag("dm_inbox_search_input"),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -464,6 +539,16 @@ internal fun DmInboxPane(
                     onUpdateShowOnlineStatus = onUpdateShowOnlineStatus
                 )
             } else {
+                PullToRefreshBox(
+                    isRefreshing = crewLoadState == CrewLoadState.LOADING,
+                    onRefresh = {
+                        repository.refreshCrew()
+                        repository.hydrateFromSupabase()
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("dm_inbox_pull_refresh")
+                ) {
                 LazyColumn(
                     state = dmListState,
                     contentPadding = PaddingValues(bottom = floatingBottomClearance + 24.dp),
@@ -583,12 +668,37 @@ internal fun DmInboxPane(
                                             Text("Retry", fontWeight = FontWeight.Bold)
                                         }
                                     }
+                                } else if (searchQuery.isNotBlank()) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.search_empty_results),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                onSearchQueryChange("")
+                                                personalizationManager.setLastDmSearchState("", selectedFolderTab)
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("dm_inbox_search_clear_button")
+                                        ) {
+                                            Text(stringResource(R.string.search_clear_query))
+                                        }
+                                    }
                                 } else {
                                     Text(
                                         text = when (selectedFolderTab) {
                                             "unread" -> "No unread messages"
                                             "requests" -> "No pending message requests"
-                                            "archive" -> "No archived chats.\nSwipe right on any conversation in All Chats to archive it."
+                                            "archive" -> "Archived chats appear here. Swipe a chat to the left to see its options."
                                             else -> "No conversations found"
                                         },
                                         fontSize = 13.sp,
@@ -608,6 +718,7 @@ internal fun DmInboxPane(
                             val thread = dms[partner.id] ?: emptyList()
                             val isArchived = archivedPartnerIds.contains(partner.id)
                             val isPinned = pinnedPartnerIds.contains(partner.id)
+                            val isMuted = mutedPartnerIds.contains(partner.id)
                             val isArchivedTab = selectedFolderTab == "archive"
                             val isSelectedInSplit = isTwoPaneSplit && partner.id == activePartnerId
 
@@ -623,58 +734,84 @@ internal fun DmInboxPane(
                                     isPartnerRowTyping = typingParticipants[partner.id] == true,
                                     isArchived = isArchived,
                                     isPinned = isPinned,
+                                    isMuted = isMuted,
                                     isArchivedTab = isArchivedTab,
                                     isSelectedInSplit = isSelectedInSplit,
                                     isAuroraPulseList = isAuroraPulseList,
                                     isDissolvingConv = dissolvingConversationIds.contains(partner.id),
+                                    isSwipeOpen = openSwipePartnerId == partner.id,
+                                    onSwipeOpenChange = { shouldOpen ->
+                                        openSwipePartnerId = if (shouldOpen) partner.id else if (openSwipePartnerId == partner.id) null else openSwipePartnerId
+                                    },
                                     onDissolved = {
                                         val deletedMessages = repository.deleteConversation(partner.id)
                                         dissolvingConversationIds.remove(partner.id)
                                         coroutineScope.launch {
-                                            val result = snackbarHostState.showSnackbar(
+                                            showUndo(
+                                                hostState = snackbarHostState,
                                                 message = "Conversation with ${partner.name} deleted",
-                                                actionLabel = "Undo",
-                                                duration = SnackbarDuration.Short
+                                                durationMs = UNDO_SNACKBAR_DURATION_MS,
+                                                onUndo = { repository.restoreConversation(partner.id, deletedMessages) }
                                             )
-                                            if (result == SnackbarResult.ActionPerformed) {
-                                                repository.restoreConversation(partner.id, deletedMessages)
-                                            }
                                         }
                                     },
-                                    onSwipeDelete = { onRequestDeletePartner(partner) },
+                                    onSwipePinToggle = {
+                                        if (!isPinned && !repository.canPinMoreConversations(partner.id)) {
+                                            openSwipePartnerId = null
+                                            onPinLimitReached?.invoke(
+                                                repository.currentPinnedChatsLimit(),
+                                                repository.premiumPinnedChatsLimit()
+                                            )
+                                        } else {
+                                            repository.togglePinConversation(partner.id)
+                                            openSwipePartnerId = null
+                                        }
+                                    },
+                                    onSwipeMuteToggle = {
+                                        repository.toggleMuteConversation(partner.id)
+                                        openSwipePartnerId = null
+                                    },
+                                    onSwipeDelete = {
+                                        openSwipePartnerId = null
+                                        onRequestDeletePartner(partner)
+                                    },
                                     onSwipeArchiveToggle = {
+                                        openSwipePartnerId = null
                                         if (isArchived || isArchivedTab) {
                                             repository.unarchiveConversation(partner.id)
                                             coroutineScope.launch {
-                                                val result = snackbarHostState.showSnackbar(
+                                                showUndo(
+                                                    hostState = snackbarHostState,
                                                     message = "${partner.name} moved to All Chats",
-                                                    actionLabel = "Undo",
-                                                    duration = SnackbarDuration.Short
+                                                    durationMs = UNDO_SNACKBAR_DURATION_MS,
+                                                    onUndo = { repository.archiveConversation(partner.id) }
                                                 )
-                                                if (result == SnackbarResult.ActionPerformed) {
-                                                    repository.archiveConversation(partner.id)
-                                                }
                                             }
                                         } else {
                                             repository.archiveConversation(partner.id)
                                             coroutineScope.launch {
-                                                val result = snackbarHostState.showSnackbar(
+                                                showUndo(
+                                                    hostState = snackbarHostState,
                                                     message = "${partner.name} archived",
-                                                    actionLabel = "Undo",
-                                                    duration = SnackbarDuration.Short
+                                                    durationMs = UNDO_SNACKBAR_DURATION_MS,
+                                                    onUndo = { repository.unarchiveConversation(partner.id) }
                                                 )
-                                                if (result == SnackbarResult.ActionPerformed) {
-                                                    repository.unarchiveConversation(partner.id)
-                                                }
                                             }
                                         }
                                     },
-                                    onOpenPartner = { repository.setActivePartner(partner.id) },
-                                    onOpenActions = { onSelectPartnerForActions(partner) }
+                                    onOpenPartner = {
+                                        openSwipePartnerId = null
+                                        repository.setActivePartner(partner.id)
+                                    },
+                                    onOpenActions = {
+                                        openSwipePartnerId = null
+                                        onSelectPartnerForActions(partner)
+                                    }
                                 )
                             }
                         }
                     }
+                }
                 }
             }
         }

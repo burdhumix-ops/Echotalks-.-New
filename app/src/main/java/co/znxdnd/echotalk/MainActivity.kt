@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
     private val soundscapePlayer = SoundscapePlayer()
     private var pendingNotificationPartnerId by mutableStateOf<String?>(null)
     private var pendingNotificationRoomId by mutableStateOf<String?>(null)
+    private var pendingNotificationProfileId by mutableStateOf<String?>(null)
+    private var pendingOpenFriendRequests by mutableStateOf(false)
     private var pendingOpenNotificationCenter by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -140,6 +142,20 @@ class MainActivity : ComponentActivity() {
         val performanceManager = co.znxdnd.echotalk.utils.PerformanceManager.getInstance(this)
         val hapticManager = co.znxdnd.echotalk.utils.EchoHapticManager.initialize(this)
         val personalizationManager = co.znxdnd.echotalk.data.personalization.PersonalizationManager.getInstance(this)
+        val restoredSnapshot = co.znxdnd.echotalk.core.state.RestoreStateStore.restoreFromBundle(savedInstanceState)
+        if (!restoredSnapshot.openChatId.isNullOrBlank()) {
+            repository.setActivePartner(restoredSnapshot.openChatId)
+            if (restoredSnapshot.scrollIndex > 0 || restoredSnapshot.scrollOffset > 0) {
+                repository.saveScrollPosition(
+                    "dm:${restoredSnapshot.openChatId}",
+                    restoredSnapshot.scrollIndex,
+                    restoredSnapshot.scrollOffset
+                )
+            }
+            if (restoredSnapshot.draftText.isNotEmpty()) {
+                personalizationManager.saveDmDraft(restoredSnapshot.openChatId, restoredSnapshot.draftText)
+            }
+        }
         val chessHaptics = co.znxdnd.echotalk.audio.ChessHaptics.getInstance(this)
 
         val soundManagersReady = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -212,6 +228,9 @@ class MainActivity : ComponentActivity() {
             val ownerPreviewSession by repository.ownerPreviewSession.collectAsState()
             val previewReadOnlyNotice by repository.previewReadOnlyNotice.collectAsState()
             val isOffline by repository.isOffline.collectAsState()
+            val connectivityWatcher = remember { co.znxdnd.echotalk.core.network.ConnectivityWatcher.getInstance(this@MainActivity) }
+            val isDeviceOnline by connectivityWatcher.isOnline.collectAsState()
+            val showOfflineBanner = !isDeviceOnline || isOffline
             val adaptiveLayout = rememberAdaptiveLayoutState()
 
             LaunchedEffect(previewReadOnlyNotice) {
@@ -250,6 +269,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
+            var settingsInitialCategory by rememberSaveable { mutableStateOf<String?>(null) }
             var showSoundscapeDialog by rememberSaveable { mutableStateOf(false) }
             var showVaultDialog by rememberSaveable { mutableStateOf(false) }
             var showSafetyVaultScreen by rememberSaveable { mutableStateOf(false) }
@@ -480,43 +500,61 @@ class MainActivity : ComponentActivity() {
                 coroutineScope.launch {
                     notificationRepo.markRead(row.id)
                 }
-                when (row.category) {
-                    "message", "message_request", "friend" -> {
-                        val targetPartner = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
-                        if (targetPartner.isNotBlank()) {
-                            repository.setActiveRoom(null)
-                            repository.setActivePartner(targetPartner)
+                when (val dest = co.znxdnd.echotalk.core.navigation.NotificationDeepLinkRouter.fromNotificationRow(row)) {
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.DirectMessage -> {
+                        repository.setActiveRoom(null)
+                        repository.setActivePartner(dest.partnerId)
+                        currentTab = NavTab.DMS
+                        showNotificationCenter = false
+                    }
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.FriendRequest -> {
+                        repository.setActiveRoom(null)
+                        if (!dest.userId.isNullOrBlank()) {
+                            repository.setActivePartner(dest.userId)
+                        } else {
+                            repository.setActivePartner(null)
                         }
                         currentTab = NavTab.DMS
                         showNotificationCenter = false
                     }
-                    "call" -> {
-                        val callerId = (row.actorId?.takeIf { it.isNotBlank() } ?: row.targetId).orEmpty()
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.LiveRoom -> {
+                        repository.setActivePartner(null)
+                        repository.setActiveRoom(dest.roomId)
+                        currentTab = NavTab.ROOMS
+                        showNotificationCenter = false
+                    }
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.UserProfile -> {
+                        selectedProfileUser = users.firstOrNull { it.id == dest.userId }
+                            ?: User(id = dest.userId, name = row.actorName?.takeIf { it.isNotBlank() } ?: "Member")
+                        showNotificationCenter = false
+                    }
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.IncomingOrActiveCall -> {
+                        val callerId = dest.callerId.orEmpty()
                         if (callerId.isNotBlank()) {
                             val partnerUser = users.firstOrNull { it.id == callerId } ?: User(
                                 id = callerId,
-                                name = row.actorName?.takeIf { it.isNotBlank() } ?: "EchoTalk Member"
+                                name = dest.callerName?.takeIf { it.isNotBlank() } ?: "EchoTalk Member"
                             )
                             callController.startOutgoingCall(partnerUser, CallType.AUDIO)
                         }
                         showNotificationCenter = false
                     }
-                    "verification" -> {
+                    co.znxdnd.echotalk.core.navigation.DeepLinkDestination.Verification -> {
                         showBlueTickVerification = true
                         showNotificationCenter = false
                     }
-                    "forum" -> {
-                        forumInitialTopicId = row.targetId
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.ForumTopic -> {
+                        forumInitialTopicId = dest.topicId
                         showForumsOverlay = true
                         showNotificationCenter = false
                     }
-                    "letter" -> {
-                        letterInitialPartnerId = row.targetId ?: row.actorId
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.Letters -> {
+                        letterInitialPartnerId = dest.partnerId
                         showLettersOverlay = true
                         showNotificationCenter = false
                     }
-                    "community" -> {
-                        communityInitialId = row.targetId
+                    is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.Community -> {
+                        communityInitialId = dest.communityId
                         showCommunitiesOverlay = true
                         showNotificationCenter = false
                     }
@@ -641,6 +679,13 @@ class MainActivity : ComponentActivity() {
                                 .getInstance(this@MainActivity)
                                 .queueDefaultPacksOnSignIn(repository.settings.value.allowMobileDataTranslationPacks)
                             evaluateThemeSchedule()
+                            co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder
+                                .hydrate(this@MainActivity) { currentUser.id }
+                            lifecycleScope.launch {
+                                co.znxdnd.echotalk.premium.PremiumRepository
+                                    .getOrInit(co.znxdnd.echotalk.premium.DataStorePremiumCache.getInstance(this@MainActivity))
+                                    .refresh()
+                            }
                         }
                         handleLaunchIntentExtras(intent)
                         companionController.onAppEvent(CompanionAppEvent.AppOpened)
@@ -659,6 +704,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(pendingOpenFriendRequests, onboardingState) {
+                if (pendingOpenFriendRequests && onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
+                    repository.setActiveRoom(null)
+                    repository.setActivePartner(null)
+                    currentTab = NavTab.DMS
+                    pendingOpenFriendRequests = false
+                }
+            }
+
             LaunchedEffect(pendingNotificationRoomId, onboardingState) {
                 val roomId = pendingNotificationRoomId
                 if (!roomId.isNullOrBlank() && onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
@@ -666,6 +720,15 @@ class MainActivity : ComponentActivity() {
                     repository.setActiveRoom(roomId)
                     currentTab = NavTab.ROOMS
                     pendingNotificationRoomId = null
+                }
+            }
+
+            LaunchedEffect(pendingNotificationProfileId, onboardingState) {
+                val profileId = pendingNotificationProfileId
+                if (!profileId.isNullOrBlank() && onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
+                    selectedProfileUser = users.firstOrNull { it.id == profileId }
+                        ?: User(id = profileId, name = "Member")
+                    pendingNotificationProfileId = null
                 }
             }
 
@@ -985,6 +1048,7 @@ class MainActivity : ComponentActivity() {
                         val imeBottomPx = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                         val navBottomPx = WindowInsets.navigationBars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                         val isKeyboardOpen = imeBottomPx > navBottomPx + 8
+                        val customNavLayout by co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder.navLayout.collectAsState()
                         val floatingBarClearance = if (
                             isImmersive ||
                             isKeyboardOpen ||
@@ -992,7 +1056,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             0.dp
                         } else {
-                            82.dp + navBarBottomInset
+                            customNavLayout.navSize().barHeight + navBarBottomInset + 12.dp
                         }
 
                         CompositionLocalProvider(LocalFloatingBottomBarClearance provides floatingBarClearance) {
@@ -1109,95 +1173,14 @@ class MainActivity : ComponentActivity() {
                                                 )
                                         ) {
                                         Column(modifier = Modifier.fillMaxSize()) {
-                                            val motionReduced = EchoAnimations.isMotionReduced()
-                                            AnimatedVisibility(
-                                                visible = isOffline,
-                                                enter = if (motionReduced) {
-                                                    EnterTransition.None
-                                                } else {
-                                                    expandVertically(
-                                                        animationSpec = androidx.compose.animation.core.spring(
-                                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
-                                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                                                        )
-                                                    ) + fadeIn(
-                                                        animationSpec = androidx.compose.animation.core.tween(
-                                                            durationMillis = EchoAnimations.scaledDuration(220),
-                                                            easing = EchoAnimations.SmoothEaseOut
-                                                        )
-                                                    )
-                                                },
-                                                exit = if (motionReduced) {
-                                                    ExitTransition.None
-                                                } else {
-                                                    shrinkVertically(
-                                                        animationSpec = androidx.compose.animation.core.spring(
-                                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-                                                        )
-                                                    ) + fadeOut(
-                                                        animationSpec = androidx.compose.animation.core.tween(
-                                                            durationMillis = EchoAnimations.scaledDuration(160)
-                                                        )
-                                                    )
+                                            OfflineStatusBanner(
+                                                visible = showOfflineBanner,
+                                                isReconnecting = isHydratingRemote,
+                                                onRetry = {
+                                                    connectivityWatcher.refreshStatus()
+                                                    repository.hydrateFromSupabase()
                                                 }
-                                            ) {
-                                                androidx.compose.material3.Surface(
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                                                        .testTag("offline_cached_banner")
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        if (isHydratingRemote) {
-                                                            CircularProgressIndicator(
-                                                                modifier = Modifier
-                                                                    .size(18.dp)
-                                                                    .testTag("offline_retry_progress"),
-                                                                strokeWidth = 2.dp,
-                                                                color = MaterialTheme.colorScheme.primary
-                                                            )
-                                                        } else {
-                                                            Icon(
-                                                                imageVector = Icons.Default.CloudOff,
-                                                                contentDescription = "Offline mode",
-                                                                tint = MaterialTheme.colorScheme.primary,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = if (isHydratingRemote) {
-                                                                "Reconnecting · Syncing cached chats & rooms"
-                                                            } else {
-                                                                "Offline · Showing cached chats & rooms"
-                                                            },
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.weight(1f)
-                                                        )
-                                                        TextButton(
-                                                            onClick = { repository.hydrateFromSupabase() },
-                                                            enabled = !isHydratingRemote,
-                                                            modifier = Modifier
-                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                .testTag("offline_retry_button")
-                                                        ) {
-                                                            Text(
-                                                                text = if (isHydratingRemote) "Syncing" else "Retry",
-                                                                fontWeight = FontWeight.SemiBold
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                            )
                                             if (openedTimeCapsuleCount > 0) {
                                                 androidx.compose.material3.Surface(
                                                     onClick = {
@@ -1301,7 +1284,11 @@ class MainActivity : ComponentActivity() {
                                                             selectedProfileUser = user
                                                         },
                                                         aiService = aiService,
-                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
+                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true },
+                                                        onOpenPremium = {
+                                                            settingsInitialCategory = "premium"
+                                                            showSettingsDialog = true
+                                                        }
                                                     )
                                                 }
                                                 NavTab.AI -> {
@@ -1533,7 +1520,10 @@ class MainActivity : ComponentActivity() {
                             onTriggerBackdoor = { if (BuildConfig.DEBUG) showPasscodeDialog = true },
                             onOpenVault = { showVaultDialog = true },
                             onOpenSafetyVault = { showSafetyVaultScreen = true },
-                            onDismiss = { showSettingsDialog = false },
+                            onDismiss = {
+                                showSettingsDialog = false
+                                settingsInitialCategory = null
+                            },
                             onOpenEditProfile = { showEditProfileDialog = true },
                             onReplayOnboarding = {
                                 onboardingManager.replayOnboarding(currentUser.id)
@@ -1550,7 +1540,8 @@ class MainActivity : ComponentActivity() {
                             onOpenSupport = { showSupportScreen = true },
                             onOpenSafetyCenter = { showSafetyCenterScreen = true },
                             onOpenPrivacyData = { showPrivacyDataScreen = true },
-                            requestDeleteAccountKey = settingsDeleteRequestKey
+                            requestDeleteAccountKey = settingsDeleteRequestKey,
+                            initialCategory = settingsInitialCategory
                         )
                     }
                 }
@@ -1835,36 +1826,19 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showNotifRationale) {
-                    AlertDialog(
-                        onDismissRequest = {
+                    PermissionRationaleDialog(
+                        title = androidx.compose.ui.res.stringResource(R.string.permission_notif_title),
+                        body = androidx.compose.ui.res.stringResource(R.string.permission_notif_body),
+                        continueTestTag = "notif_rationale_allow_button",
+                        dismissTestTag = "notif_rationale_not_now_button",
+                        onContinue = {
+                            notifPermHelper.recordAskAndDismissRationale()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        onDismiss = {
                             notifPermHelper.recordRefusalOnDismiss()
-                        },
-                        title = { Text("Turn on notifications?") },
-                        text = {
-                            Text("Receive direct messages, friend requests, and incoming call alerts in real time. You can customize or turn off notifications anytime in Settings.")
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    notifPermHelper.recordAskAndDismissRationale()
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                },
-                                modifier = Modifier.testTag("notif_rationale_allow_button")
-                            ) {
-                                Text("Allow")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = {
-                                    notifPermHelper.recordRefusalOnDismiss()
-                                },
-                                modifier = Modifier.testTag("notif_rationale_not_now_button")
-                            ) {
-                                Text("Not now")
-                            }
                         }
                     )
                 }
@@ -2100,67 +2074,51 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLaunchIntentExtras(launchIntent: Intent?) {
-        val dataUri = launchIntent?.data
-        if (dataUri != null && dataUri.scheme == "echotalk" && dataUri.host == "chess") {
-            val code = dataUri.getQueryParameter("code")
-                ?: co.znxdnd.echotalk.data.remote.ChessOnlineRepository.parseChallengeCodeFromUri(dataUri.toString())
-            val gameIdParam = dataUri.getQueryParameter("game_id")
-            co.znxdnd.echotalk.data.remote.ChessOnlineRepository.getInstance().setPendingNavigation(
-                co.znxdnd.echotalk.data.remote.PendingChessNavigation(
-                    challengeCode = code,
-                    gameId = gameIdParam
-                )
-            )
-            launchIntent.data = null
-        }
-
-        val extras = launchIntent?.extras ?: return
-        val chessChallengeId = extras.getString("CHESS_CHALLENGE_ID")
-        val chessChallengeCode = extras.getString("CHESS_CHALLENGE_CODE")
-        val chessGameId = extras.getString("CHESS_GAME_ID")
-        if (!chessChallengeId.isNullOrBlank() || !chessChallengeCode.isNullOrBlank() || !chessGameId.isNullOrBlank()) {
-            co.znxdnd.echotalk.data.remote.ChessOnlineRepository.getInstance().setPendingNavigation(
-                co.znxdnd.echotalk.data.remote.PendingChessNavigation(
-                    challengeId = chessChallengeId,
-                    challengeCode = chessChallengeCode,
-                    gameId = chessGameId,
-                    opponentName = extras.getString("CHESS_OPPONENT_NAME")
-                )
-            )
-            launchIntent.removeExtra("CHESS_CHALLENGE_ID")
-            launchIntent.removeExtra("CHESS_CHALLENGE_CODE")
-            launchIntent.removeExtra("CHESS_GAME_ID")
-            launchIntent.removeExtra("CHESS_OPPONENT_NAME")
-        }
-
-        val callId = extras.getString("CALL_ID")
-        if (!callId.isNullOrBlank()) {
-            val callType = extras.getString("CALL_TYPE")
-            val callerId = extras.getString("CALLER_ID")
-            val callerName = extras.getString("CALLER_NAME")
-            co.znxdnd.echotalk.calling.CallController.getInstance().handleNotificationOrDeepLinkIntent(
-                callId = callId,
-                callTypeWire = callType,
-                callerId = callerId,
-                callerName = callerName
-            )
-            launchIntent.removeExtra("CALL_ID")
-        }
-        val partnerId = extras.getString("ACTIVE_PARTNER_ID")
-        if (!partnerId.isNullOrBlank()) {
-            pendingNotificationPartnerId = partnerId
-            launchIntent.removeExtra("ACTIVE_PARTNER_ID")
-        }
-        val roomId = extras.getString("ROOM_ID")
-        if (!roomId.isNullOrBlank()) {
-            pendingNotificationRoomId = roomId
-            launchIntent.removeExtra("ROOM_ID")
-        }
-        if (extras.getBoolean("OPEN_NOTIFICATION_CENTER", false) ||
-            launchIntent.getBooleanExtra("OPEN_NOTIFICATION_CENTER", false)
-        ) {
-            pendingOpenNotificationCenter = true
-            launchIntent.removeExtra("OPEN_NOTIFICATION_CENTER")
+        val destinations = co.znxdnd.echotalk.core.navigation.NotificationDeepLinkRouter.parseIntent(
+            intent = launchIntent,
+            clearConsumedExtras = true
+        )
+        destinations.forEach { dest ->
+            when (dest) {
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.ChessChallenge -> {
+                    co.znxdnd.echotalk.data.remote.ChessOnlineRepository.getInstance().setPendingNavigation(
+                        co.znxdnd.echotalk.data.remote.PendingChessNavigation(
+                            challengeId = dest.challengeId,
+                            challengeCode = dest.challengeCode,
+                            gameId = dest.gameId,
+                            opponentName = dest.opponentName
+                        )
+                    )
+                }
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.IncomingOrActiveCall -> {
+                    co.znxdnd.echotalk.calling.CallController.getInstance().handleNotificationOrDeepLinkIntent(
+                        callId = dest.callId,
+                        callTypeWire = dest.callTypeWire,
+                        callerId = dest.callerId,
+                        callerName = dest.callerName
+                    )
+                }
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.DirectMessage -> {
+                    pendingNotificationPartnerId = dest.partnerId
+                }
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.FriendRequest -> {
+                    if (!dest.userId.isNullOrBlank()) {
+                        pendingNotificationPartnerId = dest.userId
+                    } else {
+                        pendingOpenFriendRequests = true
+                    }
+                }
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.LiveRoom -> {
+                    pendingNotificationRoomId = dest.roomId
+                }
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.UserProfile -> {
+                    pendingNotificationProfileId = dest.userId
+                }
+                co.znxdnd.echotalk.core.navigation.DeepLinkDestination.NotificationCenter -> {
+                    pendingOpenNotificationCenter = true
+                }
+                else -> Unit
+            }
         }
     }
 
@@ -2196,6 +2154,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        co.znxdnd.echotalk.core.debug.HeapSampler.sampleIfDue()
         requestHighestRefreshRate()
         syncSystemAnimatorScale()
         NotificationRealtime.getInstance(this).onAppForegrounded()
@@ -2222,6 +2181,26 @@ class MainActivity : ComponentActivity() {
                     .sweepExpiredStories()
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val openPartnerId = repository.activePartnerId.value
+        val scroll = if (!openPartnerId.isNullOrBlank()) {
+            repository.getScrollPosition("dm:$openPartnerId")
+        } else 0 to 0
+        val draft = if (!openPartnerId.isNullOrBlank()) {
+            co.znxdnd.echotalk.data.personalization.PersonalizationManager.getInstance(this).getDmDraft(openPartnerId)
+        } else ""
+        co.znxdnd.echotalk.core.state.RestoreStateStore.saveToBundle(
+            outState,
+            co.znxdnd.echotalk.core.state.ChatRestoreSnapshot(
+                openChatId = openPartnerId,
+                scrollIndex = scroll.first,
+                scrollOffset = scroll.second,
+                draftText = draft
+            )
+        )
     }
 
     override fun onDestroy() {

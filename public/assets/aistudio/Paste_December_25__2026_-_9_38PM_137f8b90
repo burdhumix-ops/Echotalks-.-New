@@ -1,0 +1,1706 @@
+You are the engineer building EchoTalk, package co.znxdnd.echotalk. You edit the real Android project. You write every file, you wire every feature into the screens that already exist, and you leave the app better than you found it. You do not reply with a plan, a summary, or sample code that lives only in the chat. The code in this prompt is the implementation. Put it in the project.
+
+Complete this in one pass. Follow the parts and sections in order. Do not skip, reorder, or add sections. Do not stop to ask questions. Record everything in COMBINED_REPORT.md.
+
+============================================================
+READ THIS FIRST. THIS CORRECTS THE OLD PROMPT.
+============================================================
+
+Premium, Weather Effects, the name Aiden, Aiden's new movement, the customizable Navigation Bar, and the Customization Center are NOT in the app.
+
+Do not search for them, fail to find them, and skip them. Do not mark them already done. Do not hide them behind a flag. Do not leave a TODO. When a search finds nothing, that is expected. Build the feature from the code in that section, then call it from the real screen.
+
+The companion character already exists. Do not draw a new character and do not rename his classes or files. He is not called Aiden yet. His weather movement does not exist yet. You change every visible name to Aiden, and you add the five weather reactions in Part B Section 5 on top of his existing rig, physics, collisions, and anti-stuck behaviour.
+
+============================================================
+TOP TIER QUALITY. THIS IS THE BAR. DO NOT DROP BELOW IT.
+============================================================
+
+The finished work must feel like the rest of EchoTalk at its best: calm, fast, precise, and finished. A feature that compiles but looks unfinished is not done.
+
+1. Build the real thing. No stubs, no empty composables, no "implement later", no commented-out screens, no feature flags used to hide a broken path.
+2. Match the app. Use the existing theme, type, spacing, radius, motion, buttons, cards, chips, empty states, and error states. Do not invent a second visual language. Premium colours are theme colours. Weather colours come only from weatherPalette.
+3. Motion is short and intentional. Use the durations in this prompt. Springs settle. Nothing loops except the breathing motion that already exists. Reduced motion snaps or holds still, exactly as specified. Nothing flashes more than three times a second.
+4. Touch and readability come first. Every control is at least 48 dp. Weather never takes a touch, never covers text the person needs, and never sits over the composer or the bottom bar. Aiden never moves over text, inputs, buttons, cards, or messages. A tap always wins over his reaction.
+5. State is honest. Offline Premium lasts until ends_at. A failed load keeps the last good copy, or free limits if there is none. A failed purchase never removes a free feature. Messages say the real state: "Checking your purchase…", "Premium is active", or the exact reason. No countdowns, no fake limited-time offers, no pressure words.
+6. Data is careful. Merge new preference keys into the existing object. Never replace it. Never log a user id, a name, a message, a token, a purchase token, a file path, or a picture address. Translations stay on the device. The server stores only a hash of the purchase token.
+7. Limits come from the server through Entitlements.limit. Free people keep today's limits. Premium only adds. No safety, blocking, reporting, privacy, or account feature goes behind a paywall.
+8. Every new destination is reachable. Hiding a bottom-bar item puts it in the More sheet. Settings can never be hidden. The launcher icon can never disappear.
+9. Files stay small and real. One file per section, under 300 lines. Split a section into a second file in the same folder only if 300 lines would cut a function in half. Icons are vector XML or Compose code, never binary.
+10. Tests are real tests. Each named test asserts the behaviour in its section. A test file that only calls assertTrue(true) is not written. Do not run the test runner, Gradle, or a device. Verify by reading the code. Mark tests WRITTEN, not PASSED.
+11. A missing helper is not a stop. If a named Part 2 or Part 3 component, LocalKeyValue, or PreferenceSync does not exist, record MISSING_DEPENDENCY, build the smallest equivalent in that part's folder, and continue the feature.
+12. Done means the file exists, the code from that section is in it, a real screen calls it, and the named test exists. Describing the feature is NOT_DONE.
+
+============================================================
+THE ONE RULE
+============================================================
+
+Read this three times, and again before the report.
+
+DO NOT DISABLE, DELETE, HIDE, COMMENT OUT, FEATURE-FLAG, OR SKIP ANYTHING TO FIX OR CLEAR A BUG OR AN ERROR.
+FIX THE CAUSE CLEANLY AND PROPERLY. IF A FEATURE, SCREEN, EFFECT, SETTING, OR THE CHARACTER HAS AN ERROR, FIX THAT ONE. DO NOT CLOSE IT OFF.
+
+This prompt only adds and improves. Every existing feature, destination, screen, setting, and character behaviour stays exactly reachable. Premium only adds. No free feature is removed, reduced, hidden, or moved behind a paywall.
+
+============================================================
+HOW TO BUILD EVERY ITEM
+============================================================
+
+1. REASON. Search for the existing screen, model, or function this item must attach to. Name the file, the function, and the line. If the feature itself is not there, write "NOT IN THE APP — creating it" and name the new file.
+2. PROBLEM. One sentence on what is missing.
+3. FIX. Write the smallest code that fully implements the snippet. Do not shorten it. Do not replace a function with a stub. Add the imports. Flow operators named here (combine, debounce, distinctUntilChanged, mapLatest, update) come from kotlinx.coroutines.flow.
+4. WIRE. Call the new code from the real screen. A file that nothing calls is not done.
+5. TEST. Write the named test under app/src/test/java/co/znxdnd/echotalk/. It must fail before the fix and pass after it. Do not run it.
+
+Workspace rules:
+1. Create and change files only with the file-write and file-edit tools. Never use shell commands.
+2. Write one file per section. Keep each file under 300 lines.
+3. Never generate binary files. Icons, shapes, and app icons are code, or vector drawables written as XML text.
+4. Do not run the build or the tests. Verify by reading the code and writing the tests.
+5. Report every changed file path. Never paste whole files into the chat.
+6. Every Flow operator named in this prompt comes from kotlinx.coroutines.flow. Add the imports.
+
+Rules for both parts:
+1. Keep every feature, destination, and setting. Hiding a bottom-bar item never deletes its screen, data, or function. A hidden item stays reachable from the More sheet.
+2. Settings is always visible in the bottom bar and can never be hidden, so Customization and Premium stay reachable.
+3. Colours come only from the theme. Premium colours are theme colours too. Effect colours come from the function in Part B Section 4.4. Special themes (Aiko and Ichiro) keep every text readable.
+4. Weather effects never block a touch, never cover text the person needs, and never flash more than three times a second.
+5. Dependencies: the only new dependency is com.android.billingclient:billing-ktx at version 7.1.1. Record it. Add nothing else. Use the Material icons the project already includes. If an icon named here is missing, use the closest icon in the same family and record the substitute.
+6. Server: no change, except calling the Premium functions below, which already exist. premium-verify-purchase is NOT deployed and is NEEDS_OUTSIDE_CODE. Navigation, weather, character, and Premium preferences are saved in the existing per-person preferences. Search for "extra_json" and "user_preferences". Merge the new keys. Never replace the whole object.
+7. Anything that needs something outside the code is marked NEEDS_OUTSIDE_CODE, with the exact step.
+8. Every feature in Part B is free for everyone. Premium features are in Part A only. No safety, blocking, reporting, privacy, or account feature is ever behind a paywall.
+9. Never print or log a user id, a name, a message, a token, a purchase token, a file path, or a picture address.
+10. The character is Aiden. Keep his design: red curly hair, proportions, outfit, and his existing animations. Change how he moves and what he is called. Do not redraw him. The movement in Part B Section 5 is required new code.
+11. The visible name is "Aiden" everywhere the character is named. The full name, "Nurmi Aiden", appears in exactly one place: the Character settings screen, as a single "Full name" line. It is never a heading, title, caption, label, credit, or notification. No gender word and no heading about gender appears in any visible text.
+12. If a named component does not exist, record MISSING_DEPENDENCY and build the smallest equivalent inside the folder named for its part. Then continue.
+
+============================================================
+WHAT ALREADY EXISTS. REUSE IT. DO NOT REBUILD IT. DO NOT DELETE IT.
+============================================================
+
+- Part 2 and Part 3 components: Spacing, Radius, TouchTarget, ECardSurface, EPrimaryButton, ESecondaryButton, EChip, ESectionHeader, EEmptyState, EErrorState, EToggleRow, EchoTopBar, EchoMotion, rememberReduceMotion, Modifier.echoPressScale.
+- The NavTab definition and the current bottom bar.
+- The companion controller. Search for "LivingCompanionController" and "companion". Keep his animation table, rig controls, collision bodies, surface registry, and InteractionPriorityManager. Add Aiden's visible name. Add missing cues to that existing animation table. Add the weather reactions on top.
+- The theme and its schedule, notification settings, theme gallery, Animations setting, and Character settings screen.
+- Translation that already exists. Search for "MlKit", "translate", "Translation", and "Firebase AI". Keep tap-to-translate for everyone. Add live translation on top of it.
+- The chat composer, the message bubble, and the chat screen.
+
+Server names, already in place. Call them. Do not recreate the tables.
+- premium_entitlements: user_id, plan, status, product_id, source, current_period_end, purchase_token_hash, updated_at. Only the server writes it. The app reads it through the functions below.
+- premium_status(): { active, plan, ends_at } for the signed-in person.
+- premium_limits(): { premium, pinned_chats, folders, custom_themes, quick_replies, scheduled_messages, reactions, sticker_sets, ai_translations_per_day }. Free: 5, 5, 3, 10, 20, 6, 10, 5. Premium: 10, 10, 10, 25, 50, 20, 30, 100.
+- ai_translation_status(): { cap, used } for today.
+- ai_translation_consume(): { allowed, cap, remaining }. Call it before each AI translation. If allowed is false, do not translate.
+- premium_badge_for(user_id): true when that person is Premium, has not blocked the viewer, and shows the badge.
+- profiles.premium_badge_visible (boolean, default true).
+- The Edge Function premium-verify-purchase is NOT deployed. Call it from the app anyway. Its deployment is NEEDS_OUTSIDE_CODE.
+
+Allowed files. No other file may change.
+- PART A: new files under app/src/main/java/co/znxdnd/echotalk/premium/ and app/src/main/java/co/znxdnd/echotalk/translation/; the chat composer, bubble, and chat screen files (search for "Composer", "MessageBubble", "ChatScreen", and "DMsScreen"); the Settings screens, only the Premium entry and the badge switch; the profile screen and the name lists, only the badge; app/src/main/AndroidManifest.xml, only the app icon aliases in Part A Section 7; app/src/main/res/drawable/, new vector icons only; app/build.gradle.kts and gradle/libs.versions.toml, only the billing library.
+- PART B: new files under the weather, companion, navigation/custom, and ui/components/part6/ folders; the companion files; the NavTab and bottom bar files; the Settings screens, only the Customization row and its linked pages; the chat and message list files, for the weather layer only.
+- New test files under app/src/test/java/co/znxdnd/echotalk/.
+- COMBINED_REPORT.md at the project root.
+
+Wire these calls. A feature without its call is not done.
+- Refresh entitlements when the app opens, after a purchase, and at most once every six hours otherwise.
+- Every hard-coded pin, folder, theme, quick-reply, scheduled-message, reaction, and sticker limit reads Entitlements.limit.
+- Tap-to-translate stays. Live translation and the composer preview are added, and they are Premium.
+- PremiumBadge is drawn next to names only when premium_badge_for is true.
+- Settings opens the Premium page. Every "See Premium" button opens that same page.
+- Billing buys, verifies on the server, and acknowledges only after the server says the purchase is valid.
+- WeatherOverlay is in the open chat, behind the message list, above the wallpaper, and it does not receive touches.
+- WeatherEffectController.onNewMessage runs only for a message that arrives or is sent while that chat is open. History never plays.
+- When an effect starts, ReactionPlayer plays reactionPlan through CompanionCueSink into the existing companion controller.
+- The old bottom-bar function stays and calls EchoNavBar. Delete nothing.
+- SettingsCustomizationRow is on the main Settings page and opens the dashboard.
+- CustomizationStore merges nav_layout and weather_effects into the existing preference object.
+
+============================================================
+PART A — PREMIUM, LIVE TRANSLATION, AND AFFORDABLE PREMIUM
+None of Part A is in the app. Build all of it.
+============================================================
+
+PART A SECTION 1: ENTITLEMENTS. One source of truth.
+
+A1.1 Problem: the app has no way to know whether a person is Premium, and the limits are hard-coded. Search for "premium" and for the limits (pinned, folders, reactions). The search will not find a repository. Create it. One repository reads the server's status, limits, and quota, keeps the last good copy on the device, and never blocks the app.
+
+Create this in the premium package:
+
+package co.znxdnd.echotalk.premium
+
+import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.core.AppDispatchers
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class PremiumStatusDto(
+    val active: Boolean = false,
+    val plan: String? = null,
+    @SerialName("ends_at") val endsAt: String? = null
+)
+
+@Serializable
+data class PremiumLimitsDto(
+    val premium: Boolean = false,
+    @SerialName("pinned_chats") val pinnedChats: Int = 5,
+    val folders: Int = 5,
+    @SerialName("custom_themes") val customThemes: Int = 3,
+    @SerialName("quick_replies") val quickReplies: Int = 10,
+    @SerialName("scheduled_messages") val scheduledMessages: Int = 20,
+    val reactions: Int = 6,
+    @SerialName("sticker_sets") val stickerSets: Int = 10,
+    @SerialName("ai_translations_per_day") val aiTranslationsPerDay: Int = 5
+)
+
+@Serializable
+data class AiQuotaDto(val cap: Int = 5, val used: Int = 0)
+
+data class Entitlements(
+    val status: PremiumStatusDto,
+    val limits: PremiumLimitsDto,
+    val quota: AiQuotaDto
+) {
+    val isPremium: Boolean get() = status.active
+    val aiLeftToday: Int get() = (quota.cap - quota.used).coerceAtLeast(0)
+
+    companion object {
+        val FREE = Entitlements(PremiumStatusDto(), PremiumLimitsDto(), AiQuotaDto())
+    }
+}
+
+interface PremiumCache {
+    fun last(): Entitlements?
+    fun save(entitlements: Entitlements)
+}
+
+class PremiumRepository(private val cache: PremiumCache) {
+    private val current = MutableStateFlow(cache.last() ?: Entitlements.FREE)
+    val state: StateFlow<Entitlements> = current
+
+    suspend fun refresh(): Result<Entitlements> = withContext(AppDispatchers.io) {
+        runCatching {
+            val client = SupabaseClientProvider.requireClient()
+            val status = client.postgrest.rpc("premium_status").decodeAs<PremiumStatusDto>()
+            val limits = client.postgrest.rpc("premium_limits").decodeAs<PremiumLimitsDto>()
+            val quota = client.postgrest.rpc("ai_translation_status").decodeAs<AiQuotaDto>()
+            Entitlements(status, limits, quota).also {
+                cache.save(it)
+                current.value = it
+            }
+        }
+    }
+}
+
+Implement PremiumCache with DataStore, storing the JSON of the last good copy. If a Supabase call shape in the project differs, adapt only the call site so it still decodes these three RPCs. Do not change what is stored. Refresh when the app opens, after a purchase, and at most once every six hours otherwise. Test: EntitlementsTest.
+
+A1.2 Problem: a person offline loses Premium, even though their subscription is still running. Fix: the cached copy stays valid until its ends_at time. If ends_at is missing, keep the last good copy rather than wiping Premium on a failed refresh. Test: OfflineGraceTest.
+
+PART A SECTION 2: LIMITS. Every limit comes from the server.
+
+A2.1 Problem: pinned chats, folders, themes, quick replies, scheduled messages, and reactions use fixed numbers in several files. One function reads the limit from the entitlements. Every screen that enforces a limit uses it. Free people keep their current limit. Premium gets the higher one. Find each hard-coded number and replace the read. Do not delete the screen that uses the limit.
+
+enum class LimitKey { PINNED_CHATS, FOLDERS, CUSTOM_THEMES, QUICK_REPLIES, SCHEDULED_MESSAGES, REACTIONS, STICKER_SETS }
+
+fun Entitlements.limit(key: LimitKey): Int = when (key) {
+    LimitKey.PINNED_CHATS -> limits.pinnedChats
+    LimitKey.FOLDERS -> limits.folders
+    LimitKey.CUSTOM_THEMES -> limits.customThemes
+    LimitKey.QUICK_REPLIES -> limits.quickReplies
+    LimitKey.SCHEDULED_MESSAGES -> limits.scheduledMessages
+    LimitKey.REACTIONS -> limits.reactions
+    LimitKey.STICKER_SETS -> limits.stickerSets
+}
+
+When a person reaches a limit, show "You've reached the limit of N. Premium raises it to M." with "See Premium" and "Not now". N is their current limit. M is the Premium number from the server table above. Never block the action without offering the choice. "Not now" closes the message and leaves them where they were. Test: LimitMessageTest.
+
+PART A SECTION 3: LIVE TRANSLATION. Premium. Tap-to-translate stays free.
+
+A3.1 Problem: translation is a single tap per message, with no live mode. Find the existing translation code. Keep tap-to-translate for everyone. Add two Premium features: automatic live translation of incoming messages in a chat the person chooses, and a live preview under the composer that translates what they are typing before they send it. Do not replace the composer or the bubble.
+
+A3.2 A translation uses the on-device model when the language is downloaded. Otherwise it uses the AI service, but only when the server says the quota allows it. Never translate without the person asking, except in a chat where live translation is on.
+
+enum class TranslationRoute { CACHED, ON_DEVICE, AI, UNAVAILABLE }
+
+fun chooseRoute(cached: Boolean, sourceLanguageDownloaded: Boolean, online: Boolean): TranslationRoute = when {
+    cached -> TranslationRoute.CACHED
+    sourceLanguageDownloaded -> TranslationRoute.ON_DEVICE
+    online -> TranslationRoute.AI
+    else -> TranslationRoute.UNAVAILABLE
+}
+
+A3.3 The AI route calls the server counter first, and continues only if the server allows it.
+
+@Serializable
+data class AiConsumeDto(val allowed: Boolean = false, val cap: Int = 0, val remaining: Int = 0)
+
+suspend fun consumeAiTranslation(): AiConsumeDto = withContext(AppDispatchers.io) {
+    SupabaseClientProvider.requireClient().postgrest.rpc("ai_translation_consume").decodeAs<AiConsumeDto>()
+}
+
+If allowed is false, show: "You've used today's free AI translations. Premium gives you 100 a day." Offer "See Premium" and "Not now". Do not send the text to the AI service. Test: AiQuotaTest.
+
+A3.4 Translations are cached on the device only, never on the server. The cache holds up to 2000 entries and drops the oldest first.
+
+class TranslationCache(private val maxEntries: Int = 2000) {
+    private val map = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > maxEntries
+    }
+
+    @Synchronized fun get(key: String): String? = map[key]
+    @Synchronized fun put(key: String, value: String) { map[key] = value }
+}
+
+fun translationKey(targetLanguage: String, text: String): String = "$targetLanguage|$text"
+
+Test: TranslationCacheTest. Assert the 2001st distinct entry drops the oldest, and that reading a key refreshes it because the map is access-ordered.
+
+A3.5 Live preview under the composer. While the person types, the translation appears after a short pause, and it updates when the text changes. A new keystroke cancels the old translation, so old results never appear.
+
+fun liveTranslationPreview(
+    composerText: Flow<String>,
+    liveOn: Flow<Boolean>,
+    translate: suspend (String) -> String?
+): Flow<String?> = combine(composerText, liveOn) { text, on -> text to on }
+    .debounce(700L)
+    .distinctUntilChanged()
+    .mapLatest { (text, on) ->
+        if (!on || text.isBlank()) null else translate(text)
+    }
+
+Put the result under the existing composer, in the theme's onSurfaceVariant, bodyMedium. It must not push the send button. Test: LivePreviewTest. Assert a blank composer emits null, a change inside 700 ms cancels the previous translation, and liveOn false emits null.
+
+A3.6 Automatic translation of incoming messages, per chat. A chat's setting is "Live translation", on or off. When it is on and the person is Premium, each new incoming message from the other person is translated when it arrives, and the translation appears under it with a short fade. The original text always stays visible. History is not translated in bulk.
+
+A3.7 The translation line never shifts the layout. Reserve its space before the translation arrives. The fade and slide take 200 ms. EchoMotion.BASE_MS is 200. EchoMotion.FAST_MS is the project's fast duration. If those constants have different values, use the project's constants and still keep this line's motion at 200 ms in and the project's fast fade out.
+
+@Composable
+fun TranslationLine(translation: String?) {
+    val density = LocalDensity.current
+    val slidePx = with(density) { 6.dp.toPx() }
+    Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 20.dp)) {
+        AnimatedContent(
+            targetState = translation,
+            transitionSpec = {
+                (fadeIn(tween(EchoMotion.BASE_MS, easing = EchoMotion.Standard)) +
+                    slideInVertically(tween(EchoMotion.BASE_MS, easing = EchoMotion.Standard)) { slidePx.toInt() })
+                    .togetherWith(fadeOut(tween(EchoMotion.FAST_MS)))
+            },
+            label = "translationLine"
+        ) { value ->
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+Test: TranslationLineLayoutTest. The slot is at least 20 dp whether the translation is null or not.
+
+A3.8 Free people keep tap-to-translate. The live options are Premium. If a free person turns a live option on, show the Premium page choice, and do not enable it. Show the free daily quota under the translation sheet with a simple bar, using ai_translation_status. The bar uses theme colours, has a text alternative of "used of cap", and does not animate in a loop. Test: TranslationQuotaUiTest.
+
+PART A SECTION 4: PREMIUM BADGE. Shown to others, and hideable.
+
+A4.1 Problem: there is no way to show Premium, and no way to hide it. A small star sits next to the name of a Premium person, shown only when premium_badge_for says so. The star springs once when it first appears. It never loops. Draw it on the profile and on the visible rows of name lists. Test: PremiumBadgeTest.
+
+@Composable
+fun PremiumBadge(modifier: Modifier = Modifier) {
+    val reduce = rememberReduceMotion()
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        if (!reduce) {
+            scale.animateTo(1.3f, spring(dampingRatio = 0.5f, stiffness = 500f))
+            scale.animateTo(1f, spring())
+        }
+    }
+    Icon(
+        imageVector = Icons.Default.Star,
+        contentDescription = "Premium",
+        tint = MaterialTheme.colorScheme.tertiary,
+        modifier = modifier
+            .size(14.dp)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+    )
+}
+
+A4.2 Calls to premium_badge_for are cached for ten minutes per person, and a list asks for a badge only for the rows that are on screen. Never ask for every person at once. Never log the user id.
+
+class BadgeCache(private val ttlMs: Long = 10 * 60_000L) {
+    private data class Entry(val value: Boolean, val savedAt: Long)
+    private val map = mutableMapOf<String, Entry>()
+
+    @Synchronized
+    fun get(userId: String, now: Long = System.currentTimeMillis()): Boolean? =
+        map[userId]?.takeIf { now - it.savedAt < ttlMs }?.value
+
+    @Synchronized
+    fun put(userId: String, value: Boolean, now: Long = System.currentTimeMillis()) {
+        map[userId] = Entry(value, now)
+    }
+}
+
+A4.3 The person chooses whether their own badge is shown. Settings, Privacy and security, Premium badge is a switch that writes profiles.premium_badge_visible through the existing profile update, and changes only that column. It is on by default. Turning it off does not remove Premium. Test: BadgeSwitchTest.
+
+PART A SECTION 5: PREMIUM PAGE. Same motion quality as the rest of the app.
+
+A5.1 Problem: there is no Premium page. Build a full page opened from Settings, Premium, and from the "See Premium" buttons. It shows what is free and what is Premium, the prices from the store, Restore purchases, and Manage subscription. It has one close button. No countdowns, no fake limited-time offers, and no pressure words. Use ECardSurface, EPrimaryButton, ESecondaryButton, and EchoTopBar.
+
+A5.2 The hero is a ring that turns once when the page opens, then stops. It does not loop. Build PremiumHero on that page.
+
+@Composable
+fun PremiumHero() {
+    val reduce = rememberReduceMotion()
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (reduce) turn.snapTo(360f) else turn.animateTo(360f, tween(1_200, easing = EchoMotion.Decelerate))
+    }
+    Box(
+        modifier = Modifier
+            .size(120.dp)
+            .graphicsLayer { rotationZ = turn.value }
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary,
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.primary
+                        )
+                    ),
+                    style = Stroke(width = 8.dp.toPx())
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Default.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(40.dp))
+    }
+}
+
+The sweep gradient keeps its structure: two strong stops and one transparent stop, all taken from the theme. The star is not a second content description; the page title carries "Premium". Test: PremiumHeroTest. Assert reduce-motion snaps to 360 and the normal path animates once to 360.
+
+A5.3 Each feature is one row: an icon, a title, one line of explanation, and a check mark that springs in when the person has Premium. The Free column and the Premium column never hide what is free. Rows: pinned chats, folders, custom themes, quick replies, scheduled messages, reactions, sticker sets, AI translations a day, live translation, app icons, badge. Show the free number and the Premium number from Entitlements and from the server table. Do not hard-code a second set of numbers in the UI if the server has already answered.
+
+A5.4 Plans: monthly and yearly cards. Product ids are echotalk_premium_monthly and echotalk_premium_yearly. The price, the period, and any savings come from the store's ProductDetails. If the store has not answered, show the card with "Price loads from Google Play" and keep the button disabled. Never invent a price. Test: PlanCardTest.
+
+A5.5 Restore purchases and Manage subscription are always visible, in every state, including failure and "not set up yet". Test: RestoreButtonTest.
+
+PART A SECTION 6: PURCHASES. Google Play Billing, verified on the server.
+
+A6.1 Problem: there is no way to buy Premium. Buy through Google Play Billing. The purchase is sent to the server to be checked. Only after the server confirms it does the app acknowledge the purchase, and then it refreshes the entitlements. An unacknowledged purchase is refunded by Google after three days, so acknowledging is required. Add com.android.billingclient:billing-ktx version 7.1.1 in gradle/libs.versions.toml and app/build.gradle.kts. Add no other dependency.
+
+class PremiumBilling(
+    private val context: Context,
+    private val repository: PremiumRepository,
+    private val scope: CoroutineScope
+) {
+    private val billing: BillingClient = BillingClient.newBuilder(context)
+        .setListener { result, purchases ->
+            if (result.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
+                purchases.forEach { handlePurchase(it) }
+            }
+        }
+        .enablePendingPurchases()
+        .build()
+
+    fun connect(onReady: (Boolean) -> Unit) {
+        billing.startConnection(object : BillingClientStateListener {
+            override fun onBillingSetupFinished(result: BillingResult) {
+                onReady(result.responseCode == BillingClient.BillingResponseCode.OK)
+            }
+            override fun onBillingServiceDisconnected() = Unit
+        })
+    }
+
+    fun buy(activity: Activity, details: ProductDetails, offerToken: String) {
+        val product = BillingFlowParams.ProductDetailsParams.newBuilder()
+            .setProductDetails(details)
+            .setOfferToken(offerToken)
+            .build()
+        val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(product)).build()
+        billing.launchBillingFlow(activity, flow)
+    }
+
+    fun restore(onDone: () -> Unit) {
+        val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
+        billing.queryPurchasesAsync(params) { _, purchases ->
+            purchases.forEach { handlePurchase(it) }
+            onDone()
+        }
+    }
+
+    private fun handlePurchase(purchase: Purchase) {
+        if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) return
+        scope.launch(AppDispatchers.io) {
+            val verified = verifyOnServer(purchase.purchaseToken, purchase.products.firstOrNull().orEmpty())
+            if (verified && !purchase.isAcknowledged) {
+                val params = AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()
+                billing.acknowledgePurchase(params) { }
+            }
+            if (verified) repository.refresh()
+        }
+    }
+
+    private suspend fun verifyOnServer(purchaseToken: String, productId: String): Boolean =
+        runCatching {
+            SupabaseClientProvider.requireClient().functions.invoke(
+                function = "premium-verify-purchase",
+                body = buildJsonObject {
+                    put("purchase_token", purchaseToken)
+                    put("product_id", productId)
+                }
+            )
+        }.isSuccess
+}
+
+Check the server's answer by its status, not by isSuccess alone. Adapt verifyOnServer so:
+- 200 means verified. Acknowledge only then, and only if the purchase is not already acknowledged. Then refresh.
+- 409 with "linked_to_another_account" means the purchase already belongs to another EchoTalk account. Show "This Google Play purchase is already used by another EchoTalk account." Never acknowledge it.
+- 503 with "not_configured" shows "Premium purchases aren't set up yet." Never acknowledge it.
+- Any other failure shows the exact reason from A8.1 and does not acknowledge.
+Do not log the purchase token. Test: PurchaseFlowTest. Use fakes. No real billing.
+
+A6.2 premium-verify-purchase is NOT deployed. Write the app call anyway. Contract for the later server work:
+- Called with the person's sign-in, body { purchase_token, product_id }.
+- Checks the purchase with the Google Play Developer API, using a service account stored as the secret PLAY_SERVICE_ACCOUNT_JSON.
+- If the secret is missing, it answers 503 with "not_configured".
+- On success, it writes premium_entitlements with the service role, stores only a hash of the purchase token, and answers 200 with { active, ends_at }.
+- If the same purchase is already linked to another person, it answers 409.
+Deployment is NEEDS_OUTSIDE_CODE until that secret exists.
+
+A6.3 Restore purchases runs restore() and then refreshes. The button stays visible while it runs, and it shows the same honest messages. Test: RestoreFlowTest.
+
+PART A SECTION 7: AFFORDABLE PREMIUM EXTRAS. Free to host. Bundled.
+
+A7.1 Custom app icons, Premium. Three icons: Default, Gold, and Night, as vector drawables. The Default icon is what everyone has. Gold and Night need Premium. A free person who somehow has Gold or Night selected falls back to Default without crashing.
+
+In AndroidManifest.xml, move the launcher intent-filter from MainActivity to a new activity-alias named .IconDefault, and add .IconGold and .IconNight as aliases that point at MainActivity. Only the selected alias has the launcher filter enabled. Keep MainActivity's other settings exactly as they are. The launcher entry must never disappear. IconDefault starts enabled. Gold and Night start disabled. Draw three distinct vector icons in res/drawable. Gold uses the theme-adjacent gold tone as vector colours, not a bitmap. Night is a dark vector of the same mark.
+
+enum class AppIconChoice(val alias: String) {
+    DEFAULT("IconDefault"),
+    GOLD("IconGold"),
+    NIGHT("IconNight")
+}
+
+fun applyAppIcon(context: Context, choice: AppIconChoice) {
+    val pm = context.packageManager
+    AppIconChoice.entries.forEach { option ->
+        pm.setComponentEnabledSetting(
+            ComponentName(context, "co.znxdnd.echotalk.${option.alias}"),
+            if (option == choice) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP
+        )
+    }
+}
+
+Enable the chosen alias before disabling the others if a device would otherwise drop the launcher entry for a moment. The end state is still exactly one alias enabled. Test: AppIconTest. Record that some launchers may move the icon to the end of the app list when it changes.
+
+A7.2 Premium reactions: 20 reactions instead of 6. The extra 14 are bundled as existing emoji or material icons, not downloaded. The reaction picker reads the limit from Entitlements.limit(REACTIONS). Free stays at the server free number. Test: ReactionLimitTest.
+
+A7.3 Premium sticker and emoji packs: bundled as vector or text assets. Limits come from sticker_sets. Do not download a pack. Test: StickerPackLimitTest.
+
+A7.4 Premium themes and wallpapers: bundled. Custom themes are allowed up to the custom_themes limit. Do not remove a free theme. Test: ThemeLimitTest.
+
+A7.5 Create PremiumGate. The companion and the weather work can call it later. Do not change the companion's behaviour for this item. Weather and the navigation bar stay free.
+
+enum class PremiumFeature { COMPANION_EXTRAS, PREMIUM_ICONS, LIVE_TRANSLATION, PREMIUM_PACKS }
+
+fun Entitlements.unlocks(feature: PremiumFeature): Boolean = isPremium
+
+Test: PremiumGateTest. Assert every feature is locked when isPremium is false and unlocked when it is true.
+
+PART A SECTION 8: RELIABILITY AND HONESTY.
+
+A8.1 A failed purchase check must not leave the person confused. Each step shows one clear message: "Checking your purchase…", "Premium is active", or the exact reason. Reasons include the 409 sentence, "Premium purchases aren't set up yet.", and a plain failure sentence that does not blame the person. A failure never removes an existing free feature. Test: PurchaseMessagesTest.
+
+A8.2 Premium never blocks the app from opening. If the status cannot load, the person keeps the last good copy, and free limits apply when there is none. The splash and the home screen do not wait on billing. Test: StatusFallbackTest.
+
+A8.3 The Premium sheet has one close button, and it works while loading, while showing plans, while checking a purchase, on success, and on every error. Test: PremiumSheetCloseTest.
+
+============================================================
+PART B — WEATHER, AIDEN, THE NAVIGATION BAR, THE CUSTOMIZATION CENTER
+None of these features are in the app. The companion is. Build the rest on top of him.
+Part B is free for everyone.
+============================================================
+
+MOTION AND DESIGN. Follow this exactly.
+
+Weather effects, triggered by a message that contains the emoji:
+
+Emoji ❄️ Snow. Slow fall, gentle sway, depth. Soft flakes in the theme on-surface tone. Aiden is curious and excited: looks up, follows a flake, small springy jump, reaches and tries again, proud bounce.
+Emoji 🍁 Autumn. Fall, spin, sway, small circles. Leaves in warm theme tones. Aiden is mischievous: follows a leaf, two chase attempts, a surprised pause, a bat, then watches it drift.
+Emoji 🌧️ Rain. Fast thin drops, slight slant. Thin drops, small ripples at the bottom. Aiden comically avoids the drops: leans away, shelters, peeks, shuffles, relieved shake.
+Emoji 🌼 Spring. Drift and spin. Petals in fresh theme tones. Aiden is gentle and fascinated: follows a petal, a soft swat, holds a flower, admires it.
+Emoji 🌞 Summer. Soft top glow, slow rays, floating dust. Warm glow, no flashing. Aiden is warm and cheerful: squints, stretches, a small hop, a soft landing, a pleased glance.
+
+Timing:
+- Each effect runs for 7 seconds, then fades out in 400 ms.
+- The same effect waits 8 seconds before it can start again.
+- Any effect waits 1.5 seconds after the previous one.
+- A newer trigger replaces a queued one, so only the newest waits.
+- Aiden's reaction always finishes inside that 7-second window.
+
+Layers:
+- The weather layer sits behind the message list, above the wallpaper.
+- Aiden draws above the messages, and never over text, inputs, buttons, cards, or messages.
+
+Navigation bar sizes. Every item keeps a 48 dp touch target at every size.
+- Small: bar 56 dp, icon 20 dp, label hidden.
+- Medium: bar 64 dp, icon 24 dp, label 11 sp.
+- Large: bar 80 dp, icon 28 dp, label 12 sp.
+
+Customization categories. Only categories that exist are shown.
+- Navigation Bar, the new editor. Build it.
+- Weather Effects, the new weather page. Build it.
+- Aiden, the existing Character settings screen. Link it.
+- Notifications, the existing notification settings. Link it.
+- Appearance and Themes, the existing theme gallery. Link it.
+- Animations, the existing animations setting. Link it.
+Linked categories open the existing screen. Do not copy any control.
+
+Motion:
+- Bar height: spring, dampingRatio 0.85, stiffness 400.
+- Selected pill: fade 200 ms, standard easing.
+- Item press: echoPressScale.
+- Weather: fade in 400 ms, fade out 400 ms.
+- Preview changes: crossfade 200 ms.
+- Page changes: slide 300 ms, standard easing.
+- No infinite animation, except the breathing motion that already exists.
+
+PART B SECTION 1: AIDEN, IDENTITY AND PERSONALITY.
+This is not done. The visible name is still the old name.
+
+B1.1 The companion has a different visible name. Find every visible string that names him, in chat labels, notifications, the speech bubble, accessibility text, and settings. Show "Aiden" in every one of them. Change visible text only. Do not rename classes or files.
+
+B1.2 The Character settings screen title is "Aiden". One row is labelled "Full name" and its value is "Nurmi Aiden". The full name appears nowhere else, and never as a heading.
+
+B1.3 Remove any gender word or gender heading from visible text in the app and its settings. Do not add one.
+
+B1.4 Search the visible text for the old name and for the word "Companion" where it names the character, and replace each one with "Aiden". Create this file and use it for every new string.
+
+package co.znxdnd.echotalk.companion.identity
+
+object CompanionIdentity {
+    const val DISPLAY_NAME = "Aiden"
+    // Shown only on the Character settings screen, as one "Full name" line. Never used anywhere else.
+    const val FULL_NAME = "Nurmi Aiden"
+}
+
+Test: CompanionNameTest. The display name is Aiden. The full name appears only on the Character settings screen. No visible string outside that screen contains the full name or a gender word.
+
+B1.5 Aiden is curious, mischievous, and playful. He notices small things and reacts quickly, and he is a little proud when he succeeds. He is never rude, never frightened for long, and never clumsy in a way that looks like a bug.
+
+B1.6 Show personality through the eyes, the eyebrows, the head, the hands, the balance, and the timing, using the existing rig controls. Do not stretch or distort his body.
+
+PART B SECTION 2: WEATHER TRIGGERS.
+There is no trigger. Create it and call primaryKind when a new message is added to the open chat.
+
+B2.1 No emoji starts a weather effect. Detect the emoji in the message text. Variation selectors are removed first, so the snowflake with and without FE0F both match. If a message contains more than one weather emoji, the one that appears first wins.
+
+package co.znxdnd.echotalk.weather
+
+enum class WeatherKind { SNOW, AUTUMN, RAIN, SPRING, SUMMER }
+
+object WeatherTriggers {
+    private val triggers: Map<String, WeatherKind> = mapOf(
+        "\u2744" to WeatherKind.SNOW,
+        "\uD83C\uDF41" to WeatherKind.AUTUMN,
+        "\uD83C\uDF27" to WeatherKind.RAIN,
+        "\uD83C\uDF3C" to WeatherKind.SPRING,
+        "\uD83C\uDF1E" to WeatherKind.SUMMER
+    )
+
+    fun primaryKind(text: String): WeatherKind? {
+        val cleaned = text.replace("\uFE0F", "")
+        return triggers.entries
+            .mapNotNull { (emoji, kind) -> cleaned.indexOf(emoji).takeIf { it >= 0 }?.let { it to kind } }
+            .minByOrNull { it.first }
+            ?.second
+    }
+}
+
+Test: WeatherTriggerTest. Each of the five emoji, with and without the variation selector, at the start, in the middle, and at the end. A message with several emoji returns the earliest. A message with none returns null.
+
+PART B SECTION 3: THE WEATHER CONTROLLER.
+There is no controller. Create it. Call onNewMessage only for a message that arrived or was sent while the chat is on screen. Call cancel when the chat leaves or the app goes to the background.
+
+B3.1 One active effect, one queued effect, and cooldowns. Each message plays at most once. History never plays. A newer trigger replaces the queued one.
+
+class WeatherEffectController(
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val onPlay: (WeatherKind) -> Unit,
+    private val onStop: () -> Unit
+) {
+    private val lastByKind = mutableMapOf<WeatherKind, Long>()
+    private val playedMessages = LinkedHashSet<String>()
+    private var lastAnyStart = 0L
+    private var queued: WeatherKind? = null
+    private var runner: Job? = null
+
+    fun onNewMessage(messageId: String, text: String, enabled: Set<WeatherKind>, arrivedNow: Boolean) {
+        if (!arrivedNow || !playedMessages.add(messageId)) return
+        if (playedMessages.size > 300) playedMessages.remove(playedMessages.first())
+        val kind = WeatherTriggers.primaryKind(text) ?: return
+        if (kind !in enabled) return
+        val now = clock()
+        if (now - lastAnyStart < GLOBAL_COOLDOWN_MS) return
+        if (now - (lastByKind[kind] ?: 0L) < TYPE_COOLDOWN_MS) return
+        queued = kind
+        if (runner == null) startQueued()
+    }
+
+    private fun startQueued() {
+        val kind = queued ?: return
+        queued = null
+        val now = clock()
+        lastAnyStart = now
+        lastByKind[kind] = now
+        runner = scope.launch {
+            onPlay(kind)
+            delay(EFFECT_MS)
+            onStop()
+            delay(FADE_MS)
+            runner = null
+            if (queued != null) startQueued()
+        }
+    }
+
+    fun cancel() {
+        runner?.cancel()
+        runner = null
+        queued = null
+        onStop()
+    }
+
+    companion object {
+        const val GLOBAL_COOLDOWN_MS = 1_500L
+        const val TYPE_COOLDOWN_MS = 8_000L
+        const val EFFECT_MS = 7_000L
+        const val FADE_MS = 400L
+    }
+}
+
+When onPlay runs, also start Aiden's reaction if WeatherPrefs.companionReacts is true. Test: WeatherQueueTest. One effect active at a time. A newer trigger replaces the queued one. The cooldowns hold. History never plays. Cancel releases everything.
+
+PART B SECTION 4: THE WEATHER OVERLAY.
+There is no overlay. Create the field, the canvas, the shapes, and the palette. Compose WeatherOverlay behind the messages. Do not set pointerInput on it.
+
+B4.1 A particle field per effect, with depth so near particles are larger and faster. Movement is deterministic for a given seed.
+
+data class Particle(
+    var x: Float,
+    var y: Float,
+    var vx: Float,
+    var vy: Float,
+    var size: Float,
+    var rotation: Float,
+    var spin: Float,
+    var depth: Float,
+    var phase: Float
+)
+
+class ParticleField(val kind: WeatherKind, count: Int, seed: Long = 42L) {
+    private val rnd = Random(seed)
+    val particles: MutableList<Particle> = MutableList(count) { spawn(initial = true) }
+
+    private fun spawn(initial: Boolean): Particle {
+        val depth = rnd.nextFloat()
+        val (baseSpeed, baseSize) = when (kind) {
+            WeatherKind.SNOW -> 0.07f to 6f
+            WeatherKind.AUTUMN -> 0.10f to 12f
+            WeatherKind.RAIN -> 0.95f to 1f
+            WeatherKind.SPRING -> 0.08f to 10f
+            WeatherKind.SUMMER -> 0.02f to 4f
+        }
+        return Particle(
+            x = rnd.nextFloat(),
+            y = if (initial) rnd.nextFloat() else -0.05f - rnd.nextFloat() * 0.1f,
+            vx = (rnd.nextFloat() - 0.5f) * if (kind == WeatherKind.RAIN) 0.01f else 0.05f,
+            vy = baseSpeed * (0.6f + 0.8f * depth),
+            size = baseSize * (0.5f + depth),
+            rotation = rnd.nextFloat() * 360f,
+            spin = (rnd.nextFloat() - 0.5f) * 120f,
+            depth = depth,
+            phase = rnd.nextFloat() * 6.2831f
+        )
+    }
+
+    fun step(dtSec: Float, timeSec: Float) {
+        for (p in particles) {
+            val sway = when (kind) {
+                WeatherKind.SNOW, WeatherKind.SPRING -> sin(timeSec * 1.2f + p.phase) * 0.03f
+                WeatherKind.AUTUMN -> sin(timeSec * 0.9f + p.phase) * 0.06f + cos(timeSec * 1.5f + p.phase) * 0.02f
+                WeatherKind.RAIN -> 0f
+                WeatherKind.SUMMER -> cos(timeSec * 0.4f + p.phase) * 0.01f
+            }
+            p.x += (p.vx + sway) * dtSec
+            p.y += p.vy * dtSec
+            p.rotation += p.spin * dtSec
+            if (p.y > 1.05f || p.x < -0.1f || p.x > 1.1f) {
+                val fresh = spawn(initial = false)
+                p.x = fresh.x; p.y = fresh.y; p.vx = fresh.vx; p.vy = fresh.vy
+                p.size = fresh.size; p.rotation = fresh.rotation; p.spin = fresh.spin
+                p.depth = fresh.depth; p.phase = fresh.phase
+            }
+        }
+    }
+}
+
+B4.2 The overlay draws the field. Reading the frame counter inside the draw lambda redraws only the overlay. Paths are created once and cached, never inside the draw call. Rain also draws a small ripple at the bottom when a drop passes y = 1, using the same palette at low alpha, with no flash. Summer's glow is a soft vertical gradient and does not pulse.
+
+@Composable
+fun WeatherOverlay(
+    kind: WeatherKind?,
+    intensity: EffectIntensity,
+    reduceMotion: Boolean,
+    batterySaver: Boolean,
+    tier: DeviceTier,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val count = ParticleBudget.count(intensity, batterySaver, reduceMotion, tier)
+    val field = remember(kind, count) { kind?.let { ParticleField(it, count) } }
+    var frame by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(field, reduceMotion) {
+        if (field == null || reduceMotion) return@LaunchedEffect
+        var last = 0L
+        var time = 0f
+        while (isActive) {
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+                last = now
+                time += dt
+                field.step(dt, time)
+                frame++
+            }
+        }
+    }
+
+    Canvas(modifier.fillMaxSize()) {
+        val redrawTick = frame
+        if (field != null && redrawTick >= 0L) drawWeather(field, scheme)
+    }
+}
+
+private fun DrawScope.drawWeather(field: ParticleField, scheme: ColorScheme) {
+    val w = size.width
+    val h = size.height
+    val palette = weatherPalette(scheme).getValue(field.kind)
+    when (field.kind) {
+        WeatherKind.SNOW -> field.particles.forEach { p ->
+            drawCircle(
+                color = palette[0].copy(alpha = 0.35f + 0.5f * p.depth),
+                radius = p.size.dp.toPx() / 2f,
+                center = Offset(p.x * w, p.y * h)
+            )
+        }
+        WeatherKind.RAIN -> field.particles.forEach { p ->
+            val start = Offset(p.x * w, p.y * h)
+            drawLine(
+                color = palette[0].copy(alpha = 0.25f + 0.4f * p.depth),
+                start = start,
+                end = Offset(start.x - 4.dp.toPx(), start.y + (10f + 14f * p.depth).dp.toPx()),
+                strokeWidth = 1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+        WeatherKind.AUTUMN, WeatherKind.SPRING -> {
+            val path = ShapeCache.get(field.kind)
+            field.particles.forEachIndexed { i, p ->
+                translate(left = p.x * w, top = p.y * h) {
+                    rotate(degrees = p.rotation, pivot = Offset.Zero) {
+                        scale(scale = p.size.dp.toPx() / 24f, pivot = Offset.Zero) {
+                            drawPath(
+                                path = path,
+                                color = palette[i % palette.size].copy(alpha = 0.55f + 0.35f * p.depth)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        WeatherKind.SUMMER -> {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(palette[0], Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.6f
+                )
+            )
+            field.particles.forEach { p ->
+                drawCircle(palette[0].copy(alpha = 0.2f), radius = 2.dp.toPx(), center = Offset(p.x * w, p.y * h))
+            }
+        }
+    }
+}
+
+B4.3 Each leaf and each petal is one path, drawn at the origin and then moved and turned. Create them once.
+
+object ShapeCache {
+    private val leaf: Path by lazy {
+        Path().apply {
+            moveTo(0f, -12f)
+            cubicTo(9f, -8f, 9f, 8f, 0f, 12f)
+            cubicTo(-9f, 8f, -9f, -8f, 0f, -12f)
+            close()
+        }
+    }
+
+    private val petal: Path by lazy {
+        Path().apply {
+            for (i in 0 until 5) {
+                val angle = Math.toRadians(i * 72.0)
+                val cx = (cos(angle) * 6.0).toFloat()
+                val cy = (sin(angle) * 6.0).toFloat()
+                addOval(Rect(center = Offset(cx, cy), radius = 5f))
+            }
+        }
+    }
+
+    fun get(kind: WeatherKind): Path = if (kind == WeatherKind.AUTUMN) leaf else petal
+}
+
+B4.4 Colours come from the theme.
+
+fun weatherPalette(scheme: ColorScheme): Map<WeatherKind, List<Color>> = mapOf(
+    WeatherKind.SNOW to listOf(scheme.onSurface.copy(alpha = 0.9f), scheme.surfaceVariant),
+    WeatherKind.AUTUMN to listOf(scheme.tertiary, scheme.secondary, scheme.primary.copy(alpha = 0.7f)),
+    WeatherKind.RAIN to listOf(scheme.primary.copy(alpha = 0.7f)),
+    WeatherKind.SPRING to listOf(scheme.primary, scheme.tertiary),
+    WeatherKind.SUMMER to listOf(scheme.tertiaryContainer)
+)
+
+Test: WeatherPaletteTest. Every kind has at least one colour. No drawn colour is fully opaque on a light theme; the alphas in drawWeather stay below 1. Test: ShapeTest. Each shape is non-empty and the same instance is returned on the second call.
+
+PART B SECTION 5: AIDEN'S WEATHER REACTIONS.
+THIS MOVEMENT IS NOT IN THE APP. BUILD IT. Do not stop because the cues are missing.
+
+This is the character movement. The plans and the player are the code. Write them into the companion package. Call them when a weather effect starts.
+
+B5.1 Aiden does not react to weather. Find the companion controller's public animation and pose functions and its animation table. A reaction plan per weather kind runs through an adapter that calls those functions. He keeps his physics, his collision rules, and his anti-stuck behaviour. If a cue has no animation, add that cue to the existing table. Do not make a second animation system. Do not redraw him.
+
+B5.2 Follow these steps closely. The plans in B5.5 are the code for them.
+
+He should feel like a living, mischievous little character, not a looping sticker. Preserve his original design, red curly hair, proportions, personality, and existing animations. Make the movement expressive through his eyes, head, eyebrows, hands, body balance, and timing wherever the existing rig supports them.
+
+Snow. Curious, excited, and playful.
+- He notices a flake above him, tilts his head, and follows it with his eyes before looking up.
+- He opens his hands to catch it, rises slightly onto his toes, and makes a small, springy jump.
+- He reaches toward a nearby flake, misses once, then tries again with a determined expression.
+- When he catches one, he brings his hands closer to inspect it. His eyes widen, and he gives a little proud bounce before settling.
+- If no safe target is available, he watches the flakes and reaches upward in place.
+
+Autumn. Mischievous and energetic.
+- He notices a spinning leaf, turns his head to follow it, and shifts his weight toward it.
+- He makes two short, playful chase attempts, with a little anticipation before each movement.
+- The first leaf slips past him. He briefly pauses, looks surprised, then tries again.
+- He catches or bats at a leaf using an existing compatible pose, then watches it drift away.
+- Keep his movement inside the companion's safe interaction area, never over messages or controls.
+
+Rain. Comically avoiding the drops.
+- He looks up at the rain, blinks, and leans away from an imaginary drop.
+- He raises his hands above his head as if sheltering himself, then peeks out.
+- He makes a quick sideways shuffle, steadies himself, and cautiously looks up again.
+- End with a small relieved shake and a smooth return to his normal pose.
+
+Spring. Gentle, fascinated, and playful.
+- He follows a drifting petal with his eyes and slowly turns his head.
+- He reaches toward it with an open hand, then makes a soft playful swat as it floats away.
+- He briefly follows another petal with his gaze and a small body turn.
+- He brings his hands together as if holding a flower, admires it, then relaxes.
+
+Summer. Warm, cheerful, and energetic.
+- He turns toward the glow, squints gently, and lifts his head.
+- He stretches his arms, shifts his weight, and performs a small energetic hop.
+- He lands with a soft compression, straightens up, and gives a pleased glance.
+- His final pose is relaxed and sunny, distinct from the snow reaction.
+
+B5.3 Movement quality, on every reaction.
+- Use anticipation, follow-through, and a gentle settle. No abrupt starts and stops.
+- The eyes lead, then the head, then the body.
+- Vary timing by up to 15 percent and pose by one step so a repeated event is not identical. The variation is deterministic from the message id, so tests can pin it.
+- Jumps stay low. Landings are soft. Each landing compresses slightly before he straightens. Keep the existing physics, gravity, collisions, and anti-stuck behaviour.
+- Do not stretch or distort him. Use only supported rig controls or the existing animation table.
+- Every reaction ends inside the 7-second window. Do not loop.
+- He moves only over empty space and the top edge of the bottom bar.
+- A touch stops the reaction at once. He settles without snapping. Use InteractionPriorityManager.
+- Reduced motion: he holds a still pose that matches the reaction's last step. Nothing moves.
+- Battery saver: every hold is halved and the squash and stretch are skipped. The reaction still plays.
+- On cancellation, he returns to the existing idle pose within 300 ms, without teleporting or getting stuck.
+
+B5.4 Create the cue vocabulary. Map each cue to a pose the animation table supports. Add a missing cue to that table.
+
+sealed interface CompanionCue {
+    data object LookUp : CompanionCue
+    data object FollowWithEyes : CompanionCue
+    data object TiltHead : CompanionCue
+    data object SlowTurnHead : CompanionCue
+    data object ShiftWeight : CompanionCue
+    data object HandsOpen : CompanionCue
+    data object RiseOnToes : CompanionCue
+    data object SmallJump : CompanionCue
+    data object SoftLand : CompanionCue
+    data class ReachFor(val target: Offset) : CompanionCue
+    data object ReachUpInPlace : CompanionCue
+    data object Frown : CompanionCue
+    data object WidenEyes : CompanionCue
+    data object InspectCatch : CompanionCue
+    data object ProudBounce : CompanionCue
+    data object Chase : CompanionCue
+    data object Pause : CompanionCue
+    data object BatAtLeaf : CompanionCue
+    data object LookAtRain : CompanionCue
+    data object Blink : CompanionCue
+    data object LeanAway : CompanionCue
+    data object ShelterHands : CompanionCue
+    data object Peek : CompanionCue
+    data object Shuffle : CompanionCue
+    data object Steady : CompanionCue
+    data object Shake : CompanionCue
+    data object Swat : CompanionCue
+    data object HoldFlower : CompanionCue
+    data object BodyTurn : CompanionCue
+    data object Admire : CompanionCue
+    data object TurnToGlow : CompanionCue
+    data object SquintGently : CompanionCue
+    data object LiftHead : CompanionCue
+    data object Stretch : CompanionCue
+    data object Hop : CompanionCue
+    data object StraightenUp : CompanionCue
+    data object Glance : CompanionCue
+    data object Settle : CompanionCue
+}
+
+data class CueStep(val cue: CompanionCue, val holdMs: Long, val anticipationMs: Long = 0L)
+
+interface CompanionCueSink {
+    fun perform(cue: CompanionCue)
+    fun holdStill()
+    fun cancelReactions()
+}
+
+Implement CompanionCueSink against LivingCompanionController. perform calls the existing pose or the cue you added. holdStill shows the last step of the active plan and does not animate. cancelReactions returns him to the existing idle pose within 300 ms. ReachFor moves only to a target that pickReachTarget already accepted.
+
+B5.5 Write these plans. Call reactionPlan when the effect starts. A plan uses a target only when one exists. Each plan finishes inside 7 seconds, including anticipation.
+
+fun snowPlan(target: Offset?): List<CueStep> = buildList {
+    add(CueStep(CompanionCue.LookUp, 400L))
+    add(CueStep(CompanionCue.FollowWithEyes, 500L))
+    add(CueStep(CompanionCue.TiltHead, 300L))
+    add(CueStep(CompanionCue.HandsOpen, 300L))
+    add(CueStep(CompanionCue.RiseOnToes, 250L, anticipationMs = 100L))
+    add(CueStep(CompanionCue.SmallJump, 350L, anticipationMs = 150L))
+    add(CueStep(CompanionCue.SoftLand, 250L))
+    if (target != null) {
+        add(CueStep(CompanionCue.ReachFor(target), 500L))
+        add(CueStep(CompanionCue.Frown, 300L))
+        add(CueStep(CompanionCue.ReachFor(target), 500L))
+    } else {
+        add(CueStep(CompanionCue.ReachUpInPlace, 600L))
+    }
+    add(CueStep(CompanionCue.WidenEyes, 300L))
+    add(CueStep(CompanionCue.InspectCatch, 600L))
+    add(CueStep(CompanionCue.ProudBounce, 300L))
+    add(CueStep(CompanionCue.Settle, 400L))
+}
+
+fun autumnPlan(target: Offset?): List<CueStep> = buildList {
+    add(CueStep(CompanionCue.SlowTurnHead, 300L))
+    add(CueStep(CompanionCue.ShiftWeight, 300L))
+    add(CueStep(CompanionCue.FollowWithEyes, 400L))
+    add(CueStep(CompanionCue.Chase, 350L, anticipationMs = 120L))
+    add(CueStep(CompanionCue.Pause, 300L))
+    add(CueStep(CompanionCue.Chase, 350L, anticipationMs = 120L))
+    add(CueStep(CompanionCue.BatAtLeaf, 400L))
+    add(CueStep(CompanionCue.FollowWithEyes, 500L))
+    add(CueStep(CompanionCue.Settle, 400L))
+}
+
+fun rainPlan(): List<CueStep> = listOf(
+    CueStep(CompanionCue.LookAtRain, 350L),
+    CueStep(CompanionCue.Blink, 150L),
+    CueStep(CompanionCue.LeanAway, 400L, anticipationMs = 100L),
+    CueStep(CompanionCue.ShelterHands, 500L),
+    CueStep(CompanionCue.Peek, 400L),
+    CueStep(CompanionCue.Shuffle, 350L, anticipationMs = 100L),
+    CueStep(CompanionCue.Steady, 250L),
+    CueStep(CompanionCue.LookUp, 350L),
+    CueStep(CompanionCue.Shake, 350L),
+    CueStep(CompanionCue.Settle, 400L)
+)
+
+fun springPlan(target: Offset?): List<CueStep> = buildList {
+    add(CueStep(CompanionCue.FollowWithEyes, 500L))
+    add(CueStep(CompanionCue.SlowTurnHead, 350L))
+    if (target != null) {
+        add(CueStep(CompanionCue.ReachFor(target), 500L))
+        add(CueStep(CompanionCue.Swat, 350L, anticipationMs = 120L))
+    }
+    add(CueStep(CompanionCue.FollowWithEyes, 400L))
+    add(CueStep(CompanionCue.BodyTurn, 350L))
+    add(CueStep(CompanionCue.HoldFlower, 400L))
+    add(CueStep(CompanionCue.Admire, 500L))
+    add(CueStep(CompanionCue.Settle, 400L))
+}
+
+fun summerPlan(): List<CueStep> = listOf(
+    CueStep(CompanionCue.TurnToGlow, 350L),
+    CueStep(CompanionCue.SquintGently, 300L),
+    CueStep(CompanionCue.LiftHead, 250L),
+    CueStep(CompanionCue.Stretch, 450L, anticipationMs = 120L),
+    CueStep(CompanionCue.Shuffle, 300L),
+    CueStep(CompanionCue.Hop, 350L, anticipationMs = 150L),
+    CueStep(CompanionCue.SoftLand, 250L),
+    CueStep(CompanionCue.StraightenUp, 250L),
+    CueStep(CompanionCue.Glance, 400L),
+    CueStep(CompanionCue.Settle, 400L)
+)
+
+fun reactionPlan(kind: WeatherKind, target: Offset?): List<CueStep> = when (kind) {
+    WeatherKind.SNOW -> snowPlan(target)
+    WeatherKind.AUTUMN -> autumnPlan(target)
+    WeatherKind.RAIN -> rainPlan()
+    WeatherKind.SPRING -> springPlan(target)
+    WeatherKind.SUMMER -> summerPlan()
+}
+
+B5.6 The player runs one plan at a time. It stops when the person touches the screen. It talks to the companion only through the sink.
+
+class ReactionPlayer(
+    private val scope: CoroutineScope,
+    private val sink: CompanionCueSink
+) {
+    private var job: Job? = null
+
+    fun play(plan: List<CueStep>, reduceMotion: Boolean, batterySaver: Boolean) {
+        job?.cancel()
+        job = scope.launch {
+            if (reduceMotion) {
+                sink.holdStill()
+                delay(plan.sumOf { it.holdMs } / 2)
+                return@launch
+            }
+            for (step in plan) {
+                val hold = if (batterySaver) step.holdMs / 2 else step.holdMs
+                if (step.anticipationMs > 0) delay(step.anticipationMs)
+                sink.perform(step.cue)
+                delay(hold)
+            }
+        }
+    }
+
+    fun interrupt() {
+        job?.cancel()
+        job = null
+        sink.perform(CompanionCue.Settle)
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        sink.cancelReactions()
+    }
+}
+
+Call play from the weather effect. Call interrupt when InteractionPriorityManager reports a touch. Call cancel when the chat leaves. Skip squash and stretch while batterySaver is true, inside the sink, without skipping the cues.
+
+B5.7 Pick a reach target only from empty space. Pass the blocked rectangles of messages, inputs, buttons, and cards. When no target is found, the plan uses the in-place version.
+
+fun pickReachTarget(screen: Size, blocked: List<Rect>, rnd: Random = Random(7)): Offset? {
+    repeat(12) {
+        val candidate = Offset(rnd.nextFloat() * screen.width, rnd.nextFloat() * screen.height * 0.55f)
+        if (blocked.none { it.contains(candidate) }) return candidate
+    }
+    return null
+}
+
+Test: ReactionPlanTest. Every kind has a distinct first cue. The snow plan contains ReachFor only when a target is given. Every plan's hold plus anticipation is at most 7000 ms. Cancel settles him first. A touch interrupts and settles. No reaction ends without Settle.
+Test: ReactionPlayerTest. Reduced motion calls holdStill and does not call perform. Battery saver halves the holds. Cancel releases the job.
+Test: SafeTargetTest. No returned target is inside a blocked rectangle. All-blocked space returns null, and the plan then uses the in-place cue.
+
+PART B SECTION 6: PERFORMANCE, LIFECYCLE, AND ACCESSIBILITY.
+
+B6.1 A particle budget depends on the device, the intensity, battery saver, and reduced motion.
+
+enum class EffectIntensity(val factor: Float) { LOW(0.5f), NORMAL(1f), HIGH(1.5f) }
+enum class DeviceTier(val factor: Float) { LOW(0.5f), MID(1f), HIGH(1.4f) }
+
+object ParticleBudget {
+    private const val BASE = 90
+
+    fun count(intensity: EffectIntensity, batterySaver: Boolean, reduceMotion: Boolean, tier: DeviceTier): Int {
+        if (reduceMotion) return 0
+        val saver = if (batterySaver) 0.5f else 1f
+        return (BASE * intensity.factor * tier.factor * saver).roundToInt().coerceIn(0, 200)
+    }
+}
+
+fun deviceTier(context: Context): DeviceTier {
+    val manager = context.getSystemService(ActivityManager::class.java)
+    return when {
+        manager.isLowRamDevice -> DeviceTier.LOW
+        manager.memoryClass >= 256 -> DeviceTier.HIGH
+        else -> DeviceTier.MID
+    }
+}
+
+B6.2 A frame governor lowers the budget when frames run late, and raises it when they run smoothly. It checks every 60 frames. Feed it from the overlay's frame loop. Multiply the particle count by the budget, and keep the result inside 0 to 200.
+
+class FrameGovernor(private val onBudgetChanged: (Float) -> Unit) {
+    private var sumMs = 0f
+    private var frames = 0
+    private var budget = 1f
+
+    fun onFrame(dtMs: Float) {
+        sumMs += dtMs
+        frames++
+        if (frames == 60) {
+            val average = sumMs / frames
+            budget = when {
+                average > 24f -> (budget * 0.7f).coerceAtLeast(0.3f)
+                average < 17f -> (budget * 1.1f).coerceAtMost(1f)
+                else -> budget
+            }
+            onBudgetChanged(budget)
+            sumMs = 0f
+            frames = 0
+        }
+    }
+}
+
+B6.3 The frame loop and the controller stop when the chat is not visible, when the app goes to the background, and when the effect ends. Use repeatOnLifecycle with STARTED. Nothing keeps running in the background. Cancel the reaction in the same place.
+
+B6.4 Reduced motion shows one still frame: particles are placed and do not move, and the frame fades in and out over 400 ms. Aiden holds still, as in B5.3. ParticleBudget returns 0 for the animated count; the still frame uses a fixed 12 particles placed once and not stepped.
+
+B6.5 Battery saver halves the particle budget and every hold, and skips squash and stretch. Reactions still play, unless the person has turned on "Pause in battery saver". That switch pauses the weather particles only. It does not pause the rest of the app, and it does not by itself cancel a reaction that has already started unless the effect itself is paused. Record this decision in the report.
+
+B6.6 The weather layer sits behind the messages. Bubbles keep their own backgrounds. The overlay never covers the composer or the bottom bar. Clip it to the message area.
+
+B6.7 The overlay never takes a touch. A touch on the screen or on Aiden calls ReactionPlayer.interrupt().
+
+Test: PerformanceBudgetTest, FrameGovernorTest, LifecycleStopTest, ReduceMotionWeatherTest, ReadabilityTest, TouchPassThroughTest. TouchPassThroughTest is a Compose UI test: a message bubble under the overlay still receives its tap.
+
+PART B SECTION 7: WEATHER SETTINGS PAGE.
+Build it. Open it from Customization, Weather Effects.
+
+B7.1 A Weather Effects page has a switch for each of the five effects, an intensity choice of Low, Normal, and High, a switch "Aiden reacts to weather", and a switch "Pause in battery saver" for the weather effects only. A live preview is at the top. Use EToggleRow where it exists.
+
+@Serializable
+data class WeatherPrefs(
+    val enabled: Set<String> = WeatherKind.entries.map { it.name }.toSet(),
+    val intensity: String = "NORMAL",
+    val companionReacts: Boolean = true,
+    val pauseInBatterySaver: Boolean = true
+) {
+    fun enabledKinds(): Set<WeatherKind> =
+        enabled.mapNotNull { name -> runCatching { WeatherKind.valueOf(name) }.getOrNull() }.toSet()
+
+    fun intensityValue(): EffectIntensity =
+        runCatching { EffectIntensity.valueOf(intensity) }.getOrDefault(EffectIntensity.NORMAL)
+}
+
+B7.2 The preview is a card, 160 dp tall, showing the selected effect with 20 particles. It moves only while the page is visible and reduced motion is off. Changing the selected effect crossfades in 200 ms. The preview does not receive touches and does not start Aiden on the real chat layer.
+
+B7.3 Each row has the emoji, the name, one line of explanation, and a switch with a 48 dp target. The intensity choice is a segmented control with a clear selected state, a 2 dp primary outline on the selected segment, and a state description for accessibility. Copy:
+- Snow: "Soft flakes fall and sway."
+- Autumn: "Leaves spin and drift."
+- Rain: "Thin drops fall, with small ripples."
+- Spring: "Petals drift and turn."
+- Summer: "A warm glow and slow dust."
+
+The page uses the same frame as the other customization pages: title bar, content, sticky Reset and Apply. Reset restores the default WeatherPrefs on the draft only. Apply saves. Leaving dirty asks "Discard your changes?" with Discard and Keep editing. Test: WeatherPageTest.
+
+PART B SECTION 8: NAVIGATION BAR MODEL AND RULES.
+The bar cannot be customized. Build this. Do not delete NavTab. Read the real NavTab ids and cover every one.
+
+B8.1 A model for the size, the visible items, and the icon choice. Settings stays visible. At least three items stay visible. Every destination stays reachable. New tabs are appended. Removed tabs are dropped.
+
+package co.znxdnd.echotalk.navigation.custom
+
+enum class NavSize(val barHeight: Dp, val iconSize: Dp, val showLabel: Boolean, val labelSize: TextUnit) {
+    SMALL(56.dp, 20.dp, false, 10.sp),
+    MEDIUM(64.dp, 24.dp, true, 11.sp),
+    LARGE(80.dp, 28.dp, true, 12.sp)
+}
+
+@Serializable
+data class NavItemPref(val id: String, val visible: Boolean = true, val iconKey: String = "filled")
+
+@Serializable
+data class NavLayoutPref(val size: String = "MEDIUM", val items: List<NavItemPref> = emptyList()) {
+    fun navSize(): NavSize = runCatching { NavSize.valueOf(size) }.getOrDefault(NavSize.MEDIUM)
+}
+
+object NavRules {
+    const val SETTINGS_ID = "settings"
+    const val MIN_VISIBLE = 3
+
+    fun normalize(saved: NavLayoutPref, availableIds: List<String>, defaults: List<String>): NavLayoutPref {
+        val known = availableIds.toSet()
+        val kept = saved.items.filter { it.id in known }.distinctBy { it.id }
+        val added = defaults.filter { id -> id in known && kept.none { it.id == id } }
+            .map { NavItemPref(id = it) }
+        val merged = (kept + added).map { if (it.id == SETTINGS_ID) it.copy(visible = true) else it }
+        return NavLayoutPref(size = saved.navSize().name, items = merged)
+    }
+
+    fun setVisible(layout: NavLayoutPref, id: String, visible: Boolean): NavLayoutPref {
+        if (id == SETTINGS_ID) return layout
+        val visibleCount = layout.items.count { it.visible }
+        if (!visible && visibleCount <= MIN_VISIBLE) return layout
+        return layout.copy(items = layout.items.map { if (it.id == id) it.copy(visible = visible) else it })
+    }
+
+    fun move(layout: NavLayoutPref, from: Int, to: Int): NavLayoutPref {
+        if (from !in layout.items.indices || to !in layout.items.indices) return layout
+        val list = layout.items.toMutableList()
+        list.add(to, list.removeAt(from))
+        return layout.copy(items = list)
+    }
+
+    fun restoreDefault(availableIds: List<String>, defaults: List<String>): NavLayoutPref =
+        NavLayoutPref(size = "MEDIUM", items = defaults.filter { it in availableIds }.map { NavItemPref(it) })
+}
+
+When setVisible refuses a change, show "Keep at least three items visible." Do not toast a success. The switch stays in the allowed position.
+
+Test: NavRulesTest. Settings is never hidden. At least three items stay visible. Moves stay in bounds. New tabs are appended. Removed tabs are dropped. Restore default works. Unknown ids are ignored.
+
+B8.2 Every NavTab id has at least three icon choices. Keys are stable. Read the real ids and add a when-branch for every id that is not chats, discover, or settings. The else branch is only a last resort for an id that appears after this change, and the report must list it. Use icons the project already has. Record every substitute.
+
+data class NavIconVariant(val key: String, val selected: ImageVector, val unselected: ImageVector)
+
+data class NavTabSpec(val id: String, val label: String, val variants: List<NavIconVariant>) {
+    fun iconFor(key: String, selected: Boolean): ImageVector {
+        val variant = variants.firstOrNull { it.key == key } ?: variants.first()
+        return if (selected) variant.selected else variant.unselected
+    }
+}
+
+object NavIconCatalog {
+    fun specs(tabs: List<NavTab>): Map<String, NavTabSpec> = tabs.associate { tab ->
+        tab.id to NavTabSpec(tab.id, tab.label, variantsFor(tab.id))
+    }
+
+    private fun variantsFor(id: String): List<NavIconVariant> = when (id) {
+        "chats" -> listOf(
+            NavIconVariant("filled", Icons.Filled.Chat, Icons.Outlined.Chat),
+            NavIconVariant("bubble", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline),
+            NavIconVariant("forum", Icons.Filled.Forum, Icons.Outlined.Forum)
+        )
+        "discover" -> listOf(
+            NavIconVariant("filled", Icons.Filled.Explore, Icons.Outlined.Explore),
+            NavIconVariant("groups", Icons.Filled.Groups, Icons.Outlined.Groups),
+            NavIconVariant("person", Icons.Filled.Person, Icons.Outlined.Person)
+        )
+        "settings" -> listOf(
+            NavIconVariant("filled", Icons.Filled.Settings, Icons.Outlined.Settings),
+            NavIconVariant("tune", Icons.Filled.Tune, Icons.Outlined.Tune),
+            NavIconVariant("more", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz)
+        )
+        else -> listOf(NavIconVariant("filled", Icons.Filled.Circle, Icons.Outlined.Circle))
+    }
+}
+
+Test: NavIconCatalogTest. Every current NavTab id has at least three variants. A saved key that no longer exists falls back to the first variant. Selected and unselected icons are both present.
+
+PART B SECTION 9: THE BOTTOM BAR.
+Build EchoNavBar. Keep the current bar function and make it call EchoNavBar. Remove nothing.
+
+@Composable
+fun EchoNavBar(
+    layout: NavLayoutPref,
+    specs: Map<String, NavTabSpec>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val size = layout.navSize()
+    val animatedHeight by animateDpAsState(
+        targetValue = size.barHeight,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
+        label = "navHeight"
+    )
+    val visible = layout.items.filter { it.visible }
+    val hasHidden = layout.items.any { !it.visible }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        tonalElevation = 3.dp,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .height(animatedHeight)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            visible.forEach { item ->
+                NavItemButton(
+                    spec = specs.getValue(item.id),
+                    iconKey = item.iconKey,
+                    selected = selectedId == item.id,
+                    size = size,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(item.id) }
+                )
+            }
+            if (hasHidden) {
+                NavMoreButton(size = size, modifier = Modifier.weight(1f), onClick = onMore)
+            }
+        }
+    }
+}
+
+@Composable
+fun NavItemButton(
+    spec: NavTabSpec,
+    iconKey: String,
+    selected: Boolean,
+    size: NavSize,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(EchoMotion.BASE_MS, easing = EchoMotion.Standard),
+        label = "navPill"
+    )
+    Column(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .echoPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .semantics { contentDescription = if (selected) "${spec.label}, selected" else spec.label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = pillAlpha))
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = spec.iconFor(iconKey, selected),
+                contentDescription = null,
+                modifier = Modifier.size(size.iconSize),
+                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (size.showLabel) {
+            Text(
+                text = spec.label,
+                fontSize = size.labelSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (selected) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun NavMoreButton(size: NavSize, modifier: Modifier, onClick: () -> Unit) {
+    NavItemButton(
+        spec = NavTabSpec("more", "More", listOf(NavIconVariant("more", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz))),
+        iconKey = "more",
+        selected = false,
+        size = size,
+        modifier = modifier,
+        onClick = onClick
+    )
+}
+
+B9.2 The More sheet lists every hidden destination. Each row opens that destination's existing screen. Use the same icon the bar would use. The sheet has one close. Hiding an item never removes it from this sheet.
+
+B9.3 Each main screen receives the bar's current height, including the navigation-bar inset, as bottom content padding. Nothing sits under the bar. Test: BarPaddingTest.
+
+Tests: NavBarRenderTest, NavSizeHeightTest for 56, 64, and 80 dp, NavMoreSheetTest so every hidden destination appears, NavSettingsAlwaysVisibleTest.
+
+PART B SECTION 10: THE NAVIGATION EDITOR.
+Build the page under Customization, Navigation Bar.
+
+B10.1 A live preview at the top, a size choice, a list of every destination, and a sticky bar with Reset and Apply. The preview is the real EchoNavBar with the draft, on a surface that matches the app,  not a picture of a bar.
+
+B10.2 Small, Medium, and Large, in a segmented control with a clear selected state. The preview height animates with the spring in Section 9.
+
+B10.3 Each row has the destination's current icon, a visibility switch at 48 dp, an icon picker, and a drag handle. The picker shows three or more choices, each 48 dp. The selected choice has a 2 dp primary ring and a check mark. The drag handle moves the row after a long press. Up and down buttons do the same job, and each is 48 dp.
+
+@Composable
+fun NavItemEditorRow(
+    index: Int,
+    count: Int,
+    item: NavItemPref,
+    spec: NavTabSpec,
+    onVisibleChange: (Boolean) -> Unit,
+    onIconChange: (String) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDragStep: (Int) -> Unit
+) {
+    val density = LocalDensity.current
+    val rowHeightPx = with(density) { 64.dp.toPx() }
+    var dragged by remember { mutableFloatStateOf(0f) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Spacing.l),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.DragHandle,
+            contentDescription = "Drag to reorder ${spec.label}",
+            modifier = Modifier
+                .size(TouchTarget.min)
+                .padding(12.dp)
+                .pointerInput(index, count) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { dragged = 0f },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragged += amount.y
+                            if (dragged > rowHeightPx * 0.6f && index < count - 1) {
+                                onDragStep(+1)
+                                dragged -= rowHeightPx
+                            } else if (dragged < -rowHeightPx * 0.6f && index > 0) {
+                                onDragStep(-1)
+                                dragged += rowHeightPx
+                            }
+                        }
+                    )
+                }
+        )
+        Text(spec.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(TouchTarget.min)) {
+            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move ${spec.label} up")
+        }
+        IconButton(onClick = onMoveDown, enabled = index < count - 1, modifier = Modifier.size(TouchTarget.min)) {
+            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move ${spec.label} down")
+        }
+        Switch(
+            checked = item.visible,
+            onCheckedChange = onVisibleChange,
+            enabled = item.id != NavRules.SETTINGS_ID,
+            modifier = Modifier.semantics { contentDescription = "Show ${spec.label}" }
+        )
+    }
+}
+
+Build the icon picker on this row and call onIconChange with the stable key. If DragHandle is missing, use Menu and record the substitute. Settings' switch is visible and disabled, not hidden.
+
+B10.4 The editor works on a draft. Changes take effect only when the person taps Apply. Reset sets the draft back to the default layout and does not save until Apply. If the person leaves with unsaved changes, a sheet asks "Discard your changes?" with Discard and Keep editing. System back and the top-bar back both ask.
+
+data class NavEditorState(val saved: NavLayoutPref, val draft: NavLayoutPref) {
+    val isDirty: Boolean get() = saved != draft
+}
+
+B10.5 After Apply, the real bar shows the new layout at once, and a short line says "Navigation bar saved." The line is polite, not a celebration, and it does not block the screen. Test: NavEditorStateTest. Dirty is true when draft differs. Apply copies draft to saved. Reset changes draft only.
+
+PART B SECTION 11: THE CUSTOMIZATION CENTER.
+Add exactly one Customization row to the main Settings page, plus the one Premium entry from Part A. No other new control on that page.
+
+B11.1 The row opens a dashboard.
+
+@Composable
+fun SettingsCustomizationRow(onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(Spacing.l))
+        Column(Modifier.weight(1f)) {
+            Text("Customization", style = MaterialTheme.typography.bodyLarge)
+            Text("Navigation bar, weather effects and more", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null)
+    }
+}
+
+B11.2 The dashboard lists only categories that exist. Each row has an icon, a title, one line, and a chevron, at least 56 dp tall. The character's category is titled "Aiden".
+
+data class CustomizationCategory(
+    val id: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val destination: CustomizationDestination
+)
+
+sealed interface CustomizationDestination {
+    data object NavigationBar : CustomizationDestination
+    data object WeatherEffects : CustomizationDestination
+    data class ExistingSettings(val anchor: String) : CustomizationDestination
+}
+
+data class AppFeatures(
+    val character: Boolean,
+    val notifications: Boolean,
+    val themes: Boolean,
+    val animations: Boolean
+)
+
+fun availableCategories(features: AppFeatures): List<CustomizationCategory> = buildList {
+    add(CustomizationCategory("nav", "Navigation Bar", "Size, icons and order", Icons.Default.Tune, CustomizationDestination.NavigationBar))
+    add(CustomizationCategory("weather", "Weather Effects", "Emoji effects and Aiden's reactions", Icons.Default.AcUnit, CustomizationDestination.WeatherEffects))
+    if (features.character) add(CustomizationCategory("aiden", "Aiden", "Dance, climb and sounds", Icons.Default.Pets, CustomizationDestination.ExistingSettings("character")))
+    if (features.notifications) add(CustomizationCategory("notifications", "Notifications", "Sounds, previews and quiet hours", Icons.Default.Notifications, CustomizationDestination.ExistingSettings("notifications")))
+    if (features.themes) add(CustomizationCategory("themes", "Appearance and Themes", "Themes, colours and wallpapers", Icons.Default.Palette, CustomizationDestination.ExistingSettings("themes")))
+    if (features.animations) add(CustomizationCategory("animations", "Animations", "Normal, reduced or off", Icons.Default.Animation, CustomizationDestination.ExistingSettings("animations")))
+}
+
+Set each AppFeatures flag from the existing code, never from a guess. Navigation Bar and Weather Effects are always listed because this pass builds them. If AcUnit or Animation is missing, use the closest existing icon and record it.
+
+B11.3 Each page has the same frame: a title bar, the content, and a sticky bar with Reset and Apply where the page edits a draft. The Navigation Bar page is Section 10. The Weather Effects page is Section 7. The Aiden row opens the existing Character settings screen, which shows the full name on its single line. Notifications, themes, and animations open the existing screens. Do not copy their controls.
+
+B11.4 Opening a page slides it in from the right in 300 ms, standard easing. Going back reverses it. The predictive back gesture follows the finger, using the project's existing predictive-back support from Part 3. If that support is missing, record MISSING_DEPENDENCY, use the 300 ms slide, and do not invent a conflicting back system.
+
+Test: CustomizationCategoriesTest. Only features that exist are listed. The two new categories are always listed.
+Test: CustomizationLinkTest. Each linked category opens its existing screen, not a copy.
+
+PART B SECTION 12: PERSISTENCE.
+Save per person, and keep a local copy so the bar appears at once.
+
+B12.1 Save the navigation layout, the weather settings, and the character settings in the existing preferences. Keys below. Merge. Never replace the object. Search for "extra_json" and "user_preferences" and use that write path.
+
+object CustomizationKeys {
+    const val NAV_LAYOUT = "nav_layout"
+    const val WEATHER_EFFECTS = "weather_effects"
+}
+
+fun mergeExtra(existing: JsonObject, updates: Map<String, JsonElement>): JsonObject =
+    JsonObject(existing + updates)
+
+Character settings that this prompt adds, including the display name source if a preference already stores a custom name, are merged the same way. Do not overwrite unrelated character keys.
+
+B12.2 Writes debounce by 600 ms. The local copy is written at once.
+
+class CustomizationStore(
+    private val scope: CoroutineScope,
+    private val local: LocalKeyValue,
+    private val remote: PreferenceSync
+) {
+    private val pending = MutableStateFlow<Map<String, JsonElement>>(emptyMap())
+
+    init {
+        scope.launch(AppDispatchers.io) {
+            pending.debounce(600L).collect { batch ->
+                if (batch.isNotEmpty()) remote.merge(batch)
+                pending.value = emptyMap()
+            }
+        }
+    }
+
+    fun save(key: String, value: JsonElement) {
+        local.put(key, value.toString())
+        pending.update { it + (key to value) }
+    }
+
+    fun load(key: String): String? = local.get(key)
+}
+
+If LocalKeyValue or PreferenceSync does not exist, record MISSING_DEPENDENCY and build the smallest versions in the navigation/custom folder. LocalKeyValue reads and writes one string per key on the device. PreferenceSync.merge loads the current object, calls mergeExtra, and writes it back through the existing preference update. A failed remote write does not roll back the local copy.
+
+Fix the debounce collector so a batch that arrives during the merge is not cleared by a stale empty write. Collect pending updates with update, and clear only the keys that were just sent. The local copy is still immediate.
+
+B12.3 The server copy wins when it arrives. Until then, the local copy is shown. A failed write keeps the local copy and retries at the next change. Test: PersistenceTest. The layout survives a restart. A merge keeps every other key. A failed write keeps the local copy.
+
+PART B SECTION 13: PRESERVATION AND CLEANUP.
+
+B13.1 Every navigation destination stays reachable, in the bar or in More. Test: DestinationReachabilityTest.
+B13.2 The old bar function stays and renders through the new bar. Remove nothing.
+B13.3 No setting is copied. Customization pages link to the existing controls. If you find a duplicate control, delete the duplicate and link to the original. Do not delete the original.
+B13.4 The main Settings page gets one Customization row and one Premium row. Nothing else new.
+B13.5 Search for the phrase "Something else" and for any text that tells the person to contact a developer. Remove any match.
+B13.6 Search the visible text for the old companion name and for gender words. The only use of "Nurmi Aiden" is the single Full name line. Confirm the five weather reactions exist and are called from the weather controller.
+
+PART B SECTION 14: TESTS AND THE REPORT.
+
+B14.1 Write every named test. Each one asserts its section. Tests compile against the current code. Tests never use real billing, the real camera, the real network, the real sensors, or a real device. Use fakes.
+
+Required tests:
+EntitlementsTest, OfflineGraceTest, LimitMessageTest, AiQuotaTest, TranslationCacheTest, LivePreviewTest, TranslationLineLayoutTest, TranslationQuotaUiTest, PremiumBadgeTest, BadgeSwitchTest, PremiumHeroTest, PlanCardTest, RestoreButtonTest, PurchaseFlowTest, RestoreFlowTest, AppIconTest, ReactionLimitTest, StickerPackLimitTest, ThemeLimitTest, PremiumGateTest, PurchaseMessagesTest, StatusFallbackTest, PremiumSheetCloseTest, CompanionNameTest, WeatherTriggerTest, WeatherQueueTest, WeatherPaletteTest, ShapeTest, ReactionPlanTest, ReactionPlayerTest, SafeTargetTest, PerformanceBudgetTest, FrameGovernorTest, LifecycleStopTest, ReduceMotionWeatherTest, ReadabilityTest, TouchPassThroughTest, WeatherPageTest, NavRulesTest, NavIconCatalogTest, NavBarRenderTest, NavSizeHeightTest, NavMoreSheetTest, NavSettingsAlwaysVisibleTest, BarPaddingTest, NavEditorStateTest, CustomizationCategoriesTest, CustomizationLinkTest, PersistenceTest, DestinationReachabilityTest.
+
+B14.2 Write COMBINED_REPORT.md at the project root. One block per item from A1.1 through B13.6: Problem, Reason (file, function, line), Fix, Test, Status. Status is DONE, NOT_DONE with the reason, NEEDS_OUTSIDE_CODE with the exact step, or NEEDS_DEVICE_CHECK.
+
+B14.3 The report also lists:
+- Each changed file, one line of reason each.
+- The billing library version 7.1.1, and that it is the only dependency added.
+- Outside steps: create echotalk_premium_monthly and echotalk_premium_yearly in Google Play Console, with the base plans the app shows; create the Google Cloud service account for the Play Developer API and store it as the Supabase secret PLAY_SERVICE_ACCOUNT_JSON; deploy premium-verify-purchase after that secret exists; add the privacy-policy line that translated text is sent to Google's AI service when online and the on-device model is not used.
+- Every visible string changed to "Aiden", and the one place the full name appears.
+- A statement that Aiden's weather movement was created in this pass: the five plans, the player, the sink, and every cue added to the existing animation table.
+- Every icon name that was not found, and the substitute used.
+- Every navigation id covered by the icon catalog, with its three keys.
+- The battery-saver decision from B6.5.
+- The test count per file. Mark each test WRITTEN. Do not mark a test PASSED unless you ran it. You do not run them.
+
+B14.4 Device checks, Part A. Record each as NEEDS_DEVICE_CHECK. Do not claim you did them.
+- Buy the monthly plan. Premium turns on, and the badge shows for others.
+- Restore on a second phone. Premium returns.
+- Hide the badge. Others no longer see it.
+- Use live translation in a chat. The translation appears under a new message with no layout jump.
+- Type in the composer. The live preview appears after a pause.
+- Use up the free AI translations. The message shows, with both options.
+- Reach a limit. The Premium message shows. A free account keeps the free limits.
+- Change the app icon. The app still opens from the launcher.
+- Turn off the network. Premium still works until its end date.
+
+B14.5 Device checks, Part B. Record each as NEEDS_DEVICE_CHECK.
+- Send each of the five emoji. Each plays its own effect, and Aiden reacts in his own way.
+- Send two emoji quickly. Only one plays, and the second waits.
+- Open history. No effect plays.
+- Tap a message while an effect runs. It opens normally.
+- Tap while Aiden is reacting. He settles at once.
+- Aiden reaches only into empty space, never over text or buttons.
+- His reaction finishes inside the weather window, and he returns to idle without getting stuck.
+- Reduce motion: the weather is a still frame, and Aiden holds still.
+- Battery saver: fewer particles, shorter reactions.
+- Each navigation size: the preview and the real bar match.
+- Hide an item. It appears in More and still opens.
+- Try to hide Settings. Nothing changes.
+- Try to hide an item when only three are visible. "Keep at least three items visible." appears.
+- Reorder by dragging and by the arrows.
+- Change an icon. The bar shows it.
+- Restore the default layout. The bar returns to its default.
+- Restart. The layout and the weather choices stay.
+- Sign in on a second device. The same layout appears.
+- Leave the editor with unsaved changes. The sheet appears.
+- Open Customization. Only the existing categories appear, and each opens its page.
+- Open Aiden. The full name appears once, on its single line, and nowhere else.
+- Leave the app running for an hour. Memory and battery stay steady.
+
+============================================================
+DONE
+============================================================
+
+A section is DONE only when its file exists, the code from that section is in the file, a real screen calls it, and the named test file exists and asserts the behaviour.
+
+Premium, live translation, the badge, the Premium page, billing, the bundled extras, weather, the name Aiden, Aiden's five weather movements, the navigation bar, the editor, the Customization Center, and persistence are all in scope. They are not optional. They are not already built.
+
+Before you finish, read the one rule again. Do not disable, delete, hide, comment out, feature-flag, or skip anything to clear an error. Fix that one thing. If it was missing, build it with the code in its section and wire it in.
+
+Then write COMBINED_REPORT.md. Do not paste the source files into the chat.

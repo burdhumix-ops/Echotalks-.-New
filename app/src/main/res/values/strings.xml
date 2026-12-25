@@ -62,5 +62,27 @@
     <string name="editor_no_captions">No captions yet</string>
     <string name="editor_playback_failed">We can\'t play this file on this phone. Try again, or save it again as MP4.</string>
     <string name="editor_prepare_failed">We couldn\'t prepare this file. Try saving it again.</string>
+    <string name="offline_banner_message">You\'re offline. Messages will send when you reconnect.</string>
+    <string name="offline_banner_reconnecting">Reconnecting… Syncing cached chats &amp; rooms.</string>
+    <string name="offline_retry">Retry</string>
+    <string name="offline_syncing">Syncing</string>
+    <string name="search_empty_results">No results found</string>
+    <string name="search_empty_category">No results in this category</string>
+    <string name="search_clear_query">Clear</string>
+    <string name="permission_continue">Continue</string>
+    <string name="permission_not_now">Not now</string>
+    <string name="permission_notif_title">Turn on notifications?</string>
+    <string name="permission_notif_body">Receive direct messages, friend requests, and incoming call alerts in real time. You can customize or turn off notifications anytime in Settings.</string>
+    <string name="permission_mic_title">Microphone access for voice</string>
+    <string name="permission_mic_body">EchoTalk uses your microphone when you record a voice note or speak in a live audio room. You stay muted until you tap speak or record.</string>
+    <string name="permission_camera_title">Camera access for verification</string>
+    <string name="permission_camera_body">EchoTalk uses your front camera once to take your verification selfie. The photo is never shown on your profile and is deleted after review.</string>
+    <string name="diagnostics_include_label">Include recent diagnostics (no messages or personal info)</string>
+    <string name="diagnostics_recent_crash">Recent sanitized crash note detected and ready if you opt in.</string>
+    <string name="diagnostics_none_recorded">No recent crashes recorded. Attaches sanitized device and memory summary only.</string>
+    <string name="storage_clear_cache_action">Clear App Cache</string>
+    <string name="storage_cache_cleared">Cleared %1$s of temporary cache. Messages and settings kept safe.</string>
+    <string name="validation_display_name_empty">Display name cannot be empty.</string>
+    <string name="undo_action">Undo</string>
     <string name="default_web_client_id" translatable="false">172751640665-hekvg048lbjti2eslq9dn8a0hfonsmmk.apps.googleusercontent.com</string>
 </resources>

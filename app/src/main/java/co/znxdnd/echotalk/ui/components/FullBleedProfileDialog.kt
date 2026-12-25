@@ -459,6 +459,7 @@ fun FullBleedProfileDialog(
                         Surface(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
+                                .widthIn(min = 76.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     EchoHapticManager.getInstance(context).performPixelClick(view)
@@ -469,9 +470,9 @@ fun FullBleedProfileDialog(
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
                                 Text(text = "\uD83C\uDF81", fontSize = 14.sp, maxLines = 1, softWrap = false)
                                 Text(

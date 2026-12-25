@@ -10,6 +10,9 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import co.znxdnd.echotalk.core.cache.EchoMemoryGuard
+import co.znxdnd.echotalk.core.network.ConnectivityWatcher
+import co.znxdnd.echotalk.media.MusicPlaybackManager
 import co.znxdnd.echotalk.utils.PerformanceManager
 
 /**
@@ -25,10 +28,17 @@ class EchoTalkApplication : Application(), ImageLoaderFactory {
         val currentActivity: android.app.Activity? get() = resumedActivityRef?.get()
     }
 
+    private lateinit var memoryGuard: EchoMemoryGuard
+
     override fun onCreate() {
         super.onCreate()
         co.znxdnd.echotalk.utils.ResilienceGuardian.installCrashShield(this)
         PerformanceManager.getInstance(this)
+        memoryGuard = EchoMemoryGuard(this) {
+            MusicPlaybackManager.getInstanceOrNull()?.releaseHeavyResources()
+        }
+        registerComponentCallbacks(memoryGuard)
+        ConnectivityWatcher.getInstance(this).start()
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: android.app.Activity) {
@@ -85,11 +95,22 @@ class EchoTalkApplication : Application(), ImageLoaderFactory {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (::memoryGuard.isInitialized) {
+            memoryGuard.onTrimMemory(level)
+        }
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             runCatching {
                 coil.Coil.imageLoader(this).memoryCache?.clear()
                 PerformanceManager.getInstance(this).refreshMetrics()
             }
         }
+    }
+
+    override fun onTerminate() {
+        runCatching { ConnectivityWatcher.getInstance(this).stop() }
+        if (::memoryGuard.isInitialized) {
+            runCatching { unregisterComponentCallbacks(memoryGuard) }
+        }
+        super.onTerminate()
     }
 }

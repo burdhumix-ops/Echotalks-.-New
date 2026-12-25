@@ -489,11 +489,25 @@ class EchoConfirmationController(
         scope.launch {
             try {
                 hostState.currentSnackbarData?.dismiss()
-                val res = hostState.showSnackbar(
-                    message = message,
-                    actionLabel = actionLabel,
-                    duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
-                )
+                val res = if (actionLabel != null) {
+                    val result = kotlinx.coroutines.withTimeoutOrNull(UNDO_SNACKBAR_DURATION_MS) {
+                        hostState.showSnackbar(
+                            message = message,
+                            actionLabel = actionLabel,
+                            duration = SnackbarDuration.Indefinite
+                        )
+                    }
+                    if (result == null) {
+                        hostState.currentSnackbarData?.dismiss()
+                    }
+                    result
+                } else {
+                    hostState.showSnackbar(
+                        message = message,
+                        actionLabel = null,
+                        duration = SnackbarDuration.Short
+                    )
+                }
                 if (res == SnackbarResult.ActionPerformed) {
                     onAction?.invoke()
                 }

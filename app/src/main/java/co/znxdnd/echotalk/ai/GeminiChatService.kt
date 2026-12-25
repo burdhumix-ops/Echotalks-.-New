@@ -99,4 +99,21 @@ class GeminiChatService {
             "Got it!"
         }
     }
+
+    /**
+     * Single-prompt translation helper returning null on failure so UI never displays a fake reply.
+     */
+    suspend fun translateText(prompt: String): String? {
+        return try {
+            val model = Firebase.ai.generativeModel("gemini-3.5-flash-lite")
+            withTimeout(30_000L) {
+                model.generateContent(prompt).text?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "Translation request failed: ${t.javaClass.simpleName}")
+            null
+        }
+    }
 }

@@ -134,7 +134,23 @@ fun CommunitiesScreen(
                 refreshKey++
             },
             modifier = modifier,
-            onOpenSafetyCenter = onOpenSafetyCenter
+            onOpenSafetyCenter = onOpenSafetyCenter,
+            onLeftCommunity = { left ->
+                selectedCommunityId = null
+                refreshKey++
+                scope.launch {
+                    co.znxdnd.echotalk.ui.components.showUndo(
+                        hostState = snackbarHostState,
+                        message = "Left ${left.name}",
+                        onUndo = {
+                            scope.launch {
+                                repository.requestJoin(left.id)
+                                refreshKey++
+                            }
+                        }
+                    )
+                }
+            }
         )
         return
     }

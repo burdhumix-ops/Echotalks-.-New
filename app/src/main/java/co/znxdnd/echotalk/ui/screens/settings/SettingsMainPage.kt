@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
@@ -48,6 +49,7 @@ import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.ui.components.BlueTickBadge
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.design.EDestructiveButton
+import co.znxdnd.echotalk.ui.components.part6.SettingsCustomizationRow
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
@@ -170,6 +172,27 @@ internal fun SettingsMainIngredientsPage(
                         )
                     }
                 }
+            }
+        }
+
+        item(key = "settings_item_premium") {
+            SettingsIngredientCard(
+                icon = Icons.Default.Star,
+                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                title = "Premium",
+                subtitle = "Live translation, higher limits and custom app icons",
+                onClick = { onSelectCategory("premium") }
+            )
+        }
+
+        item(key = "settings_item_customization") {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SettingsCustomizationRow(onOpen = { onSelectCategory("customization") })
             }
         }
 

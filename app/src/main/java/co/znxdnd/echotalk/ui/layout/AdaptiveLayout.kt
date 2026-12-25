@@ -120,9 +120,10 @@ fun computeAdaptiveLayoutState(
     fontScale: Float = 1.0f,
     isLandscape: Boolean = widthDp > heightDp,
     hinge: HingeTelemetry = HingeTelemetry(),
-    forcePosture: FoldPostureState? = null
+    forcePosture: FoldPostureState? = null,
+    overrideWidthClass: WindowWidthClass? = null
 ): AdaptiveLayoutState {
-    val widthClass = when {
+    val widthClass = overrideWidthClass ?: when {
         widthDp < 600.dp -> WindowWidthClass.COMPACT
         widthDp < 840.dp -> WindowWidthClass.MEDIUM
         else -> WindowWidthClass.EXPANDED
@@ -263,6 +264,7 @@ private tailrec fun Context.findActivityOrNull(): Activity? = when (this) {
     else -> null
 }
 
+@OptIn(androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
 fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
     val context = LocalContext.current
@@ -274,6 +276,15 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val activity = remember(context) { context.findActivityOrNull() }
+    val windowSizeClass = activity?.let {
+        androidx.compose.material3.windowsizeclass.calculateWindowSizeClass(it)
+    }
+    val derivedWidthClass = when (windowSizeClass?.widthSizeClass) {
+        androidx.compose.material3.windowsizeclass.WindowWidthSizeClass.Compact -> WindowWidthClass.COMPACT
+        androidx.compose.material3.windowsizeclass.WindowWidthSizeClass.Medium -> WindowWidthClass.MEDIUM
+        androidx.compose.material3.windowsizeclass.WindowWidthSizeClass.Expanded -> WindowWidthClass.EXPANDED
+        else -> null
+    }
     var hingeTelemetry by remember { mutableStateOf(HingeTelemetry()) }
 
     LaunchedEffect(activity) {
@@ -327,13 +338,14 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
         }
     }
 
-    return remember(widthDp, heightDp, fontScale, isLandscape, hingeTelemetry) {
+    return remember(widthDp, heightDp, fontScale, isLandscape, hingeTelemetry, derivedWidthClass) {
         computeAdaptiveLayoutState(
             widthDp = widthDp,
             heightDp = heightDp,
             fontScale = fontScale,
             isLandscape = isLandscape,
-            hinge = hingeTelemetry
+            hinge = hingeTelemetry,
+            overrideWidthClass = derivedWidthClass
         )
     }
 }

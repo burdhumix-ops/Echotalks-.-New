@@ -56,6 +56,7 @@ data class ProfileDto(
     @SerialName("onboarding_completed") val onboardingCompleted: Boolean = false,
     @SerialName("likes_count") val likesCount: Int = 0,
     @SerialName("account_state") val accountState: String = "active",
+    @SerialName("premium_badge_visible") val premiumBadgeVisible: Boolean = true,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
 )

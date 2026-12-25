@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +81,8 @@ fun SupportScreen(
     var submitting by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
     var lastReferenceCode by remember { mutableStateOf<String?>(null) }
+    var includeDiagnostics by remember { mutableStateOf(false) }
+    val recentCrashCount = remember { co.znxdnd.echotalk.core.debug.LocalCrashLog.listLogs(context).size }
 
     var loadingList by remember { mutableStateOf(false) }
     var listError by remember { mutableStateOf<String?>(null) }
@@ -195,6 +198,36 @@ fun SupportScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
+                            if (kind == "bug") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.diagnostics_include_label),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = if (recentCrashCount > 0) {
+                                                androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.diagnostics_recent_crash)
+                                            } else {
+                                                androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.diagnostics_none_recorded)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    androidx.compose.material3.Switch(
+                                        checked = includeDiagnostics,
+                                        onCheckedChange = { includeDiagnostics = it },
+                                        modifier = Modifier.testTag("support_diagnostics_switch")
+                                    )
+                                }
+                            }
+
                             formError?.let { msg ->
                                 Text(
                                     text = msg,
@@ -208,13 +241,20 @@ fun SupportScreen(
                                     if (submitting) return@Button
                                     submitting = true
                                     formError = null
+                                    val finalDesc = if (kind == "bug" && includeDiagnostics) {
+                                        val summary = co.znxdnd.echotalk.core.debug.LocalCrashLog.buildSanitizedBundleSummary(context)
+                                        "${description.trim()}\n\n$summary".take(FeedbackRules.MAX_DESCRIPTION_LENGTH)
+                                    } else {
+                                        description
+                                    }
                                     scope.launch {
-                                        val res = repo.submit(context, kind, title, description)
+                                        val res = repo.submit(context, kind, title, finalDesc)
                                         submitting = false
                                         res.onSuccess { refCode ->
                                             lastReferenceCode = refCode
                                             title = ""
                                             description = ""
+                                            includeDiagnostics = false
                                         }.onFailure { err ->
                                             formError = err.message ?: "Could not submit."
                                         }

@@ -696,7 +696,7 @@ fun CompanionStudioDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            text = "Echo Companion Studio 3D",
+                            text = "${co.znxdnd.echotalk.companion.identity.CompanionIdentity.DISPLAY_NAME} Studio 3D",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -727,7 +727,7 @@ fun CompanionStudioDialog(
                             onClick = onDismiss,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close Companion Studio")
+                            Icon(Icons.Default.Close, contentDescription = "Close ${co.znxdnd.echotalk.companion.identity.CompanionIdentity.DISPLAY_NAME} Studio")
                         }
                     }
                 }
@@ -832,13 +832,13 @@ fun CompanionStudioDialog(
                                         modifier = Modifier.size(28.dp)
                                     )
                                     Text(
-                                        text = "Companion is Turned Off",
+                                        text = "${co.znxdnd.echotalk.companion.identity.CompanionIdentity.DISPLAY_NAME} is Turned Off",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Flip the switch above to wake your 3D buddy & restore your last size.",
+                                        text = "Flip the switch above to wake ${co.znxdnd.echotalk.companion.identity.CompanionIdentity.DISPLAY_NAME} & restore your last size.",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -83,6 +83,7 @@ import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.auroraGlassColor
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
+import co.znxdnd.echotalk.weather.RoomWeatherLayer
 import co.znxdnd.echotalk.audio.SoundEffectManager
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -185,6 +186,8 @@ fun RoomsScreen(
 
     val activeRoom = rooms.find { it.id == activeRoomId }
 
+    var showRoomMicRationale by remember { mutableStateOf(false) }
+
     val voiceRoomMicLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -206,7 +209,7 @@ fun RoomsScreen(
             if (hasMic) {
                 isMicMuted = false
             } else {
-                voiceRoomMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                showRoomMicRationale = true
             }
         }
     }
@@ -581,8 +584,18 @@ fun RoomsScreen(
                             // Open / Close Room
                             InteractiveSemanticButton(
                                 onClick = {
-                                    if (activeRoom.isOpen) repository.closeRoom(activeRoom.id)
-                                    else repository.openRoom(activeRoom.id)
+                                    if (activeRoom.isOpen) {
+                                        repository.closeRoom(activeRoom.id)
+                                        roomScope.launch {
+                                            co.znxdnd.echotalk.ui.components.showUndo(
+                                                hostState = confirmationController.hostState,
+                                                message = "${activeRoom.name} closed.",
+                                                onUndo = { repository.openRoom(activeRoom.id) }
+                                            )
+                                        }
+                                    } else {
+                                        repository.openRoom(activeRoom.id)
+                                    }
                                 },
                                 role = if (activeRoom.isOpen) SemanticActionRole.CONFIRM_BLUE else SemanticActionRole.NEUTRAL,
                                 text = if (activeRoom.isOpen) "Close Room" else "Open Room",
@@ -764,6 +777,14 @@ fun RoomsScreen(
                     val roomScrollKey = "room:${activeRoom.id}"
                     val savedRoomScroll = remember(roomScrollKey) { repository.getScrollPosition(roomScrollKey) }
                     val lastReadId = remember(roomScrollKey) { repository.getLastReadMessageId(roomScrollKey) }
+                    val initialRoomMsgIds = remember(activeRoom.id) { activeRoom.messages.map { it.id }.toSet() }
+                    RoomWeatherLayer(
+                        roomId = activeRoom.id,
+                        latestMessageId = activeRoom.messages.lastOrNull()?.id,
+                        latestMessageText = activeRoom.messages.lastOrNull()?.text,
+                        initialMessageIds = initialRoomMsgIds,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
                     PublicGroupChatTimelineView(
                         messages = activeRoom.messages,
                         currentUserName = currentUser.name,
@@ -863,8 +884,9 @@ fun RoomsScreen(
                             onOpenDoodle()
                         },
                         messageTextSizeSp = personalizationConfig.messageTextSizeSp,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxSize()
                     )
+                    }
                 } else {
                     // VOICE STAGE VIEW
                     Column(
@@ -1230,6 +1252,14 @@ fun RoomsScreen(
                 val roomScrollKey = "room:${activeRoom.id}"
                 val savedRoomScroll = remember(roomScrollKey) { repository.getScrollPosition(roomScrollKey) }
                 val lastReadId = remember(roomScrollKey) { repository.getLastReadMessageId(roomScrollKey) }
+                val initialRoomMsgIds = remember(activeRoom.id) { activeRoom.messages.map { it.id }.toSet() }
+                RoomWeatherLayer(
+                    roomId = activeRoom.id,
+                    latestMessageId = activeRoom.messages.lastOrNull()?.id,
+                    latestMessageText = activeRoom.messages.lastOrNull()?.text,
+                    initialMessageIds = initialRoomMsgIds,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
                 PublicGroupChatTimelineView(
                     messages = activeRoom.messages,
                     currentUserName = currentUser.name,
@@ -1397,8 +1427,9 @@ fun RoomsScreen(
                         confirmationController.show("Saved to your Moments.")
                     },
                     messageTextSizeSp = personalizationConfig.messageTextSizeSp,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxSize()
                 )
+                }
             }
 
             MediaStagingOverlayHost(
@@ -2287,7 +2318,14 @@ fun RoomsScreen(
                                 }
                             } else {
                                 repository.blockUser(matchedUser.id)
-                                confirmationController.show("$targetName blocked.")
+                                roomScope.launch {
+                                    showUndoWithCommit(
+                                        hostState = confirmationController.hostState,
+                                        message = "$targetName blocked.",
+                                        onRestore = { repository.unblockUser(matchedUser.id) },
+                                        onCommit = {}
+                                    )
+                                }
                             }
                         } else {
                             confirmationController.show("Could not resolve $targetName's profile to block.")
@@ -2307,6 +2345,21 @@ fun RoomsScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (showRoomMicRationale) {
+        co.znxdnd.echotalk.ui.components.PermissionRationaleDialog(
+            title = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_mic_title),
+            body = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_mic_body),
+            dialogTestTag = "room_mic_rationale_dialog",
+            continueTestTag = "room_mic_rationale_continue",
+            dismissTestTag = "room_mic_rationale_not_now",
+            onContinue = {
+                showRoomMicRationale = false
+                voiceRoomMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            onDismiss = { showRoomMicRationale = false }
         )
     }
 

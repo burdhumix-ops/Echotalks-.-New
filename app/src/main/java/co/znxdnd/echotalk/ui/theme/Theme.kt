@@ -182,7 +182,7 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             primary = Color(0xFFD9607F),
             onPrimary = Color(0xFF210811),
             primaryContainer = Color(0xFFFFE3EA),
-            onPrimaryContainer = Color(0xFF3A1320),
+            onPrimaryContainer = Color(0xFF330F1B),
             secondary = Color(0xFF8E8CC9),
             onSecondary = Color(0xFF1B1933),
             secondaryContainer = Color(0xFFE6E4F7),
@@ -190,12 +190,12 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             tertiary = Color(0xFFE8736B),
             onTertiary = Color(0xFF260908),
             background = Color(0xFFFBF4F6),
-            onBackground = Color(0xFF3A1320),
+            onBackground = Color(0xFF330F1B),
             surface = Color(0xFFFFFFFF),
-            onSurface = Color(0xFF3A1320),
+            onSurface = Color(0xFF330F1B),
             surfaceVariant = Color(0xFFF6E9EE),
-            onSurfaceVariant = Color(0xFF6B3242),
-            outline = Color(0xFFE7C6D2),
+            onSurfaceVariant = Color(0xFF562333),
+            outline = Color(0xFFD9AEBE),
             outlineVariant = Color(0xFFF3DCE4)
         )
         AppTheme.SPECIAL_WEB -> darkColorScheme(
@@ -210,12 +210,12 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             tertiary = Color(0xFFF08BC2),
             onTertiary = Color(0xFF2A0B1E),
             background = Color(0xFF0E0814),
-            onBackground = Color(0xFFF3EDFA),
+            onBackground = Color(0xFFFAF6FF),
             surface = Color(0xFF1A1024),
-            onSurface = Color(0xFFF3EDFA),
+            onSurface = Color(0xFFFAF6FF),
             surfaceVariant = Color(0xFF261733),
-            onSurfaceVariant = Color(0xFFB9A8D0),
-            outline = Color(0xFF4A3366),
+            onSurfaceVariant = Color(0xFFD7C7EC),
+            outline = Color(0xFF5F4382),
             outlineVariant = Color(0xFF33204A)
         )
         AppTheme.AURORA_PULSE -> lightColorScheme(

@@ -59,10 +59,10 @@ val EmeraldBorder = Color(0x2634D399)
 val ObsidianBg = Color(0xFF1C1C20)
 val ObsidianSurface = Color(0xFF26262B)
 val ObsidianCard = Color(0xFF2E2E34)
-val ObsidianText = Color(0xFFF5F5F5)
-val ObsidianTextMuted = Color(0xFFB0B0BA)
+val ObsidianText = Color(0xFFF8F8FA)
+val ObsidianTextMuted = Color(0xFFC6C6D0)
 val ObsidianAccent = Color(0xFFFF7A3D)
-val ObsidianBorder = Color(0x26FF7A3D)
+val ObsidianBorder = Color(0x38FF7A3D)
 
 // 6. Velvet Rose Gold
 val VelvetMidnightSlateBg = Color(0xFF1C0A12)

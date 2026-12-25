@@ -1,0 +1,236 @@
+package co.znxdnd.echotalk.navigation.custom
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.ui.motion.EchoMotion
+import co.znxdnd.echotalk.ui.motion.echoPressScale
+import co.znxdnd.echotalk.ui.theme.EchoSpacing
+
+@Composable
+fun EchoNavBar(
+    layout: NavLayoutPref,
+    specs: Map<String, NavTabSpec>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val size = layout.navSize()
+    val animatedHeight by animateDpAsState(
+        targetValue = size.barHeight,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
+        label = "navHeight"
+    )
+    val visible = layout.items.filter { it.visible && specs.containsKey(it.id) }
+    val hasHidden = layout.items.any { !it.visible && specs.containsKey(it.id) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("echo_nav_bar"),
+        tonalElevation = 3.dp,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .height(animatedHeight)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            visible.forEach { item ->
+                NavItemButton(
+                    spec = specs.getValue(item.id),
+                    iconKey = item.iconKey,
+                    selected = selectedId == item.id,
+                    size = size,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(item.id) }
+                )
+            }
+            if (hasHidden) {
+                NavMoreButton(
+                    size = size,
+                    modifier = Modifier.weight(1f),
+                    onClick = onMore
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun NavItemButton(
+    spec: NavTabSpec,
+    iconKey: String,
+    selected: Boolean,
+    size: NavSize,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(EchoMotion.BASE_MS, easing = EchoMotion.Standard),
+        label = "navPill"
+    )
+    Column(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .echoPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .semantics {
+                contentDescription = if (selected) "${spec.label}, selected" else spec.label
+            }
+            .testTag("nav_item_${spec.id}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = pillAlpha))
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = spec.iconFor(iconKey, selected),
+                contentDescription = null,
+                modifier = Modifier.size(size.iconSize),
+                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (size.showLabel) {
+            Text(
+                text = spec.label,
+                fontSize = size.labelSize,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (selected) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun NavMoreButton(
+    size: NavSize,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    NavItemButton(
+        spec = NavTabSpec(
+            id = "more",
+            label = "More",
+            variants = listOf(NavIconVariant("more", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz))
+        ),
+        iconKey = "more",
+        selected = false,
+        size = size,
+        modifier = modifier.testTag("nav_more_button"),
+        onClick = onClick
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NavMoreSheet(
+    hiddenItems: List<NavItemPref>,
+    specs: Map<String, NavTabSpec>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.testTag("nav_more_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)
+        ) {
+            Text(
+                text = "More destinations",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = EchoSpacing.sm)
+            )
+            hiddenItems.forEach { item ->
+                val spec = specs[item.id] ?: return@forEach
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onSelect(item.id)
+                            onDismiss()
+                        }
+                        .padding(horizontal = EchoSpacing.md)
+                        .testTag("nav_more_item_${item.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = spec.iconFor(item.iconKey, selected = false),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(EchoSpacing.md))
+                    Text(spec.label, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}

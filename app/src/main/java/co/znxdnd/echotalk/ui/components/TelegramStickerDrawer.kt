@@ -62,7 +62,9 @@ fun TelegramStickerDrawer(
     onSendGif: (TelegramGifItem) -> Unit,
     onSendEmoji: (String) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    entitlements: co.znxdnd.echotalk.premium.Entitlements = co.znxdnd.echotalk.premium.Entitlements.FREE,
+    onOpenPremium: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -72,6 +74,7 @@ fun TelegramStickerDrawer(
     val downloadedPacks by stickerManager.downloadedPackIds.collectAsState()
     val progressMap by stickerManager.downloadProgressMap.collectAsState()
     val allPacks = remember(downloadedPacks, progressMap) { stickerManager.getAllPacks() }
+    val bundledPacks = remember { co.znxdnd.echotalk.premium.PremiumCatalog.bundledStickerPacks }
 
     var selectedTab by remember { mutableStateOf(StickerDrawerTab.STICKERS) }
     var selectedPackId by remember { mutableStateOf(allPacks.firstOrNull()?.id ?: "duck_classics") }
@@ -84,6 +87,8 @@ fun TelegramStickerDrawer(
     }
 
     val currentPack = allPacks.find { it.id == selectedPackId } ?: allPacks.firstOrNull()
+
+    val snackbarHostState = remember { SnackbarHostState() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -101,10 +106,10 @@ fun TelegramStickerDrawer(
         },
         modifier = modifier
     ) {
+        Box(modifier = Modifier.fillMaxWidth().height(420.dp)) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(420.dp)
+                .fillMaxSize()
                 .padding(horizontal = 12.dp)
         ) {
             // Top Tab Navigation: STICKERS | GIFS | EMOJIS | STORE
@@ -521,6 +526,61 @@ fun TelegramStickerDrawer(
                         }
                     }
 
+                    item(key = "premium_bundled_packs_header") {
+                        Text(
+                            text = "Curated Emoji Packs",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+
+                    items(bundledPacks, key = { "bundled_${it.id}" }) { meta ->
+                        val isLocked = meta.isPremium && !entitlements.isPremium
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    if (isLocked) {
+                                        onOpenPremium?.invoke()
+                                        onDismiss()
+                                    } else {
+                                        onSendEmoji(meta.emojis.first())
+                                    }
+                                }
+                                .testTag("bundled_sticker_pack_${meta.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (meta.isPremium) "${meta.title} · Premium" else meta.title,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = meta.emojis.joinToString(" "),
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                Text(
+                                    text = if (isLocked) "Unlock" else "Send",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
                     items(allPacks, key = { it.id }) { pack ->
                         val isDl = pack.isDownloaded
                         val prog = progressMap[pack.id]
@@ -590,8 +650,23 @@ fun TelegramStickerDrawer(
                                         }
                                         if (pack.id != "duck_classics") {
                                             IconButton(
-                                                onClick = { stickerManager.deleteDownloadedPack(pack.id) },
-                                                modifier = Modifier.size(48.dp)
+                                                onClick = {
+                                                    val deletedPackId = pack.id
+                                                    val deletedPackName = pack.name
+                                                    stickerManager.deleteDownloadedPack(deletedPackId)
+                                                    coroutineScope.launch {
+                                                        showUndo(
+                                                            hostState = snackbarHostState,
+                                                            message = "Removed $deletedPackName",
+                                                            onUndo = {
+                                                                stickerManager.restoreDownloadedPackSync(deletedPackId)
+                                                            }
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("sticker_pack_remove_${pack.id}")
                                             ) {
                                                 Icon(
                                                     Icons.Default.DeleteOutline,
@@ -625,6 +700,11 @@ fun TelegramStickerDrawer(
                     }
                 }
             }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp)
+        )
         }
     }
 }

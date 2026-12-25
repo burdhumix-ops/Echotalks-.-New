@@ -350,8 +350,15 @@ class PersonalizationManager private constructor(context: Context) {
     // THEMES (MAX 10, CONTRAST PROTECTED, CANNOT REPLACE BUILT-IN)
     // =========================================================================
 
+    fun currentCustomThemeLimit(): Int =
+        co.znxdnd.echotalk.premium.PremiumRepository.peek()?.state?.value?.limits?.customThemes
+            ?: co.znxdnd.echotalk.premium.Entitlements.FREE.limits.customThemes
+
+    fun premiumCustomThemeLimit(): Int =
+        co.znxdnd.echotalk.premium.Entitlements.PREMIUM_DEFAULT_LIMITS.customThemes
+
     /**
-     * Saves or updates a custom theme. Enforces MAX_CUSTOM_THEMES limit and contrast protection.
+     * Saves or updates a custom theme. Enforces Premium/free custom theme limit and contrast protection.
      */
     fun saveCustomTheme(theme: CustomTheme): Boolean {
         val currentList = _config.value.customThemes.toMutableList()
@@ -362,8 +369,9 @@ class PersonalizationManager private constructor(context: Context) {
         if (existingIndex >= 0) {
             currentList[existingIndex] = protectedTheme
         } else {
-            if (currentList.size >= MAX_CUSTOM_THEMES) {
-                return false // Strict limit reached!
+            val allowedLimit = currentCustomThemeLimit().coerceAtMost(MAX_CUSTOM_THEMES)
+            if (currentList.size >= allowedLimit) {
+                return false
             }
             currentList.add(protectedTheme)
         }
@@ -375,7 +383,8 @@ class PersonalizationManager private constructor(context: Context) {
 
     fun duplicateCustomTheme(id: String): Boolean {
         val currentList = _config.value.customThemes.toMutableList()
-        if (currentList.size >= MAX_CUSTOM_THEMES) return false
+        val allowedLimit = currentCustomThemeLimit().coerceAtMost(MAX_CUSTOM_THEMES)
+        if (currentList.size >= allowedLimit) return false
 
         val original = currentList.find { it.id == id } ?: return false
         val newTheme = original.copy(

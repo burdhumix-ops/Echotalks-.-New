@@ -89,6 +89,7 @@ fun BlueTickVerificationScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
     var showCamera by remember { mutableStateOf(false) }
+    var showCameraRationale by remember { mutableStateOf(false) }
 
     val hasFrontCamera = remember(context) {
         hasDeviceFrontCamera(context)
@@ -401,7 +402,7 @@ fun BlueTickVerificationScreen(
                             permissionDenied = false
                             showCamera = true
                         } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            showCameraRationale = true
                         }
                     },
                     enabled = hasFrontCamera && !isUploading && !isAlreadyVerified && !isPending,
@@ -424,6 +425,20 @@ fun BlueTickVerificationScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }
+    }
+
+    if (showCameraRationale) {
+        co.znxdnd.echotalk.ui.components.PermissionRationaleDialog(
+            title = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_camera_title),
+            body = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_camera_body),
+            continueTestTag = "camera_rationale_continue",
+            dismissTestTag = "camera_rationale_not_now",
+            onContinue = {
+                showCameraRationale = false
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            },
+            onDismiss = { showCameraRationale = false }
+        )
     }
 }
 

@@ -54,6 +54,7 @@ import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.premium.Entitlements
 import co.znxdnd.echotalk.translation.OfflineTranslationManager
 import co.znxdnd.echotalk.ui.components.EchoConfirmationController
 import co.znxdnd.echotalk.ui.components.ForwardMessageDialog
@@ -113,7 +114,10 @@ internal fun DmChatActionsDialogsHost(
     blockUserTarget: User?,
     onBlockUserTargetChange: (User?) -> Unit,
     onJumpToMessage: (String) -> Unit,
-    onSendError: (String?) -> Unit
+    onSendError: (String?) -> Unit,
+    entitlements: Entitlements = Entitlements.FREE,
+    onOpenPremium: (() -> Unit)? = null,
+    onReactionLimitReached: ((Int, Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -125,10 +129,20 @@ internal fun DmChatActionsDialogsHost(
         MessengerFloatingTray(
             message = menuMsg,
             isMe = isMsgFromMe,
+            entitlements = entitlements,
+            onOpenPremium = onOpenPremium,
             onReactionSelect = { emoji ->
-                val added = repository.toggleReactionOnDM(activePartner.id, menuMsg.id, emoji)
-                confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
-                onSelectedMessageForMenuChange(null)
+                if (!repository.canAddReactionEmoji(menuMsg, emoji)) {
+                    onSelectedMessageForMenuChange(null)
+                    onReactionLimitReached?.invoke(
+                        repository.currentReactionLimit(),
+                        repository.premiumReactionLimit()
+                    )
+                } else {
+                    val added = repository.toggleReactionOnDM(activePartner.id, menuMsg.id, emoji)
+                    confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
+                    onSelectedMessageForMenuChange(null)
+                }
             },
             onReply = {
                 onReplyToMessage(menuMsg)
@@ -165,7 +179,7 @@ internal fun DmChatActionsDialogsHost(
                         val res = translator.translate(
                             text = menuMsg.text,
                             onlineFallback = { srcText, tgt ->
-                                aiService?.generateQuickReply("Translate to $tgt keeping natural chat tone. Return only the translation: $srcText")
+                                aiService?.translateText("Translate to $tgt keeping natural chat tone. Return only the translation: $srcText")
                             }
                         )
                         res.onSuccess { translatedCache[menuMsg.id] = it.translatedText }
@@ -456,7 +470,14 @@ internal fun DmChatActionsDialogsHost(
                             }
                         } else {
                             repository.blockUser(targetUser.id)
-                            confirmationController.show("${targetUser.name} blocked.")
+                            coroutineScope.launch {
+                                showUndoWithCommit(
+                                    hostState = snackbarHostState,
+                                    message = "${targetUser.name} blocked",
+                                    onRestore = { repository.unblockUser(targetUser.id) },
+                                    onCommit = {}
+                                )
+                            }
                         }
                         onBlockUserTargetChange(null)
                     },

@@ -293,11 +293,32 @@ fun SearchScreen(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = if (selectedCategory != "all") "No results in this category." else "No results found.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = if (selectedCategory != "all") {
+                                    androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.search_empty_category)
+                                } else {
+                                    androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.search_empty_results)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    query = ""
+                                    selectedCategory = "all"
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("search_empty_clear_button")
+                            ) {
+                                Text(androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.search_clear_query))
+                            }
+                        }
                     }
                 }
                 else -> {

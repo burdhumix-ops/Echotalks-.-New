@@ -71,6 +71,8 @@ fun ProfileSetupScreen(
     }
 
     var avatarError by remember { mutableStateOf<String?>(null) }
+    var displayNameError by remember { mutableStateOf<String?>(null) }
+    var handleError by remember { mutableStateOf<String?>(null) }
 
     fun uploadAvatarUri(uri: android.net.Uri) {
         isUploadingAvatar = true
@@ -272,9 +274,21 @@ fun ProfileSetupScreen(
 
                 OutlinedTextField(
                     value = displayName,
-                    onValueChange = { displayName = it },
+                    onValueChange = {
+                        displayName = it
+                        if (it.isNotBlank()) displayNameError = null
+                    },
                     label = { Text("Display Name") },
                     singleLine = true,
+                    isError = displayNameError != null,
+                    supportingText = displayNameError?.let { err ->
+                        {
+                            Text(
+                                text = err,
+                                modifier = Modifier.testTag("profile_setup_name_error")
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_setup_name_input"),
@@ -285,10 +299,23 @@ fun ProfileSetupScreen(
 
                 OutlinedTextField(
                     value = handle,
-                    onValueChange = { handle = it.trim().lowercase() },
+                    onValueChange = {
+                        val cleaned = it.trim().lowercase()
+                        handle = cleaned
+                        handleError = if (cleaned.isNotBlank()) UsernameValidator.validationErrorOrNull(cleaned) else null
+                    },
                     label = { Text("Username Handle") },
                     leadingIcon = { Text("@", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
                     singleLine = true,
+                    isError = handleError != null,
+                    supportingText = handleError?.let { err ->
+                        {
+                            Text(
+                                text = err,
+                                modifier = Modifier.testTag("profile_setup_handle_error")
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_setup_handle_input"),
@@ -375,11 +402,16 @@ fun ProfileSetupScreen(
             // Save CTA
             Button(
                 onClick = {
+                    val cleanName = displayName.trim()
+                    if (cleanName.isBlank()) {
+                        displayNameError = context.getString(co.znxdnd.echotalk.R.string.validation_display_name_empty)
+                        return@Button
+                    }
                     val cleanHandle = handle.trim().removePrefix("@")
                     if (cleanHandle.isNotBlank()) {
                         val handleErr = UsernameValidator.validationErrorOrNull(cleanHandle)
                         if (handleErr != null) {
-                            Toast.makeText(context, handleErr, Toast.LENGTH_SHORT).show()
+                            handleError = handleErr
                             return@Button
                         }
                     }

@@ -53,8 +53,11 @@ import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.data.local.EchoSettings
 import co.znxdnd.echotalk.data.milestones.MilestonePreferences
 import co.znxdnd.echotalk.data.milestones.MilestonesRepository
+import co.znxdnd.echotalk.premium.PremiumBadgeRepository
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.theme.SemanticInteractionColors
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 
 @Composable
@@ -86,7 +89,10 @@ internal fun SettingsPrivacyPage(
     onUpdateShowMeInDiscover: (Boolean) -> Unit = {},
     onOpenHiddenFromDiscover: () -> Unit = {},
     privacySyncError: String? = null,
-    onDismissPrivacySyncError: () -> Unit = {}
+    onDismissPrivacySyncError: () -> Unit = {},
+    currentUserId: String = "",
+    initialPremiumBadgeVisible: Boolean = true,
+    onUpdatePremiumBadgeVisible: ((Boolean) -> Unit)? = null
 ) {
     val view = LocalView.current
     val compContext = LocalContext.current
@@ -535,6 +541,53 @@ internal fun SettingsPrivacyPage(
                             modifier = Modifier.testTag("settings_milestones_notify_switch")
                         )
                     }
+                }
+            }
+        }
+
+        item(key = "settings_premium_badge_card") {
+            val badgeScope = rememberCoroutineScope()
+            var badgeVisible by remember(initialPremiumBadgeVisible) {
+                mutableStateOf(initialPremiumBadgeVisible)
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_premium_badge_card"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Premium badge", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Show the Premium star next to your name for others",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = badgeVisible,
+                        onCheckedChange = { enabled ->
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                            badgeVisible = enabled
+                            if (onUpdatePremiumBadgeVisible != null) {
+                                onUpdatePremiumBadgeVisible(enabled)
+                            } else if (currentUserId.isNotBlank()) {
+                                badgeScope.launch {
+                                    PremiumBadgeRepository.updateOwnBadgeVisibility(currentUserId, enabled)
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_premium_badge_switch")
+                    )
                 }
             }
         }

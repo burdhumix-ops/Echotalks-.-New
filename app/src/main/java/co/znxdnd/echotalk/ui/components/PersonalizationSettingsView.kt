@@ -54,6 +54,7 @@ import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.theme.ThemeScheduleRules
 import co.znxdnd.echotalk.data.theme.ThemeScheduleState
 import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
+import co.znxdnd.echotalk.premium.LimitReachedDialog
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
@@ -74,7 +75,8 @@ import java.util.UUID
 fun PersonalizationSettingsView(
     repository: EchoTalkRepository,
     modifier: Modifier = Modifier,
-    initialSection: String = "themes"
+    initialSection: String = "themes",
+    onOpenPremium: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -96,6 +98,7 @@ fun PersonalizationSettingsView(
     var activeSubSection by remember(initialSection) { mutableStateOf(initialSection.ifBlank { "themes" }) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var showCreateThemeDialog by remember { mutableStateOf(false) }
+    var themeLimitDialogBounds by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var pendingDeleteTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var showRenameDialogForTheme by remember { mutableStateOf<CustomTheme?>(null) }
     var renameInput by remember { mutableStateOf("") }
@@ -155,7 +158,10 @@ fun PersonalizationSettingsView(
         "performance" to "Performance"
     )
 
-    Column(modifier = modifier.fillMaxSize()) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         // Horizontal Sub-section Tabs
         val scrollState = rememberScrollState()
         Row(
@@ -220,8 +226,9 @@ fun PersonalizationSettingsView(
                         syncCustomThemes(personalizationManager.config.value.customThemes, customTheme.id)
                     },
                     onCreateTheme = {
-                        if (config.customThemes.size >= PersonalizationManager.MAX_CUSTOM_THEMES) {
-                            Toast.makeText(context, "Maximum 10 custom themes limit reached", Toast.LENGTH_SHORT).show()
+                        val currentLimit = personalizationManager.currentCustomThemeLimit()
+                        if (config.customThemes.size >= currentLimit) {
+                            themeLimitDialogBounds = currentLimit to personalizationManager.premiumCustomThemeLimit()
                         } else {
                             showCreateThemeDialog = true
                         }
@@ -229,7 +236,8 @@ fun PersonalizationSettingsView(
                     onDuplicateTheme = { theme ->
                         val success = personalizationManager.duplicateCustomTheme(theme.id)
                         if (!success) {
-                            Toast.makeText(context, "Cannot duplicate: 10 theme limit reached", Toast.LENGTH_SHORT).show()
+                            themeLimitDialogBounds = personalizationManager.currentCustomThemeLimit() to
+                                personalizationManager.premiumCustomThemeLimit()
                         } else {
                             val updated = personalizationManager.config.value
                             syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
@@ -337,6 +345,11 @@ fun PersonalizationSettingsView(
             }
         }
     }
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+    }
 
     // Dialog: Create or Edit Custom Theme
     if (showCreateThemeDialog || editingTheme != null) {
@@ -362,11 +375,32 @@ fun PersonalizationSettingsView(
                     syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
                     Toast.makeText(context, "Saved theme: ${updatedTheme.name}", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Could not save: 10 theme limit reached", Toast.LENGTH_SHORT).show()
+                    themeLimitDialogBounds = personalizationManager.currentCustomThemeLimit() to
+                        personalizationManager.premiumCustomThemeLimit()
                 }
                 showCreateThemeDialog = false
                 editingTheme = null
             }
+        )
+    }
+
+    themeLimitDialogBounds?.let { (currentLimit, premiumLimit) ->
+        LimitReachedDialog(
+            currentLimit = currentLimit,
+            premiumLimit = premiumLimit,
+            onSeePremium = {
+                themeLimitDialogBounds = null
+                if (onOpenPremium != null) {
+                    onOpenPremium()
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Open Settings → Premium to save up to $premiumLimit custom themes.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onDismiss = { themeLimitDialogBounds = null }
         )
     }
 
@@ -378,11 +412,25 @@ fun PersonalizationSettingsView(
             confirmButton = {
                 Button(
                     onClick = {
+                        val wasActiveId = config.activeCustomThemeId
                         personalizationManager.deleteCustomTheme(themeToDelete.id)
                         val updated = personalizationManager.config.value
                         syncCustomThemes(updated.customThemes, updated.activeCustomThemeId)
                         pendingDeleteTheme = null
-                        Toast.makeText(context, "Deleted ${themeToDelete.name}", Toast.LENGTH_SHORT).show()
+                        coroutineScope.launch {
+                            showUndo(
+                                hostState = snackbarHostState,
+                                message = "Deleted ${themeToDelete.name}",
+                                onUndo = {
+                                    personalizationManager.saveCustomTheme(themeToDelete)
+                                    if (wasActiveId == themeToDelete.id) {
+                                        personalizationManager.setActiveCustomTheme(themeToDelete.id)
+                                    }
+                                    val restoredCfg = personalizationManager.config.value
+                                    syncCustomThemes(restoredCfg.customThemes, restoredCfg.activeCustomThemeId)
+                                }
+                            )
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("confirm_delete_custom_theme_btn")
@@ -758,17 +806,27 @@ private fun ThemesAndColorsSection(
                         Text("Restore Default", fontSize = 10.5.sp)
                     }
 
+                    val currentLimit = remember(config.customThemes.size) {
+                        co.znxdnd.echotalk.premium.PremiumRepository.peek()?.state?.value?.limits?.customThemes
+                            ?: co.znxdnd.echotalk.premium.Entitlements.FREE.limits.customThemes
+                    }
+                    val atLimit = config.customThemes.size >= currentLimit
                     Button(
                         onClick = onCreateTheme,
-                        enabled = config.customThemes.size < PersonalizationManager.MAX_CUSTOM_THEMES,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.testTag("create_custom_theme_btn")
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("create_custom_theme_btn")
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Icon(
+                            imageVector = if (atLimit) Icons.Default.Lock else Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (config.customThemes.size >= PersonalizationManager.MAX_CUSTOM_THEMES) "Limit Reached" else "New Theme",
+                            text = if (atLimit) "Limit ($currentLimit)" else "New Theme",
                             fontSize = 11.sp
                         )
                     }

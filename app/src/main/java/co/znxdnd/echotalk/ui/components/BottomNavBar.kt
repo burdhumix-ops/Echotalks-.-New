@@ -43,6 +43,10 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.companion.interaction.AnchorRole
+import co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder
+import co.znxdnd.echotalk.navigation.custom.EchoNavBar
+import co.znxdnd.echotalk.navigation.custom.NavIconCatalog
+import co.znxdnd.echotalk.navigation.custom.NavMoreSheet
 import co.znxdnd.echotalk.companion.interaction.ElasticInteractionController
 import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
 import co.znxdnd.echotalk.companion.interaction.InteractionPhysicsProfile
@@ -343,6 +347,46 @@ fun BottomNavBar(
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
+    val customNavLayout by CustomizationStateHolder.navLayout.collectAsState()
+    val navSpecs = remember { NavIconCatalog.specs(NavTab.allTabs) }
+    var showMoreSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(context) { CustomizationStateHolder.hydrate(context) }
+
+    val hasCustomLayout = remember(customNavLayout) {
+        customNavLayout.items.isNotEmpty()
+    }
+    if (hasCustomLayout) {
+        EchoNavBar(
+            layout = customNavLayout,
+            specs = navSpecs,
+            selectedId = activeTab.id,
+            onSelect = { id ->
+                val tab = NavTab.allTabs.firstOrNull { it.id == id } ?: return@EchoNavBar
+                EchoHapticManager.getInstance(context).performPixelClick(view)
+                PoliteSoundSynthesizer.playPopSound()
+                if (activeTab != tab) onTabSelected(tab)
+                else co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
+            },
+            onMore = { showMoreSheet = true },
+            modifier = modifier
+        )
+        if (showMoreSheet) {
+            NavMoreSheet(
+                hiddenItems = customNavLayout.items.filter { !it.visible },
+                specs = navSpecs,
+                onSelect = { id ->
+                    val tab = NavTab.allTabs.firstOrNull { it.id == id } ?: return@NavMoreSheet
+                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                    PoliteSoundSynthesizer.playPopSound()
+                    if (activeTab != tab) onTabSelected(tab)
+                    else co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
+                },
+                onDismiss = { showMoreSheet = false }
+            )
+        }
+        return
+    }
+
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val themeColors = ThemeManager.colors
     val isAuroraPulse = themeColors.isAuroraPulse

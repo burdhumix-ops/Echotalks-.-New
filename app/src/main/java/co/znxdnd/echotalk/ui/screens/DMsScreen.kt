@@ -17,7 +17,10 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import co.znxdnd.echotalk.ai.GeminiChatService
 import co.znxdnd.echotalk.audio.SoundEffectManager
@@ -45,6 +48,41 @@ import co.znxdnd.echotalk.data.repository.StoriesRepository
 import co.znxdnd.echotalk.data.scheduling.ScheduledMessageStore
 import co.znxdnd.echotalk.translation.ChatTranslationPreferences
 import co.znxdnd.echotalk.translation.OfflineTranslationManager
+import co.znxdnd.echotalk.companion.controller.LivingCompanionController
+import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
+import co.znxdnd.echotalk.companion.weather.ReactionPlayer
+import co.znxdnd.echotalk.companion.weather.pickReachTarget
+import co.znxdnd.echotalk.companion.weather.reactionPlan
+import co.znxdnd.echotalk.companion.weather.varyPlan
+import co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder
+import co.znxdnd.echotalk.premium.DataStorePremiumCache
+import co.znxdnd.echotalk.premium.LimitReachedDialog
+import co.znxdnd.echotalk.premium.PremiumRepository
+import co.znxdnd.echotalk.translation.AiQuotaExhaustedDialog
+import co.znxdnd.echotalk.translation.SharedLiveTranslationCache
+import co.znxdnd.echotalk.translation.TranslationLine
+import co.znxdnd.echotalk.translation.TranslationRoute
+import co.znxdnd.echotalk.translation.chooseRoute
+import co.znxdnd.echotalk.translation.consumeAiTranslation
+import co.znxdnd.echotalk.translation.liveTranslationPreview
+import co.znxdnd.echotalk.translation.translationKey
+import co.znxdnd.echotalk.ui.motion.isBatterySaverOn
+import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
+import co.znxdnd.echotalk.weather.FrameGovernor
+import co.znxdnd.echotalk.weather.WeatherEffectController
+import co.znxdnd.echotalk.weather.WeatherKind
+import co.znxdnd.echotalk.weather.WeatherOverlay
+import co.znxdnd.echotalk.weather.deviceTier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.flow.MutableStateFlow
 import co.znxdnd.echotalk.ui.components.*
 import co.znxdnd.echotalk.ui.components.media.GalleryTab
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
@@ -84,6 +122,7 @@ import co.znxdnd.echotalk.ui.theme.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -104,7 +143,8 @@ fun DMsScreen(
     onLaunchGameChallenge: (String, String) -> Unit,
     onViewProfile: (User) -> Unit,
     aiService: GeminiChatService? = null,
-    onOpenSafetyCenter: (() -> Unit)? = null
+    onOpenSafetyCenter: (() -> Unit)? = null,
+    onOpenPremium: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -201,6 +241,56 @@ fun DMsScreen(
         )
     }
     val translatedCache = remember(activePartnerId) { mutableStateMapOf<String, String>() }
+    val premiumRepo = remember(context) {
+        PremiumRepository.getOrInit(DataStorePremiumCache.getInstance(context))
+    }
+    val entitlements by premiumRepo.state.collectAsStateWithLifecycle()
+    val offlineTranslator = remember(context) { OfflineTranslationManager.getInstance(context) }
+    var showAiQuotaDialog by remember { mutableStateOf(false) }
+    var limitDialogBounds by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var livePreviewText by remember(activePartnerId) { mutableStateOf<String?>(null) }
+    val composerTextFlow = remember(activePartnerId) { MutableStateFlow("") }
+    val livePreviewOnFlow = remember(activePartnerId) { MutableStateFlow(false) }
+    LaunchedEffect(messageText) { composerTextFlow.value = messageText }
+    LaunchedEffect(isPageTranslationOn, entitlements.isPremium) {
+        livePreviewOnFlow.value = isPageTranslationOn && entitlements.isPremium
+    }
+    LaunchedEffect(activePartnerId, composerTextFlow, livePreviewOnFlow) {
+        val targetLang = java.util.Locale.getDefault().language.ifBlank { "en" }
+        liveTranslationPreview(composerTextFlow, livePreviewOnFlow) { text ->
+            val cacheKey = translationKey(targetLang, text)
+            val cached = SharedLiveTranslationCache.instance.get(cacheKey)
+            val route = chooseRoute(
+                cached = cached != null,
+                sourceLanguageDownloaded = false,
+                online = true
+            )
+            when (route) {
+                TranslationRoute.CACHED -> cached
+                TranslationRoute.ON_DEVICE, TranslationRoute.AI -> {
+                    val res = offlineTranslator.translate(
+                        text = text,
+                        targetLanguageCode = targetLang,
+                        onlineFallback = { src, tgt ->
+                            val quota = runCatching { consumeAiTranslation() }.getOrNull()
+                            if (quota != null && !quota.allowed) {
+                                showAiQuotaDialog = true
+                                null
+                            } else {
+                                aiService?.let { svc ->
+                                    runCatching { svc.translateText("Translate to $tgt only, no notes: $src") }.getOrNull()
+                                }
+                            }
+                        }
+                    )
+                    res.getOrNull()?.translatedText?.also {
+                        SharedLiveTranslationCache.instance.put(cacheKey, it)
+                    }
+                }
+                TranslationRoute.UNAVAILABLE -> null
+            }
+        }.collect { livePreviewText = it }
+    }
 
     var showFirestoreChatScreen by remember { mutableStateOf(false) }
     var showLettersInbox by rememberSaveable { mutableStateOf(false) }
@@ -233,6 +323,7 @@ fun DMsScreen(
 
     var isRecording by remember { mutableStateOf(false) }
     var recordDuration by remember { mutableIntStateOf(0) }
+    var showMicRationale by remember { mutableStateOf(false) }
     val voiceRecorder = remember(context) { VoiceNoteRecorder(context) }
     val liveVoiceLevel by voiceRecorder.liveLevel.collectAsState()
     var dmChatSearchActive by remember(activePartnerId) { mutableStateOf(false) }
@@ -436,8 +527,9 @@ fun DMsScreen(
             }
 
             val partnerThreadRef = dms[activePartnerRef.id] ?: emptyList()
-            LaunchedEffect(activePartnerRef.id, isPageTranslationOn, partnerThreadRef.size) {
-                if (isPageTranslationOn) {
+            LaunchedEffect(activePartnerRef.id, isPageTranslationOn, partnerThreadRef.size, entitlements.isPremium) {
+                if (isPageTranslationOn && entitlements.isPremium) {
+                    val targetLang = java.util.Locale.getDefault().language.ifBlank { "en" }
                     val translator = OfflineTranslationManager.getInstance(context)
                     partnerThreadRef.forEach { m ->
                         if (!translatedCache.containsKey(m.id) &&
@@ -445,13 +537,32 @@ fun DMsScreen(
                             m.text.isNotBlank() &&
                             !m.isMusic && !m.isAudio && !m.isSticker && !m.isChallenge
                         ) {
-                            val res = translator.translate(
-                                text = m.text,
-                                onlineFallback = { srcText, tgt ->
-                                    aiService?.generateQuickReply("Translate to $tgt keeping natural chat tone. Return only the translation: $srcText")
+                            val cacheKey = translationKey(targetLang, m.text)
+                            val cached = SharedLiveTranslationCache.instance.get(cacheKey)
+                            if (cached != null) {
+                                translatedCache[m.id] = cached
+                            } else {
+                                val res = translator.translate(
+                                    text = m.text,
+                                    targetLanguageCode = targetLang,
+                                    onlineFallback = { srcText, tgt ->
+                                        val quota = runCatching { consumeAiTranslation() }.getOrNull()
+                                        if (quota != null && !quota.allowed) {
+                                            showAiQuotaDialog = true
+                                            null
+                                        } else {
+                                            aiService?.translateText("Translate to $tgt keeping natural chat tone. Return only the translation: $srcText")
+                                        }
+                                    }
+                                )
+                                res.onSuccess {
+                                    SharedLiveTranslationCache.instance.put(cacheKey, it.translatedText)
+                                    if (translatedCache.size >= 300 && !translatedCache.containsKey(m.id)) {
+                                        translatedCache.keys.firstOrNull()?.let { oldest -> translatedCache.remove(oldest) }
+                                    }
+                                    translatedCache[m.id] = it.translatedText
                                 }
-                            )
-                            res.onSuccess { translatedCache[m.id] = it.translatedText }
+                            }
                         }
                     }
                 }
@@ -607,8 +718,17 @@ fun DMsScreen(
                         showSharedMediaDialog = true
                     },
                     onToggleTranslation = { next ->
-                        isPageTranslationOn = next
-                        if (!next) translatedCache.clear()
+                        if (next && !entitlements.isPremium) {
+                            isPageTranslationOn = false
+                            confirmationController.show(
+                                message = "Live translation is included with Premium.",
+                                actionLabel = if (onOpenPremium != null) "See Premium" else null,
+                                onAction = { onOpenPremium?.invoke() }
+                            )
+                        } else {
+                            isPageTranslationOn = next
+                            if (!next) translatedCache.clear()
+                        }
                     },
                     onOpenWallpaper = { showBackgroundDialog = true },
                     onOpenAccentPicker = { showAccentPicker = true },
@@ -727,7 +847,68 @@ fun DMsScreen(
                     onDismiss = { showGamePicker = false }
                 )
 
-                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val weatherPrefs by CustomizationStateHolder.weatherPrefs.collectAsStateWithLifecycle()
+                val reduceMotionWeather = rememberReduceMotion()
+                val batterySaverOn = remember(context) { isBatterySaverOn(context) }
+                val weatherTier = remember(context) { deviceTier(context) }
+                val weatherLifecycleOwner = LocalLifecycleOwner.current
+                val companionController = remember(context) { LivingCompanionController.getInstance(context) }
+                val companionCueAdapter = remember(companionController) {
+                    LivingCompanionCueAdapter(companionController)
+                }
+                companionCueAdapter.batterySaver = batterySaverOn
+                val reactionPlayer = remember(coroutineScope, companionCueAdapter) {
+                    ReactionPlayer(scope = coroutineScope, sink = companionCueAdapter)
+                }
+                var messageAreaSize by remember { mutableStateOf(Size.Zero) }
+                var messageAreaOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+                val messageBubbleBounds = remember(activePartnerRef.id) { mutableStateMapOf<String, Rect>() }
+                var lastWeatherMsgId by remember(activePartnerRef.id) { mutableStateOf("init") }
+                var activeWeatherKind by remember(activePartnerRef.id) { mutableStateOf<WeatherKind?>(null) }
+                var weatherBudgetScale by remember { mutableFloatStateOf(1f) }
+                val weatherGovernor = remember { FrameGovernor { weatherBudgetScale = it } }
+                val weatherController = remember(activePartnerRef.id, coroutineScope) {
+                    WeatherEffectController(
+                        scope = coroutineScope,
+                        onPlay = { kind ->
+                            activeWeatherKind = kind
+                            if (weatherPrefs.companionReacts) {
+                                val target = if (messageAreaSize.width > 0f && messageAreaSize.height > 0f) {
+                                    pickReachTarget(messageAreaSize, messageBubbleBounds.values.toList())
+                                } else null
+                                val plan = varyPlan(reactionPlan(kind, target), lastWeatherMsgId)
+                                reactionPlayer.play(
+                                    plan = plan,
+                                    reduceMotion = reduceMotionWeather,
+                                    batterySaver = batterySaverOn
+                                )
+                            }
+                        },
+                        onStop = {
+                            activeWeatherKind = null
+                            reactionPlayer.cancel()
+                        }
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onSizeChanged { messageAreaSize = Size(it.width.toFloat(), it.height.toFloat()) }
+                        .onGloballyPositioned { coords ->
+                            messageAreaOriginInRoot = coords.boundsInRoot().topLeft
+                        }
+                        .pointerInput(reactionPlayer) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Press) {
+                                        reactionPlayer.interrupt()
+                                    }
+                                }
+                            }
+                        }
+                ) {
                     if (chatBackground.gradientColors != null) {
                         Box(
                             modifier = Modifier.fillMaxSize().background(
@@ -747,6 +928,85 @@ fun DMsScreen(
 
                     if (chatBackground.scrimAlpha > 0f && (!isAuroraPulse || chatBackground.gradientColors != null || chatBackground.imageUrl != null)) {
                         Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = chatBackground.scrimAlpha)))
+                    }
+                    var knownMessageIds by remember(activePartnerRef.id) {
+                        mutableStateOf(partnerThreadRef.map { it.id }.toSet())
+                    }
+                    LaunchedEffect(activePartnerRef.id) {
+                        CustomizationStateHolder.hydrate(context) { currentUser.id }
+                    }
+                    LaunchedEffect(partnerThreadRef.lastOrNull()?.id, weatherPrefs, isPageTranslationOn, entitlements.isPremium) {
+                        val newest = partnerThreadRef.lastOrNull() ?: return@LaunchedEffect
+                        if (newest.id !in knownMessageIds) {
+                            knownMessageIds = knownMessageIds + newest.id
+                            lastWeatherMsgId = newest.id
+                            val shouldPauseForBattery = batterySaverOn && weatherPrefs.pauseInBatterySaver
+                            if (!shouldPauseForBattery) {
+                                weatherController.onNewMessage(
+                                    messageId = newest.id,
+                                    text = newest.text,
+                                    enabled = weatherPrefs.enabledKinds(),
+                                    arrivedNow = true
+                                )
+                            }
+                            if (isPageTranslationOn && entitlements.isPremium &&
+                                !newest.sender.equals(currentUser.name, ignoreCase = true) &&
+                                newest.text.isNotBlank() &&
+                                !translatedCache.containsKey(newest.id)
+                            ) {
+                                val targetLang = java.util.Locale.getDefault().language.ifBlank { "en" }
+                                val cacheKey = translationKey(targetLang, newest.text)
+                                val cached = SharedLiveTranslationCache.instance.get(cacheKey)
+                                if (cached != null) {
+                                    translatedCache[newest.id] = cached
+                                } else {
+                                    coroutineScope.launch {
+                                        val res = offlineTranslator.translate(
+                                            text = newest.text,
+                                            targetLanguageCode = targetLang,
+                                            onlineFallback = { src, tgt ->
+                                                val quota = runCatching { consumeAiTranslation() }.getOrNull()
+                                                if (quota != null && !quota.allowed) {
+                                                    showAiQuotaDialog = true
+                                                    null
+                                                } else {
+                                                    aiService?.let { svc ->
+                                                        runCatching { svc.translateText("Translate to $tgt only, no notes: $src") }.getOrNull()
+                                                    }
+                                                }
+                                            }
+                                        )
+                                        res.getOrNull()?.translatedText?.let { tr ->
+                                            SharedLiveTranslationCache.instance.put(cacheKey, tr)
+                                            translatedCache[newest.id] = tr
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    LaunchedEffect(weatherLifecycleOwner, weatherController, reactionPlayer) {
+                        weatherLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            try {
+                                awaitCancellation()
+                            } finally {
+                                weatherController.cancel()
+                                reactionPlayer.cancel()
+                            }
+                        }
+                    }
+                    val showWeatherLayer = activeWeatherKind != null && !(batterySaverOn && weatherPrefs.pauseInBatterySaver)
+                    if (showWeatherLayer) {
+                        WeatherOverlay(
+                            kind = activeWeatherKind,
+                            intensity = weatherPrefs.intensityValue(),
+                            reduceMotion = reduceMotionWeather,
+                            batterySaver = batterySaverOn,
+                            tier = weatherTier,
+                            budgetScale = weatherBudgetScale,
+                            onFrameDtMs = { weatherGovernor.onFrame(it) },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
 
                     LazyColumn(
@@ -796,7 +1056,8 @@ fun DMsScreen(
                             val isDissolving = dissolvingMessageIds.contains(msg.id)
                             val bubbleColor = if (isMe) activeBubbleColor else MaterialTheme.colorScheme.surfaceVariant
                             val isTranslated = translatedCache.containsKey(msg.id)
-                            val displayedText = if (isTranslated) translatedCache[msg.id] ?: msg.text else msg.text
+                            val showLiveTranslationLine = isPageTranslationOn && entitlements.isPremium && !isMe && msg.text.isNotBlank() && !msg.isMusic && !msg.isAudio && !msg.isSticker && !msg.isChallenge
+                            val displayedText = if (isTranslated && !showLiveTranslationLine) translatedCache[msg.id] ?: msg.text else msg.text
 
                             val itemTopSpacing = when {
                                 item.dateDividerLabel != null || showUnreadHere -> 6.dp
@@ -804,10 +1065,23 @@ fun DMsScreen(
                                 else -> 2.dp
                             }
 
+                            DisposableEffect(msg.id) {
+                                onDispose { messageBubbleBounds.remove(msg.id) }
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = itemTopSpacing)
+                                    .onGloballyPositioned { coords ->
+                                        val r = coords.boundsInRoot()
+                                        val rel = Rect(
+                                            left = (r.left - messageAreaOriginInRoot.x - 12f).coerceAtLeast(0f),
+                                            top = (r.top - messageAreaOriginInRoot.y - 12f).coerceAtLeast(0f),
+                                            right = r.right - messageAreaOriginInRoot.x + 12f,
+                                            bottom = r.bottom - messageAreaOriginInRoot.y + 12f
+                                        )
+                                        messageBubbleBounds[msg.id] = rel
+                                    }
                                     .animateItem()
                                     .viewportFadeIn(key = msg.id, slideOffsetDp = 12f)
                             ) {
@@ -844,8 +1118,12 @@ fun DMsScreen(
                                         onViewOnceClick = { activeViewOnceMessage = msg },
                                         onLaunchGame = { gameId, challenger -> onLaunchGameChallenge(gameId, challenger) },
                                         onReactionClick = { emoji ->
-                                            val added = repository.toggleReactionOnDM(activePartnerRef.id, msg.id, emoji)
-                                            confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
+                                            if (!repository.canAddReactionEmoji(msg, emoji)) {
+                                                limitDialogBounds = repository.currentReactionLimit() to repository.premiumReactionLimit()
+                                            } else {
+                                                val added = repository.toggleReactionOnDM(activePartnerRef.id, msg.id, emoji)
+                                                confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
+                                            }
                                         },
                                         messageTextSizeSp = chatAppearance.resolvedTextSize.sp.coerceAtLeast(12f),
                                         bubbleStyle = chatAppearance.resolvedBubbleStyle,
@@ -877,6 +1155,12 @@ fun DMsScreen(
                                         modifier = if (msg.id == highlightedMessageId) {
                                             Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                                         } else Modifier
+                                    )
+                                }
+                                if (showLiveTranslationLine) {
+                                    TranslationLine(
+                                        translation = translatedCache[msg.id],
+                                        modifier = Modifier.padding(start = 12.dp, end = 48.dp, top = 2.dp)
                                     )
                                 }
                             }
@@ -1310,7 +1594,7 @@ fun DMsScreen(
                                     confirmationController.show("Unable to access microphone.")
                                 }
                             } else {
-                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                showMicRationale = true
                             }
                         }
                     },
@@ -1338,6 +1622,26 @@ fun DMsScreen(
                         coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
                     }
                 )
+
+                if (isPageTranslationOn && entitlements.isPremium) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+                        TranslationLine(translation = livePreviewText)
+                    }
+                }
+
+                if (showAiQuotaDialog) {
+                    AiQuotaExhaustedDialog(
+                        onSeePremium = {
+                            showAiQuotaDialog = false
+                            if (onOpenPremium != null) {
+                                onOpenPremium()
+                            } else {
+                                confirmationController.show("Open Settings → Premium to unlock 100 AI translations a day.")
+                            }
+                        },
+                        onDismiss = { showAiQuotaDialog = false }
+                    )
+                }
 
                 DmChatActionsDialogsHost(
                     activePartner = activePartnerRef,
@@ -1385,8 +1689,26 @@ fun DMsScreen(
                     blockUserTarget = blockUserTarget,
                     onBlockUserTargetChange = { blockUserTarget = it },
                     onJumpToMessage = jumpToMessage,
-                    onSendError = { sendErrorMessage = it }
+                    onSendError = { sendErrorMessage = it },
+                    entitlements = entitlements,
+                    onOpenPremium = onOpenPremium,
+                    onReactionLimitReached = { cur, max -> limitDialogBounds = cur to max }
                 )
+
+                if (showMicRationale) {
+                    PermissionRationaleDialog(
+                        title = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_mic_title),
+                        body = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_mic_body),
+                        dialogTestTag = "dm_mic_rationale_dialog",
+                        continueTestTag = "dm_mic_rationale_continue",
+                        dismissTestTag = "dm_mic_rationale_not_now",
+                        onContinue = {
+                            showMicRationale = false
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        onDismiss = { showMicRationale = false }
+                    )
+                }
 
                 DmChatMediaAndPickersHost(
                     activePartner = activePartnerRef,
@@ -1436,7 +1758,9 @@ fun DMsScreen(
                         pendingRestoreDraft = null
                         coroutineScope.launch { draftsRepo.delete(dmDraftKey) }
                     },
-                    onSendError = { sendErrorMessage = it }
+                    onSendError = { sendErrorMessage = it },
+                    entitlements = entitlements,
+                    onOpenPremium = onOpenPremium
                 )
             }
         }
@@ -1496,7 +1820,10 @@ fun DMsScreen(
             ghostMode = settings.ghostMode,
             showOnlineStatus = settings.onlineStatus,
             onUpdateGhostMode = { repository.updateGhostMode(it) },
-            onUpdateShowOnlineStatus = { repository.updateOnlineStatus(it) }
+            onUpdateShowOnlineStatus = { repository.updateOnlineStatus(it) },
+            entitlements = entitlements,
+            onPinLimitReached = { cur, max -> limitDialogBounds = cur to max },
+            onFolderLimitReached = { cur, max -> limitDialogBounds = cur to max }
         )
     }
 
@@ -1584,6 +1911,23 @@ fun DMsScreen(
         dissolvingConversationIds = dissolvingConversationIds,
         snackbarHostState = snackbarHostState,
         confirmationController = confirmationController,
-        onViewProfile = onViewProfile
+        onViewProfile = onViewProfile,
+        onPinLimitReached = { cur, max -> limitDialogBounds = cur to max }
     )
+
+    limitDialogBounds?.let { (currentLimit, premiumLimit) ->
+        LimitReachedDialog(
+            currentLimit = currentLimit,
+            premiumLimit = premiumLimit,
+            onSeePremium = {
+                limitDialogBounds = null
+                if (onOpenPremium != null) {
+                    onOpenPremium()
+                } else {
+                    confirmationController.show("Open Settings → Premium to raise limits to $premiumLimit.")
+                }
+            },
+            onDismiss = { limitDialogBounds = null }
+        )
+    }
 }

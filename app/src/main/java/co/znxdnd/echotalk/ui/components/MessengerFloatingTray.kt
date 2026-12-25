@@ -93,6 +93,8 @@ fun MessengerFloatingTray(
     onTagMood: (() -> Unit)? = null,
     onReplyLater: (() -> Unit)? = null,
     onReport: (() -> Unit)? = null,
+    entitlements: co.znxdnd.echotalk.premium.Entitlements = co.znxdnd.echotalk.premium.Entitlements.FREE,
+    onOpenPremium: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -100,6 +102,8 @@ fun MessengerFloatingTray(
     val coroutineScope = rememberCoroutineScope()
     val hapticManager = remember { EchoHapticManager.getInstance(context) }
     val emojis = listOf("❤️", "😆", "😮", "😢", "😡", "👍")
+    val extraEmojis = remember(entitlements) { co.znxdnd.echotalk.premium.PremiumCatalog.extraReactions }
+    var showExtraReactions by remember { mutableStateOf(false) }
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
 
     // Entrance Spring: cubic-bezier(0.175, 0.885, 0.32, 1.275) over 220ms
@@ -266,6 +270,65 @@ fun MessengerFloatingTray(
                                     text = emoji,
                                     fontSize = 19.sp
                                 )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(34.dp)
+                                .testTag("tray_reaction_more")
+                                .semantics {
+                                    contentDescription = if (entitlements.isPremium) "More reactions" else "Unlock more reactions with Premium"
+                                }
+                                .clip(CircleShape)
+                                .clickable {
+                                    hapticManager.performPixelTick(view)
+                                    if (entitlements.isPremium) {
+                                        showExtraReactions = !showExtraReactions
+                                    } else {
+                                        onOpenPremium?.invoke()
+                                        dismissWithAnimation()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (entitlements.isPremium) (if (showExtraReactions) "−" else "+") else "✨",
+                                fontSize = 16.sp,
+                                color = if (isAuroraPulse) MaterialTheme.colorScheme.primary else Color.White
+                            )
+                        }
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(visible = showExtraReactions && entitlements.isPremium) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xF20F172A),
+                        border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
+                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                        modifier = Modifier.widthIn(max = 280.dp)
+                    ) {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            items(extraEmojis.size) { idx ->
+                                val extra = extraEmojis[idx]
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            hapticManager.performMessengerEmojiSelect(view, extra)
+                                            onReactionSelect(extra)
+                                            dismissWithAnimation()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(text = extra, fontSize = 18.sp)
+                                }
                             }
                         }
                     }

@@ -114,6 +114,7 @@ object ResilienceGuardian {
                     .commit()
                 appContext?.let { ctx ->
                     co.znxdnd.echotalk.data.drafts.LocalDraftCrashBuffer.flushPendingSync(ctx)
+                    co.znxdnd.echotalk.core.debug.LocalCrashLog.recordException(ctx, throwable)
                     AppHealthMonitor.getInstance(ctx).recordException("Uncaught:${thread.name}", throwable)
                 }
             } catch (_: Throwable) {
@@ -183,6 +184,7 @@ object ResilienceGuardian {
             else -> {
                 Log.w(TAG, "[$sourceTag] Handled $category: ${throwable.javaClass.simpleName}")
                 appContext?.let { ctx ->
+                    co.znxdnd.echotalk.core.debug.LocalCrashLog.recordException(ctx, throwable)
                     AppHealthMonitor.getInstance(ctx).recordException(sourceTag, throwable)
                 }
             }

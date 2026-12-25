@@ -8,6 +8,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,8 +47,30 @@ import co.znxdnd.echotalk.ui.screens.experience.ExperienceSettingsScreen
 import co.znxdnd.echotalk.ui.screens.settings.*
 import co.znxdnd.echotalk.ui.screens.storage.ManageStorageScreen
 import co.znxdnd.echotalk.ui.theme.*
+import co.znxdnd.echotalk.companion.identity.CompanionIdentity
+import co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder
+import co.znxdnd.echotalk.navigation.custom.DiscardNavChangesDialog
+import co.znxdnd.echotalk.navigation.custom.NavEditorContent
+import co.znxdnd.echotalk.navigation.custom.NavEditorState
+import co.znxdnd.echotalk.navigation.custom.NavIconCatalog
+import co.znxdnd.echotalk.premium.DataStorePremiumCache
+import co.znxdnd.echotalk.premium.PlanUiModel
+import co.znxdnd.echotalk.premium.PremiumBilling
+import co.znxdnd.echotalk.premium.PremiumPage
+import co.znxdnd.echotalk.premium.PremiumProducts
+import co.znxdnd.echotalk.premium.PremiumRepository
+import co.znxdnd.echotalk.ui.components.part6.AidenCharacterSettingsPage
+import co.znxdnd.echotalk.ui.components.part6.AppFeatures
+import co.znxdnd.echotalk.ui.components.part6.AppIconPickerPage
+import co.znxdnd.echotalk.ui.components.part6.CustomizationDashboardPage
+import co.znxdnd.echotalk.ui.components.part6.CustomizationDestination
+import co.znxdnd.echotalk.ui.motion.EchoMotion
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PerformanceManager
+import co.znxdnd.echotalk.weather.DiscardWeatherChangesDialog
+import co.znxdnd.echotalk.weather.WeatherEditorState
+import co.znxdnd.echotalk.weather.WeatherPrefs
+import co.znxdnd.echotalk.weather.WeatherSettingsContent
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,7 +93,8 @@ fun SettingsScreen(
     onOpenSupport: () -> Unit = {},
     onOpenSafetyCenter: () -> Unit = {},
     onOpenPrivacyData: () -> Unit = {},
-    requestDeleteAccountKey: Int = 0
+    requestDeleteAccountKey: Int = 0,
+    initialCategory: String? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -108,17 +135,64 @@ fun SettingsScreen(
     val isOwner = isOfficialOwner || (ownerPreviewSession == null && isRoleGatewayUnlocked && currentUser.role == "owner")
     val isSafetyReviewer = ownerPreviewSession == null && (!safetyReviewerRole.isNullOrBlank() || isOfficialOwner)
     val canOpenOwnerCenter = isOwner || isSafetyReviewer
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember(initialCategory) { mutableStateOf<String?>(initialCategory) }
     var showPresencePicker by remember { mutableStateOf(false) }
     var showLittleThingsScreen by remember { mutableStateOf(false) }
+    val savedNavLayout by CustomizationStateHolder.navLayout.collectAsState()
+    val weatherPrefs by CustomizationStateHolder.weatherPrefs.collectAsState()
+    var navEditorState by remember(savedNavLayout) { mutableStateOf(NavEditorState(savedNavLayout, savedNavLayout)) }
+    var navEditorMessage by remember { mutableStateOf<String?>(null) }
+    var showDiscardNavDialog by remember { mutableStateOf(false) }
+    var weatherEditorState by remember(weatherPrefs) { mutableStateOf(WeatherEditorState(weatherPrefs, weatherPrefs)) }
+    var weatherEditorMessage by remember { mutableStateOf<String?>(null) }
+    var showDiscardWeatherDialog by remember { mutableStateOf(false) }
+    val premiumRepo = remember(context) {
+        PremiumRepository.getOrInit(DataStorePremiumCache.getInstance(context))
+    }
+    val entitlements by premiumRepo.state.collectAsState()
+    val premiumBilling = remember(context, premiumRepo, coroutineScope) {
+        PremiumBilling(context, premiumRepo, coroutineScope)
+    }
+    val billingProducts by premiumBilling.productDetails.collectAsState()
+    val billingStatusMsg by premiumBilling.statusMessage.collectAsState()
+    var selectedPlanId by remember { mutableStateOf<String?>(PremiumProducts.MONTHLY) }
+    var premiumStatusMsg by remember { mutableStateOf<String?>(null) }
 
-    BackHandler {
-        if (selectedCategory != null) {
-            selectedCategory = null
-        } else {
-            onDismiss()
+    DisposableEffect(premiumBilling) {
+        premiumBilling.connect()
+        onDispose { premiumBilling.endConnection() }
+    }
+
+    LaunchedEffect(context) {
+        CustomizationStateHolder.hydrate(context) { currentUser.id }
+    }
+
+    fun navigateBack() {
+        when (selectedCategory) {
+            "nav_editor" -> {
+                if (navEditorState.isDirty) {
+                    showDiscardNavDialog = true
+                } else {
+                    navEditorMessage = null
+                    selectedCategory = "customization"
+                }
+            }
+            "weather_effects" -> {
+                if (weatherEditorState.isDirty) {
+                    showDiscardWeatherDialog = true
+                } else {
+                    weatherEditorMessage = null
+                    selectedCategory = "customization"
+                }
+            }
+            "aiden_character", "app_icon" -> selectedCategory = "customization"
+            "customization", "premium" -> selectedCategory = null
+            null -> onDismiss()
+            else -> selectedCategory = null
         }
     }
+
+    BackHandler { navigateBack() }
 
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showChangeEmailDialog by remember { mutableStateOf(false) }
@@ -242,6 +316,12 @@ fun SettingsScreen(
                                     "chess" -> "Chess & Arcade"
                                     "help" -> "Help & About"
                                     "owner" -> "Owner Command Center"
+                                    "premium" -> "Premium"
+                                    "customization" -> "Customization"
+                                    "nav_editor" -> "Navigation Bar"
+                                    "weather_effects" -> "Weather Effects"
+                                    "aiden_character" -> CompanionIdentity.DISPLAY_NAME
+                                    "app_icon" -> "App Icon"
                                     else -> "Settings"
                                 },
                                 fontSize = 19.sp,
@@ -254,11 +334,7 @@ fun SettingsScreen(
                         IconButton(
                             onClick = {
                                 EchoHapticManager.getInstance(context).performPixelClick(view)
-                                if (selectedCategory != null) {
-                                    selectedCategory = null
-                                } else {
-                                    onDismiss()
-                                }
+                                navigateBack()
                             }
                         ) {
                             Icon(
@@ -310,6 +386,16 @@ fun SettingsScreen(
             ) {
                 AnimatedContent(
                     targetState = selectedCategory,
+                    transitionSpec = {
+                        val forward = targetState != null
+                        if (forward) {
+                            slideInHorizontally(tween(EchoMotion.SLOW_MS, easing = EchoMotion.Standard)) { it / 3 } togetherWith
+                                slideOutHorizontally(tween(EchoMotion.SLOW_MS, easing = EchoMotion.Standard)) { -it / 3 }
+                        } else {
+                            slideInHorizontally(tween(EchoMotion.SLOW_MS, easing = EchoMotion.Standard)) { -it / 3 } togetherWith
+                                slideOutHorizontally(tween(EchoMotion.SLOW_MS, easing = EchoMotion.Standard)) { it / 3 }
+                        }
+                    },
                     label = "SettingsNavigationTransition"
                 ) { category ->
                     when (category) {
@@ -416,7 +502,144 @@ fun SettingsScreen(
                                 onOpenBlockedUsers = { showBlockedUsersDialog = true },
                                 onOpenReportUser = { showReportUserDialog = true },
                                 onOpenSafetyCenter = onOpenSafetyCenter,
-                                onOpenPrivacyData = onOpenPrivacyData
+                                onOpenPrivacyData = onOpenPrivacyData,
+                                currentUserId = currentUser.id
+                            )
+                        }
+                        "premium" -> {
+                            val monthlyDetails = billingProducts.firstOrNull { it.productId == PremiumProducts.MONTHLY }
+                            val yearlyDetails = billingProducts.firstOrNull { it.productId == PremiumProducts.YEARLY }
+                            val monthlyOffer = monthlyDetails?.subscriptionOfferDetails?.firstOrNull()
+                            val yearlyOffer = yearlyDetails?.subscriptionOfferDetails?.firstOrNull()
+                            val monthlyPrice = monthlyOffer?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice
+                            val yearlyPrice = yearlyOffer?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice
+                            val plans = remember(monthlyPrice, yearlyPrice) {
+                                listOf(
+                                    PlanUiModel(
+                                        id = PremiumProducts.MONTHLY,
+                                        title = "Monthly",
+                                        price = monthlyPrice ?: "Price loads from Google Play",
+                                        period = "Billed monthly",
+                                        isPriceLoaded = monthlyPrice != null
+                                    ),
+                                    PlanUiModel(
+                                        id = PremiumProducts.YEARLY,
+                                        title = "Yearly",
+                                        price = yearlyPrice ?: "Price loads from Google Play",
+                                        period = "Billed annually",
+                                        isRecommended = true,
+                                        isPriceLoaded = yearlyPrice != null
+                                    )
+                                )
+                            }
+                            PremiumPage(
+                                entitlements = entitlements,
+                                plans = plans,
+                                selectedPlanId = selectedPlanId,
+                                statusMessage = billingStatusMsg ?: premiumStatusMsg,
+                                isBusy = false,
+                                onSelectPlan = { selectedPlanId = it },
+                                onSubscribe = {
+                                    val activity = context as? android.app.Activity
+                                    val chosenDetails = if (selectedPlanId == PremiumProducts.YEARLY) yearlyDetails else monthlyDetails
+                                    val chosenOffer = if (selectedPlanId == PremiumProducts.YEARLY) yearlyOffer else monthlyOffer
+                                    if (activity != null && chosenDetails != null && chosenOffer != null) {
+                                        premiumBilling.buy(activity, chosenDetails, chosenOffer.offerToken)
+                                    } else {
+                                        premiumStatusMsg = "Premium purchases aren't set up yet."
+                                    }
+                                },
+                                onRestore = {
+                                    premiumBilling.restore()
+                                },
+                                onManageSubscription = {
+                                    premiumBilling.openManageSubscriptions(context)
+                                },
+                                onClose = { selectedCategory = null }
+                            )
+                        }
+                        "customization" -> {
+                            CustomizationDashboardPage(
+                                features = AppFeatures(
+                                    character = true,
+                                    notifications = true,
+                                    themes = true,
+                                    animations = true,
+                                    appIcon = true
+                                ),
+                                onSelect = { destination ->
+                                    selectedCategory = when (destination) {
+                                        CustomizationDestination.NavigationBar -> {
+                                            navEditorState = NavEditorState(savedNavLayout, savedNavLayout)
+                                            navEditorMessage = null
+                                            "nav_editor"
+                                        }
+                                        CustomizationDestination.WeatherEffects -> {
+                                            weatherEditorState = WeatherEditorState(weatherPrefs, weatherPrefs)
+                                            weatherEditorMessage = null
+                                            "weather_effects"
+                                        }
+                                        CustomizationDestination.AppIcon -> "app_icon"
+                                        is CustomizationDestination.ExistingSettings -> when (destination.anchor) {
+                                            "character" -> "aiden_character"
+                                            "notifications" -> "notifications"
+                                            "themes" -> "appearance"
+                                            "animations" -> "performance"
+                                            else -> null
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        "nav_editor" -> {
+                            val specs = remember { NavIconCatalog.specs(NavTab.allTabs) }
+                            NavEditorContent(
+                                state = navEditorState,
+                                specs = specs,
+                                message = navEditorMessage,
+                                onDraftChange = { navEditorState = navEditorState.withDraft(it) },
+                                onMessage = { navEditorMessage = it },
+                                onResetDraft = {
+                                    navEditorState = navEditorState.withDraft(CustomizationStateHolder.defaultNavLayout())
+                                },
+                                onApply = {
+                                    CustomizationStateHolder.applyNavLayout(context, navEditorState.draft) { currentUser.id }
+                                    navEditorState = navEditorState.applied()
+                                    navEditorMessage = "Navigation bar saved."
+                                }
+                            )
+                        }
+                        "weather_effects" -> {
+                            WeatherSettingsContent(
+                                prefs = weatherEditorState.draft,
+                                message = weatherEditorMessage,
+                                onPrefsChange = { next ->
+                                    weatherEditorState = weatherEditorState.withDraft(next)
+                                    weatherEditorMessage = null
+                                },
+                                onResetDraft = {
+                                    weatherEditorState = weatherEditorState.withDraft(WeatherPrefs())
+                                    weatherEditorMessage = null
+                                },
+                                onApply = {
+                                    CustomizationStateHolder.updateWeatherPrefs(context, weatherEditorState.draft) { currentUser.id }
+                                    weatherEditorState = weatherEditorState.applied()
+                                    weatherEditorMessage = "Weather settings saved."
+                                }
+                            )
+                        }
+                        "aiden_character" -> {
+                            AidenCharacterSettingsPage(
+                                onOpenStudio = {
+                                    selectedCategory = null
+                                    onDismiss()
+                                }
+                            )
+                        }
+                        "app_icon" -> {
+                            AppIconPickerPage(
+                                entitlements = entitlements,
+                                onOpenPremium = { selectedCategory = "premium" }
                             )
                         }
                         "notifications" -> {
@@ -710,6 +933,30 @@ fun SettingsScreen(
     if (showDevicesSheet) {
         DeviceSessionsSheet(
             onDismiss = { showDevicesSheet = false }
+        )
+    }
+
+    if (showDiscardNavDialog) {
+        DiscardNavChangesDialog(
+            onDiscard = {
+                showDiscardNavDialog = false
+                navEditorState = NavEditorState(savedNavLayout, savedNavLayout)
+                navEditorMessage = null
+                selectedCategory = "customization"
+            },
+            onKeepEditing = { showDiscardNavDialog = false }
+        )
+    }
+
+    if (showDiscardWeatherDialog) {
+        DiscardWeatherChangesDialog(
+            onDiscard = {
+                showDiscardWeatherDialog = false
+                weatherEditorState = WeatherEditorState(weatherPrefs, weatherPrefs)
+                weatherEditorMessage = null
+                selectedCategory = "customization"
+            },
+            onKeepEditing = { showDiscardWeatherDialog = false }
         )
     }
 }

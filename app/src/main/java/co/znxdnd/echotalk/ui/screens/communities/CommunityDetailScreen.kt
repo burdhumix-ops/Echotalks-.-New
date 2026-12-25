@@ -130,7 +130,8 @@ fun CommunityDetailScreen(
     onBack: () -> Unit,
     onMembershipChanged: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSafetyCenter: (() -> Unit)? = null
+    onOpenSafetyCenter: (() -> Unit)? = null,
+    onLeftCommunity: ((CommunitySummary) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -662,7 +663,12 @@ fun CommunityDetailScreen(
                         } else {
                             appRepo.blockUser(targetUserId)
                             scope.launch {
-                                snackbarHostState.showSnackbar("$displayName blocked.")
+                                showUndoWithCommit(
+                                    hostState = snackbarHostState,
+                                    message = "$displayName blocked.",
+                                    onRestore = { appRepo.unblockUser(targetUserId) },
+                                    onCommit = {}
+                                )
                             }
                         }
                     },
@@ -696,7 +702,21 @@ fun CommunityDetailScreen(
                             repository.leaveCommunity(community.id)
                                 .onSuccess {
                                     onMembershipChanged()
-                                    onBack()
+                                    if (onLeftCommunity != null) {
+                                        onLeftCommunity(community)
+                                    } else {
+                                        co.znxdnd.echotalk.ui.components.showUndo(
+                                            hostState = snackbarHostState,
+                                            message = "Left ${community.name}.",
+                                            onUndo = {
+                                                scope.launch {
+                                                    repository.requestJoin(community.id)
+                                                    onMembershipChanged()
+                                                }
+                                            }
+                                        )
+                                        onBack()
+                                    }
                                 }
                                 .onFailure { err ->
                                     snackbarHostState.showSnackbar(err.message ?: "Could not leave community.")

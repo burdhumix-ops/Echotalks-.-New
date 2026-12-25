@@ -50,6 +50,7 @@ import co.znxdnd.echotalk.data.model.MusicTrackCodec
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.scheduling.ScheduledMessageStore
+import co.znxdnd.echotalk.premium.Entitlements
 import co.znxdnd.echotalk.ui.components.DoodleCanvasDialog
 import co.znxdnd.echotalk.ui.components.EchoConfirmationController
 import co.znxdnd.echotalk.ui.components.MediaLightboxDialog
@@ -104,7 +105,9 @@ internal fun DmChatMediaAndPickersHost(
     onDismissViewOnce: () -> Unit,
     onClearComposerAfterBatchSend: () -> Unit,
     onClearComposerAfterSchedule: () -> Unit,
-    onSendError: (String?) -> Unit
+    onSendError: (String?) -> Unit,
+    entitlements: Entitlements = Entitlements.FREE,
+    onOpenPremium: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -112,6 +115,8 @@ internal fun DmChatMediaAndPickersHost(
 
     if (showStickerDrawer) {
         TelegramStickerDrawer(
+            entitlements = entitlements,
+            onOpenPremium = onOpenPremium,
             onSendSticker = { sticker ->
                 val (ok, err) = repository.sendDM(
                     recipientId = activePartner.id,

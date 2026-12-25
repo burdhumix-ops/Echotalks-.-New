@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -121,19 +122,14 @@ internal fun SettingsStoragePage(
             }
         }
         item {
-            var cacheBytes by remember {
-                mutableLongStateOf(context.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L)
+            var breakdown by remember {
+                mutableStateOf(co.znxdnd.echotalk.core.storage.StorageCleanupHelper.measure(context))
             }
-            val dbBytes = remember(roomTasksCount) {
-                context.databaseList()?.sumOf { dbName ->
-                    context.getDatabasePath(dbName).takeIf { it.exists() }?.length() ?: 0L
-                } ?: 0L
+            val totalFormatted = remember(breakdown, roomTasksCount) {
+                Formatter.formatShortFileSize(context, breakdown.cacheBytes + breakdown.databaseBytes)
             }
-            val totalFormatted = remember(cacheBytes, dbBytes) {
-                Formatter.formatShortFileSize(context, cacheBytes + dbBytes)
-            }
-            val cacheFormatted = remember(cacheBytes) {
-                Formatter.formatShortFileSize(context, cacheBytes)
+            val cacheFormatted = remember(breakdown) {
+                Formatter.formatShortFileSize(context, breakdown.cacheBytes)
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -155,26 +151,37 @@ internal fun SettingsStoragePage(
                         )
                     }
                     Text(
-                        text = "Includes Room message cache, rendered studio exports ($cacheFormatted), and offline tasks.",
+                        text = "Temporary cache: $cacheFormatted • Databases & user files preserved automatically.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
                             EchoHaptics.confirm(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                            val before = cacheBytes
-                            context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
-                            cacheBytes = context.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
-                            val freedFormatted = Formatter.formatShortFileSize(context, (before - cacheBytes).coerceAtLeast(0L))
-                            Toast.makeText(context, "Cleared $freedFormatted of temporary cached files", Toast.LENGTH_SHORT).show()
+                            val res = co.znxdnd.echotalk.core.storage.StorageCleanupHelper.clearTemporaryCache(context)
+                            breakdown = co.znxdnd.echotalk.core.storage.StorageCleanupHelper.measure(context)
+                            val freedFormatted = Formatter.formatShortFileSize(context, res.freedBytes)
+                            Toast.makeText(
+                                context,
+                                context.getString(co.znxdnd.echotalk.R.string.storage_cache_cleared, freedFormatted),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surface)
                         ),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_clear_cache_button")
                     ) {
-                        Text("Clear Cached Files", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(
+                            androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.storage_clear_cache_action),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

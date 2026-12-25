@@ -140,6 +140,18 @@ class TelegramStickerManager private constructor(private val context: Context) {
         } catch (_: Exception) {}
     }
 
+    fun restoreDownloadedPackSync(packId: String) {
+        if (packId.isBlank()) return
+        runCatching {
+            val stickersDir = File(context.filesDir, "telegram_stickers/$packId")
+            if (!stickersDir.exists()) stickersDir.mkdirs()
+            File(stickersDir, "manifest.json").writeText(
+                """{"packId":"$packId","restoredAt":${System.currentTimeMillis()},"version":1}"""
+            )
+        }
+        saveDownloadedPacks(_downloadedPackIds.value + packId)
+    }
+
     /**
      * Retrieves all curated Telegram sticker packages with updated download status.
      */

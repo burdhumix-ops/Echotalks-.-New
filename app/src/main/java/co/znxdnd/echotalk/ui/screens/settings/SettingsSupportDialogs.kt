@@ -226,9 +226,15 @@ internal fun SettingsReportProblemDialog(
 ) {
     val context = LocalContext.current
     var problemDesc by remember { mutableStateOf("") }
-    var includeDiagnostics by remember { mutableStateOf(true) }
-    val diagnosticSummary = remember { ResilienceGuardian.buildDiagnosticSummary(context) }
-    val hasLastCrash = remember { ResilienceGuardian.getLastCrashSummary(context) != null }
+    var includeDiagnostics by remember { mutableStateOf(false) }
+    val crashBundleSummary = remember { co.znxdnd.echotalk.core.debug.LocalCrashLog.buildSanitizedBundleSummary(context) }
+    val diagnosticSummary = remember(crashBundleSummary) {
+        "${ResilienceGuardian.buildDiagnosticSummary(context)}\n$crashBundleSummary"
+    }
+    val hasLastCrash = remember {
+        ResilienceGuardian.getLastCrashSummary(context) != null ||
+            co.znxdnd.echotalk.core.debug.LocalCrashLog.listLogs(context).isNotEmpty()
+    }
     val clipboard = LocalClipboardManager.current
 
     AlertDialog(
@@ -253,40 +259,47 @@ internal fun SettingsReportProblemDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Include sanitized diagnostics",
+                            text = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.diagnostics_include_label),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (hasLastCrash) "Recent crash note detected & attached" else "Device, heap & resilience summary",
+                            text = if (hasLastCrash) {
+                                androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.diagnostics_recent_crash)
+                            } else {
+                                androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.diagnostics_none_recorded)
+                            },
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
                         checked = includeDiagnostics,
-                        onCheckedChange = { includeDiagnostics = it }
+                        onCheckedChange = { includeDiagnostics = it },
+                        modifier = Modifier.testTag("settings_diagnostics_opt_in_switch")
                     )
                 }
-                OutlinedButton(
-                    onClick = {
-                        val payload = if (problemDesc.isNotBlank()) {
-                            "${problemDesc.trim()}\n\n$diagnosticSummary"
-                        } else {
-                            diagnosticSummary
-                        }
-                        clipboard.setText(AnnotatedString(payload))
-                        Toast.makeText(context, "Diagnostics copied to clipboard", Toast.LENGTH_SHORT).show()
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("copy_diagnostics_button")
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Copy Diagnostics Summary", fontSize = 11.5.sp)
+                if (includeDiagnostics) {
+                    OutlinedButton(
+                        onClick = {
+                            val payload = if (problemDesc.isNotBlank()) {
+                                "${problemDesc.trim()}\n\n$diagnosticSummary"
+                            } else {
+                                diagnosticSummary
+                            }
+                            clipboard.setText(AnnotatedString(payload))
+                            Toast.makeText(context, "Diagnostics copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("copy_diagnostics_button")
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Copy Diagnostics Summary", fontSize = 11.5.sp)
+                    }
                 }
             }
         },
