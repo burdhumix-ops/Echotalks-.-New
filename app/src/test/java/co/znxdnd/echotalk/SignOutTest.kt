@@ -2,10 +2,11 @@ package co.znxdnd.echotalk
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import co.znxdnd.echotalk.auth.FirebaseAuthManager
 import co.znxdnd.echotalk.auth.OnboardingManager
@@ -100,8 +101,9 @@ class SignOutTest {
         }
         RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)
 
+        composeRule.onNodeWithTag("settings_main_list")
+            .performScrollToNode(hasTestTag("settings_main_sign_out_button"))
         composeRule.onNodeWithTag("settings_main_sign_out_button")
-            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         RobolectricTestCleanup.settleComposeAndCoroutines(composeRule, testDispatcher)

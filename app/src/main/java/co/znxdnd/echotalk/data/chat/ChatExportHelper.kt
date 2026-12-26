@@ -28,6 +28,7 @@ data class ExportedChatPayload(
 
 object ChatExportHelper {
     private const val EXPORT_DIR = "chat_exports"
+    private val exportJson = Json { prettyPrint = true }
 
     fun buildJson(
         conversationId: String,
@@ -48,7 +49,7 @@ object ChatExportHelper {
                 )
             }
         )
-        return Json { prettyPrint = true }.encodeToString(payload)
+        return exportJson.encodeToString(payload)
     }
 
     fun writeToCache(context: Context, conversationId: String, messages: List<ChatMessage>): File {

@@ -56,7 +56,8 @@ internal fun DmInboxModalsHost(
     snackbarHostState: SnackbarHostState,
     confirmationController: EchoConfirmationController,
     onViewProfile: (User) -> Unit,
-    onPinLimitReached: ((Int, Int) -> Unit)? = null
+    onPinLimitReached: ((Int, Int) -> Unit)? = null,
+    onAssignFolders: ((User) -> Unit)? = null
 ) {
     val archivedIds by repository.archivedPartnerIds.collectAsState()
     val pinnedIds by repository.pinnedPartnerIds.collectAsState()
@@ -199,6 +200,16 @@ internal fun DmInboxModalsHost(
                         onDismissPartnerActions()
                     }
                 )
+                if (onAssignFolders != null) {
+                    SheetActionRow(
+                        icon = Icons.Default.Folder,
+                        label = "Folders",
+                        onClick = {
+                            onDismissPartnerActions()
+                            onAssignFolders(partner)
+                        }
+                    )
+                }
                 SheetActionRow(
                     icon = Icons.Default.Person,
                     label = "View profile",

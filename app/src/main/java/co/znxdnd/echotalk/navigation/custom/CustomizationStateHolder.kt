@@ -26,6 +26,9 @@ object CustomizationStateHolder {
     )
     val navLayout: StateFlow<NavLayoutPref> = _navLayout.asStateFlow()
 
+    private val _hasCustomNavLayout = MutableStateFlow(false)
+    val hasCustomNavLayout: StateFlow<Boolean> = _hasCustomNavLayout.asStateFlow()
+
     private val _weatherPrefs = MutableStateFlow(WeatherPrefs())
     val weatherPrefs: StateFlow<WeatherPrefs> = _weatherPrefs.asStateFlow()
 
@@ -37,7 +40,9 @@ object CustomizationStateHolder {
             if (hydrated) return
             val store = CustomizationStore.getInstance(context, userIdProvider)
             store.loadNavLayout()?.let { saved ->
-                _navLayout.value = NavRules.normalize(saved, defaultAvailableIds, defaultOrder)
+                val normalized = NavRules.normalize(saved, defaultAvailableIds, defaultOrder)
+                _navLayout.value = normalized
+                _hasCustomNavLayout.value = normalized != defaultNavLayout()
             }
             store.loadWeatherPrefs()?.let { saved ->
                 _weatherPrefs.value = saved
@@ -49,6 +54,7 @@ object CustomizationStateHolder {
     fun applyNavLayout(context: Context, layout: NavLayoutPref, userIdProvider: () -> String? = { null }) {
         val normalized = NavRules.normalize(layout, defaultAvailableIds, defaultOrder)
         _navLayout.value = normalized
+        _hasCustomNavLayout.value = normalized != defaultNavLayout()
         CustomizationStore.getInstance(context, userIdProvider).saveNavLayout(normalized)
     }
 
@@ -58,5 +64,14 @@ object CustomizationStateHolder {
     fun updateWeatherPrefs(context: Context, prefs: WeatherPrefs, userIdProvider: () -> String? = { null }) {
         _weatherPrefs.value = prefs
         CustomizationStore.getInstance(context, userIdProvider).saveWeatherPrefs(prefs)
+    }
+
+    internal fun resetForTesting() {
+        synchronized(this) {
+            hydrated = false
+            _hasCustomNavLayout.value = false
+            _navLayout.value = defaultNavLayout()
+            _weatherPrefs.value = WeatherPrefs()
+        }
     }
 }

@@ -34,7 +34,11 @@ import co.znxdnd.echotalk.data.drafts.DraftRules
 import co.znxdnd.echotalk.data.drafts.DraftsRepository
 import co.znxdnd.echotalk.data.experience.ExperiencePart4Store
 import co.znxdnd.echotalk.data.experience.Part4ToggleKeys
+import co.znxdnd.echotalk.data.folders.DmFolder
+import co.znxdnd.echotalk.data.folders.DmFoldersLogic
+import co.znxdnd.echotalk.data.folders.DmFoldersStore
 import co.znxdnd.echotalk.data.media.MediaImportConfig
+import co.znxdnd.echotalk.data.media.MediaPrecacheCoordinator
 import co.znxdnd.echotalk.data.media.MediaStagingPresentation
 import co.znxdnd.echotalk.data.media.rememberMediaImportCoordinator
 import co.znxdnd.echotalk.data.model.ChatMessage
@@ -58,6 +62,8 @@ import co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder
 import co.znxdnd.echotalk.premium.DataStorePremiumCache
 import co.znxdnd.echotalk.premium.LimitReachedDialog
 import co.znxdnd.echotalk.premium.PremiumRepository
+import co.znxdnd.echotalk.premium.limit
+import co.znxdnd.echotalk.premium.premiumTargetLimit
 import co.znxdnd.echotalk.translation.AiQuotaExhaustedDialog
 import co.znxdnd.echotalk.translation.SharedLiveTranslationCache
 import co.znxdnd.echotalk.translation.TranslationLine
@@ -171,12 +177,30 @@ fun DMsScreen(
     val semanticColors = remember(activeTheme) { ThemeManager.getSemanticColors(activeTheme) }
     val personalizationManager = remember(context) { PersonalizationManager.getInstance(context) }
     val personalizationConfig by personalizationManager.config.collectAsState()
+    val precacheCoordinator = remember(context) { MediaPrecacheCoordinator.getInstance(context) }
+    LaunchedEffect(Unit) {
+        precacheCoordinator.pruneDrafts()
+    }
+    LaunchedEffect(users, dms) {
+        val urlsToWarm = buildList {
+            users.take(24).forEach { if (it.avatarUrl.isNotBlank()) add(it.avatarUrl) }
+            dms.values.flatten().takeLast(20).forEach { msg ->
+                if (!msg.mediaUrl.isNullOrBlank()) add(msg.mediaUrl)
+            }
+        }
+        precacheCoordinator.precacheUrls(urlsToWarm)
+    }
     val chatAppearanceStore = remember(context) { ChatAppearanceStore.getInstance(context) }
     val chatAppearance by chatAppearanceStore.configFlow.collectAsStateWithLifecycle(initialValue = ChatAppearanceConfig())
     val scheduledMessageStore = remember(context) { ScheduledMessageStore.getInstance(context) }
     val presenceRepo = remember { PresenceRepository.getInstance() }
     val draftsRepo = remember { DraftsRepository.getInstance() }
     val part4Store = remember(context) { ExperiencePart4Store.getInstance(context) }
+    val dmFoldersStore = remember(context) { DmFoldersStore.getInstance(context) }
+    val customFolders by dmFoldersStore.folders.collectAsStateWithLifecycle()
+    var showFolderEditor by remember { mutableStateOf(false) }
+    var editingFolder by remember { mutableStateOf<DmFolder?>(null) }
+    var partnerForFolders by remember { mutableStateOf<User?>(null) }
     val part4Toggles by part4Store.toggleStates.collectAsStateWithLifecycle()
     val moodTags by part4Store.moodTags.collectAsStateWithLifecycle()
     val replyLaterItems by part4Store.replyLaterItems.collectAsStateWithLifecycle()
@@ -385,16 +409,25 @@ fun DMsScreen(
     }
 
     val displayedPartners = remember(
-        selectedFolderTab, acceptedPartners, unreadPartners, requestPartners, archivedPartners, archivedPartnerIds, dms
+        selectedFolderTab, acceptedPartners, unreadPartners, requestPartners, archivedPartners, archivedPartnerIds, dms, customFolders
     ) {
-        when (selectedFolderTab) {
-            "personal" -> acceptedPartners.filter { !archivedPartnerIds.contains(it.id) }
-            "unread" -> unreadPartners.filter { !archivedPartnerIds.contains(it.id) }
-            "requests" -> requestPartners.filter { !archivedPartnerIds.contains(it.id) }
-            "archive" -> archivedPartners
-            else -> {
-                val withThreads = requestPartners.filter { dms.containsKey(it.id) }
-                (acceptedPartners + withThreads).filter { !archivedPartnerIds.contains(it.id) }
+        val customFolderId = DmFoldersLogic.folderIdFromTab(selectedFolderTab)
+        if (customFolderId != null) {
+            val folder = customFolders.firstOrNull { it.id == customFolderId }
+            val memberIds = folder?.memberPartnerIds ?: emptySet()
+            val allActive = (acceptedPartners + requestPartners.filter { dms.containsKey(it.id) })
+                .filter { !archivedPartnerIds.contains(it.id) }
+            allActive.filter { memberIds.contains(it.id) }
+        } else {
+            when (selectedFolderTab) {
+                "personal" -> acceptedPartners.filter { !archivedPartnerIds.contains(it.id) }
+                "unread" -> unreadPartners.filter { !archivedPartnerIds.contains(it.id) }
+                "requests" -> requestPartners.filter { !archivedPartnerIds.contains(it.id) }
+                "archive" -> archivedPartners
+                else -> {
+                    val withThreads = requestPartners.filter { dms.containsKey(it.id) }
+                    (acceptedPartners + withThreads).filter { !archivedPartnerIds.contains(it.id) }
+                }
             }
         }
     }
@@ -1277,6 +1310,7 @@ fun DMsScreen(
                     onMessageChange = { newText ->
                         messageText = newText
                         personalizationManager.saveDmDraft(activePartnerRef.id, newText)
+                        precacheCoordinator.syncDmDraft(activePartnerRef.id, newText)
                         repository.setUserTyping(activePartnerRef.id, newText.isNotBlank())
                     },
                     onOpenGallery = {
@@ -1760,7 +1794,8 @@ fun DMsScreen(
                     },
                     onSendError = { sendErrorMessage = it },
                     entitlements = entitlements,
-                    onOpenPremium = onOpenPremium
+                    onOpenPremium = onOpenPremium,
+                    onScheduledLimitReached = { cur, max -> limitDialogBounds = cur to max }
                 )
             }
         }
@@ -1823,7 +1858,16 @@ fun DMsScreen(
             onUpdateShowOnlineStatus = { repository.updateOnlineStatus(it) },
             entitlements = entitlements,
             onPinLimitReached = { cur, max -> limitDialogBounds = cur to max },
-            onFolderLimitReached = { cur, max -> limitDialogBounds = cur to max }
+            onFolderLimitReached = { cur, max -> limitDialogBounds = cur to max },
+            customFolders = customFolders,
+            onOpenCreateFolder = {
+                editingFolder = null
+                showFolderEditor = true
+            },
+            onEditFolder = { folder ->
+                editingFolder = folder
+                showFolderEditor = true
+            }
         )
     }
 
@@ -1912,8 +1956,81 @@ fun DMsScreen(
         snackbarHostState = snackbarHostState,
         confirmationController = confirmationController,
         onViewProfile = onViewProfile,
-        onPinLimitReached = { cur, max -> limitDialogBounds = cur to max }
+        onPinLimitReached = { cur, max -> limitDialogBounds = cur to max },
+        onAssignFolders = { partner -> partnerForFolders = partner }
     )
+
+    if (showFolderEditor) {
+        val assignablePartners = remember(acceptedPartners, requestPartners, dms, archivedPartnerIds) {
+            (acceptedPartners + requestPartners.filter { dms.containsKey(it.id) })
+                .distinctBy { it.id }
+                .filter { !archivedPartnerIds.contains(it.id) }
+        }
+        DmFolderEditorSheet(
+            editingFolder = editingFolder,
+            availablePartners = assignablePartners,
+            folderCount = customFolders.size,
+            folderLimit = entitlements.limit(co.znxdnd.echotalk.premium.LimitKey.FOLDERS),
+            onSaveCreate = { name, memberIds ->
+                val res = dmFoldersStore.createFolder(
+                    name = name,
+                    initialMemberIds = memberIds,
+                    maxAllowed = entitlements.limit(co.znxdnd.echotalk.premium.LimitKey.FOLDERS),
+                    premiumTarget = entitlements.premiumTargetLimit(co.znxdnd.echotalk.premium.LimitKey.FOLDERS)
+                )
+                if (res is co.znxdnd.echotalk.data.folders.FolderMutationResult.Success) {
+                    res.affectedId?.let { newId ->
+                        selectedFolderTab = DmFoldersLogic.tabIdFor(newId)
+                    }
+                    confirmationController.show("Folder \"$name\" created.")
+                }
+                res
+            },
+            onSaveRenameAndMembers = { folderId, name, memberIds ->
+                val res = dmFoldersStore.renameFolder(folderId, name)
+                if (res is co.znxdnd.echotalk.data.folders.FolderMutationResult.Success) {
+                    val existing = customFolders.firstOrNull { it.id == folderId }?.memberPartnerIds ?: emptySet()
+                    (existing - memberIds).forEach { removed -> dmFoldersStore.togglePartnerInFolder(folderId, removed) }
+                    (memberIds - existing).forEach { added -> dmFoldersStore.togglePartnerInFolder(folderId, added) }
+                    confirmationController.show("Folder updated.")
+                }
+                res
+            },
+            onDeleteFolder = { folderId ->
+                if (selectedFolderTab == DmFoldersLogic.tabIdFor(folderId)) {
+                    selectedFolderTab = "all"
+                }
+                dmFoldersStore.deleteFolder(folderId)
+                confirmationController.show("Folder deleted.")
+            },
+            onLimitReached = { cur, max -> limitDialogBounds = cur to max },
+            onDismiss = {
+                showFolderEditor = false
+                editingFolder = null
+            }
+        )
+    }
+
+    partnerForFolders?.let { targetPartner ->
+        AssignChatToFoldersDialog(
+            partner = targetPartner,
+            folders = customFolders,
+            onSave = { targetIds ->
+                dmFoldersStore.setFoldersForPartner(targetPartner.id, targetIds)
+                confirmationController.show("Folders updated for ${targetPartner.name}.")
+            },
+            onCreateNewFolder = {
+                val limit = entitlements.limit(co.znxdnd.echotalk.premium.LimitKey.FOLDERS)
+                if (customFolders.size >= limit) {
+                    limitDialogBounds = limit to entitlements.premiumTargetLimit(co.znxdnd.echotalk.premium.LimitKey.FOLDERS)
+                } else {
+                    editingFolder = null
+                    showFolderEditor = true
+                }
+            },
+            onDismiss = { partnerForFolders = null }
+        )
+    }
 
     limitDialogBounds?.let { (currentLimit, premiumLimit) ->
         LimitReachedDialog(

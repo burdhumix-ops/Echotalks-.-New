@@ -4,7 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Explore
@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Explore
@@ -77,7 +77,7 @@ object NavIconCatalog {
         )
         "dms", "chats" -> listOf(
             NavIconVariant("filled", Icons.Filled.Forum, Icons.Outlined.Forum, "Forum"),
-            NavIconVariant("chat", Icons.Filled.Chat, Icons.Outlined.Chat, "Chat"),
+            NavIconVariant("chat", Icons.AutoMirrored.Filled.Chat, Icons.AutoMirrored.Outlined.Chat, "Chat"),
             NavIconVariant("bubble", Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, "Bubble")
         )
         "discover" -> listOf(

@@ -2,6 +2,7 @@ package co.znxdnd.echotalk.utils
 
 import androidx.annotation.VisibleForTesting
 import kotlin.coroutines.CoroutineContext
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Delay
@@ -9,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.asCoroutineDispatcher
 
 @OptIn(InternalCoroutinesApi::class)
 internal class SwappableDispatcher(
@@ -20,6 +22,12 @@ internal class SwappableDispatcher(
 
     private val current: CoroutineDispatcher
         get() = overrideDispatcher ?: defaultProvider()
+
+    private val fallbackDelay: Delay by lazy {
+        Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "AppDispatchers-Delay").apply { isDaemon = true }
+        }.asCoroutineDispatcher() as Delay
+    }
 
     override fun isDispatchNeeded(context: CoroutineContext): Boolean =
         current.isDispatchNeeded(context)
@@ -37,7 +45,7 @@ internal class SwappableDispatcher(
         timeMillis: Long,
         continuation: CancellableContinuation<Unit>
     ) {
-        val delayImpl = (current as? Delay) ?: (Dispatchers.Default as Delay)
+        val delayImpl = (current as? Delay) ?: fallbackDelay
         delayImpl.scheduleResumeAfterDelay(timeMillis, continuation)
     }
 
@@ -46,7 +54,7 @@ internal class SwappableDispatcher(
         block: Runnable,
         context: CoroutineContext
     ): DisposableHandle {
-        val delayImpl = (current as? Delay) ?: (Dispatchers.Default as Delay)
+        val delayImpl = (current as? Delay) ?: fallbackDelay
         return delayImpl.invokeOnTimeout(timeMillis, block, context)
     }
 }

@@ -191,7 +191,10 @@ class TelegramStickerManager private constructor(private val context: Context) {
         val clean = query.trim().lowercase()
         if (clean.isEmpty()) return base
         return base.filter {
-            it.title.lowercase().contains(clean) || it.category.lowercase().contains(clean)
+            it.title.lowercase().contains(clean) ||
+                it.category.lowercase().contains(clean) ||
+                it.id.lowercase().contains(clean) ||
+                it.id.replace('_', ' ').lowercase().contains(clean)
         }
     }
 

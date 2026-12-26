@@ -28,7 +28,9 @@ data class StoryItem(
     val visibility: String = "friends",
     val sizeBytes: Long? = null,
     val hasViewed: Boolean = false,
-    val viewCount: Int = 0
+    val viewCount: Int = 0,
+    val stickers: List<String> = emptyList(),
+    val audioTrackTitle: String? = null
 ) {
     fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean = expiresAtMillis <= nowMillis
 }

@@ -160,5 +160,11 @@ class CustomizationStore(
                     remote = SupabasePreferenceSync(userIdProvider)
                 ).also { instance = it }
             }
+
+        internal fun resetForTesting() {
+            synchronized(this) {
+                instance = null
+            }
+        }
     }
 }

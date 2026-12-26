@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.premium.Entitlements
+import co.znxdnd.echotalk.premium.PremiumRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -47,19 +49,28 @@ class QuickRepliesStore private constructor(private val context: Context) {
             decodeList(prefs[KEY_REPLIES])
         }
 
+    fun currentLimit(): Int =
+        PremiumRepository.peek()?.state?.value?.limits?.quickReplies
+            ?: Entitlements.FREE.limits.quickReplies
+
+    fun premiumLimit(): Int = Entitlements.PREMIUM_DEFAULT_LIMITS.quickReplies
+
     suspend fun getAll(): List<QuickReplyItem> = withContext(Dispatchers.IO) {
         val prefs = runCatching { appContext.quickRepliesDataStore.data.first() }.getOrNull()
         decodeList(prefs?.get(KEY_REPLIES))
     }
 
-    suspend fun addReply(text: String): Result<QuickReplyItem> = withContext(Dispatchers.IO) {
+    suspend fun addReply(
+        text: String,
+        maxAllowed: Int = currentLimit()
+    ): Result<QuickReplyItem> = withContext(Dispatchers.IO) {
         val clean = text.trim()
         if (clean.isEmpty() || clean.length > MAX_TEXT_LENGTH) {
             return@withContext Result.failure(IllegalArgumentException("Quick reply must be 1 to $MAX_TEXT_LENGTH characters."))
         }
         val current = getAll()
-        if (current.size >= MAX_QUICK_REPLIES) {
-            return@withContext Result.failure(IllegalArgumentException("You can save up to $MAX_QUICK_REPLIES quick replies."))
+        if (current.size >= maxAllowed) {
+            return@withContext Result.failure(IllegalStateException("LIMIT_REACHED:$maxAllowed"))
         }
         val item = QuickReplyItem(id = UUID.randomUUID().toString(), text = clean)
         saveList(current + item)

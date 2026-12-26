@@ -17,6 +17,7 @@ import org.robolectric.annotation.Config
 class MemoryPressureTest {
 
     @Test
+    @Suppress("DEPRECATION")
     fun onTrimMemoryHalvesCachesAtCriticalAndClearsAtComplete() {
         val context = ApplicationProvider.getApplicationContext<EchoTalkApplication>()
         val cache = BoundedCache<Int, String>(maxEntries = 100)

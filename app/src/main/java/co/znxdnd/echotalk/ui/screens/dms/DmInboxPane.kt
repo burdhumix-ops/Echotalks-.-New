@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -73,6 +75,8 @@ import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.data.experience.ExperiencePart4Store
 import co.znxdnd.echotalk.data.experience.Part4ToggleKeys
 import co.znxdnd.echotalk.data.experience.ReplyLaterEntry
+import co.znxdnd.echotalk.data.folders.DmFolder
+import co.znxdnd.echotalk.data.folders.DmFoldersLogic
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.PartitionedFriendRequests
 import co.znxdnd.echotalk.data.model.User
@@ -108,7 +112,7 @@ import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun DmInboxPane(
     paneModifier: Modifier,
@@ -163,7 +167,10 @@ internal fun DmInboxPane(
     onUpdateShowOnlineStatus: (Boolean) -> Unit = {},
     entitlements: Entitlements = Entitlements.FREE,
     onPinLimitReached: ((Int, Int) -> Unit)? = null,
-    onFolderLimitReached: ((Int, Int) -> Unit)? = null
+    onFolderLimitReached: ((Int, Int) -> Unit)? = null,
+    customFolders: List<DmFolder> = emptyList(),
+    onOpenCreateFolder: (() -> Unit)? = null,
+    onEditFolder: ((DmFolder) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -329,6 +336,69 @@ internal fun DmInboxPane(
                         }
                     }
                 }
+                items(customFolders, key = { DmFoldersLogic.tabIdFor(it.id) }, contentType = { "dm_custom_folder_tab" }) { folder ->
+                    val tabId = DmFoldersLogic.tabIdFor(folder.id)
+                    val isSelected = selectedFolderTab == tabId
+                    val memberCount = folder.memberPartnerIds.count { id -> !archivedPartnerIds.contains(id) }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) (if (isAuroraPulseList) AuroraPulseRoyalBlue else MaterialTheme.colorScheme.primary)
+                        else echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                        border = if (!isSelected && isAuroraPulseList) auroraGlassBorder(0.75f, AuroraGlassTint.CYAN) else null,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .testTag("dm_custom_folder_tab_${folder.id}")
+                            .combinedClickable(
+                                onClick = {
+                                    EchoHapticManager.getInstance(context).performTelegramDmContextMenu(view)
+                                    onSelectFolderTab(tabId)
+                                    personalizationManager.setLastDmSearchState(searchQuery, tabId)
+                                },
+                                onLongClick = {
+                                    EchoHapticManager.getInstance(context).performTelegramDmContextMenu(view)
+                                    onEditFolder?.invoke(folder)
+                                }
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = folder.name,
+                                fontSize = EchoTypeScale.label.fontSize,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (memberCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(
+                                            minWidth = EchoMetrics.unreadBadgeMinSize,
+                                            minHeight = EchoMetrics.unreadBadgeMinSize
+                                        )
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.secondaryContainer
+                                        )
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "$memberCount",
+                                        fontSize = EchoTypeScale.minFontSize,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 item(key = "dm_add_folder_pill", contentType = "dm_folder_tab") {
                     val folderLimit = entitlements.limit(LimitKey.FOLDERS)
                     val premiumFolderLimit = entitlements.premiumTargetLimit(LimitKey.FOLDERS)
@@ -345,15 +415,10 @@ internal fun DmInboxPane(
                             .testTag("dm_add_folder_button")
                             .clickable {
                                 EchoHapticManager.getInstance(context).performTelegramDmContextMenu(view)
-                                if (folderTabs.size >= folderLimit) {
+                                if (customFolders.size >= folderLimit) {
                                     onFolderLimitReached?.invoke(folderLimit, premiumFolderLimit)
                                 } else {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            message = "Custom folders are ready (${folderTabs.size}/$folderLimit used).",
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
+                                    onOpenCreateFolder?.invoke()
                                 }
                             }
                     ) {
@@ -695,10 +760,12 @@ internal fun DmInboxPane(
                                     }
                                 } else {
                                     Text(
-                                        text = when (selectedFolderTab) {
-                                            "unread" -> "No unread messages"
-                                            "requests" -> "No pending message requests"
-                                            "archive" -> "Archived chats appear here. Swipe a chat to the left to see its options."
+                                        text = when {
+                                            selectedFolderTab == "unread" -> "No unread messages"
+                                            selectedFolderTab == "requests" -> "No pending message requests"
+                                            selectedFolderTab == "archive" -> "Archived chats appear here. Swipe a chat to the left to see its options."
+                                            DmFoldersLogic.folderIdFromTab(selectedFolderTab) != null ->
+                                                "No chats in this folder yet. Long-press the folder tab to add chats."
                                             else -> "No conversations found"
                                         },
                                         fontSize = 13.sp,

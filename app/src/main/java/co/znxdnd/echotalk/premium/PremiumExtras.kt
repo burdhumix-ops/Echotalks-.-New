@@ -7,7 +7,10 @@ import android.content.pm.PackageManager
 enum class AppIconChoice(val alias: String, val label: String, val requiresPremium: Boolean) {
     DEFAULT("IconDefault", "Default", false),
     GOLD("IconGold", "Gold", true),
-    NIGHT("IconNight", "Night", true)
+    NIGHT("IconNight", "Night", true),
+    ROSE("IconRose", "Rose", true),
+    AURORA("IconAurora", "Aurora", true),
+    OBSIDIAN("IconObsidian", "Obsidian", true)
 }
 
 fun applyAppIcon(context: Context, choice: AppIconChoice) {

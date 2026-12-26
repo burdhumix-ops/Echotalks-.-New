@@ -57,6 +57,7 @@ data class CustomizationCategory(
 sealed interface CustomizationDestination {
     data object NavigationBar : CustomizationDestination
     data object WeatherEffects : CustomizationDestination
+    data object Personalization : CustomizationDestination
     data object AppIcon : CustomizationDestination
     data class ExistingSettings(val anchor: String) : CustomizationDestination
 }
@@ -66,7 +67,8 @@ data class AppFeatures(
     val notifications: Boolean,
     val themes: Boolean,
     val animations: Boolean,
-    val appIcon: Boolean = false
+    val appIcon: Boolean = false,
+    val personalization: Boolean = false
 )
 
 fun availableCategories(features: AppFeatures): List<CustomizationCategory> = buildList {
@@ -132,12 +134,23 @@ fun availableCategories(features: AppFeatures): List<CustomizationCategory> = bu
             )
         )
     }
+    if (features.personalization) {
+        add(
+            CustomizationCategory(
+                id = "personalization",
+                title = "Personalization",
+                description = "Custom themes, fonts, quick replies & display",
+                icon = Icons.Default.Palette,
+                destination = CustomizationDestination.Personalization
+            )
+        )
+    }
     if (features.appIcon) {
         add(
             CustomizationCategory(
                 id = "app_icon",
                 title = "App Icon",
-                description = "Default, Gold or Night launcher icon",
+                description = "Default, Gold, Night, Rose, Aurora & Obsidian",
                 icon = Icons.Default.Apps,
                 destination = CustomizationDestination.AppIcon
             )

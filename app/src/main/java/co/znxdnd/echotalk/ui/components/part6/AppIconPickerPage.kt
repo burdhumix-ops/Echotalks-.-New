@@ -81,12 +81,18 @@ private fun iconDrawableRes(choice: AppIconChoice): Int = when (choice) {
     AppIconChoice.DEFAULT -> R.drawable.ic_app_icon_default
     AppIconChoice.GOLD -> R.drawable.ic_app_icon_gold
     AppIconChoice.NIGHT -> R.drawable.ic_app_icon_night
+    AppIconChoice.ROSE -> R.drawable.ic_app_icon_rose
+    AppIconChoice.AURORA -> R.drawable.ic_app_icon_aurora
+    AppIconChoice.OBSIDIAN -> R.drawable.ic_app_icon_obsidian
 }
 
 private fun iconSubtitle(choice: AppIconChoice): String = when (choice) {
     AppIconChoice.DEFAULT -> "Classic EchoTalk launcher look"
     AppIconChoice.GOLD -> "Warm gold crest for Premium members"
     AppIconChoice.NIGHT -> "Deep twilight icon for dark setups"
+    AppIconChoice.ROSE -> "Velvet rose finish with blush accents"
+    AppIconChoice.AURORA -> "Cyan-to-indigo aurora glow gradient"
+    AppIconChoice.OBSIDIAN -> "Matte charcoal emblem with silver bubble"
 }
 
 @Composable

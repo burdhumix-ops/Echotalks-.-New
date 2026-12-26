@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk
 
 import co.znxdnd.echotalk.translation.liveTranslationPreview
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -10,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LivePreviewTest {
     @Test
     fun debouncesKeystrokesAndCancelsStaleTranslations() = runTest {

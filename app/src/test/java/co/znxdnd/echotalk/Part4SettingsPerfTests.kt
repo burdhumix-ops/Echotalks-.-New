@@ -34,6 +34,8 @@ class Part4SettingsPerfTests {
         EchoAnimations.systemAnimatorDisabledGlobal = false
         EchoAnimations.testHookSetReduceMotion(false)
         PerformanceManager.resetForTesting()
+        RobolectricTestCleanup.repairComposeSnapshotPipeline()
+        runCatching { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
     }
 
     @Test

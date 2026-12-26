@@ -99,13 +99,17 @@ class Part4AccountMusicTests {
             backend = FakeBackend(manager)
         )
         val licensed = MusicTrack("lic_1", "Calm Morning", "Echo", "https://example.invalid/c.jpg", 180, sourcePlatform = "EchoTalk Licensed")
-        manager.setKeepPlayingInBackground(true)
-        assertTrue(manager.keepPlayingInBackground.value)
-        manager.playTrack(licensed, conversationId = "conv_1", isPreviewMode = false)
-        runCurrent()
-        assertTrue(manager.playbackState.value.isPlaying)
-        manager.setKeepPlayingInBackground(false)
-        assertFalse(manager.keepPlayingInBackground.value)
+        try {
+            manager.setKeepPlayingInBackground(true)
+            assertTrue(manager.keepPlayingInBackground.value)
+            manager.playTrack(licensed, conversationId = "conv_1", isPreviewMode = false)
+            runCurrent()
+            assertTrue(manager.playbackState.value.isPlaying)
+            manager.setKeepPlayingInBackground(false)
+            assertFalse(manager.keepPlayingInBackground.value)
+        } finally {
+            manager.stop(clearTrack = true)
+        }
     }
 
     @Test

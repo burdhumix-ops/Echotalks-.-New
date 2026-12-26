@@ -51,6 +51,9 @@ import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.data.scheduling.ScheduledMessageStore
 import co.znxdnd.echotalk.premium.Entitlements
+import co.znxdnd.echotalk.premium.LimitKey
+import co.znxdnd.echotalk.premium.limit
+import co.znxdnd.echotalk.premium.premiumTargetLimit
 import co.znxdnd.echotalk.ui.components.DoodleCanvasDialog
 import co.znxdnd.echotalk.ui.components.EchoConfirmationController
 import co.znxdnd.echotalk.ui.components.MediaLightboxDialog
@@ -107,7 +110,8 @@ internal fun DmChatMediaAndPickersHost(
     onClearComposerAfterSchedule: () -> Unit,
     onSendError: (String?) -> Unit,
     entitlements: Entitlements = Entitlements.FREE,
-    onOpenPremium: (() -> Unit)? = null
+    onOpenPremium: (() -> Unit)? = null,
+    onScheduledLimitReached: ((Int, Int) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -389,11 +393,22 @@ internal fun DmChatMediaAndPickersHost(
 
                 val scheduleAt: (Long) -> Unit = { targetMs ->
                     coroutineScope.launch {
+                        val maxAllowed = entitlements.limit(LimitKey.SCHEDULED_MESSAGES)
+                        val existingCount = scheduledMessageStore.getAll().size
+                        if (existingCount >= maxAllowed && messageText.isNotBlank()) {
+                            onDismissScheduleSheet()
+                            onScheduledLimitReached?.invoke(
+                                maxAllowed,
+                                entitlements.premiumTargetLimit(LimitKey.SCHEDULED_MESSAGES)
+                            )
+                            return@launch
+                        }
                         val res = scheduledMessageStore.schedule(
                             conversationId = activePartner.id,
                             senderName = currentUser.name,
                             text = messageText,
-                            sendAtMillis = targetMs
+                            sendAtMillis = targetMs,
+                            maxAllowed = maxAllowed
                         )
                         res.onSuccess {
                             onClearComposerAfterSchedule()

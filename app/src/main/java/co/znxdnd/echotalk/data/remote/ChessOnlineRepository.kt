@@ -145,7 +145,8 @@ data class PendingChessNavigation(
     val challengeId: String? = null,
     val challengeCode: String? = null,
     val gameId: String? = null,
-    val opponentName: String? = null
+    val opponentName: String? = null,
+    val isSpectator: Boolean = false
 )
 
 /**

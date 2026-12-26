@@ -185,7 +185,7 @@ fun SettingsScreen(
                     selectedCategory = "customization"
                 }
             }
-            "aiden_character", "app_icon" -> selectedCategory = "customization"
+            "aiden_character", "app_icon", "personalization" -> selectedCategory = "customization"
             "customization", "premium" -> selectedCategory = null
             null -> onDismiss()
             else -> selectedCategory = null
@@ -322,6 +322,7 @@ fun SettingsScreen(
                                     "weather_effects" -> "Weather Effects"
                                     "aiden_character" -> CompanionIdentity.DISPLAY_NAME
                                     "app_icon" -> "App Icon"
+                                    "personalization" -> "Personalization"
                                     else -> "Settings"
                                 },
                                 fontSize = 19.sp,
@@ -565,7 +566,8 @@ fun SettingsScreen(
                                     notifications = true,
                                     themes = true,
                                     animations = true,
-                                    appIcon = true
+                                    appIcon = true,
+                                    personalization = true
                                 ),
                                 onSelect = { destination ->
                                     selectedCategory = when (destination) {
@@ -579,11 +581,12 @@ fun SettingsScreen(
                                             weatherEditorMessage = null
                                             "weather_effects"
                                         }
+                                        CustomizationDestination.Personalization -> "personalization"
                                         CustomizationDestination.AppIcon -> "app_icon"
                                         is CustomizationDestination.ExistingSettings -> when (destination.anchor) {
                                             "character" -> "aiden_character"
                                             "notifications" -> "notifications"
-                                            "themes" -> "appearance"
+                                            "themes" -> "personalization"
                                             "animations" -> "performance"
                                             else -> null
                                         }
@@ -639,6 +642,13 @@ fun SettingsScreen(
                         "app_icon" -> {
                             AppIconPickerPage(
                                 entitlements = entitlements,
+                                onOpenPremium = { selectedCategory = "premium" }
+                            )
+                        }
+                        "personalization" -> {
+                            PersonalizationSettingsView(
+                                repository = repository,
+                                initialSection = "themes",
                                 onOpenPremium = { selectedCategory = "premium" }
                             )
                         }

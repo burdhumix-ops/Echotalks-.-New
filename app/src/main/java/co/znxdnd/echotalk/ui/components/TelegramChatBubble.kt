@@ -902,10 +902,45 @@ fun TelegramChatBubble(
                                             containerColor = if (isMe) Color.White.copy(alpha = 0.25f) else MaterialTheme.colorScheme.primary
                                         ),
                                         shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                        modifier = Modifier.fillMaxWidth()
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("chat_challenge_play_button")
                                     ) {
                                         Text(btnLabel, fontSize = 12.sp, color = Color.White)
+                                    }
+
+                                    if (challengeActionState != "declined" && challengeActionState != "expired") {
+                                        OutlinedButton(
+                                            onClick = {
+                                                co.znxdnd.echotalk.data.remote.ChessOnlineRepository.getInstance()
+                                                    .setPendingNavigation(
+                                                        co.znxdnd.echotalk.data.remote.PendingChessNavigation(
+                                                            challengeId = challenge.challengeId.takeIf { it.isNotBlank() },
+                                                            gameId = challenge.gameId.ifBlank { "chess" },
+                                                            opponentName = if (isMe) challenge.opponent else challenge.challenger,
+                                                            isSpectator = true
+                                                        )
+                                                    )
+                                                onLaunchGame(challenge.gameId.ifBlank { "chess" }, challenge.challenger)
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("chat_challenge_spectate_button")
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Visibility,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = textColor
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Spectate Match", fontSize = 12.sp, color = textColor)
+                                        }
                                     }
                                 }
                             }

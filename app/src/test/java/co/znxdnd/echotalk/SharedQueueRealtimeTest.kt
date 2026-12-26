@@ -66,31 +66,36 @@ class SharedQueueRealtimeTest {
             backend = FakeBackend(manager)
         )
 
-        manager.startOrJoinListenTogether("conv_q", "p1", "Partner", trackA, "m1")
-        runCurrent()
+        try {
+            manager.startOrJoinListenTogether("conv_q", "p1", "Partner", trackA, "m1")
+            runCurrent()
 
-        val addedA = manager.enqueueSharedTrack(trackA, "m1", "conv_q")
-        val addedB = manager.enqueueSharedTrack(trackB, "m2", "conv_q")
-        assertEquals(2, manager.listenTogetherState.value.sharedQueue.size)
+            val addedA = manager.enqueueSharedTrack(trackA, "m1", "conv_q")
+            val addedB = manager.enqueueSharedTrack(trackB, "m2", "conv_q")
+            assertEquals(2, manager.listenTogetherState.value.sharedQueue.size)
 
-        // Incoming remote removal sync
-        manager.onIncomingSyncEvent(
-            MusicSyncEvent(
-                senderId = "p1",
-                senderName = "Partner",
-                conversationId = "conv_q",
-                action = "queue_remove",
-                queueItemId = addedA.id
-            ),
-            currentUserId = "me"
-        )
-        assertEquals(listOf(addedB.id), manager.listenTogetherState.value.sharedQueue.map { it.id })
+            // Incoming remote removal sync
+            manager.onIncomingSyncEvent(
+                MusicSyncEvent(
+                    senderId = "p1",
+                    senderName = "Partner",
+                    conversationId = "conv_q",
+                    action = "queue_remove",
+                    queueItemId = addedA.id
+                ),
+                currentUserId = "me"
+            )
+            assertEquals(listOf(addedB.id), manager.listenTogetherState.value.sharedQueue.map { it.id })
 
-        // Advancing plays next track and pops queue
-        val next = manager.advanceSharedQueue()
-        runCurrent()
-        assertEquals(trackB.videoId, next?.track?.videoId)
-        assertEquals(trackB.videoId, manager.playbackState.value.activeTrack?.videoId)
-        assertTrue(manager.listenTogetherState.value.sharedQueue.isEmpty())
+            // Advancing plays next track and pops queue
+            val next = manager.advanceSharedQueue()
+            runCurrent()
+            assertEquals(trackB.videoId, next?.track?.videoId)
+            assertEquals(trackB.videoId, manager.playbackState.value.activeTrack?.videoId)
+            assertTrue(manager.listenTogetherState.value.sharedQueue.isEmpty())
+        } finally {
+            manager.stop(clearTrack = true)
+            runCurrent()
+        }
     }
 }

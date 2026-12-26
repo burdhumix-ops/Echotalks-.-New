@@ -40,15 +40,17 @@ class CustomizationCategoriesTest {
         assertEquals(6, all.size)
         assertTrue(all.first { it.id == "aiden" }.title == "Aiden")
 
-        val withAppIcon = availableCategories(
+        val withAppIconAndPersonalization = availableCategories(
             AppFeatures(
                 character = true,
                 notifications = true,
                 themes = true,
                 animations = true,
-                appIcon = true
+                appIcon = true,
+                personalization = true
             )
         )
-        assertTrue(withAppIcon.any { it.id == "app_icon" })
+        assertTrue(withAppIconAndPersonalization.any { it.id == "app_icon" })
+        assertTrue(withAppIconAndPersonalization.any { it.id == "personalization" })
     }
 }

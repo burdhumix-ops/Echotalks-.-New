@@ -92,7 +92,9 @@ internal fun SettingsMainIngredientsPage(
 ) {
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("settings_main_list"),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,

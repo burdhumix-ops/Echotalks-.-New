@@ -1269,7 +1269,11 @@ class MainActivity : ComponentActivity() {
                                                 NavTab.ROOMS -> {
                                                     RoomsScreen(
                                                         repository = repository,
-                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true }
+                                                        onOpenSafetyCenter = { showSafetyCenterScreen = true },
+                                                        onOpenPremium = {
+                                                            settingsInitialCategory = "premium"
+                                                            showSettingsDialog = true
+                                                        }
                                                     )
                                                 }
                                                 NavTab.DMS -> {

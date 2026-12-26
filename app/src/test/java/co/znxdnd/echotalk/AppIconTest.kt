@@ -8,10 +8,16 @@ import org.junit.Test
 
 class AppIconTest {
     @Test
-    fun definesDefaultGoldAndNightAliasesWithExpectedPremiumFlags() {
-        assertEquals(listOf("IconDefault", "IconGold", "IconNight"), AppIconChoice.entries.map { it.alias })
+    fun definesDefaultAndPremiumIconAliasesWithExpectedFlags() {
+        assertEquals(
+            listOf("IconDefault", "IconGold", "IconNight", "IconRose", "IconAurora", "IconObsidian"),
+            AppIconChoice.entries.map { it.alias }
+        )
         assertFalse(AppIconChoice.DEFAULT.requiresPremium)
         assertTrue(AppIconChoice.GOLD.requiresPremium)
         assertTrue(AppIconChoice.NIGHT.requiresPremium)
+        assertTrue(AppIconChoice.ROSE.requiresPremium)
+        assertTrue(AppIconChoice.AURORA.requiresPremium)
+        assertTrue(AppIconChoice.OBSIDIAN.requiresPremium)
     }
 }

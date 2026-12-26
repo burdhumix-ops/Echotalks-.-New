@@ -134,11 +134,12 @@ object MusicPlaybackNotificationController {
     }
 
     fun notifyBuilt(context: Context, notification: android.app.Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = runCatching {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
+            if (!granted) return
         }
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)

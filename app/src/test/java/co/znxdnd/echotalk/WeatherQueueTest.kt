@@ -2,6 +2,7 @@ package co.znxdnd.echotalk
 
 import co.znxdnd.echotalk.weather.WeatherEffectController
 import co.znxdnd.echotalk.weather.WeatherKind
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -10,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WeatherQueueTest {
     @Test
     fun enforcesSingleActiveNewerReplacesQueuedCooldownsAndIgnoresHistory() = runTest {

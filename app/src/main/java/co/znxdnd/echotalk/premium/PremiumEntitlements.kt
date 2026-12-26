@@ -159,5 +159,11 @@ class PremiumRepository(
             instance ?: synchronized(this) {
                 instance ?: PremiumRepository(cache).also { instance = it }
             }
+
+        internal fun resetForTesting() {
+            synchronized(this) {
+                instance = null
+            }
+        }
     }
 }

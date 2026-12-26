@@ -2318,6 +2318,8 @@ class EchoTalkRepository private constructor() {
         var syncedUserReactions: Map<String, List<String>>? = null
         var found = false
 
+        val reactionLimit = currentReactionLimit()
+        var blockedByLimit = false
         _rooms.update { rooms ->
             rooms.map { r ->
                 if (r.id != roomId) return@map r
@@ -2325,6 +2327,10 @@ class EchoTalkRepository private constructor() {
                 found = true
                 val currentUsersForEmoji = msg.userReactions[emoji] ?: emptyList()
                 val hasReacted = currentUsersForEmoji.contains(userName)
+                if (!hasReacted && !msg.reactions.containsKey(emoji) && msg.reactions.size >= reactionLimit) {
+                    blockedByLimit = true
+                    return@map r
+                }
                 val updatedUserList = if (hasReacted) currentUsersForEmoji - userName else currentUsersForEmoji + userName
                 val updatedUserReactions = if (updatedUserList.isEmpty()) {
                     msg.userReactions - emoji
@@ -2338,7 +2344,7 @@ class EchoTalkRepository private constructor() {
                 r.copy(messages = r.messages.map { m -> if (m.id == messageId) updatedMsg else m })
             }
         }
-        if (!found) return false
+        if (!found || blockedByLimit) return false
 
         val reactionsToSync = syncedReactions
         val userReactionsToSync = syncedUserReactions

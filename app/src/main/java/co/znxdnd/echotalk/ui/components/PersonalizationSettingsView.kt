@@ -300,6 +300,10 @@ fun PersonalizationSettingsView(
                     config = config,
                     chatAppearance = chatAppearance,
                     quickReplies = quickReplies,
+                    quickReplyLimit = quickRepliesStore.currentLimit(),
+                    onQuickReplyLimitReached = {
+                        themeLimitDialogBounds = quickRepliesStore.currentLimit() to quickRepliesStore.premiumLimit()
+                    },
                     onSelectPreset = { preset ->
                         personalizationManager.setChatAppearancePreset(preset)
                     },
@@ -311,8 +315,13 @@ fun PersonalizationSettingsView(
                     },
                     onAddQuickReply = { text ->
                         coroutineScope.launch {
-                            quickRepliesStore.addReply(text).onFailure { err ->
-                                Toast.makeText(context, err.message ?: "Could not add quick reply", Toast.LENGTH_SHORT).show()
+                            val limit = quickRepliesStore.currentLimit()
+                            quickRepliesStore.addReply(text, maxAllowed = limit).onFailure { err ->
+                                if (err.message?.startsWith("LIMIT_REACHED:") == true) {
+                                    themeLimitDialogBounds = limit to quickRepliesStore.premiumLimit()
+                                } else {
+                                    Toast.makeText(context, err.message ?: "Could not add quick reply", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     },
@@ -1233,6 +1242,8 @@ private fun ChatAppearanceSection(
     config: PersonalizationConfig,
     chatAppearance: ChatAppearanceConfig,
     quickReplies: List<QuickReplyItem>,
+    quickReplyLimit: Int = QuickRepliesStore.MAX_QUICK_REPLIES,
+    onQuickReplyLimitReached: (() -> Unit)? = null,
     onSelectPreset: (ChatAppearancePreset) -> Unit,
     onSetDmBubbleColor: (Color) -> Unit,
     onUpdateChatAppearance: (ChatAppearanceConfig) -> Unit,
@@ -1542,7 +1553,7 @@ private fun ChatAppearanceSection(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Quick replies (${quickReplies.size}/${QuickRepliesStore.MAX_QUICK_REPLIES})",
+                        text = "Quick replies (${quickReplies.size}/$quickReplyLimit)",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -1555,11 +1566,14 @@ private fun ChatAppearanceSection(
                 }
                 Button(
                     onClick = {
-                        editingQuickReply = null
-                        quickReplyInput = ""
-                        showQuickReplyDialog = true
+                        if (quickReplies.size >= quickReplyLimit) {
+                            onQuickReplyLimitReached?.invoke()
+                        } else {
+                            editingQuickReply = null
+                            quickReplyInput = ""
+                            showQuickReplyDialog = true
+                        }
                     },
-                    enabled = quickReplies.size < QuickRepliesStore.MAX_QUICK_REPLIES,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("add_quick_reply_btn"),

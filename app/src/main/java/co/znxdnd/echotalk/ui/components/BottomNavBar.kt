@@ -348,14 +348,12 @@ fun BottomNavBar(
     val view = LocalView.current
     val density = LocalDensity.current
     val customNavLayout by CustomizationStateHolder.navLayout.collectAsState()
+    val hasCustomLayout by CustomizationStateHolder.hasCustomNavLayout.collectAsState()
     val navSpecs = remember { NavIconCatalog.specs(NavTab.allTabs) }
     var showMoreSheet by remember { mutableStateOf(false) }
     LaunchedEffect(context) { CustomizationStateHolder.hydrate(context) }
 
-    val hasCustomLayout = remember(customNavLayout) {
-        customNavLayout.items.isNotEmpty()
-    }
-    if (hasCustomLayout) {
+    if (hasCustomLayout && customNavLayout.items.isNotEmpty()) {
         EchoNavBar(
             layout = customNavLayout,
             specs = navSpecs,

@@ -11,6 +11,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.premium.Entitlements
+import co.znxdnd.echotalk.premium.PremiumRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -43,13 +45,14 @@ object ScheduledMessageRules {
         text: String,
         sendAtMillis: Long,
         currentCount: Int,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        maxAllowed: Int = MAX_SCHEDULED_MESSAGES
     ): String? {
         if (text.trim().isEmpty()) {
             return "Enter a message to schedule."
         }
-        if (currentCount >= MAX_SCHEDULED_MESSAGES) {
-            return "You can have up to $MAX_SCHEDULED_MESSAGES scheduled messages."
+        if (currentCount >= maxAllowed) {
+            return "You can have up to $maxAllowed scheduled messages."
         }
         if (sendAtMillis < nowMillis + MIN_LEAD_TIME_MS) {
             return "Choose a time at least 1 minute from now."
@@ -95,16 +98,23 @@ class ScheduledMessageStore private constructor(private val context: Context) {
     suspend fun getById(id: String): ScheduledMessageEntry? =
         getAll().firstOrNull { it.id == id }
 
+    fun currentLimit(): Int =
+        PremiumRepository.peek()?.state?.value?.limits?.scheduledMessages
+            ?: Entitlements.FREE.limits.scheduledMessages
+
+    fun premiumLimit(): Int = Entitlements.PREMIUM_DEFAULT_LIMITS.scheduledMessages
+
     suspend fun schedule(
         conversationId: String,
         senderName: String,
         text: String,
-        sendAtMillis: Long
+        sendAtMillis: Long,
+        maxAllowed: Int = currentLimit()
     ): Result<ScheduledMessageEntry> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val current = getAll()
         val cleanText = text.trim()
-        val err = ScheduledMessageRules.validate(cleanText, sendAtMillis, current.size, now)
+        val err = ScheduledMessageRules.validate(cleanText, sendAtMillis, current.size, now, maxAllowed)
         if (err != null) {
             return@withContext Result.failure(IllegalArgumentException(err))
         }

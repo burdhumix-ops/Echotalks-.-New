@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -102,6 +103,13 @@ import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.companion.controller.LivingCompanionController
+import co.znxdnd.echotalk.companion.weather.CompanionCue
+import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
+import co.znxdnd.echotalk.data.arcade.ArcadePlayerStats
+import co.znxdnd.echotalk.data.arcade.ArcadeStatsStore
+import co.znxdnd.echotalk.ui.components.arcade.ArcadeMatchmakingSheet
+import co.znxdnd.echotalk.ui.components.arcade.ArcadeStatsCard
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PerformanceManager
 import co.znxdnd.echotalk.utils.PerformanceProfile
@@ -130,13 +138,17 @@ data class FloatingTaunt(
 fun GamesScreen(
     repository: EchoTalkRepository,
     initialGameId: String? = null,
-    opponentName: String? = null
+    opponentName: String? = null,
+    isSpectator: Boolean = false
 ) {
     var activeGame by remember { mutableStateOf<String?>(initialGameId) }
-    var gameMode by remember { mutableStateOf("ai") } // "ai" or "pass_and_play"
+    var gameMode by remember { mutableStateOf(if (isSpectator) "spectator" else "ai") } // "ai" or "pass_and_play" or "online" or "spectator"
+    var isSpectating by remember(isSpectator) { mutableStateOf(isSpectator) }
+    var currentOpponentName by remember(opponentName) { mutableStateOf(opponentName) }
     var peekingGame by remember { mutableStateOf<GamePeekInfo?>(null) }
     val floatingTaunts = remember { mutableStateListOf<FloatingTaunt>() }
     val coroutineScope = rememberCoroutineScope()
+    var showMatchmaking by remember { mutableStateOf(false) }
 
     val gameCatalog = remember {
         listOf(
@@ -167,9 +179,15 @@ fun GamesScreen(
 
     val onlineNav by ChessOnlineRepository.getInstance().pendingNavigation.collectAsState()
     LaunchedEffect(onlineNav) {
-        if (onlineNav != null) {
-            gameMode = "online"
-            activeGame = "chess"
+        val nav = onlineNav ?: return@LaunchedEffect
+        isSpectating = nav.isSpectator
+        if (!nav.opponentName.isNullOrBlank()) {
+            currentOpponentName = nav.opponentName
+        }
+        gameMode = if (nav.challengeId != null || (nav.gameId != null && !nav.isSpectator)) "online" else "ai"
+        activeGame = nav.gameId?.takeIf { it.isNotBlank() } ?: "chess"
+        if (nav.challengeId == null) {
+            ChessOnlineRepository.getInstance().clearPendingNavigation()
         }
     }
 
@@ -185,6 +203,8 @@ fun GamesScreen(
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
     val arcadeContext = androidx.compose.ui.platform.LocalContext.current
+    val arcadeStatsStore = remember(arcadeContext) { ArcadeStatsStore.getInstance(arcadeContext) }
+    val arcadeStats by arcadeStatsStore.stats.collectAsState(initial = ArcadePlayerStats())
     val expCoordinator = remember(arcadeContext) {
         co.znxdnd.echotalk.data.experience.ExperienceCoordinator.getInstance(arcadeContext)
     }
@@ -250,7 +270,8 @@ fun GamesScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (opponentName != null) "• vs $opponentName"
+                            text = if (currentOpponentName != null) "• vs $currentOpponentName"
+                            else if (isSpectating) "• Spectating"
                             else when (gameMode) {
                                 "online" -> "• Online"
                                 "ai" -> "• AI"
@@ -264,6 +285,48 @@ fun GamesScreen(
                     Spacer(modifier = Modifier.size(38.dp))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), thickness = 0.5.dp)
+
+                if (isSpectating) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .testTag("arcade_spectator_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Visibility,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Spectating Match • Board is read-only",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                            TextButton(
+                                onClick = { isSpectating = false },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Play", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
 
             // In-Game Voice & Spectator Taunts Bar
@@ -285,8 +348,9 @@ fun GamesScreen(
                 when (activeGame) {
                     "chess" -> ChessGameView(
                         mode = gameMode,
-                        opponent = opponentName,
-                        repository = repository
+                        opponent = currentOpponentName,
+                        repository = repository,
+                        isSpectator = isSpectating
                     )
                     "mafia" -> MafiaGameView()
                 }
@@ -326,6 +390,15 @@ fun GamesScreen(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
+
+                ArcadeStatsCard(
+                    stats = arcadeStats,
+                    onOpenMatchmaking = {
+                        showMatchmaking = true
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // CLEAN LOGO GRID (Section 6: Minimalist icon-only logos with zero-delay touch-and-hold peek engine)
                 Text(
@@ -562,6 +635,22 @@ fun GamesScreen(
                 }
             }
         }
+    }
+
+    if (showMatchmaking) {
+        ArcadeMatchmakingSheet(
+            gameId = "chess",
+            gameTitle = "Grandmaster Chess",
+            stats = arcadeStats,
+            onDismiss = { showMatchmaking = false },
+            onMatchFound = { oppName, _ ->
+                showMatchmaking = false
+                currentOpponentName = oppName
+                gameMode = "ai"
+                isSpectating = false
+                activeGame = "chess"
+            }
+        )
     }
 }
 
@@ -857,7 +946,8 @@ private data class PendingPromotion(
 fun ChessGameView(
     mode: String,
     opponent: String?,
-    repository: EchoTalkRepository = EchoTalkRepository.getInstance()
+    repository: EchoTalkRepository = EchoTalkRepository.getInstance(),
+    isSpectator: Boolean = false
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -867,6 +957,9 @@ fun ChessGameView(
     val perfMetrics by remember(context) { PerformanceManager.getInstance(context) }.metrics.collectAsState()
     val isLiteMode = perfMetrics.profile == PerformanceProfile.LITE
     val coroutineScope = rememberCoroutineScope()
+    val companionController = remember(context) { LivingCompanionController.getInstance(context) }
+    val gameCueAdapter = remember(companionController) { LivingCompanionCueAdapter(companionController) }
+    var aidenStatusText by remember { mutableStateOf("Watching match") }
 
     val currentUser by repository.currentUser.collectAsState()
     val allUsers by repository.users.collectAsState()
@@ -1114,6 +1207,60 @@ fun ChessGameView(
             )
             repository.recordLocalChessResult(nextRating, won)
         }
+    }
+
+    // Aiden companion reactions to chess move history events
+    LaunchedEffect(moveHistory.size) {
+        if (moveHistory.isEmpty()) return@LaunchedEffect
+        val lastMove = moveHistory.last()
+        when {
+            lastMove.contains("#") -> {
+                gameCueAdapter.perform(CompanionCue.ProudBounce)
+                aidenStatusText = "Checkmate! Decisive finish!"
+            }
+            lastMove.contains("+") -> {
+                gameCueAdapter.perform(CompanionCue.WidenEyes)
+                aidenStatusText = "Check! High alert!"
+            }
+            lastMove.contains("x") -> {
+                gameCueAdapter.perform(CompanionCue.SmallJump)
+                aidenStatusText = "Piece captured! Great maneuver!"
+            }
+            else -> {
+                gameCueAdapter.perform(CompanionCue.FollowWithEyes)
+                aidenStatusText = if (turn == "White") "White contemplating" else "Black strategizing"
+            }
+        }
+    }
+
+    LaunchedEffect(winner) {
+        val w = winner ?: return@LaunchedEffect
+        if (w.startsWith("White", ignoreCase = true)) {
+            gameCueAdapter.perform(CompanionCue.ProudBounce)
+            aidenStatusText = "Victory! Cheering for the winner!"
+        } else if (w.startsWith("Black", ignoreCase = true)) {
+            gameCueAdapter.perform(CompanionCue.Frown)
+            aidenStatusText = "Valiant effort! Well played!"
+        } else {
+            gameCueAdapter.perform(CompanionCue.TiltHead)
+            aidenStatusText = "Draw! Equal tactical mastery!"
+        }
+        val outcome = when {
+            w.startsWith("White", ignoreCase = true) -> "win"
+            w.startsWith("Black", ignoreCase = true) -> "loss"
+            else -> "draw"
+        }
+        val oppTitle = when {
+            currentMode == "puzzle" -> "Daily Puzzle"
+            currentMode == "ai" -> opponent ?: "EchoBot (${selectedAiLevel.label})"
+            else -> opponent ?: "Online Rival"
+        }
+        ArcadeStatsStore.getInstance(context).recordOutcome(
+            gameId = "chess",
+            gameTitle = "Grandmaster Chess",
+            opponentName = oppTitle,
+            outcome = outcome
+        )
     }
 
     // Observe real-time multiplayer moves via Supabase arcade_sessions for non-online DM quick games
@@ -1569,8 +1716,26 @@ fun ChessGameView(
         }
     }
 
+    // Spectator AI vs AI exhibition auto-play for White when watching offline/local challenges
+    LaunchedEffect(isSpectator, currentMode, turn, winner, currentFen, matchGeneration, isRobolectric, motionPaused) {
+        if (!isSpectator || currentMode != "ai" || turn != "White" || winner != null || pendingPromotion != null || isRobolectric || motionPaused) {
+            return@LaunchedEffect
+        }
+        delay(950L)
+        val searchResult = ChessBoardManager.findBestMoveAsync(
+            state = boardState,
+            depth = 2,
+            timeBudgetMs = 220L,
+            level = ChessAiLevel.CASUAL,
+            personality = selectedPersonality
+        )
+        val chosen = searchResult.bestMove ?: return@LaunchedEffect
+        executeMoveWithPromotion(chosen.first.first, chosen.first.second, chosen.second.first, chosen.second.second)
+    }
+
     // Execute queued White premove automatically when AI finishes
     LaunchedEffect(currentMode, turn, winner, premoveFrom, premoveTo, currentFen) {
+        if (isSpectator) return@LaunchedEffect
         val pf = premoveFrom
         val pt = premoveTo
         if (currentMode == "ai" && turn == "White" && winner == null && pf != null && pt != null) {
@@ -1724,6 +1889,7 @@ fun ChessGameView(
                 premoveFrom = premoveFrom,
                 premoveTo = premoveTo,
                 onDragMove = { fr, fc, tr, tc ->
+                    if (isSpectator) return@TournamentChessBoard
                     if (inspectedPlyIndex != null || winner != null || pendingPromotion != null) return@TournamentChessBoard
                     if (isAiCalculating) {
                         if (premovesEnabled && currentMode == "ai") {
@@ -1742,6 +1908,7 @@ fun ChessGameView(
                     }
                 },
                 onSquareClick = { r, c ->
+                    if (isSpectator) return@TournamentChessBoard
                     if (inspectedPlyIndex != null) {
                         inspectedPlyIndex = null
                         return@TournamentChessBoard
@@ -1838,6 +2005,62 @@ fun ChessGameView(
                     liteMode = isLiteMode,
                     showClock = showTimingClock
                 )
+            }
+
+            val aidenPulseScale by animateFloatAsState(
+                targetValue = if (moveHistory.isNotEmpty() && (moveHistory.last().contains("+") || moveHistory.last().contains("#") || moveHistory.last().contains("x"))) 1.04f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                label = "aiden_chess_spectator_scale"
+            )
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .graphicsLayer {
+                        scaleX = aidenPulseScale
+                        scaleY = aidenPulseScale
+                    }
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        haptic.performPixelClick(view)
+                        gameCueAdapter.perform(CompanionCue.ProudBounce)
+                        aidenStatusText = "Aiden cheers both players on!"
+                    }
+                    .testTag("chess_aiden_spectator_chip")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Aiden • $aidenStatusText",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = if (isSpectator) "Spectating" else "Cheer",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             if (currentMode == "puzzle") {

@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -90,6 +93,7 @@ import co.znxdnd.echotalk.data.stories.UploadState
 import co.znxdnd.echotalk.ui.theme.specialScreenBackground
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -137,6 +141,8 @@ fun StoryComposerSheet(
     var selectedQuality by remember { mutableStateOf(StoryQuality.ORIGINAL) }
     var selectedVisibility by remember { mutableStateOf(StoryVisibility.FRIENDS) }
     var caption by remember { mutableStateOf("") }
+    val selectedStickers = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var selectedAudioTrack by remember { mutableStateOf<String?>(null) }
     var showConsentDialog by remember { mutableStateOf(false) }
     var batchTotalCount by remember { mutableStateOf(0) }
     var batchCompletedCount by remember { mutableStateOf(0) }
@@ -278,7 +284,9 @@ fun StoryComposerSheet(
                         expiresAtMillis = System.currentTimeMillis() + 24 * 60 * 60 * 1000L,
                         quality = selectedQuality.stored,
                         visibility = selectedVisibility.stored,
-                        sizeBytes = uploadedPrepared?.sizeBytes
+                        sizeBytes = uploadedPrepared?.sizeBytes,
+                        stickers = selectedStickers.toList(),
+                        audioTrackTitle = selectedAudioTrack
                     )
                 if (uploadedDraft != null) {
                     uploadedDraft.prepared?.file?.delete()
@@ -607,6 +615,73 @@ fun StoryComposerSheet(
                                 }
                             }
                         }
+
+                        // Overlay Active Stickers
+                        if (selectedStickers.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                selectedStickers.forEach { sticker ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { selectedStickers.remove(sticker) }
+                                            .testTag("story_composer_preview_sticker_$sticker")
+                                    ) {
+                                        Text(
+                                            text = sticker,
+                                            fontSize = 28.sp,
+                                            modifier = Modifier.padding(6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Overlay Active Audio Track
+                        if (selectedAudioTrack != null) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Black.copy(alpha = 0.75f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(12.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { selectedAudioTrack = null }
+                                    .testTag("story_composer_preview_audio_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Audiotrack,
+                                        contentDescription = null,
+                                        tint = Color(0xFF67E8F9),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = selectedAudioTrack!!,
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove audio",
+                                        tint = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // Multi-story Filmstrip Rail
@@ -871,6 +946,121 @@ fun StoryComposerSheet(
                             .fillMaxWidth()
                             .testTag("story_caption_input")
                     )
+
+                    // Story Stickers Picker
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "STORY STICKERS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 1.sp
+                        )
+                        val stickerOptions = remember {
+                            listOf("🔥", "✨", "🎉", "☕", "⚡", "👑", "🎮", "🎧", "💡", "🌸", "🚀", "💯", "💖", "🍦", "🏆")
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(stickerOptions) { st ->
+                                val isSelected = selectedStickers.contains(st)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            if (isSelected) selectedStickers.remove(st)
+                                            else if (selectedStickers.size < 5) selectedStickers.add(st)
+                                        }
+                                        .testTag("story_sticker_option_$st")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(text = st, fontSize = 20.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Background Audio Track Overlay
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "AUDIO OVERLAY",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                letterSpacing = 1.sp
+                            )
+                            if (selectedAudioTrack != null) {
+                                Text(
+                                    text = "Clear",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clickable { selectedAudioTrack = null }
+                                        .padding(4.dp)
+                                )
+                            }
+                        }
+                        val audioTracks = remember {
+                            listOf(
+                                "Chill Lo-Fi Beat 🎧",
+                                "Neon Synthwave 🌌",
+                                "Rainy Acoustic 🌧️",
+                                "Upbeat Arcade 🕹️",
+                                "Midnight Coffee ☕",
+                                "Tokyo City Pop 🏙️"
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(audioTracks) { track ->
+                                val isSelected = selectedAudioTrack == track
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            selectedAudioTrack = if (isSelected) null else track
+                                        }
+                                        .testTag("story_audio_track_${track.take(8)}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Audiotrack,
+                                            contentDescription = null,
+                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = track,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     // Ready summary note
                     val ready = preparedMedia

@@ -49,6 +49,7 @@ import co.znxdnd.echotalk.data.experience.ExperienceCoordinator
 import co.znxdnd.echotalk.data.experience.RoomActivityState
 import co.znxdnd.echotalk.data.experience.RoomTopicManager
 import co.znxdnd.echotalk.data.experience.SocialActivityAnalyzer
+import co.znxdnd.echotalk.data.media.MediaPrecacheCoordinator
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.ChatRoom
 import co.znxdnd.echotalk.data.personalization.PersonalizationManager
@@ -103,12 +104,24 @@ import co.znxdnd.echotalk.utils.EchoHapticManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+import co.znxdnd.echotalk.companion.controller.LivingCompanionController
+import co.znxdnd.echotalk.companion.identity.CompanionIdentity
+import co.znxdnd.echotalk.companion.weather.CompanionCue
+import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
+import co.znxdnd.echotalk.premium.LimitReachedDialog
+import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoomsScreen(
     repository: EchoTalkRepository,
     onOpenDoodle: () -> Unit = {},
-    onOpenSafetyCenter: (() -> Unit)? = null
+    onOpenSafetyCenter: (() -> Unit)? = null,
+    onOpenPremium: (() -> Unit)? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -153,6 +166,13 @@ fun RoomsScreen(
     LaunchedEffect(activeRoomId) {
         roomMediaCoordinator.clearAll()
     }
+    val precacheCoordinator = remember(context) { MediaPrecacheCoordinator.getInstance(context) }
+    LaunchedEffect(rooms) {
+        val urls = rooms.flatMap { room ->
+            room.messages.takeLast(12).mapNotNull { it.mediaUrl }
+        }
+        precacheCoordinator.precacheUrls(urls)
+    }
     var showRoomChessDialog by remember { mutableStateOf(false) }
     var isCreatingRoomChess by remember { mutableStateOf(false) }
     var roomChessError by remember { mutableStateOf<String?>(null) }
@@ -165,6 +185,13 @@ fun RoomsScreen(
     var isHandRaised by remember { mutableStateOf(false) }
     val raisedHandsQueue = remember(activeRoomId) { mutableStateListOf<String>() }
     var floatingReactions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var reactionLimitDialogBounds by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var stageCheerCount by remember(activeRoomId) { mutableIntStateOf(0) }
+    var stageAidenMood by remember(activeRoomId) { mutableStateOf("Listening") }
+    var stagePulseTrigger by remember(activeRoomId) { mutableIntStateOf(0) }
+    val reduceMotionStage = rememberReduceMotion()
+    val companionController = remember(context) { LivingCompanionController.getInstance(context) }
+    val stageCueAdapter = remember(companionController) { LivingCompanionCueAdapter(companionController) }
     var spatialAudioMode by remember(activeRoomId) { mutableStateOf(SpatialAudioMode.WIDE_STAGE) }
     var pollPresetIndex by remember(activeRoomId) { mutableIntStateOf(0) }
     var livePoll by remember(activeRoomId) {
@@ -793,6 +820,7 @@ fun RoomsScreen(
                         onMessageTextChange = { updated ->
                             messageText = updated
                             personalizationManager.saveRoomDraft(activeRoom.id, updated)
+                            precacheCoordinator.syncRoomDraft(activeRoom.id, updated)
                         },
                         onSendMessage = { replyTo ->
                             val trimmed = messageText.trim()
@@ -841,10 +869,14 @@ fun RoomsScreen(
                         },
                         onReactMessage = { msg, emoji ->
                             val alreadyReacted = msg.userReactions[emoji]?.contains(currentUser.name) == true
-                            repository.toggleRoomMessageReaction(activeRoom.id, msg.id, emoji, currentUser.name)
-                            EchoHapticManager.getInstance(context).performPixelClick(view)
-                            if (!alreadyReacted) {
-                                confirmationController.show("Reaction added.")
+                            if (!alreadyReacted && !repository.canAddReactionEmoji(msg, emoji)) {
+                                reactionLimitDialogBounds = repository.currentReactionLimit() to repository.premiumReactionLimit()
+                            } else {
+                                val ok = repository.toggleRoomMessageReaction(activeRoom.id, msg.id, emoji, currentUser.name)
+                                EchoHapticManager.getInstance(context).performPixelClick(view)
+                                if (ok && !alreadyReacted) {
+                                    confirmationController.show("Reaction added.")
+                                }
                             }
                         },
                         onDeleteMessage = { msg ->
@@ -913,6 +945,22 @@ fun RoomsScreen(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        var cheerPopped by remember(activeRoom.id) { mutableStateOf(false) }
+                        LaunchedEffect(stagePulseTrigger) {
+                            if (stagePulseTrigger > 0 && !reduceMotionStage) {
+                                cheerPopped = true
+                                delay(220)
+                                cheerPopped = false
+                            }
+                        }
+                        val vibeScale by animateFloatAsState(
+                            targetValue = if (cheerPopped && !reduceMotionStage) 1.07f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "stageAidenVibeScale"
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -932,6 +980,58 @@ fun RoomsScreen(
                                     confirmationController.show("Audio: ${spatialAudioMode.label} — ${spatialAudioMode.shortHint}")
                                 }
                             )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .graphicsLayer {
+                                    scaleX = vibeScale
+                                    scaleY = vibeScale
+                                }
+                                .clip(RoundedCornerShape(16.dp))
+                                .testTag("room_stage_aiden_chip")
+                                .clickable {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    stageCueAdapter.perform(CompanionCue.ProudBounce)
+                                    stageAidenMood = if (isUserSpeaking) "Cheering you on" else "Vibing along"
+                                    stagePulseTrigger++
+                                    confirmationController.show("${CompanionIdentity.DISPLAY_NAME} reacted on stage!")
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "${CompanionIdentity.DISPLAY_NAME} • $stageAidenMood",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                                Text(
+                                    text = if (stageCheerCount == 0) "Tap to cheer" else "$stageCheerCount cheers",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
 
                         // Speakers Pods Grid
@@ -1065,11 +1165,21 @@ fun RoomsScreen(
 
                     // Voice Controls Dock
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Emoji soundboard reactions (48dp touch targets + playful haptics)
+                        // Emoji soundboard reactions (48dp touch targets + playful haptics + Aiden reactions)
                         RoomSoundboardReactionBar(
                             onReact = { emoji ->
                                 EchoHapticManager.getInstance(context).performMessengerEmojiBurst(view)
                                 floatingReactions = (floatingReactions + emoji).takeLast(12)
+                                stageCheerCount++
+                                stagePulseTrigger++
+                                val (cue, mood) = when (emoji) {
+                                    "🔥", "🎉" -> CompanionCue.Hop to "Hyped!"
+                                    "👏" -> CompanionCue.ProudBounce to "Applauding"
+                                    "❤️", "✨" -> CompanionCue.Admire to "Loving the vibe"
+                                    else -> CompanionCue.HandsOpen to "Reacting $emoji"
+                                }
+                                stageAidenMood = mood
+                                stageCueAdapter.perform(cue)
                             }
                         )
 
@@ -1268,6 +1378,7 @@ fun RoomsScreen(
                     onMessageTextChange = { updated ->
                         messageText = updated
                         personalizationManager.saveRoomDraft(activeRoom.id, updated)
+                        precacheCoordinator.syncRoomDraft(activeRoom.id, updated)
                     },
                     onSendMessage = { replyTo ->
                         if (roomMediaState.hasAnyItems) {
@@ -1344,10 +1455,14 @@ fun RoomsScreen(
                     },
                     onReactMessage = { msg, emoji ->
                         val alreadyReacted = msg.userReactions[emoji]?.contains(currentUser.name) == true
-                        repository.toggleRoomMessageReaction(activeRoom.id, msg.id, emoji, currentUser.name)
-                        EchoHapticManager.getInstance(context).performPixelClick(view)
-                        if (!alreadyReacted) {
-                            confirmationController.show("Reaction added.")
+                        if (!alreadyReacted && !repository.canAddReactionEmoji(msg, emoji)) {
+                            reactionLimitDialogBounds = repository.currentReactionLimit() to repository.premiumReactionLimit()
+                        } else {
+                            val ok = repository.toggleRoomMessageReaction(activeRoom.id, msg.id, emoji, currentUser.name)
+                            EchoHapticManager.getInstance(context).performPixelClick(view)
+                            if (ok && !alreadyReacted) {
+                                confirmationController.show("Reaction added.")
+                            }
                         }
                     },
                     onDeleteMessage = { msg ->
@@ -2369,6 +2484,22 @@ fun RoomsScreen(
             refId = activeRoom.id,
             itemTitle = activeRoom.name,
             onDismiss = { showSaveRoomCollectionSheet = false }
+        )
+    }
+
+    reactionLimitDialogBounds?.let { (currentLimit, premiumLimit) ->
+        LimitReachedDialog(
+            currentLimit = currentLimit,
+            premiumLimit = premiumLimit,
+            onSeePremium = {
+                reactionLimitDialogBounds = null
+                if (onOpenPremium != null) {
+                    onOpenPremium()
+                } else {
+                    confirmationController.show("Open Settings → Premium to raise reactions to $premiumLimit.")
+                }
+            },
+            onDismiss = { reactionLimitDialogBounds = null }
         )
     }
 

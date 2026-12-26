@@ -567,6 +567,9 @@ class MusicPlaybackManager private constructor() {
         notificationSyncJob = null
         externalSyncBroadcaster = null
         stop(clearTrack = true)
+        appContext = null
+        audioManager = null
+        coordinatorToken = null
         streamResolver = { videoId, forceRefresh ->
             YouTubeMusicService.getInstance().resolveDirectAudioStream(videoId, forceRefresh)
         }
@@ -604,12 +607,14 @@ class MusicPlaybackManager private constructor() {
         }
         val ctx = appContext
         if (ctx != null && notificationSyncJob?.isActive != true) {
-            notificationSyncJob = scope.launch {
+            notificationSyncJob = scope.launch(co.znxdnd.echotalk.utils.AppDispatchers.io) {
                 _playbackState.collect { state ->
                     if (state.isPreviewMode) return@collect
                     val allowBackground = _keepPlayingInBackground.value
-                    MusicPlaybackNotificationController.update(ctx, state, allowBackground)
-                    MediaPlaybackService.sync(ctx, state, allowBackground)
+                    runCatching {
+                        MusicPlaybackNotificationController.update(ctx, state, allowBackground)
+                        MediaPlaybackService.sync(ctx, state, allowBackground)
+                    }
                 }
             }
         }
