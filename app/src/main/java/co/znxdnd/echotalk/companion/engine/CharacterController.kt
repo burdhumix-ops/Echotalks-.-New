@@ -10,8 +10,8 @@ import co.znxdnd.echotalk.companion.awareness.TouchAwarenessController
 import co.znxdnd.echotalk.companion.awareness.TouchEventData
 import co.znxdnd.echotalk.companion.awareness.TouchInteractionType
 import co.znxdnd.echotalk.companion.awareness.TouchReactionOutput
-import co.znxdnd.echotalk.companion.behaviour.PersonalityTrait
-import co.znxdnd.echotalk.companion.behaviour.PlayBehaviourController
+import co.znxdnd.echotalk.companion.behavior.PersonalityTrait
+import co.znxdnd.echotalk.companion.behavior.PlayBehaviourController
 import co.znxdnd.echotalk.companion.interaction.ElasticInteractionController
 import co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager
 import co.znxdnd.echotalk.companion.interaction.InteractiveElementRegistry

@@ -154,6 +154,18 @@ fun MediaLightboxDialog(
                         val resolvedUri = remember(mediaUrl) {
                             if (mediaUrl!!.startsWith("/")) Uri.fromFile(File(mediaUrl)) else Uri.parse(mediaUrl)
                         }
+                        val videoViewRef = remember(resolvedUri) { mutableStateOf<VideoView?>(null) }
+                        DisposableEffect(resolvedUri) {
+                            onDispose {
+                                runCatching {
+                                    videoViewRef.value?.setMediaController(null)
+                                    videoViewRef.value?.setOnPreparedListener(null)
+                                    videoViewRef.value?.setOnErrorListener(null)
+                                    videoViewRef.value?.stopPlayback()
+                                }
+                                videoViewRef.value = null
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             AndroidView(
                                 factory = { ctx ->
@@ -161,7 +173,6 @@ fun MediaLightboxDialog(
                                         val mc = MediaController(ctx)
                                         mc.setAnchorView(this)
                                         setMediaController(mc)
-                                        setVideoURI(resolvedUri)
                                         setOnPreparedListener { mp ->
                                             videoReady = true
                                             mp.isLooping = true
@@ -171,6 +182,19 @@ fun MediaLightboxDialog(
                                             videoFailed = true
                                             true
                                         }
+                                        runCatching { setVideoURI(resolvedUri) }.onFailure { videoFailed = true }
+                                        videoViewRef.value = this
+                                    }
+                                },
+                                onRelease = { viewToRelease ->
+                                    runCatching {
+                                        viewToRelease.setMediaController(null)
+                                        viewToRelease.setOnPreparedListener(null)
+                                        viewToRelease.setOnErrorListener(null)
+                                        viewToRelease.stopPlayback()
+                                    }
+                                    if (videoViewRef.value === viewToRelease) {
+                                        videoViewRef.value = null
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize()

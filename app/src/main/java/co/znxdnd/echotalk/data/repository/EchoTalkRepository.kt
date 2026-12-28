@@ -2258,7 +2258,9 @@ class EchoTalkRepository private constructor() {
                     safetyBlurred = safetyBlurred,
                     replyToId = replyToId,
                     replyToSender = replyToSender,
-                    replyToText = replyToText
+                    replyToText = replyToText,
+                    isMusic = isMusic,
+                    musicTrack = musicTrack
                 ).onSuccess { remoteMsg ->
                     if (resolveCanonicalAccountId() != ownerSnapshot) return@launch
                     _rooms.update { rooms ->
@@ -2534,7 +2536,7 @@ class EchoTalkRepository private constructor() {
 
         val isMusicPayload = isMusic && musicTrack != null
         val resolvedText = if (isMusicPayload) {
-            text.ifBlank { MusicTrackCodec.toTransportText(musicTrack!!) }
+            co.znxdnd.echotalk.data.model.MUSIC_SHARE_NOTIFICATION_TEXT
         } else {
             text
         }
@@ -3200,7 +3202,11 @@ class EchoTalkRepository private constructor() {
         }
         try {
             if (isCloudSyncActive()) {
-                val friendRes = supabaseRepo.respondToFriendship(userId, accept = true)
+                val friendRes = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                    supabaseRepo.respondToFriendship(userId, accept = true)
+                } ?: return@withContext Result.failure(
+                    IllegalStateException("Connection timed out while accepting request. Please try again.")
+                )
                 val err = friendRes.exceptionOrNull()
                 if (err != null) {
                     return@withContext Result.failure(err)
@@ -3269,7 +3275,11 @@ class EchoTalkRepository private constructor() {
         }
         try {
             if (isCloudSyncActive()) {
-                val friendRes = supabaseRepo.respondToFriendship(userId, accept = false)
+                val friendRes = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
+                    supabaseRepo.respondToFriendship(userId, accept = false)
+                } ?: return@withContext Result.failure(
+                    IllegalStateException("Connection timed out while declining request. Please try again.")
+                )
                 val err = friendRes.exceptionOrNull()
                 if (err != null) {
                     return@withContext Result.failure(err)
@@ -3320,7 +3330,11 @@ class EchoTalkRepository private constructor() {
         }
         try {
             if (isCloudSyncActive()) {
-                val res = supabaseRepo.cancelFriendshipRequest(userId)
+                val res = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
+                    supabaseRepo.cancelFriendshipRequest(userId)
+                } ?: return@withContext Result.failure(
+                    IllegalStateException("Connection timed out while canceling request. Please try again.")
+                )
                 val err = res.exceptionOrNull()
                 if (err != null) {
                     return@withContext Result.failure(err)
@@ -4013,7 +4027,11 @@ class EchoTalkRepository private constructor() {
             }
 
             return withContext(AppDispatchers.io) {
-                val res = supabaseRepo.sendOrAcceptFriendship(userId)
+                val res = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
+                    supabaseRepo.sendOrAcceptFriendship(userId)
+                } ?: return@withContext Result.failure(
+                    IllegalStateException("Connection timed out while sending request. Please try again.")
+                )
                 res.onSuccess { nextStatus ->
                     _declinedRequestPartnerIds.update { it - userId }
                     _canceledRequestPartnerIds.update { it - userId }

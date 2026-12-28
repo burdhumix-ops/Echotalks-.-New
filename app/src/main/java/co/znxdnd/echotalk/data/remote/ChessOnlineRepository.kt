@@ -493,7 +493,7 @@ class ChessOnlineRepository private constructor() {
                         }
                     }
                 }
-                ch.subscribe()
+                kotlinx.coroutines.withTimeoutOrNull(12_000L) { ch.subscribe() }
             } catch (e: Exception) {
                 Log.w(TAG, "Realtime chess game channel issue: ${e.message}")
                 _isReconnecting.value = true
@@ -502,7 +502,12 @@ class ChessOnlineRepository private constructor() {
 
         awaitClose {
             job.cancel()
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            ioScope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { client.realtime.removeChannel(ch) }
+                }
+            }
         }
     }
 
@@ -535,7 +540,7 @@ class ChessOnlineRepository private constructor() {
                         }
                     }
                 }
-                ch.subscribe()
+                kotlinx.coroutines.withTimeoutOrNull(12_000L) { ch.subscribe() }
             } catch (e: Exception) {
                 Log.w(TAG, "Realtime chess moves issue: ${e.message}")
             }
@@ -543,7 +548,12 @@ class ChessOnlineRepository private constructor() {
 
         awaitClose {
             job.cancel()
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            ioScope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { client.realtime.removeChannel(ch) }
+                }
+            }
         }
     }
 
@@ -574,14 +584,19 @@ class ChessOnlineRepository private constructor() {
                         }
                     }
                 }
-                ch.subscribe()
+                kotlinx.coroutines.withTimeoutOrNull(12_000L) { ch.subscribe() }
             } catch (e: Exception) {
                 Log.w(TAG, "User games realtime warning: ${e.message}")
             }
         }
         awaitClose {
             job.cancel()
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            ioScope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { client.realtime.removeChannel(ch) }
+                }
+            }
         }
     }
 }

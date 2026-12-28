@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.utils.AppDispatchers
 import com.android.billingclient.api.AcknowledgePurchaseParams
@@ -79,9 +80,12 @@ object SupabasePurchaseVerifier : PurchaseVerifier {
                     put("product_id", productId)
                 }
             )
-            val body = runCatching { response.bodyAsText() }.getOrDefault("")
+            val body = runCatching { response.bodyAsText() }
+                .onFailure { err -> Log.w("PremiumBilling", "Failed to read purchase verification response body", err) }
+                .getOrDefault("")
             PurchaseMessages.fromServerResponse(response.status.value, body)
-        }.getOrElse {
+        }.getOrElse { err ->
+            Log.w("PremiumBilling", "Purchase verification request failed", err)
             PurchaseVerificationResult.Failed(PurchaseMessages.COULD_NOT_VERIFY)
         }
     }
@@ -251,9 +255,11 @@ class PremiumBilling(
             Uri.parse("https://play.google.com/store/account/subscriptions?package=${activityContext.packageName}")
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { activityContext.startActivity(intent) }
+            .onFailure { err -> Log.w("PremiumBilling", "Failed to open Play Store subscriptions screen", err) }
     }
 
     fun endConnection() {
         runCatching { billing.endConnection() }
+            .onFailure { err -> Log.w("PremiumBilling", "Failed to end billing client connection", err) }
     }
 }

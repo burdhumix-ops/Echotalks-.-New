@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.AuthIdentifierParser
+import co.znxdnd.echotalk.auth.AuthLogCodes
 import co.znxdnd.echotalk.auth.EmailDeliveryErrorClassifier
+import co.znxdnd.echotalk.auth.GoogleSignInRules
 import co.znxdnd.echotalk.auth.ParsedIdentifier
 import co.znxdnd.echotalk.auth.PasswordRuleErrorMapper
 import co.znxdnd.echotalk.auth.RateLimitAuthException
@@ -161,8 +163,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
             }
             _currentUser.value = mapped
             mapped
-        } catch (e: Exception) {
-            Log.w(TAG, "Supabase session restore warning: ${e.message}")
+        } catch (_: Exception) {
+            Log.w(TAG, AuthLogCodes.SESSION_RESTORE_WARNING)
             null
         }
     }
@@ -210,8 +212,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
                     false
                 }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Supabase session refresh skipped: ${e.message}")
+        } catch (_: Exception) {
+            Log.w(TAG, AuthLogCodes.SESSION_REFRESH_SKIPPED)
             false
         }
     }
@@ -426,8 +428,12 @@ class SupabaseAuthService private constructor(private val context: Context) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            val mapped = mapAuthThrowable(e)
-            Log.w(TAG, "Google ID token exchange failed: ${mapped.message}")
+            val mapped = if (GoogleSignInRules.isEmailAlreadyLinkedToPasswordError(e.message.orEmpty())) {
+                Exception(GoogleSignInRules.GOOGLE_LINK_FAILED_MESSAGE, e)
+            } else {
+                mapAuthThrowable(e)
+            }
+            Log.w(TAG, AuthLogCodes.GOOGLE_EXCHANGE_FAILED)
             Result.failure(mapped)
         }
     }
@@ -597,8 +603,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
     suspend fun signOut() = withContext(AppDispatchers.io) {
         try {
             SupabaseClientProvider.getClientOrNull()?.auth?.signOut()
-        } catch (e: Exception) {
-            Log.w(TAG, "Supabase signOut warning: ${e.message}")
+        } catch (_: Exception) {
+            Log.w(TAG, AuthLogCodes.SIGNOUT_WARNING)
         } finally {
             _currentUser.value = null
         }
@@ -796,6 +802,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 AuthConstants.GENERIC_INVALID_CREDENTIALS
             raw.contains("Email not confirmed", ignoreCase = true) ->
                 "Please confirm your email address before signing in."
+            GoogleSignInRules.isEmailAlreadyLinkedToPasswordError(raw) && raw.contains("google", ignoreCase = true) ->
+                GoogleSignInRules.GOOGLE_LINK_FAILED_MESSAGE
             raw.contains("User already registered", ignoreCase = true) ->
                 "An account with this email already exists."
             raw.contains("same_password", ignoreCase = true) ||

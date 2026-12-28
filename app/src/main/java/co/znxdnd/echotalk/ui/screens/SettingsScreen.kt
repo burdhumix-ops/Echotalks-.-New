@@ -298,38 +298,37 @@ fun SettingsScreen(
                 )
             },
             topBar = {
-                TopAppBar(
+                val barInk = activeSpecialTextPrimary()
+                CenterAlignedTopAppBar(
                     title = {
-                        Column {
-                            Text(
-                                text = when (selectedCategory) {
-                                    null -> "Settings"
-                                    "account" -> "Account & Profile"
-                                    "appearance" -> "Appearance & Themes"
-                                    "privacy" -> "Privacy & Safety"
-                                    "notifications" -> "Notifications & Haptics"
-                                    "chats" -> "Chats & Messages"
-                                    "rooms" -> "Rooms & Voice Calls"
-                                    "storage" -> "Local Storage & Cache"
-                                    "manage_storage" -> "Storage"
-                                    "performance" -> "Performance & Sync"
-                                    "chess" -> "Chess & Arcade"
-                                    "help" -> "Help & About"
-                                    "owner" -> "Owner Command Center"
-                                    "premium" -> "Premium"
-                                    "customization" -> "Customization"
-                                    "nav_editor" -> "Navigation Bar"
-                                    "weather_effects" -> "Weather Effects"
-                                    "aiden_character" -> CompanionIdentity.DISPLAY_NAME
-                                    "app_icon" -> "App Icon"
-                                    "personalization" -> "Personalization"
-                                    else -> "Settings"
-                                },
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
+                        Text(
+                            text = when (selectedCategory) {
+                                null -> "Settings"
+                                "account" -> "Account & Profile"
+                                "appearance" -> "Appearance & Themes"
+                                "privacy" -> "Privacy & Safety"
+                                "notifications" -> "Notifications & Haptics"
+                                "chats" -> "Chats & Messages"
+                                "rooms" -> "Rooms & Voice Calls"
+                                "storage" -> "Local Storage & Cache"
+                                "manage_storage" -> "Storage"
+                                "performance" -> "Performance & Sync"
+                                "chess" -> "Chess & Arcade"
+                                "help" -> "Help & About"
+                                "owner" -> "Owner Command Center"
+                                "premium" -> "Premium"
+                                "customization" -> "Customization"
+                                "nav_editor" -> "Navigation Bar"
+                                "weather_effects" -> "Weather Effects"
+                                "aiden_character" -> CompanionIdentity.DISPLAY_NAME
+                                "app_icon" -> "App Icon"
+                                "personalization" -> "Personalization"
+                                else -> "Settings"
+                            },
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = barInk
+                        )
                     },
                     navigationIcon = {
                         IconButton(
@@ -341,14 +340,14 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = if (selectedCategory != null) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
                                 contentDescription = if (selectedCategory != null) "Back to Settings" else "Close Settings",
-                                tint = MaterialTheme.colorScheme.onBackground
+                                tint = barInk
                             )
                         }
                     },
                     actions = {
                         if (selectedCategory == null && canOpenOwnerCenter) {
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier
                                     .padding(end = 12.dp)
@@ -370,11 +369,11 @@ fun SettingsScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = if (isAuroraPulse) {
                             auroraGlassColor(AuroraGlassTint.CYAN)
                         } else {
-                            specialScreenBackground(MaterialTheme.colorScheme.background)
+                            echoScaffoldContainerColor()
                         }
                     )
                 )

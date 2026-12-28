@@ -16,6 +16,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.isActive
 import co.znxdnd.echotalk.companion.animation.CharacterAnimState
 import co.znxdnd.echotalk.companion.animation.CharacterAnimationManager
 import co.znxdnd.echotalk.companion.engine.CharacterController
@@ -46,8 +50,9 @@ fun CharacterCanvas(
     var viewportInitialized by remember { mutableStateOf(false) }
     var latestColliderBounds by remember { mutableStateOf(Rect.Zero) }
     var latestColliderContact by remember { mutableStateOf<ContactResult?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(animationManager, controller, registry, isPaused, MotionTestHooks.isMotionPaused) {
+    LaunchedEffect(animationManager, controller, registry, isPaused, MotionTestHooks.isMotionPaused, lifecycleOwner) {
         if (isPaused) {
             controller.pause()
             return@LaunchedEffect
@@ -97,14 +102,16 @@ fun CharacterCanvas(
             return@LaunchedEffect
         }
 
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                    evaluateFrame(dt)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastNanos = 0L
+            while (isActive) {
+                withFrameNanos { frameNanos ->
+                    if (lastNanos != 0L) {
+                        val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                        evaluateFrame(dt)
+                    }
+                    lastNanos = frameNanos
                 }
-                lastNanos = frameNanos
             }
         }
     }

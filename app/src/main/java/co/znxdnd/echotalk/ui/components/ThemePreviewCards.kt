@@ -29,6 +29,7 @@ import co.znxdnd.echotalk.data.personalization.CustomTheme
 import co.znxdnd.echotalk.data.personalization.CustomThemeContrastRules
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.themeCredit
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCardShape
 import co.znxdnd.echotalk.ui.theme.ThemeCustomColors
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.getColorSchemeForTheme
@@ -41,7 +42,7 @@ fun BuiltInThemePreviewCard(
 ) {
     val customColors: ThemeCustomColors = remember(theme) { ThemeManager.getCustomColors(theme) }
     val scheme = remember(theme) { getColorSchemeForTheme(theme) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = SettingsCardShape
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -50,8 +51,8 @@ fun BuiltInThemePreviewCard(
             .testTag("builtin_theme_${theme.name}"),
         shape = shape,
         border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) scheme.primary else customColors.borderStroke.copy(alpha = 0.7f)
+            width = if (isSelected) 2.dp else 0.75.dp,
+            color = if (isSelected) scheme.primary else customColors.borderStroke.copy(alpha = 0.55f)
         ),
         color = scheme.background
     ) {
@@ -68,7 +69,7 @@ fun BuiltInThemePreviewCard(
                 )
             }
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -79,7 +80,7 @@ fun BuiltInThemePreviewCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = theme.displayName,
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = scheme.onBackground,
                             maxLines = 1,
@@ -87,7 +88,7 @@ fun BuiltInThemePreviewCard(
                         )
                         Text(
                             text = theme.description,
-                            fontSize = 10.5.sp,
+                            fontSize = 11.sp,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -137,7 +138,7 @@ fun CustomThemePreviewCard(
     }
     val roles = customTheme.colors
     val onPrimary = remember(roles.primary) { CustomThemeContrastRules.bestOnColor(roles.primary) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = SettingsCardShape
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -146,12 +147,12 @@ fun CustomThemePreviewCard(
             .testTag("custom_theme_${customTheme.id}"),
         shape = shape,
         border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
+            width = if (isSelected) 2.dp else 0.75.dp,
             color = if (isSelected) roles.primary else roles.bordersDividers
         ),
         color = roles.mainBackground
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

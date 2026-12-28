@@ -73,7 +73,14 @@ import co.znxdnd.echotalk.data.stories.StorageItem
 import co.znxdnd.echotalk.data.stories.StorageReport
 import co.znxdnd.echotalk.data.stories.StorageRules
 import co.znxdnd.echotalk.data.stories.StorageStatus
+import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCardShape
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.settingsGroupBorder
+import co.znxdnd.echotalk.ui.screens.settings.settingsGroupSurfaceColor
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
@@ -381,20 +388,25 @@ fun ManageStorageScreen(
         )
     }
 
+    val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("manage_storage_screen"),
-        contentPadding = PaddingValues(vertical = 8.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = floatingBottomClearance + 20.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (!isConnected) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
                     Column(
                         modifier = Modifier.padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -410,12 +422,12 @@ fun ManageStorageScreen(
                             text = "Google Drive is not connected",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = primaryInk
                         )
                         Text(
                             text = "Connect Google Drive to view stories saved in your EchoTalks Stories folder and free up space.",
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = secondaryInk
                         )
                         Button(
                             onClick = { refreshStorage() },
@@ -433,11 +445,7 @@ fun ManageStorageScreen(
         } else {
             item {
                 val currentReport = report
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -680,11 +688,7 @@ fun ManageStorageScreen(
                 val itemsList = report?.items.orEmpty()
                 if (itemsList.isEmpty() && errorMessage == null) {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -693,19 +697,19 @@ fun ManageStorageScreen(
                                 Icon(
                                     imageVector = Icons.Default.FolderOpen,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = secondaryInk,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
                                     text = "No story files in Google Drive",
-                                    fontSize = 14.sp,
+                                    fontSize = 14.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = primaryInk
                                 )
                                 Text(
                                     text = "Stories you post or save to your profile will appear here.",
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = secondaryInk
                                 )
                             }
                         }
@@ -811,15 +815,19 @@ private fun StorageFileRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(SettingsCardShape)
             .then(
                 if (chooseMode) Modifier.clickable(onClick = onToggleSelect)
                 else Modifier
             )
             .testTag("storage_item_${item.driveFileId}"),
-        shape = RoundedCornerShape(14.dp),
-        color = if (chooseMode && selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = SettingsCardShape,
+        color = if (chooseMode && selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            settingsGroupSurfaceColor(AuroraGlassTint.CYAN)
+        },
+        border = if (chooseMode && selected) null else settingsGroupBorder(AuroraGlassTint.CYAN)
     ) {
         Row(
             modifier = Modifier

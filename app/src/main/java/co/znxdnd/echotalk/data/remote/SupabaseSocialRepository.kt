@@ -18,7 +18,9 @@ import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.model.MusicTrackCodec
+import co.znxdnd.echotalk.data.model.toMusicDataDto
 import co.znxdnd.echotalk.media.MusicSyncEvent
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.Presence
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import android.util.Base64
 import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.UsernameValidator
@@ -721,7 +724,7 @@ class SupabaseSocialRepository private constructor() {
         val (a, b) = if (uid < partnerId) uid to partnerId else partnerId to uid
         val fId = "${a}_$b"
         val nextStatus = if (accept) "accepted" else "declined"
-        ResilienceGuardian.executeSupabaseCall("respondToFriendship") {
+        ResilienceGuardian.executeSupabaseCall("respondToFriendship", maxTransientRetries = 1) {
             val existing = client.postgrest.from("friendships")
                 .select {
                     filter { eq("id", fId) }
@@ -730,7 +733,7 @@ class SupabaseSocialRepository private constructor() {
                 .decodeSingleOrNull<FriendshipDto>()
                 ?: throw IllegalStateException("Friend request no longer exists on the server.")
 
-            if (accept) {
+            val updatedRow = if (accept) {
                 if (existing.status == "accepted") {
                     latestFriendshipRequesters[partnerId] = existing.requesterId
                     return@executeSupabaseCall "accepted"
@@ -744,11 +747,12 @@ class SupabaseSocialRepository private constructor() {
                 client.postgrest.from("friendships").update(
                     buildJsonObject { put("status", "accepted") }
                 ) {
+                    select()
                     filter {
                         eq("id", fId)
                         eq("status", "pending")
                     }
-                }
+                }.decodeSingleOrNull<FriendshipDto>()
             } else {
                 if (existing.status == "declined") {
                     latestFriendshipRequesters[partnerId] = existing.requesterId
@@ -763,14 +767,15 @@ class SupabaseSocialRepository private constructor() {
                 client.postgrest.from("friendships").update(
                     buildJsonObject { put("status", "declined") }
                 ) {
+                    select()
                     filter {
                         eq("id", fId)
                         eq("status", "pending")
                     }
-                }
+                }.decodeSingleOrNull<FriendshipDto>()
             }
 
-            val confirmed = client.postgrest.from("friendships")
+            val confirmed = updatedRow ?: client.postgrest.from("friendships")
                 .select {
                     filter { eq("id", fId) }
                     limit(1)
@@ -1010,12 +1015,14 @@ class SupabaseSocialRepository private constructor() {
                                 applyPresenceDiff(action.joins, action.leaves)
                             }
                         }
-                        ch.subscribe(blockUntilSubscribed = true)
-                        if (visibleOnline) {
-                            ch.track(buildJsonObject {
-                                put("user_id", uid)
-                                put("online_at", SupabaseMappers.formatIsoTimestamp())
-                            })
+                        withTimeoutOrNull(12_000L) {
+                            ch.subscribe(blockUntilSubscribed = true)
+                            if (visibleOnline) {
+                                ch.track(buildJsonObject {
+                                    put("user_id", uid)
+                                    put("online_at", SupabaseMappers.formatIsoTimestamp())
+                                })
+                            }
                         }
                     } catch (e: Exception) {
                         Log.w(TAG, "Global presence setup warning: ${e.message}")
@@ -1069,7 +1076,9 @@ class SupabaseSocialRepository private constructor() {
                             }
                         }
                     }
-                    ch.subscribe()
+                    withTimeoutOrNull(12_000L) {
+                        ch.subscribe()
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "Profiles realtime presence warning: ${e.message}")
                 }
@@ -1095,12 +1104,19 @@ class SupabaseSocialRepository private constructor() {
 
         if (ch != null || profilesCh != null) {
             ioScope.launch {
-                runCatching {
-                    ch?.untrack()
-                    ch?.unsubscribe()
+                val rt = SupabaseClientProvider.getClientOrNull()?.realtime
+                if (ch != null) {
+                    withTimeoutOrNull(4_000L) {
+                        runCatching { ch.untrack() }
+                        runCatching { ch.unsubscribe() }
+                        runCatching { rt?.removeChannel(ch) }
+                    }
                 }
-                runCatching {
-                    profilesCh?.unsubscribe()
+                if (profilesCh != null) {
+                    withTimeoutOrNull(4_000L) {
+                        runCatching { profilesCh.unsubscribe() }
+                        runCatching { rt?.removeChannel(profilesCh) }
+                    }
                 }
             }
         }
@@ -1176,7 +1192,9 @@ class SupabaseSocialRepository private constructor() {
                             }
                         }
                     }
-                    ch.subscribe()
+                    withTimeoutOrNull(12_000L) {
+                        ch.subscribe()
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "Friendships realtime setup warning: ${e.message}")
                 }
@@ -1195,7 +1213,12 @@ class SupabaseSocialRepository private constructor() {
         }
         latestFriendshipRequesters.clear()
         if (ch != null) {
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            ioScope.launch {
+                withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { SupabaseClientProvider.getClientOrNull()?.realtime?.removeChannel(ch) }
+                }
+            }
         }
     }
 
@@ -1403,32 +1426,42 @@ class SupabaseSocialRepository private constructor() {
         safetyBlurred: Boolean = false,
         replyToId: String? = null,
         replyToSender: String? = null,
-        replyToText: String? = null
+        replyToText: String? = null,
+        isMusic: Boolean = false,
+        musicTrack: MusicTrack? = null
     ): Result<ChatMessage> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         val uid = currentUid()
             ?: return@withContext Result.failure(IllegalStateException("Sign in required to post in rooms"))
         ResilienceGuardian.executeSupabaseCall("sendRoomMessage", maxTransientRetries = 1) {
+            val isMusicMsg = isMusic && musicTrack != null
             val msgType = when {
+                isMusicMsg -> co.znxdnd.echotalk.data.model.MUSIC_MESSAGE_TYPE
                 isAudio -> "audio"
                 isDoodle || !mediaUrl.isNullOrBlank() -> "image"
                 else -> "text"
+            }
+            val resolvedContent = if (isMusicMsg) {
+                co.znxdnd.echotalk.data.model.MUSIC_SHARE_NOTIFICATION_TEXT
+            } else {
+                text.ifBlank { " " }
             }
             val dto = RoomMessageDto(
                 clientMsgId = clientMsgId,
                 roomId = roomId,
                 senderId = uid,
                 senderName = senderName,
-                content = text.ifBlank { " " },
+                content = resolvedContent,
                 messageType = msgType,
-                mediaUrl = mediaUrl,
-                audioDuration = duration,
+                mediaUrl = if (isMusicMsg) null else mediaUrl,
+                audioDuration = if (isMusicMsg) (duration ?: musicTrack?.formattedDuration()) else duration,
                 replyToId = replyToId?.takeIf { isUuid(it) },
                 replyToSender = replyToSender,
                 replyToText = replyToText,
                 safetyCaseId = safetyCaseId?.takeIf { isUuid(it) },
-                safetyBlurred = safetyBlurred
+                safetyBlurred = safetyBlurred,
+                musicData = if (isMusicMsg) musicTrack!!.toMusicDataDto() else null
             )
             val inserted = try {
                 client.postgrest.from("room_messages")
@@ -1563,13 +1596,23 @@ class SupabaseSocialRepository private constructor() {
             }
         }
         if (!shouldStart) return
-        stopRoomRealtime(keepTargetId = roomId)
+        val previousChannel: RealtimeChannel?
         synchronized(realtimeLock) {
+            roomRealtimeJob?.cancel()
+            roomRealtimeJob = null
+            previousChannel = roomRealtimeChannel
+            roomRealtimeChannel = null
             observedRoomId = roomId
             roomUpsertCallback = onMessageUpsert
             roomDeleteCallback = onMessageDelete
             roomRealtimeJob = ioScope.launch {
                 try {
+                    if (previousChannel != null) {
+                        withTimeoutOrNull(4_000L) {
+                            runCatching { previousChannel.unsubscribe() }
+                            runCatching { client.realtime.removeChannel(previousChannel) }
+                        }
+                    }
                     val ch = client.realtime.channel("room-stream-$roomId")
                     synchronized(realtimeLock) { roomRealtimeChannel = ch }
                 val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
@@ -1609,7 +1652,9 @@ class SupabaseSocialRepository private constructor() {
                         }
                     }
                 }
-                ch.subscribe()
+                withTimeoutOrNull(12_000L) {
+                    ch.subscribe()
+                }
                 } catch (e: Exception) {
                     Log.w(TAG, "Room realtime warning: ${e.message}")
                 }
@@ -1631,7 +1676,12 @@ class SupabaseSocialRepository private constructor() {
             roomRealtimeChannel = null
         }
         if (ch != null) {
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            ioScope.launch {
+                withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { SupabaseClientProvider.getClientOrNull()?.realtime?.removeChannel(ch) }
+                }
+            }
         }
     }
 
@@ -1712,7 +1762,7 @@ class SupabaseSocialRepository private constructor() {
 
         val isMusicMsg = message.isMusic && message.musicTrack != null
         val msgType = when {
-            isMusicMsg -> "audio"
+            isMusicMsg -> co.znxdnd.echotalk.data.model.MUSIC_MESSAGE_TYPE
             message.isAudio -> "audio"
             message.isDoodle -> "doodle"
             message.isSticker -> "sticker"
@@ -1722,12 +1772,12 @@ class SupabaseSocialRepository private constructor() {
             else -> "text"
         }
         val resolvedContent = if (isMusicMsg) {
-            message.text.ifBlank { MusicTrackCodec.toTransportText(message.musicTrack!!) }
+            co.znxdnd.echotalk.data.model.MUSIC_SHARE_NOTIFICATION_TEXT
         } else {
             message.text.ifBlank { " " }
         }
         val resolvedMediaUrl = if (isMusicMsg) {
-            message.mediaUrl ?: message.musicTrack!!.thumbnailUrl
+            null
         } else {
             message.mediaUrl
         }
@@ -1737,10 +1787,13 @@ class SupabaseSocialRepository private constructor() {
             message.audioDuration
         }
         val resolvedStickerPackId = if (isMusicMsg) {
-            MusicTrackCodec.encode(message.musicTrack!!)
+            null
         } else {
             message.stickerPackId
         }
+        val resolvedMusicData = if (isMusicMsg) {
+            message.musicTrack!!.toMusicDataDto()
+        } else null
 
         return@withContext ResilienceGuardian.executeSupabaseCall("sendDirectMessage", maxTransientRetries = 1) {
             val dto = DirectMessageDto(
@@ -1778,7 +1831,8 @@ class SupabaseSocialRepository private constructor() {
                 forwardedFrom = message.forwardedFrom,
                 deliveryStatus = "sent",
                 safetyCaseId = message.safetyCaseId?.takeIf { isUuid(it) },
-                safetyBlurred = message.safetyBlurred
+                safetyBlurred = message.safetyBlurred,
+                musicData = resolvedMusicData
             )
             val saved = try {
                 client.postgrest.from("direct_messages")
@@ -1815,11 +1869,11 @@ class SupabaseSocialRepository private constructor() {
             }
 
             val domainMsg = saved.toDomain()
-            val preview = when {
-                message.isViewOnce -> "Sent a view-once photo"
-                isMusicMsg -> "Shared a song: ${message.musicTrack!!.title}".take(120)
-                else -> message.text.take(120)
-            }
+            val preview = co.znxdnd.echotalk.data.model.resolveMessageNotificationPreview(
+                isMusic = isMusicMsg,
+                isViewOnce = message.isViewOnce,
+                text = message.text
+            )
             dispatchPushNotification(
                 recipientId = partnerId,
                 conversationId = convId,
@@ -2006,14 +2060,24 @@ class SupabaseSocialRepository private constructor() {
             }
         }
         if (!shouldStart) return
-        stopDirectConversationRealtime(keepTargetId = conversationId)
+        val previousChannel: RealtimeChannel?
         synchronized(realtimeLock) {
+            dmRealtimeJob?.cancel()
+            dmRealtimeJob = null
+            previousChannel = dmRealtimeChannel
+            dmRealtimeChannel = null
             observedConvId = conversationId
             dmUpsertCallback = onMessageUpsert
             dmDeleteCallback = onMessageUnsentOrDeleted
             dmMusicSyncCallback = onMusicSyncEvent
             dmRealtimeJob = ioScope.launch {
                 try {
+                    if (previousChannel != null) {
+                        withTimeoutOrNull(4_000L) {
+                            runCatching { previousChannel.unsubscribe() }
+                            runCatching { client.realtime.removeChannel(previousChannel) }
+                        }
+                    }
                     val myUid = currentUid()
                     val ch = client.realtime.channel("dm-conv-$conversationId")
                     synchronized(realtimeLock) { dmRealtimeChannel = ch }
@@ -2082,7 +2146,9 @@ class SupabaseSocialRepository private constructor() {
                         }
                     }
                 }
-                ch.subscribe()
+                withTimeoutOrNull(12_000L) {
+                    ch.subscribe()
+                }
                 } catch (e: Exception) {
                     Log.w(TAG, "DM realtime warning: ${e.message}")
                 }
@@ -2132,7 +2198,12 @@ class SupabaseSocialRepository private constructor() {
             dmRealtimeChannel = null
         }
         if (ch != null) {
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            ioScope.launch {
+                withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { SupabaseClientProvider.getClientOrNull()?.realtime?.removeChannel(ch) }
+                }
+            }
         }
     }
 

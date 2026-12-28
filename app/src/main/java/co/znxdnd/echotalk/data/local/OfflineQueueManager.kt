@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -215,7 +216,7 @@ class OfflineQueueManager private constructor(
         } else {
             dao.getPendingForOwnerFlow(validOwner)
         }
-    }.catch { err ->
+    }.distinctUntilChanged().catch { err ->
         Log.w(TAG, "Pending queue observation fallback: ${err.message}")
         emit(emptyList())
     }
@@ -684,6 +685,9 @@ class OfflineQueueManager private constructor(
                                 }
                                 if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
                                     dispatchedCount++
+                                    if (!isTestHarness) {
+                                        EchoTalkRepository.getInstance().refreshCrew()
+                                    }
                                 }
                             }
 
@@ -788,12 +792,23 @@ class OfflineQueueManager private constructor(
         if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
             return raw
         }
-        val localFile = File(raw)
-        val isLocalRef = raw.startsWith("/") || raw.startsWith("file://") || raw.startsWith("content://")
+        val normalizedPath = when {
+            raw.startsWith("file://", ignoreCase = true) -> android.net.Uri.parse(raw).path ?: raw.removePrefix("file://")
+            else -> raw
+        }
+        val localFile = File(normalizedPath)
+        val isLocalRef = raw.startsWith("/") || raw.startsWith("file://", ignoreCase = true) || raw.startsWith("content://", ignoreCase = true)
         if (!isLocalRef && !localFile.exists()) return raw
+        if (!raw.startsWith("content://", ignoreCase = true) && !localFile.exists()) {
+            throw IllegalArgumentException("Queued media file is no longer available on device.")
+        }
         return when {
-            draftMessage.isAudio -> socialRepo.uploadChatAudioFile(localFile.absolutePath).getOrThrow()
-            MediaImportFormatting.isVideoReference(raw) -> socialRepo.uploadChatVideoFile(localFile.absolutePath).getOrThrow()
+            draftMessage.isAudio -> socialRepo.uploadChatAudioFile(
+                if (raw.startsWith("content://", ignoreCase = true)) raw else localFile.absolutePath
+            ).getOrThrow()
+            MediaImportFormatting.isVideoReference(raw) -> socialRepo.uploadChatVideoFile(
+                if (raw.startsWith("content://", ignoreCase = true)) raw else localFile.absolutePath
+            ).getOrThrow()
             else -> {
                 val res = socialRepo.uploadChatImageWithSafetyIntake(
                     context = context,
@@ -820,11 +835,20 @@ class OfflineQueueManager private constructor(
 
         when (category) {
             ErrorCategory.AUTHENTICATION, ErrorCategory.SCHEMA_MISSING -> {
-                dao.revertClaimToPending(
+                val nextRetries = task.retryCount + 1
+                val isPermanent = nextRetries >= MAX_RETRY_ATTEMPTS
+                val delayMs = computeBackoffDelayMs(task.retryCount)
+                dao.finishAttemptWithFailureIfClaimed(
                     id = task.id,
                     ownerAccountId = task.ownerAccountId,
                     claimToken = claimToken,
-                    nextRetryAtMs = now + computeBackoffDelayMs(task.retryCount),
+                    nextStatus = if (isPermanent) {
+                        PendingQueueEntity.STATUS_PERMANENTLY_REJECTED
+                    } else {
+                        PendingQueueEntity.STATUS_FAILED
+                    },
+                    nextRetryCount = nextRetries,
+                    nextRetryAtMs = if (isPermanent) Long.MAX_VALUE else now + delayMs,
                     lastError = errorSummary
                 )
                 ResilienceGuardian.reportNonFatal("OfflineQueue:${task.taskType}", e)

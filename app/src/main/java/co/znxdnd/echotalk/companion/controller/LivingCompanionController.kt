@@ -23,13 +23,14 @@ import co.znxdnd.echotalk.companion.awareness.TouchInteractionType
 import co.znxdnd.echotalk.companion.awareness.TouchPosition
 import co.znxdnd.echotalk.companion.behavior.BehaviorActionType
 import co.znxdnd.echotalk.companion.behavior.BehaviorSystem
-import co.znxdnd.echotalk.companion.behaviour.BehaviourContext
-import co.znxdnd.echotalk.companion.behaviour.CharacterPersonalityState
-import co.znxdnd.echotalk.companion.behaviour.PersonalitySystem
-import co.znxdnd.echotalk.companion.behaviour.PersonalityTrait
-import co.znxdnd.echotalk.companion.behaviour.PlayActivity
-import co.znxdnd.echotalk.companion.behaviour.PlayBehaviourController
-import co.znxdnd.echotalk.companion.behaviour.PlayDirective
+import co.znxdnd.echotalk.companion.behavior.CompanionBehaviorHub
+import co.znxdnd.echotalk.companion.behavior.BehaviourContext
+import co.znxdnd.echotalk.companion.behavior.CharacterPersonalityState
+import co.znxdnd.echotalk.companion.behavior.PersonalitySystem
+import co.znxdnd.echotalk.companion.behavior.PersonalityTrait
+import co.znxdnd.echotalk.companion.behavior.PlayActivity
+import co.znxdnd.echotalk.companion.behavior.PlayBehaviourController
+import co.znxdnd.echotalk.companion.behavior.PlayDirective
 import co.znxdnd.echotalk.companion.engine.ActivityState
 import co.znxdnd.echotalk.companion.engine.CharacterRig
 import co.znxdnd.echotalk.companion.engine.EmotionCategory
@@ -93,6 +94,7 @@ import co.znxdnd.echotalk.companion.world.LivingWorldEngine
 import co.znxdnd.echotalk.companion.world.LivingWorldState
 import co.znxdnd.echotalk.companion.world.MovementStyle
 import co.znxdnd.echotalk.companion.world.UniqueDecisionEngine
+import co.znxdnd.echotalk.utils.LogRateLimiter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -170,23 +172,24 @@ class LivingCompanionController private constructor(context: Context?) {
     val environmentAwareness = EnvironmentAwarenessController()
     val gazeController = GazeController()
     val uiInteractionController = UIInteractionController()
-    val personalityState = CharacterPersonalityState.create(appContext)
-    val playBehaviourController = PlayBehaviourController(personalityState)
+    val behaviorHub = CompanionBehaviorHub(appContext)
+    val personalityState: CharacterPersonalityState get() = behaviorHub.personalityState
+    val playBehaviourController: PlayBehaviourController get() = behaviorHub.playController
     val priorityManager: InteractionPriorityManager = InteractionPriorityManager.instance
     val touchAwarenessController = TouchAwarenessController(priorityManager = priorityManager)
     val physicalObjectSystem = PhysicalObjectSystem()
     val livingWorldEngine = LivingWorldEngine()
     val attentionController = AttentionController(gazeController = gazeController)
-    val behaviourContext = BehaviourContext.create(appContext)
+    val behaviourContext: BehaviourContext get() = behaviorHub.behaviourContext
 
     // Authoritative 100% On-Device Cognitive, Neural, Reflex, Homeostasis & Body-Language Subsystems
     val perceptionEngine = PerceptionEngine()
     val neuralSystem = NeuralSystem()
     val homeostasisSystem = HomeostasisSystem()
     val memorySystem = MemorySystem()
-    val personalitySystem = PersonalitySystem()
+    val personalitySystem: PersonalitySystem get() = behaviorHub.personalitySystem
     val reflexSystem = ReflexSystem()
-    val behaviorSystem = BehaviorSystem()
+    val behaviorSystem: BehaviorSystem get() = behaviorHub.behaviorSystem
     val motorSystem = MotorSystem()
     val bodyLanguageSystem = BodyLanguageSystem()
     val processingScheduler = CharacterProcessingScheduler()
@@ -206,6 +209,14 @@ class LivingCompanionController private constructor(context: Context?) {
     private var lastPlayDirective: PlayDirective = PlayDirective()
     private var lastUiMotionState: InteractionMotionState = InteractionMotionState()
     private val virtualFloorRegistry = SurfaceRegistry()
+    private var cachedVirtualFloorW: Float = -1f
+    private var cachedVirtualFloorH: Float = -1f
+    private var cachedVirtualFloorY: Float = -1f
+    private val cachedPart4Store by lazy {
+        appContext?.let { co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(it) }
+    }
+    private var lastQuietHoursCheckMs: Long = 0L
+    private var cachedQuietHoursCalm: Boolean = false
 
     private val _uiState = MutableStateFlow(loadInitialUiState())
     val uiState: StateFlow<CompanionUiState> = _uiState.asStateFlow()
@@ -470,11 +481,15 @@ class LivingCompanionController private constructor(context: Context?) {
                 _uiState.update { it.copy(anchorNormalizedX = safeNormX, anchorNormalizedY = safeNormY) }
             }
 
-            val inactivityMs = (System.currentTimeMillis() - lastInteractionMs).coerceAtLeast(0L)
-            val part4Store = appContext?.let { co.znxdnd.echotalk.data.experience.ExperiencePart4Store.getInstance(it) }
-            val isQuietHoursCalm = part4Store?.isEnabled(co.znxdnd.echotalk.data.experience.Part4ToggleKeys.COMPANION_QUIET_HOURS) == true &&
-                co.znxdnd.echotalk.data.experience.ExperiencePart4Store.isWithinQuietHours()
-            val effectiveReduced = isMotionReduced || isQuietHoursCalm
+            val nowMs = System.currentTimeMillis()
+            val inactivityMs = (nowMs - lastInteractionMs).coerceAtLeast(0L)
+            if (CompanionFrameOptimizer.shouldRefreshQuietHours(nowMs, lastQuietHoursCheckMs)) {
+                lastQuietHoursCheckMs = nowMs
+                cachedQuietHoursCalm = cachedPart4Store?.isEnabled(
+                    co.znxdnd.echotalk.data.experience.Part4ToggleKeys.COMPANION_QUIET_HOURS
+                ) == true && co.znxdnd.echotalk.data.experience.ExperiencePart4Store.isWithinQuietHours()
+            }
+            val effectiveReduced = isMotionReduced || cachedQuietHoursCalm
 
             if (effectiveReduced) {
                 val frame = stateMachine.step(safeDt, clockSec, inactivityMs, _uiState.value.isVisible)
@@ -500,8 +515,8 @@ class LivingCompanionController private constructor(context: Context?) {
             val activeVpW = if (viewportW > 1f) viewportW else 420f
             val activeVpH = if (viewportH > 1f) viewportH else 860f
             val footOffset = companionStagePx * 0.37f
-            var curAnchorX = safeNormX * activeVpW
-            var curAnchorFootY = safeNormY * activeVpH + footOffset
+            var curAnchorX = if (hasSyncedPhysicsOrigin) worldPhysicsEngine.worldX else safeNormX * activeVpW
+            var curAnchorFootY = if (hasSyncedPhysicsOrigin) worldPhysicsEngine.worldY else safeNormY * activeVpH + footOffset
 
             if (!hasSyncedPhysicsOrigin) {
                 worldPhysicsEngine.syncWorldPosition(curAnchorX, curAnchorFootY)
@@ -514,6 +529,9 @@ class LivingCompanionController private constructor(context: Context?) {
 
             var autonomousMoveX = 0f
             var desiredVerticalMoveY = 0f
+
+            val allSurfacesSnapshot = SurfaceRegistry.instance.getAllSurfaces()
+            val walkableSurfacesSnapshot = SurfaceRegistry.instance.getWalkableSurfaces()
 
             // Evaluate environmental awareness, objects, touch awareness, living world & UI interactions when viewport is active
             if (viewportW > 1f && viewportH > 1f) {
@@ -546,7 +564,7 @@ class LivingCompanionController private constructor(context: Context?) {
                 )
 
                 val lostSupportNow = (prevStandingSurfaceId != null && standingSurfaceId == null && isWorldGravityDropActive) ||
-                    (prevStandingSurfaceId != null && SurfaceRegistry.instance.getWalkableSurfaces().none { it.id == prevStandingSurfaceId })
+                    (prevStandingSurfaceId != null && walkableSurfacesSnapshot.none { it.id == prevStandingSurfaceId })
                 prevStandingSurfaceId = standingSurfaceId
 
                 val envSnapshot = environmentAwareness.evaluateEnvironment(
@@ -639,7 +657,7 @@ class LivingCompanionController private constructor(context: Context?) {
                             worldPhysicsEngine.velocityY = 0f
                             worldPhysicsEngine.syncWorldPosition(safePt.x, safePt.y)
                             worldPhysicsEngine.bindStandingSurface(
-                                SurfaceRegistry.instance.getWalkableSurfaces().find { it.id == standingSurfaceId }
+                                walkableSurfacesSnapshot.find { it.id == standingSurfaceId }
                             )
                             curAnchorX = safePt.x
                             curAnchorFootY = safePt.y
@@ -681,7 +699,7 @@ class LivingCompanionController private constructor(context: Context?) {
                 }
 
                 lastPlayDirective = if (!isDragging && !isWorldGravityDropActive) {
-                    playBehaviourController.step(
+                    behaviorHub.stepPlay(
                         dtSec = safeDt,
                         characterX = curAnchorX,
                         characterY = curAnchorFootY,
@@ -788,11 +806,10 @@ class LivingCompanionController private constructor(context: Context?) {
                         personality = personalitySystem.profile,
                         neuralState = neuralSnap
                     )
-                    val decision = behaviorSystem.step(
+                    val decision = behaviorHub.stepCognitive(
                         dtSec = cogDt,
                         internal = internalAfter,
                         motivation = homeostasisSystem.motivation,
-                        personality = personalitySystem.profile,
                         neural = neuralSnap,
                         perception = lastPerceptionSnapshot,
                         memorySystem = memorySystem,
@@ -949,18 +966,31 @@ class LivingCompanionController private constructor(context: Context?) {
             } * emoSpeedMul
 
             val physicsOutcome = if (!isDragging) {
-                val realSurfacesPresent = SurfaceRegistry.instance.getAllSurfaces().isNotEmpty()
+                val realSurfacesPresent = allSurfacesSnapshot.isNotEmpty()
                 val activeRegistry = if (realSurfacesPresent && viewportW > 1f && viewportH > 1f) {
                     SurfaceRegistry.instance
                 } else {
-                    virtualFloorRegistry.clear()
-                    virtualFloorRegistry.registerSurface(
-                        co.znxdnd.echotalk.companion.physics.SurfaceData(
-                            id = "virtual_viewport_floor",
-                            bounds = androidx.compose.ui.geometry.Rect(-1000f, curAnchorFootY, activeVpW + 1000f, curAnchorFootY + 140f),
-                            material = co.znxdnd.echotalk.companion.physics.SurfaceMaterial.WALKABLE_BAR
+                    if (CompanionFrameOptimizer.shouldRebuildVirtualFloor(
+                            cachedVirtualFloorW,
+                            cachedVirtualFloorH,
+                            cachedVirtualFloorY,
+                            activeVpW,
+                            activeVpH,
+                            curAnchorFootY
                         )
-                    )
+                    ) {
+                        virtualFloorRegistry.clear()
+                        virtualFloorRegistry.registerSurface(
+                            co.znxdnd.echotalk.companion.physics.SurfaceData(
+                                id = "virtual_viewport_floor",
+                                bounds = androidx.compose.ui.geometry.Rect(-1000f, curAnchorFootY, activeVpW + 1000f, curAnchorFootY + 140f),
+                                material = co.znxdnd.echotalk.companion.physics.SurfaceMaterial.WALKABLE_BAR
+                            )
+                        )
+                        cachedVirtualFloorW = activeVpW
+                        cachedVirtualFloorH = activeVpH
+                        cachedVirtualFloorY = curAnchorFootY
+                    }
                     virtualFloorRegistry
                 }
 
@@ -973,7 +1003,7 @@ class LivingCompanionController private constructor(context: Context?) {
                             worldPhysicsEngine.bindStandingSurface(support)
                         }
                     } else {
-                        val liveSurface = activeRegistry.getWalkableSurfaces().find { it.id == standingSurfaceId }
+                        val liveSurface = walkableSurfacesSnapshot.find { it.id == standingSurfaceId }
                         val surfMotion = activeRegistry.getSurfaceMotion(standingSurfaceId)
                         val carriedExpectedX = curAnchorX + surfMotion.deltaX
                         if (liveSurface != null &&
@@ -1174,7 +1204,16 @@ class LivingCompanionController private constructor(context: Context?) {
 
                 curAnchorX = clampedFootX
                 curAnchorFootY = nextNormY * activeVpH + footOffset
-                _uiState.update { it.copy(anchorNormalizedX = nextNormX, anchorNormalizedY = nextNormY) }
+                val prevUi = _uiState.value
+                if (CompanionFrameOptimizer.isMeaningfulAnchorChange(
+                        prevUi.anchorNormalizedX,
+                        prevUi.anchorNormalizedY,
+                        nextNormX,
+                        nextNormY
+                    )
+                ) {
+                    _uiState.update { it.copy(anchorNormalizedX = nextNormX, anchorNormalizedY = nextNormY) }
+                }
 
                 if (viewportW > 1f && viewportH > 1f && !isDragging && !isWorldGravityDropActive) {
                     if (climbingController.state == ClimbingState.CLIMBING_VERTICAL || climbingController.state == ClimbingState.PULLING_UP) {
@@ -1580,8 +1619,10 @@ class LivingCompanionController private constructor(context: Context?) {
             )
 
             syncUiMetadataIfChanged(stepResult.stateChangedTo)
-        } catch (t: Throwable) {
-            Log.w(TAG, "Companion stepFrame recovered safely: ${t.message}")
+        } catch (_: Throwable) {
+            if (LogRateLimiter.shouldLog("companion_step_frame_error")) {
+                Log.w(TAG, "companion_step_frame_recovered")
+            }
             recoverToSafeIdle()
         }
     }

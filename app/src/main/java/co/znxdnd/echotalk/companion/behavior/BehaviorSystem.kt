@@ -1,6 +1,5 @@
 package co.znxdnd.echotalk.companion.behavior
 
-import co.znxdnd.echotalk.companion.behaviour.PersonalityProfile
 import co.znxdnd.echotalk.companion.homeostasis.InternalState
 import co.znxdnd.echotalk.companion.homeostasis.MotivationState
 import co.znxdnd.echotalk.companion.memory.MemorySystem

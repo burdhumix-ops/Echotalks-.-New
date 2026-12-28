@@ -6,9 +6,9 @@ import co.znxdnd.echotalk.companion.animation.BodyLanguageSystem
 import co.znxdnd.echotalk.companion.animation.FacialExpressionController
 import co.znxdnd.echotalk.companion.behavior.BehaviorActionType
 import co.znxdnd.echotalk.companion.behavior.BehaviorSystem
-import co.znxdnd.echotalk.companion.behaviour.PersonalityConfiguration
-import co.znxdnd.echotalk.companion.behaviour.PersonalityProfile
-import co.znxdnd.echotalk.companion.behaviour.PersonalitySystem
+import co.znxdnd.echotalk.companion.behavior.PersonalityConfiguration
+import co.znxdnd.echotalk.companion.behavior.PersonalityProfile
+import co.znxdnd.echotalk.companion.behavior.PersonalitySystem
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.engine.EmotionController
 import co.znxdnd.echotalk.companion.engine.EmotionCategory

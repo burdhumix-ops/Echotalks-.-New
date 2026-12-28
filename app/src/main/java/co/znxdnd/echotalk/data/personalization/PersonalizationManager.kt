@@ -2,6 +2,7 @@ package co.znxdnd.echotalk.data.personalization
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,13 @@ class PersonalizationManager private constructor(context: Context) {
         fun getInstance(context: Context? = null): PersonalizationManager {
             return instance ?: synchronized(this) {
                 instance ?: PersonalizationManager(context!!.applicationContext).also { instance = it }
+            }
+        }
+
+        internal fun resetForTesting() {
+            synchronized(this) {
+                instance?.prefs?.edit()?.clear()?.apply()
+                instance = null
             }
         }
     }
@@ -451,6 +459,45 @@ class PersonalizationManager private constructor(context: Context) {
         )
     }
 
+    fun availableStarterPresets(): List<CustomTheme> = ThemePresetCatalog.starterPresets
+
+    /**
+     * Adds and activates one of the curated starter presets from [ThemePresetCatalog],
+     * respecting custom theme limits and WCAG AA contrast protection.
+     */
+    fun applyStarterPreset(presetId: String): Boolean {
+        val preset = ThemePresetCatalog.findById(presetId) ?: return false
+        val saved = saveCustomTheme(preset)
+        if (!saved && _config.value.customThemes.none { it.id == preset.id }) {
+            return false
+        }
+        setActiveCustomTheme(preset.id)
+        return true
+    }
+
+    fun toSyncedPersonalizationDoc(userId: String): co.znxdnd.echotalk.data.remote.SyncedPersonalizationDoc {
+        val current = _config.value
+        return co.znxdnd.echotalk.data.remote.SyncedPersonalizationDoc(
+            userId = userId,
+            activeCustomThemeId = current.activeCustomThemeId.orEmpty(),
+            activeCuratedFontId = current.activeCuratedFont.id,
+            densityId = current.density.id,
+            cornerRadiusId = current.cornerRadius.id,
+            animationLevelId = current.animationLevel.id
+        )
+    }
+
+    fun applySyncedPersonalizationDoc(doc: co.znxdnd.echotalk.data.remote.SyncedPersonalizationDoc) {
+        CuratedFont.entries.firstOrNull { it.id == doc.activeCuratedFontId }?.let { setCuratedFont(it) }
+        UiDensity.entries.firstOrNull { it.id == doc.densityId }?.let { setDensity(it) }
+        CornerRadiusPreset.entries.firstOrNull { it.id == doc.cornerRadiusId }?.let { setCornerRadius(it) }
+        AnimationLevel.entries.firstOrNull { it.id == doc.animationLevelId }?.let { setAnimationLevel(it) }
+        val activeId = doc.activeCustomThemeId.takeIf { it.isNotBlank() }
+        if (activeId != null && _config.value.customThemes.any { it.id == activeId }) {
+            setActiveCustomTheme(activeId)
+        }
+    }
+
     // =========================================================================
     // TYPOGRAPHY (8 CURATED FONTS + MAX 2 IMPORTED)
     // =========================================================================
@@ -680,13 +727,16 @@ class PersonalizationManager private constructor(context: Context) {
             val bounded = current.entries.toList().takeLast(MAX_DRAFTS).associate { it.key to it.value }
             persistStringMap("dm_drafts", bounded)
             _config.value = _config.value.copy(dmDrafts = bounded)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to save DM draft for $partnerId", e)
+        }
     }
 
     fun getDmDraft(partnerId: String): String {
         return try {
             _config.value.dmDrafts[partnerId].orEmpty()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to read DM draft for $partnerId", e)
             ""
         }
     }
@@ -705,13 +755,16 @@ class PersonalizationManager private constructor(context: Context) {
             val bounded = current.entries.toList().takeLast(MAX_DRAFTS).associate { it.key to it.value }
             persistStringMap("room_drafts", bounded)
             _config.value = _config.value.copy(roomDrafts = bounded)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to save room draft for $roomId", e)
+        }
     }
 
     fun getRoomDraft(roomId: String): String {
         return try {
             _config.value.roomDrafts[roomId].orEmpty()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to read room draft for $roomId", e)
             ""
         }
     }
@@ -724,14 +777,18 @@ class PersonalizationManager private constructor(context: Context) {
                 .take(MAX_RECENT_SEARCHES)
             persistStringList("recent_discover_searches", updated)
             _config.value = _config.value.copy(recentDiscoverSearches = updated)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to record discover search", e)
+        }
     }
 
     fun clearDiscoverRecentSearches() {
         try {
             prefs.edit().remove("recent_discover_searches").apply()
             _config.value = _config.value.copy(recentDiscoverSearches = emptyList())
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to clear discover recent searches", e)
+        }
     }
 
     fun recordDmSearch(query: String) {
@@ -742,14 +799,18 @@ class PersonalizationManager private constructor(context: Context) {
                 .take(MAX_RECENT_SEARCHES)
             persistStringList("recent_dm_searches", updated)
             _config.value = _config.value.copy(recentDmSearches = updated)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to record DM search", e)
+        }
     }
 
     fun clearDmRecentSearches() {
         try {
             prefs.edit().remove("recent_dm_searches").apply()
             _config.value = _config.value.copy(recentDmSearches = emptyList())
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to clear DM recent searches", e)
+        }
     }
 
     fun setLastDiscoverSearchQuery(query: String) {
@@ -757,7 +818,9 @@ class PersonalizationManager private constructor(context: Context) {
         try {
             prefs.edit().putString("last_discover_search_query", query).apply()
             _config.value = _config.value.copy(lastDiscoverSearchQuery = query)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to save last discover search query", e)
+        }
     }
 
     fun setLastDmSearchState(query: String, folderTab: String) {
@@ -771,7 +834,9 @@ class PersonalizationManager private constructor(context: Context) {
                 lastDmSearchQuery = query,
                 lastDmFolderTab = folderTab
             )
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("PersonalizationManager", "Failed to save last DM search state", e)
+        }
     }
 
     /**

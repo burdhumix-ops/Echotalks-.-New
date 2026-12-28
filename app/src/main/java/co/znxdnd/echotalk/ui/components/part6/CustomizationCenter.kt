@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Animation
@@ -31,20 +30,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.companion.identity.CompanionIdentity
-import co.znxdnd.echotalk.ui.components.design.ECardSurface
 import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
-import co.znxdnd.echotalk.ui.components.design.ESectionHeader
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupedNavRow
+import co.znxdnd.echotalk.ui.screens.settings.SettingsRowDivider
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionTitle
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.EchoSpacing
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 
 data class CustomizationCategory(
     val id: String,
@@ -166,23 +167,28 @@ fun SettingsCustomizationRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp)
             .clickable(onClick = onOpen)
-            .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm)
+            .padding(horizontal = 16.dp, vertical = 11.dp)
             .testTag("settings_customization_row"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(EchoSpacing.lg))
         Column(modifier = Modifier.weight(1f)) {
-            Text("Customization", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = "Customization",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = activeSpecialTextPrimary()
+            )
             Text(
                 text = "Navigation bar, weather effects and more",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = activeSpecialTextSecondary()
             )
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = null)
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = activeSpecialTextSecondary())
     }
 }
 
@@ -193,52 +199,78 @@ fun CustomizationDashboardPage(
     modifier: Modifier = Modifier
 ) {
     val categories = availableCategories(features)
+    val primaryGroupIds = setOf("nav", "weather", "aiden")
+    val interfaceGroupIds = setOf("themes", "personalization", "app_icon", "animations")
+    val primaryCategories = categories.filter { it.id in primaryGroupIds }
+    val interfaceCategories = categories.filter { it.id in interfaceGroupIds }
+    val remainingCategories = categories.filter { it.id !in primaryGroupIds && it.id !in interfaceGroupIds }
+
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("customization_dashboard"),
-        contentPadding = PaddingValues(EchoSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(EchoSpacing.sm)
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("customization_dashboard"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        items(categories, key = { it.id }) { category ->
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed) 0.97f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "custCardScale_${category.id}"
-            )
-            ECardSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+        if (primaryCategories.isNotEmpty()) {
+            item(key = "cust_group_experience") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Navigation & Companion")
+                    SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                        primaryCategories.forEachIndexed { idx, category ->
+                            if (idx > 0) SettingsRowDivider()
+                            SettingsGroupedNavRow(
+                                icon = category.icon,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = category.title,
+                                subtitle = category.description,
+                                rowTestTag = "customization_category_${category.id}",
+                                onClick = { onSelect(category.destination) }
+                            )
+                        }
                     }
-                    .clickable(interactionSource = interactionSource, indication = null) {
-                        onSelect(category.destination)
+                }
+            }
+        }
+
+        if (interfaceCategories.isNotEmpty()) {
+            item(key = "cust_group_appearance") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Style & Motion")
+                    SettingsGroupCard(tint = AuroraGlassTint.VIOLET) {
+                        interfaceCategories.forEachIndexed { idx, category ->
+                            if (idx > 0) SettingsRowDivider()
+                            SettingsGroupedNavRow(
+                                icon = category.icon,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = category.title,
+                                subtitle = category.description,
+                                rowTestTag = "customization_category_${category.id}",
+                                onClick = { onSelect(category.destination) }
+                            )
+                        }
                     }
-                    .testTag("customization_category_${category.id}")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(category.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(EchoSpacing.lg))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(category.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = category.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                }
+            }
+        }
+
+        if (remainingCategories.isNotEmpty()) {
+            item(key = "cust_group_other") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Alerts & Other")
+                    SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                        remainingCategories.forEachIndexed { idx, category ->
+                            if (idx > 0) SettingsRowDivider()
+                            SettingsGroupedNavRow(
+                                icon = category.icon,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                title = category.title,
+                                subtitle = category.description,
+                                rowTestTag = "customization_category_${category.id}",
+                                onClick = { onSelect(category.destination) }
+                            )
+                        }
                     }
-                    Icon(Icons.Default.ChevronRight, contentDescription = null)
                 }
             }
         }
@@ -254,37 +286,53 @@ fun AidenCharacterSettingsPage(
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("aiden_character_settings_page"),
-        contentPadding = PaddingValues(EchoSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(EchoSpacing.md)
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("aiden_character_settings_page"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { ESectionHeader(title = CompanionIdentity.DISPLAY_NAME) }
-        item {
-            ECardSurface(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.md),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Full name", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = CompanionIdentity.FULL_NAME,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.testTag("aiden_full_name_value")
-                    )
+        item(key = "aiden_identity") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = CompanionIdentity.DISPLAY_NAME)
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Full name",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = secondaryInk
+                        )
+                        Text(
+                            text = CompanionIdentity.FULL_NAME,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryInk,
+                            modifier = Modifier.testTag("aiden_full_name_value")
+                        )
+                    }
                 }
             }
         }
-        item {
+        item(key = "aiden_3d_controls") {
+            Aiden3DSettingsCard()
+        }
+        item(key = "aiden_open_studio") {
             EPrimaryButton(
                 text = "Open ${CompanionIdentity.DISPLAY_NAME} Studio",
                 onClick = onOpenStudio,
-                modifier = Modifier.fillMaxWidth().testTag("open_aiden_studio_button")
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_aiden_studio_button")
             )
         }
     }

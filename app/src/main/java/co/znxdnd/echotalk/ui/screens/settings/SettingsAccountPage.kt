@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,7 +34,6 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -50,7 +47,10 @@ import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.presence.PresenceRules
 import co.znxdnd.echotalk.data.presence.PresenceState
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.SemanticColorTokens
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 
 internal tailrec fun Context.settingsFindActivity(): Activity? = when (this) {
     is Activity -> this
@@ -87,223 +87,244 @@ internal fun SettingsAccountPage(
         if (note.isNotEmpty()) "$statusText • $note" else statusText
     }
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
+
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = floatingBottomClearance + 20.dp
+        ),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.RadioButtonChecked,
-                title = "Status",
-                subtitle = "$statusLabel • Choose availability and who sees it",
-                actionLabel = "Change",
-                buttonTestTag = "settings_status_button",
-                onClick = onOpenStatus
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Edit,
-                title = "Edit Profile",
-                subtitle = "Change name, avatar, bio, and audio preview title",
-                actionLabel = "Edit",
-                onClick = onOpenEditProfile
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.BookmarkBorder,
-                title = "Saved",
-                subtitle = "Browse your private collections and bookmarks",
-                actionLabel = "Open",
-                buttonTestTag = "settings_saved_collections_button",
-                onClick = onOpenSaved
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Translate,
-                title = "Languages",
-                subtitle = "Choose languages you speak and languages you are learning",
-                actionLabel = "Manage",
-                buttonTestTag = "settings_languages_button",
-                onClick = onOpenLanguages
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Drafts,
-                title = "Drafts",
-                subtitle = "Review and clean up unsent message and discussion drafts",
-                actionLabel = "Open",
-                buttonTestTag = "settings_drafts_button",
-                onClick = onOpenDrafts
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Verified,
-                title = "Get the blue tick",
-                subtitle = "Verify with a quick camera picture",
-                actionLabel = "Open",
-                buttonTestTag = "settings_get_blue_tick_button",
-                onClick = onOpenBlueTickVerification
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Notifications,
-                title = "Notifications",
-                subtitle = "Categories, quiet hours, focus mode, and sounds",
-                actionLabel = "Manage",
-                buttonTestTag = "settings_account_notifications_button",
-                onClick = onOpenNotificationSettings
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.AutoAwesome,
-                title = "Little things",
-                subtitle = "Optional calm features you can turn on or off",
-                actionLabel = "Open",
-                buttonTestTag = "settings_little_things_button",
-                onClick = onOpenLittleThings
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Devices,
-                title = "Devices",
-                subtitle = "Review active sessions and sign out other devices",
-                actionLabel = "View",
-                buttonTestTag = "settings_devices_button",
-                onClick = onOpenDevices
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.Email,
-                title = "Email",
-                subtitle = if (currentEmail.isNotBlank()) {
-                    "Current email: $currentEmail"
-                } else {
-                    "Update the email address linked to your account"
-                },
-                actionLabel = "Change email",
-                buttonTestTag = "settings_change_email_button",
-                onClick = onChangeEmail
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.LockReset,
-                title = if (isGoogleSignedIn) "Set a Password" else "Change Password",
-                subtitle = if (isGoogleSignedIn) {
-                    "Create an app password so you can also sign in with email"
-                } else {
-                    "Update authentication password securely"
-                },
-                actionLabel = if (isGoogleSignedIn) "Set" else "Update",
-                buttonTestTag = "settings_change_password_button",
-                onClick = onChangePassword
-            )
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
+            SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Default.AccountCircle,
+                                imageVector = Icons.Default.AccountCircle,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Column {
-                            Text("Connected Account", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Connected Account",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryInk
+                            )
                             Text(
                                 text = "@$cleanHandle • ${if (isGoogleSignedIn) "Google Account" else "Password Account"}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 12.sp,
+                                color = secondaryInk
                             )
                         }
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(semanticTokens.info.copy(alpha = 0.2f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(semanticTokens.info.copy(alpha = 0.16f))
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = if (isGoogleSignedIn) "Google ID" else "Signed In",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
                             color = semanticTokens.info
                         )
                     }
                 }
             }
         }
+
         item {
-            SettingsFullPageActionRow(
-                icon = Icons.AutoMirrored.Filled.Logout,
-                title = "Log out",
-                subtitle = "Disconnect this device and return to sign in",
-                actionLabel = "Log out",
-                buttonTestTag = "settings_account_sign_out_button",
-                onClick = onSignOut
-            )
-        }
-        item {
-            SettingsFullPageActionRow(
-                icon = Icons.Default.PauseCircleOutline,
-                title = "Deactivate Account",
-                subtitle = "Hide your profile from others; keep your data",
-                actionLabel = "Deactivate",
-                onClick = onDeactivateAccount
-            )
-        }
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Danger zone",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = semanticTokens.error
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Profile & Presence")
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.RadioButtonChecked,
+                        title = "Status",
+                        subtitle = "$statusLabel • Choose availability and who sees it",
+                        trailingValue = "Change",
+                        rowTestTag = "settings_status_button",
+                        onClick = onOpenStatus
                     )
-                    SettingsFullPageActionRow(
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Edit,
+                        title = "Edit Profile",
+                        subtitle = "Change name, avatar, bio, and audio preview title",
+                        trailingValue = "Edit",
+                        onClick = onOpenEditProfile
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Verified,
+                        title = "Get the blue tick",
+                        subtitle = "Verify with a quick camera picture",
+                        trailingValue = "Open",
+                        rowTestTag = "settings_get_blue_tick_button",
+                        onClick = onOpenBlueTickVerification
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Collections & Preferences")
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.BookmarkBorder,
+                        title = "Saved",
+                        subtitle = "Browse your private collections and bookmarks",
+                        trailingValue = "Open",
+                        rowTestTag = "settings_saved_collections_button",
+                        onClick = onOpenSaved
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Translate,
+                        title = "Languages",
+                        subtitle = "Choose languages you speak and languages you are learning",
+                        trailingValue = "Manage",
+                        rowTestTag = "settings_languages_button",
+                        onClick = onOpenLanguages
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Drafts,
+                        title = "Drafts",
+                        subtitle = "Review and clean up unsent message and discussion drafts",
+                        trailingValue = "Open",
+                        rowTestTag = "settings_drafts_button",
+                        onClick = onOpenDrafts
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Notifications,
+                        title = "Notifications",
+                        subtitle = "Categories, quiet hours, focus mode, and sounds",
+                        trailingValue = "Manage",
+                        rowTestTag = "settings_account_notifications_button",
+                        onClick = onOpenNotificationSettings
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.AutoAwesome,
+                        title = "Little things",
+                        subtitle = "Optional calm features you can turn on or off",
+                        trailingValue = "Open",
+                        rowTestTag = "settings_little_things_button",
+                        onClick = onOpenLittleThings
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Security & Access")
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Devices,
+                        title = "Devices",
+                        subtitle = "Review active sessions and sign out other devices",
+                        trailingValue = "View",
+                        rowTestTag = "settings_devices_button",
+                        onClick = onOpenDevices
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Email,
+                        title = "Email",
+                        subtitle = if (currentEmail.isNotBlank()) {
+                            "Current email: $currentEmail"
+                        } else {
+                            "Update the email address linked to your account"
+                        },
+                        trailingValue = "Change email",
+                        rowTestTag = "settings_change_email_button",
+                        onClick = onChangeEmail
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.LockReset,
+                        title = if (isGoogleSignedIn) "Set a Password" else "Change Password",
+                        subtitle = if (isGoogleSignedIn) {
+                            "Create an app password so you can also sign in with email"
+                        } else {
+                            "Update authentication password securely"
+                        },
+                        trailingValue = if (isGoogleSignedIn) "Set" else "Update",
+                        rowTestTag = "settings_change_password_button",
+                        onClick = onChangePassword
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Session")
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    SettingsGroupedNavRow(
+                        icon = Icons.AutoMirrored.Filled.Logout,
+                        title = "Log out",
+                        subtitle = "Disconnect this device and return to sign in",
+                        trailingValue = "Log out",
+                        rowTestTag = "settings_account_sign_out_button",
+                        onClick = onSignOut
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.PauseCircleOutline,
+                        title = "Deactivate Account",
+                        subtitle = "Hide your profile from others; keep your data",
+                        trailingValue = "Deactivate",
+                        onClick = onDeactivateAccount
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Danger zone",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = semanticTokens.error,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                )
+                SettingsGroupCard(tint = AuroraGlassTint.PINK) {
+                    SettingsGroupedNavRow(
                         icon = Icons.Default.DeleteForever,
                         title = "Delete Account",
                         subtitle = "Permanently delete your account, messages, and device data",
-                        actionLabel = "Delete",
+                        trailingValue = "Delete",
+                        trailingValueColor = MaterialTheme.colorScheme.error,
                         isDestructive = true,
                         onClick = onDeleteAccount
                     )

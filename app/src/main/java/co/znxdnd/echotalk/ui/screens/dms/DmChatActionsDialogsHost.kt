@@ -240,6 +240,24 @@ internal fun DmChatActionsDialogsHost(
                     onSelectedMessageForMenuChange(null)
                 }
             } else null,
+            onPlayMusic = menuMsg.musicTrack?.let { track ->
+                {
+                    co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                        track = track,
+                        messageId = menuMsg.id,
+                        conversationId = activePartner.id,
+                        isPreviewMode = false
+                    )
+                    onSelectedMessageForMenuChange(null)
+                }
+            },
+            onSaveToSaved = if (menuMsg.isMusic) {
+                {
+                    val savedNow = repository.toggleBookmarkMessage(activePartner.id, menuMsg.id)
+                    confirmationController.show(if (savedNow) "Saved to Saved messages." else "Removed from Saved messages.")
+                    onSelectedMessageForMenuChange(null)
+                }
+            } else null,
             onDismiss = { onSelectedMessageForMenuChange(null) }
         )
     }

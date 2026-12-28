@@ -83,6 +83,51 @@ service cloud.firestore {
              (!('resolved' in data) || data.resolved is bool);
     }
 
+    function isValidNavLayoutPref(data) {
+      return data.keys().hasAll(['userId', 'size', 'style', 'labelMode', 'itemIds', 'visibleIds', 'iconKeys', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'size', 'style', 'labelMode', 'itemIds', 'visibleIds', 'iconKeys', 'updatedAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.size is string && data.size in ['SMALL', 'MEDIUM', 'LARGE'] &&
+             data.style is string && data.style in ['DOCKED', 'FLOATING', 'OUTLINED'] &&
+             data.labelMode is string && data.labelMode in ['AUTO', 'ALWAYS', 'SELECTED_ONLY', 'HIDDEN'] &&
+             data.itemIds is list && data.itemIds.size() <= 20 && (data.itemIds.size() == 0 || data.itemIds[0] is string) &&
+             data.visibleIds is list && data.visibleIds.size() <= 20 && (data.visibleIds.size() == 0 || data.visibleIds[0] is string) &&
+             data.iconKeys is map && data.iconKeys.size() <= 20 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidArcadeStatsPref(data) {
+      return data.keys().hasAll(['userId', 'gamesPlayed', 'wins', 'losses', 'draws', 'currentStreak', 'bestStreak', 'eloRating', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'gamesPlayed', 'wins', 'losses', 'draws', 'currentStreak', 'bestStreak', 'eloRating', 'updatedAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+             data.losses is int && data.losses >= 0 && data.losses <= 1000000 &&
+             data.draws is int && data.draws >= 0 && data.draws <= 1000000 &&
+             data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= 100000 &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000 &&
+             data.eloRating is int && data.eloRating >= 600 && data.eloRating <= 5000 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPersonalizationPref(data) {
+      return data.keys().hasAll(['userId', 'activeCustomThemeId', 'activeCuratedFontId', 'densityId', 'cornerRadiusId', 'animationLevelId', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'activeCustomThemeId', 'activeCuratedFontId', 'densityId', 'cornerRadiusId', 'animationLevelId', 'updatedAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.activeCustomThemeId is string && data.activeCustomThemeId.size() <= 80 &&
+             data.activeCuratedFontId is string && data.activeCuratedFontId.size() <= 40 &&
+             data.densityId is string && data.densityId.size() <= 30 &&
+             data.cornerRadiusId is string && data.cornerRadiusId.size() <= 30 &&
+             data.animationLevelId is string && data.animationLevelId.size() <= 30 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPreference(prefId, data) {
+      return (prefId == 'nav_layout' && isValidNavLayoutPref(data)) ||
+             (prefId == 'arcade_stats' && isValidArcadeStatsPref(data)) ||
+             (prefId == 'personalization' && isValidPersonalizationPref(data));
+    }
+
     // 1. users: Stores public profile info & online presence status
     match /users/{userId} {
       allow get, list: if isSignedIn() && isValidId(userId);
@@ -93,6 +138,21 @@ service cloud.firestore {
                        incoming().uid == existing().uid &&
                        isValidUserProfile(incoming());
       allow delete: if isOwner(userId);
+
+      // 1b. users/{userId}/preferences/{prefId}: Private owner-only synced nav layout, personalization, & Arcade progress
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(prefId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidUserPreference(prefId, incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(prefId) &&
+                         incoming().userId == existing().userId &&
+                         isValidUserPreference(prefId, incoming());
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
     }
 
     // 2. friendships: Strictly scoped to sender/receiver participants

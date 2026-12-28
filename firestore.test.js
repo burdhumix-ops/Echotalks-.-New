@@ -221,3 +221,125 @@ test("Strict DM Isolation Rule: Direct chats and room message collections are st
     })
   );
 });
+
+test("users/preferences: Owner can save and read nav_layout, arcade_stats, and personalization", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const pastTime = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("nav_layout").set({
+      userId: ALICE_UID,
+      size: "MEDIUM",
+      style: "FLOATING",
+      labelMode: "SELECTED_ONLY",
+      itemIds: ["profile", "dms", "discover", "settings"],
+      visibleIds: ["profile", "dms", "discover", "settings"],
+      iconKeys: { profile: "filled", dms: "chat", discover: "filled", settings: "filled" },
+      updatedAt: pastTime
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").set({
+      userId: ALICE_UID,
+      gamesPlayed: 12,
+      wins: 8,
+      losses: 3,
+      draws: 1,
+      currentStreak: 3,
+      bestStreak: 5,
+      eloRating: 1345,
+      updatedAt: pastTime
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("personalization").set({
+      userId: ALICE_UID,
+      activeCustomThemeId: "preset_sunset_terracotta",
+      activeCuratedFontId: "poppins",
+      densityId: "standard",
+      cornerRadiusId: "rounded",
+      animationLevelId: "normal",
+      updatedAt: pastTime
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("preferences").get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").get());
+});
+
+test("users/preferences: Cross-user access, unauthenticated access, shadow fields, and future timestamps are blocked", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const pastTime = new Date(Date.now() - 1000);
+  const futureTime = new Date(Date.now() + 60000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").set({
+      userId: ALICE_UID,
+      gamesPlayed: 1,
+      wins: 1,
+      losses: 0,
+      draws: 0,
+      currentStreak: 1,
+      bestStreak: 1,
+      eloRating: 1225,
+      updatedAt: pastTime
+    })
+  );
+
+  // Unauthenticated and cross-user denial
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("preferences").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").update({ eloRating: 2500 })
+  );
+
+  // Shadow ghost field & invalid enum/bounds & future timestamp rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("personalization").set({
+      userId: ALICE_UID,
+      activeCustomThemeId: "preset_arctic_quartz",
+      activeCuratedFontId: "inter",
+      densityId: "standard",
+      cornerRadiusId: "rounded",
+      animationLevelId: "normal",
+      isAdmin: true,
+      updatedAt: pastTime
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("nav_layout").set({
+      userId: ALICE_UID,
+      size: "GIANT",
+      style: "FLOATING",
+      labelMode: "AUTO",
+      itemIds: ["settings"],
+      visibleIds: ["settings"],
+      iconKeys: { settings: "filled" },
+      updatedAt: pastTime
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("arcade_stats").set({
+      userId: ALICE_UID,
+      gamesPlayed: 1,
+      wins: 1,
+      losses: 0,
+      draws: 0,
+      currentStreak: 1,
+      bestStreak: 1,
+      eloRating: 1225,
+      updatedAt: futureTime
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("preferences").doc("unknown_pref").set({
+      userId: ALICE_UID,
+      updatedAt: pastTime
+    })
+  );
+});

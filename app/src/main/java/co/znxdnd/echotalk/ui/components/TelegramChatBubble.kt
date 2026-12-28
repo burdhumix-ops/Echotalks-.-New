@@ -123,8 +123,7 @@ fun TelegramStatusTicks(
                     text = "✓✓",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = tint,
-                    letterSpacing = (-1.5).sp
+                    color = tint
                 )
             }
             else -> {
@@ -240,52 +239,45 @@ fun TelegramChatBubble(
             horizontalAlignment = if (isMe) Alignment.End else Alignment.Start,
             modifier = Modifier.widthIn(max = maxBubbleWidth)
         ) {
-            // 0. YOUTUBE MUSIC TRACK CARD
+            // 0. Borderless tonal music message card
             if (message.isMusic && message.musicTrack != null) {
-                Surface(
-                    shape = bubbleShape,
-                    color = finalBubbleColor,
-                    shadowElevation = 1.dp,
+                Column(
                     modifier = Modifier.registerPhysicsSurface(
                         surfaceId = "dm_music_card_${message.id}",
                         material = SurfaceMaterial.INTERACTIVE_CARD,
                         shape = SurfaceShape.RECTANGLE
-                    )
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MusicChatCard(
-                            track = message.musicTrack!!,
-                            messageId = message.id,
-                            conversationId = musicConversationId,
-                            partnerId = musicPartnerId,
-                            partnerName = musicPartnerName,
-                            isMe = isMe,
-                            onListenTogetherToggle = onListenTogetherToggle,
-                            onLongPress = onLongPress
-                        )
-                        if (showMetadata) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.End)
-                                    .padding(top = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = message.timestamp,
-                                    fontSize = 12.sp,
-                                    color = metaColor
+                    MusicChatCard(
+                        track = message.musicTrack!!,
+                        messageId = message.id,
+                        conversationId = musicConversationId,
+                        partnerId = musicPartnerId,
+                        partnerName = musicPartnerName,
+                        isMe = isMe,
+                        onListenTogetherToggle = onListenTogetherToggle,
+                        onLongPress = onLongPress
+                    )
+                    if (showMetadata) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = message.timestamp,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (isMe) {
+                                TelegramStatusTicks(
+                                    status = message.status,
+                                    isOutgoing = true,
+                                    tint = if (message.status == "seen") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (isMe) {
-                                    TelegramStatusTicks(
-                                        status = message.status,
-                                        isOutgoing = true,
-                                        tint = if (message.status == "seen") MaterialTheme.colorScheme.onPrimary else metaColor
-                                    )
-                                }
                             }
                         }
                     }

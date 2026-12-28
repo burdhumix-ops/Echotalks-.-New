@@ -308,10 +308,11 @@ fun PublicGroupChatMessageItem(
                             ) {
                                 Text(
                                     text = "YOU",
-                                    fontSize = 8.5.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                         }
@@ -576,6 +577,13 @@ fun PublicGroupChatMessageItem(
                                     )
                                 }
                             }
+                        } else if (message.isMusic && message.musicTrack != null) {
+                            MusicChatCard(
+                                track = message.musicTrack!!,
+                                messageId = message.id,
+                                isMe = isMe,
+                                onLongPress = { showActionMenu = true }
+                            )
                         } else if (message.isAudio) {
                             AudioWaveformBar(
                                 duration = message.audioDuration ?: "0:05",
@@ -727,6 +735,23 @@ fun PublicGroupChatMessageItem(
                 {
                     showActionMenu = false
                     onReportMessage(message)
+                }
+            } else null,
+            onPlayMusic = message.musicTrack?.let { track ->
+                {
+                    showActionMenu = false
+                    co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                        track = track,
+                        messageId = message.id,
+                        conversationId = null,
+                        isPreviewMode = false
+                    )
+                }
+            },
+            onSaveToSaved = if (message.isMusic && onSaveMoment != null) {
+                {
+                    showActionMenu = false
+                    onSaveMoment(message)
                 }
             } else null,
             onDismiss = {

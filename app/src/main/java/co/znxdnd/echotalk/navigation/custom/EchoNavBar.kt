@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.ui.components.ThreeSlotSnapRow
 import co.znxdnd.echotalk.ui.motion.EchoMotion
 import co.znxdnd.echotalk.ui.motion.echoPressScale
 import co.znxdnd.echotalk.ui.theme.EchoSpacing
@@ -58,6 +60,7 @@ fun EchoNavBar(
     modifier: Modifier = Modifier
 ) {
     val size = layout.navSize()
+    val barStyle = layout.navBarStyle()
     val animatedHeight by animateDpAsState(
         targetValue = size.barHeight,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
@@ -65,35 +68,74 @@ fun EchoNavBar(
     )
     val visible = layout.items.filter { it.visible && specs.containsKey(it.id) }
     val hasHidden = layout.items.any { !it.visible && specs.containsKey(it.id) }
+    val slots: List<NavItemPref?> = remember(visible, hasHidden) {
+        if (hasHidden) visible + listOf<NavItemPref?>(null) else visible
+    }
+    val selectedIndex = visible.indexOfFirst { it.id == selectedId }
+    val outerPadding = when (barStyle) {
+        NavBarStyle.FLOATING -> Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+        NavBarStyle.DOCKED, NavBarStyle.OUTLINED -> Modifier
+    }
+    val barShape = when (barStyle) {
+        NavBarStyle.FLOATING -> RoundedCornerShape(28.dp)
+        NavBarStyle.DOCKED, NavBarStyle.OUTLINED -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    }
+    val barBorder = when (barStyle) {
+        NavBarStyle.OUTLINED -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        NavBarStyle.FLOATING -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        NavBarStyle.DOCKED -> null
+    }
+    val barColor = when (barStyle) {
+        NavBarStyle.OUTLINED -> MaterialTheme.colorScheme.surface
+        NavBarStyle.FLOATING -> MaterialTheme.colorScheme.surfaceContainerHigh
+        NavBarStyle.DOCKED -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val barElevation = when (barStyle) {
+        NavBarStyle.FLOATING -> 6.dp
+        NavBarStyle.DOCKED -> 3.dp
+        NavBarStyle.OUTLINED -> 0.dp
+    }
 
     Surface(
-        modifier = modifier.fillMaxWidth().testTag("echo_nav_bar"),
-        tonalElevation = 3.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        modifier = modifier
+            .fillMaxWidth()
+            .then(outerPadding)
+            .testTag("echo_nav_bar"),
+        tonalElevation = barElevation,
+        shadowElevation = if (barStyle == NavBarStyle.FLOATING) 4.dp else 0.dp,
+        shape = barShape,
+        border = barBorder,
+        color = barColor
     ) {
-        Row(
+        ThreeSlotSnapRow(
+            items = slots,
+            selectedIndex = selectedIndex,
+            key = { item -> item?.id ?: "__more__" },
             modifier = Modifier
-                .navigationBarsPadding()
+                .then(
+                    if (barStyle == NavBarStyle.FLOATING) Modifier else Modifier.navigationBarsPadding()
+                )
                 .height(animatedHeight)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            visible.forEach { item ->
+        ) { item, slotWidth ->
+            if (item != null) {
+                val isSelected = selectedId == item.id
                 NavItemButton(
                     spec = specs.getValue(item.id),
                     iconKey = item.iconKey,
-                    selected = selectedId == item.id,
+                    selected = isSelected,
                     size = size,
-                    modifier = Modifier.weight(1f),
+                    showLabel = layout.shouldShowLabel(isSelected),
+                    modifier = Modifier.width(slotWidth),
                     onClick = { onSelect(item.id) }
                 )
-            }
-            if (hasHidden) {
+            } else {
                 NavMoreButton(
                     size = size,
-                    modifier = Modifier.weight(1f),
+                    showLabel = layout.shouldShowLabel(false),
+                    modifier = Modifier.width(slotWidth),
                     onClick = onMore
                 )
             }
@@ -108,6 +150,7 @@ fun NavItemButton(
     selected: Boolean,
     size: NavSize,
     modifier: Modifier = Modifier,
+    showLabel: Boolean = size.showLabel,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -148,7 +191,7 @@ fun NavItemButton(
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (size.showLabel) {
+        if (showLabel) {
             Text(
                 text = spec.label,
                 fontSize = size.labelSize,
@@ -165,6 +208,7 @@ fun NavItemButton(
 fun NavMoreButton(
     size: NavSize,
     modifier: Modifier = Modifier,
+    showLabel: Boolean = size.showLabel,
     onClick: () -> Unit
 ) {
     NavItemButton(
@@ -176,6 +220,7 @@ fun NavMoreButton(
         iconKey = "more",
         selected = false,
         size = size,
+        showLabel = showLabel,
         modifier = modifier.testTag("nav_more_button"),
         onClick = onClick
     )

@@ -21,6 +21,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.isActive
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.physics.KinematicsSanitizer
 import co.znxdnd.echotalk.companion.rig.CharacterRigPose
@@ -50,20 +54,48 @@ fun LivingCharacterCanvas(
 
     val isRobolectric = remember { android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
 
-    LaunchedEffect(controller, isPaused, isRobolectric, MotionTestHooks.isMotionPaused) {
-        if (isPaused || isRobolectric || MotionTestHooks.isMotionPaused || EchoAnimations.isMotionReduced()) {
+    val uiState by controller.uiState.collectAsState()
+    val shouldRun = !isPaused &&
+        !isRobolectric &&
+        !MotionTestHooks.isMotionPaused &&
+        !EchoAnimations.isMotionReduced() &&
+        uiState.isVisible &&
+        uiState.isForegrounded &&
+        uiState.isCompanionEnabled
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(controller, shouldRun, lifecycleOwner) {
+        if (!shouldRun) {
             return@LaunchedEffect
         }
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                if (lastNanos != 0L) {
-                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.045f)
-                    val isReduced = EchoAnimations.isMotionReduced()
-                    val isLite = perfManager.activeProfile.value == PerformanceProfile.LITE
-                    controller.stepFrame(dtSec = dt, isMotionReduced = isReduced, isLiteQuality = isLite)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastNanos = 0L
+            var lastStepNanos = 0L
+            while (isActive) {
+                withFrameNanos { frameNanos ->
+                    if (lastNanos != 0L) {
+                        val isReduced = EchoAnimations.isMotionReduced()
+                        val isLite = perfManager.activeProfile.value == PerformanceProfile.LITE
+                        val batterySaver = co.znxdnd.echotalk.ui.motion.isBatterySaverOn(context)
+                        val targetIntervalNanos = co.znxdnd.echotalk.companion.controller.CompanionFrameOptimizer
+                            .targetFrameIntervalNanos(batterySaver, isLite)
+                        val targetFps = if (batterySaver || isLite) 30 else 60
+                        val elapsedSinceStep = frameNanos - lastStepNanos
+                        if (lastStepNanos == 0L || elapsedSinceStep >= targetIntervalNanos) {
+                            val dt = if (lastStepNanos == 0L) {
+                                ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.045f)
+                            } else {
+                                (elapsedSinceStep / 1_000_000_000f).coerceIn(0.001f, 0.045f)
+                            }
+                            val stepStart = System.nanoTime()
+                            controller.stepFrame(dtSec = dt, isMotionReduced = isReduced, isLiteQuality = isLite)
+                            val stepDurationMs = (System.nanoTime() - stepStart) / 1_000_000f
+                            co.znxdnd.echotalk.utils.FrameMonitor.recordFrame(stepDurationMs, targetFps = targetFps)
+                            lastStepNanos = frameNanos
+                        }
+                    }
+                    lastNanos = frameNanos
                 }
-                lastNanos = frameNanos
             }
         }
     }

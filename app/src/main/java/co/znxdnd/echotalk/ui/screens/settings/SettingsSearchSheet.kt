@@ -7,15 +7,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,10 +26,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 
 @Composable
 fun SettingsSearchSheet(
@@ -36,6 +42,9 @@ fun SettingsSearchSheet(
 ) {
     var query by remember { mutableStateOf("") }
     val results = remember(query) { SettingsSearchIndex.search(query) }
+    val surfaceColor = settingsGroupSurfaceColor(AuroraGlassTint.CYAN)
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -44,17 +53,42 @@ fun SettingsSearchSheet(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search settings") },
+            placeholder = {
+                Text(
+                    text = "Search settings",
+                    fontSize = 14.5.sp,
+                    color = secondaryInk
+                )
+            },
             singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = secondaryInk,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear")
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Clear",
+                            tint = secondaryInk
+                        )
                     }
                 }
             },
-            shape = RoundedCornerShape(20.dp),
+            shape = SettingsCardShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = surfaceColor,
+                unfocusedContainerColor = surfaceColor,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = primaryInk,
+                unfocusedTextColor = primaryInk
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_search_input")
@@ -62,55 +96,60 @@ fun SettingsSearchSheet(
 
         if (query.trim().isNotEmpty()) {
             if (results.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                     Text(
                         text = "No matching setting found.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = secondaryInk,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    results.forEach { entry ->
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    results.forEachIndexed { index, entry ->
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(20.dp))
+                                .defaultMinSize(minHeight = 52.dp)
                                 .clickable {
                                     query = ""
                                     onSelectEntry(entry)
                                 }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = entry.sectionName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = entry.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = entry.explanation,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    text = entry.sectionName,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = entry.title,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = primaryInk
+                                )
+                                Text(
+                                    text = entry.explanation,
+                                    fontSize = 12.sp,
+                                    color = secondaryInk
+                                )
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = secondaryInk.copy(alpha = 0.65f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (index < results.lastIndex) {
+                            SettingsRowDivider(hasLeadingIcon = false)
                         }
                     }
                 }

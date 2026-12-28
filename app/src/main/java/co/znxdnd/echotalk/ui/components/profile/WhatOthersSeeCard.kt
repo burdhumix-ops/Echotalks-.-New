@@ -31,6 +31,11 @@ import co.znxdnd.echotalk.data.experience.ExperienceCatalog
 import co.znxdnd.echotalk.data.presence.PresenceState
 import co.znxdnd.echotalk.data.presence.PresenceVisibility
 import co.znxdnd.echotalk.ui.components.presence.PresenceChip
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsRowDivider
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 
@@ -48,6 +53,8 @@ fun WhatOthersSeeCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     val publicPresence = presence?.takeIf { it.visibility == PresenceVisibility.EVERYONE.storedValue }
     val publicAnswers = answers.filter { it.visibility == "everyone" && it.answer.isNotBlank() }
     val hiddenAnswersCount = answers.count { it.visibility != "everyone" && it.answer.isNotBlank() }
@@ -68,10 +75,9 @@ fun WhatOthersSeeCard(
 
     val questionsById = ExperienceCatalog.profileQuestions.associateBy { it.id }
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth()
+    SettingsGroupCard(
+        modifier = modifier,
+        tint = AuroraGlassTint.CYAN
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -85,7 +91,7 @@ fun WhatOthersSeeCard(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -98,7 +104,7 @@ fun WhatOthersSeeCard(
                 Text(
                     text = "What others see",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = primaryInk
                 )
             }
 
@@ -110,7 +116,7 @@ fun WhatOthersSeeCard(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (avatarUrl.isNotBlank()) {
@@ -129,7 +135,7 @@ fun WhatOthersSeeCard(
                         Icon(
                             imageVector = Icons.Filled.Person,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = secondaryInk
                         )
                     }
                 }
@@ -137,7 +143,7 @@ fun WhatOthersSeeCard(
                     Text(
                         text = displayName.ifBlank { "Member" },
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = primaryInk
                     )
                     if (publicPresence != null) {
                         PresenceChip(state = publicPresence)
@@ -146,12 +152,13 @@ fun WhatOthersSeeCard(
             }
 
             if (publicAnswers.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsRowDivider(hasLeadingIcon = false)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     publicAnswers.forEach { ans ->
                         val qText = questionsById[ans.questionKey]?.text ?: ans.questionKey
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -161,12 +168,12 @@ fun WhatOthersSeeCard(
                                 Text(
                                     text = qText,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = secondaryInk
                                 )
                                 Text(
                                     text = ans.answer,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = primaryInk
                                 )
                             }
                         }
@@ -178,7 +185,7 @@ fun WhatOthersSeeCard(
                 Text(
                     text = "Visible albums: ${publicAlbums.joinToString(", ") { it.title }}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = primaryInk
                 )
             }
 
@@ -189,7 +196,7 @@ fun WhatOthersSeeCard(
                     "Hidden from strangers: ${hiddenParts.joinToString(", ")}."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = secondaryInk
             )
         }
     }

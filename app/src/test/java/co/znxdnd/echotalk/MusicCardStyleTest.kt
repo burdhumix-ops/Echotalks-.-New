@@ -13,16 +13,19 @@ class MusicCardStyleTest {
 
     @Test
     fun musicChatCardIsBorderlessWithOptionsTargetAndSourceBadge() {
-        val cardFile = File("src/main/java/co/znxdnd/echotalk/ui/components/MusicChatCard.kt")
+        val adapterFile = File("src/main/java/co/znxdnd/echotalk/ui/components/MusicChatCard.kt")
             .takeIf { it.exists() }
             ?: File("app/src/main/java/co/znxdnd/echotalk/ui/components/MusicChatCard.kt")
-        val src = cardFile.readText()
+        val cardFile = File("src/main/java/co/znxdnd/echotalk/ui/components/MusicMessageCard.kt")
+            .takeIf { it.exists() }
+            ?: File("app/src/main/java/co/znxdnd/echotalk/ui/components/MusicMessageCard.kt")
+        val src = "${adapterFile.readText()}\n${cardFile.readText()}"
         assertFalse("MusicChatCard must not use auroraGlassBorder", src.contains("auroraGlassBorder"))
         assertFalse("MusicChatCard must not draw a blue BorderStroke", src.contains("BorderStroke("))
-        assertTrue("Expected border = null on MusicChatCard Surface", src.contains("border = null"))
+        assertTrue("Expected border = null on MusicMessageCard Surface", src.contains("border = null"))
         assertTrue("Expected combinedClickable long-press support", src.contains("combinedClickable("))
-        assertTrue("Expected 48dp options IconButton", src.contains("music_card_options_"))
-        assertTrue("Expected sourceBadgeLabel badge", src.contains("track.sourceBadgeLabel"))
+        assertTrue("Expected 48dp options IconButton", src.contains("music_more_button_"))
+        assertTrue("Expected sourcePillLabel badge", src.contains("track.sourcePillLabel()"))
     }
 
     @Test

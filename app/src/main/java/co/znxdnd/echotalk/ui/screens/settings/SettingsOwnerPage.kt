@@ -1,8 +1,5 @@
 package co.znxdnd.echotalk.ui.screens.settings
 
-import android.view.HapticFeedbackConstants
-import co.znxdnd.echotalk.utils.EchoHapticManager
-import co.znxdnd.echotalk.utils.EchoHaptics
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -62,7 +58,10 @@ import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
-import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
+import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlinx.coroutines.launch
 
 @Composable
@@ -103,31 +102,49 @@ internal fun SettingsOwnerPage(
     }
 
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
+
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = floatingBottomClearance + 20.dp
+        ),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0x28E8A5C8)
+            SettingsGroupCard(
+                tint = AuroraGlassTint.PINK,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Owner Command Center", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8A5C8))
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Owner Command Center",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
                         if (currentUser.isOfficialOwner || isOwner) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0x33F59E0B)
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             ) {
                                 Text(
                                     text = if (currentUser.isOfficialOwner) "OFFICIAL OWNER" else "OWNER",
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFF59E0B),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
@@ -138,315 +155,282 @@ internal fun SettingsOwnerPage(
                         } else {
                             "Moderation & safety operations portal."
                         },
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 12.sp,
+                        color = secondaryInk
                     )
                 }
             }
         }
+
         item {
-            OutlinedButton(
-                onClick = onChangePassword,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("owner_change_password_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.LockReset,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Change Account Password", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (isSafetyReviewer) {
-            item {
-                Button(
-                    onClick = onOpenSafetyVault,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("owner_open_safety_vault_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = "Open Safety Review Vault",
-                        modifier = Modifier.size(18.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Operations & Security")
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.LockReset,
+                        title = "Change Account Password",
+                        trailingValue = "Update",
+                        rowTestTag = "owner_change_password_button",
+                        onClick = onChangePassword
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Safety Review Vault", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (hasVerificationReviewerRole) {
-            item {
-                OutlinedButton(
-                    onClick = onOpenVerificationReview,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("owner_open_verification_review_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = "Open blue tick verification review",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Blue tick review", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (isOwner) {
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("owner_preview_as_user_section"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerHigh)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Preview as User (Read-Only)",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Inspect app UI & themes as an active user without altering accounts or reading private messages.",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    isRefreshingPreviewUsers = true
-                                    coroutineScope.launch {
-                                        repository.loadOwnerPreviewUsers()
-                                        isRefreshingPreviewUsers = false
-                                    }
-                                },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                if (isRefreshingPreviewUsers) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh active users", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = previewSearchQuery,
-                            onValueChange = { previewSearchQuery = it },
-                            placeholder = { Text("Search active user or @handle", fontSize = 12.sp) },
-                            singleLine = true,
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("owner_preview_user_search")
+                    if (isSafetyReviewer) {
+                        SettingsRowDivider()
+                        SettingsGroupedNavRow(
+                            icon = Icons.Default.VerifiedUser,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            title = "Safety Review Vault",
+                            trailingValue = "Open",
+                            rowTestTag = "owner_open_safety_vault_button",
+                            onClick = onOpenSafetyVault
                         )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = selectedPreviewTheme == null,
-                                onClick = { selectedPreviewTheme = null },
-                                label = { Text("Current Theme", fontSize = 10.sp) },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            )
-                            AppTheme.entries.take(5).forEach { themeOption ->
-                                FilterChip(
-                                    selected = selectedPreviewTheme == themeOption,
-                                    onClick = { selectedPreviewTheme = themeOption },
-                                    label = { Text(themeOption.displayName, fontSize = 10.sp) },
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                )
-                            }
-                        }
-
-                        if (activePreviewCandidates.isEmpty()) {
-                            Text(
-                                text = "No matching active users loaded yet. Tap refresh to sync from Supabase.",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            activePreviewCandidates.take(8).forEach { member ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(member.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                "${member.handle} • ${member.role}",
-                                                fontSize = 10.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Button(
-                                            onClick = {
-                                                val result = repository.startOwnerPreviewAsUser(
-                                                    target = member,
-                                                    targetTheme = selectedPreviewTheme
-                                                )
-                                                if (result.isSuccess) {
-                                                    onDismissSettings()
-                                                } else {
-                                                    Toast.makeText(
-                                                        context,
-                                                        result.exceptionOrNull()?.message ?: "Preview unavailable",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("preview_user_${member.id}")
-                                        ) {
-                                            Text("Preview", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
+                    }
+                    if (hasVerificationReviewerRole) {
+                        SettingsRowDivider()
+                        SettingsGroupedNavRow(
+                            icon = Icons.Default.Shield,
+                            title = "Blue tick review",
+                            trailingValue = "Open",
+                            rowTestTag = "owner_open_verification_review_button",
+                            onClick = onOpenVerificationReview
+                        )
+                    }
+                    if (isOwner) {
+                        SettingsRowDivider()
+                        SettingsGroupedNavRow(
+                            icon = Icons.Default.History,
+                            title = if (showAuditLog) "Hide Owner Audit Log" else "View Owner Audit Log",
+                            rowTestTag = "owner_toggle_audit_log_button",
+                            onClick = {
+                                showAuditLog = !showAuditLog
+                                if (showAuditLog && auditLogEntries.isEmpty()) {
+                                    isLoadingAuditLog = true
+                                    auditLogError = null
+                                    coroutineScope.launch {
+                                        repository.fetchOwnerAuditLogs(30)
+                                            .onSuccess { entries ->
+                                                auditLogEntries = entries
+                                                isLoadingAuditLog = false
+                                            }
+                                            .onFailure { err ->
+                                                auditLogError = err.message ?: "Audit log unavailable offline"
+                                                isLoadingAuditLog = false
+                                            }
                                     }
                                 }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isOwner && showAuditLog) {
+            item {
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        when {
+                            isLoadingAuditLog -> Text("Loading audit trail...", fontSize = 12.sp, color = secondaryInk)
+                            !auditLogError.isNullOrBlank() -> Text(auditLogError!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            auditLogEntries.isEmpty() -> Text("No recorded owner audit events yet.", fontSize = 12.sp, color = secondaryInk)
+                            else -> auditLogEntries.take(15).forEach { entry ->
+                                Text(
+                                    text = "${entry.action} • ${entry.targetUserId ?: "system"} • ${entry.createdAt.take(19)}",
+                                    fontSize = 11.5.sp,
+                                    color = primaryInk
+                                )
                             }
                         }
                     }
                 }
             }
+        }
 
+        if (isOwner) {
             item {
-                OutlinedButton(
-                    onClick = {
-                        showAuditLog = !showAuditLog
-                        if (showAuditLog && auditLogEntries.isEmpty()) {
-                            isLoadingAuditLog = true
-                            auditLogError = null
-                            coroutineScope.launch {
-                                repository.fetchOwnerAuditLogs(30)
-                                    .onSuccess { entries ->
-                                        auditLogEntries = entries
-                                        isLoadingAuditLog = false
-                                    }
-                                    .onFailure { err ->
-                                        auditLogError = err.message ?: "Audit log unavailable offline"
-                                        isLoadingAuditLog = false
-                                    }
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("owner_toggle_audit_log_button")
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (showAuditLog) "Hide Owner Audit Log" else "View Owner Audit Log",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (showAuditLog) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "User Preview")
+                    SettingsGroupCard(
+                        modifier = Modifier.testTag("owner_preview_as_user_section"),
+                        tint = AuroraGlassTint.VIOLET
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            when {
-                                isLoadingAuditLog -> Text("Loading audit trail...", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                !auditLogError.isNullOrBlank() -> Text(auditLogError!!, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                                auditLogEntries.isEmpty() -> Text("No recorded owner audit events yet.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                else -> auditLogEntries.take(15).forEach { entry ->
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(
-                                        text = "${entry.action} • ${entry.targetUserId ?: "system"} • ${entry.createdAt.take(19)}",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = "Preview as User (Read-Only)",
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Inspect app UI & themes as an active user without altering accounts or reading private messages.",
+                                        fontSize = 12.sp,
+                                        color = secondaryInk
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        isRefreshingPreviewUsers = true
+                                        coroutineScope.launch {
+                                            repository.loadOwnerPreviewUsers()
+                                            isRefreshingPreviewUsers = false
+                                        }
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    if (isRefreshingPreviewUsers) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Refresh active users", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = previewSearchQuery,
+                                onValueChange = { previewSearchQuery = it },
+                                placeholder = { Text("Search active user or @handle", fontSize = 13.sp) },
+                                singleLine = true,
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("owner_preview_user_search")
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = selectedPreviewTheme == null,
+                                    onClick = { selectedPreviewTheme = null },
+                                    label = { Text("Current Theme", fontSize = 11.sp) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                )
+                                AppTheme.entries.take(5).forEach { themeOption ->
+                                    FilterChip(
+                                        selected = selectedPreviewTheme == themeOption,
+                                        onClick = { selectedPreviewTheme = themeOption },
+                                        label = { Text(themeOption.displayName, fontSize = 11.sp) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     )
                                 }
                             }
+
+                            if (activePreviewCandidates.isEmpty()) {
+                                Text(
+                                    text = "No matching active users loaded yet. Tap refresh to sync from Supabase.",
+                                    fontSize = 12.sp,
+                                    color = secondaryInk
+                                )
+                            } else {
+                                activePreviewCandidates.take(8).forEach { member ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(member.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = primaryInk)
+                                                Text(
+                                                    "${member.handle} • ${member.role}",
+                                                    fontSize = 11.sp,
+                                                    color = secondaryInk
+                                                )
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    val result = repository.startOwnerPreviewAsUser(
+                                                        target = member,
+                                                        targetTheme = selectedPreviewTheme
+                                                    )
+                                                    if (result.isSuccess) {
+                                                        onDismissSettings()
+                                                    } else {
+                                                        Toast.makeText(
+                                                            context,
+                                                            result.exceptionOrNull()?.message ?: "Preview unavailable",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("preview_user_${member.id}")
+                                            ) {
+                                                Text("Preview", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+            }
+
+            item {
+                SettingsGroupCard(tint = AuroraGlassTint.VIOLET) {
+                    SettingsGroupedSwitchRow(
+                        title = "Simulated Offline Mode",
+                        subtitle = if (isOffline) {
+                            "Device offline: writes stored in SQLite with 0ms latency"
+                        } else {
+                            "Device online: live socket network sync active"
+                        },
+                        checked = isOffline,
+                        onCheckedChange = {
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                            repository.toggleOfflineMode()
+                        }
+                    )
                 }
             }
 
             item {
                 Button(
                     onClick = onOpenVault,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48)),
-                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = SettingsCardShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = 52.dp)
                 ) {
-                    Icon(Icons.Default.Security, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Inspect Owner Quarantine Vault", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Simulated Offline Mode", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = if (isOffline) {
-                                    "Device offline: writes stored in SQLite with 0ms latency"
-                                } else {
-                                    "Device online: live socket network sync active"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = isOffline,
-                            onCheckedChange = {
-                                EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                                repository.toggleOfflineMode()
-                            }
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onError,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Inspect Owner Quarantine Vault",
+                        color = MaterialTheme.colorScheme.onError,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

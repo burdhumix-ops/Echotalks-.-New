@@ -168,9 +168,8 @@ fun Part4LittleThingsToggleRow(
 ) {
     val meta = Part4ToggleKeys.allMeta.firstOrNull { it.key == key } ?: return
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = cardColor,
-        tonalElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("little_things_row_${meta.key}")
@@ -178,7 +177,7 @@ fun Part4LittleThingsToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -186,7 +185,7 @@ fun Part4LittleThingsToggleRow(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = meta.label,

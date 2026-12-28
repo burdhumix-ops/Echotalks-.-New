@@ -3,7 +3,7 @@ package co.znxdnd.echotalk.utils
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 
 data class OperationConfig(
@@ -59,19 +59,21 @@ class OperationManager private constructor(private val context: Context) {
             }
         }
 
-        // 3. Mutex deduplication check
+        // 3. Atomic non-blocking lock acquisition (prevents TOCTOU race and permanent lock wedging)
         val mutex = activeLocks.computeIfAbsent(key) { Mutex() }
-        if (mutex.isLocked) {
+        if (!mutex.tryLock()) {
             Log.w(TAG, "Operation [$key] is already executing. Duplicate request suppressed.")
             return Result.failure(IllegalStateException("Operation is already in progress"))
         }
 
-        return mutex.withLock {
-            val recoveryResult = ErrorRecoveryManager.executeWithRetry(
-                maxAttempts = config.maxRetries,
-                operationName = key
-            ) {
-                action()
+        return try {
+            val recoveryResult = withTimeout(30_000L) {
+                ErrorRecoveryManager.executeWithRetry(
+                    maxAttempts = config.maxRetries,
+                    operationName = key
+                ) {
+                    action()
+                }
             }
 
             recoveryResult.fold(
@@ -92,6 +94,19 @@ class OperationManager private constructor(private val context: Context) {
                     Result.failure(exception)
                 }
             )
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.TimeoutCancellationException) {
+                val timeoutErr = IllegalStateException("Operation timed out. Please try again.", t)
+                healthMonitor.recordException(key, timeoutErr)
+                Result.failure(timeoutErr)
+            } else if (t is kotlinx.coroutines.CancellationException) {
+                throw t
+            } else {
+                healthMonitor.recordException(key, t)
+                Result.failure(t)
+            }
+        } finally {
+            mutex.unlock()
         }
     }
 }

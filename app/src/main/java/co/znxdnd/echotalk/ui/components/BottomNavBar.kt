@@ -8,9 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,7 +29,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -164,9 +165,44 @@ internal object BottomBarLayoutMath {
 }
 
 /**
- * NavTabItem: Renders a single navigation tab with generous touch targets,
- * live user avatar, active pill background highlight, and zero icon or label cropping.
+ * NavSlot: Renders a single navigation tab slot with generous touch targets (>= 48.dp),
+ * live user avatar, unread badge, active pill background highlight, and zero cropping.
  */
+@Composable
+fun NavSlot(
+    tab: NavTab,
+    width: Dp,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    currentUser: User? = null,
+    dmBadgeCount: Int = 0
+) {
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val activePillBg = when {
+        isAuroraPulse -> AuroraPulseViolet.copy(alpha = 0.18f)
+        isDarkTheme -> MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+    }
+    val activeColor = if (isAuroraPulse) AuroraPulseRoyalBlue else MaterialTheme.colorScheme.primary
+    val inactiveIconColor = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
+    val inactiveTextColor = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f)
+    NavTabItem(
+        tab = tab,
+        tabWidth = width,
+        isSelected = selected,
+        currentUser = currentUser,
+        dmBadgeCount = dmBadgeCount,
+        activePillBg = activePillBg,
+        activeColor = activeColor,
+        inactiveIconColor = inactiveIconColor,
+        inactiveTextColor = inactiveTextColor,
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun NavTabItem(
     tab: NavTab,
@@ -389,8 +425,12 @@ fun BottomNavBar(
     val themeColors = ThemeManager.colors
     val isAuroraPulse = themeColors.isAuroraPulse
     val isMintGlowLive = themeColors.isMintGlowLive
-    val scrollState = rememberScrollState()
-    val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = swipeTabTargetStartIndex(
+            selectedIndex = NavTab.allTabs.indexOf(tourFocusTab ?: activeTab),
+            itemCount = NavTab.allTabs.size
+        )
+    )
 
     // Smooth translucent frosted glass surface that lets scrolling items & live backgrounds show softly underneath
     val specialBarPalette = activeSpecialPalette()
@@ -475,72 +515,14 @@ fun BottomNavBar(
     ) {
         val elasticController = ElasticInteractionController.instance
         val priorityManager = InteractionPriorityManager.instance
-        val companionPullProgress by elasticController.barPullProgress.collectAsState()
-        val companionDisplacementPx by elasticController.barDisplacementPx.collectAsState()
+        // Keep as State objects and read .value strictly inside graphicsLayer so companion motion never triggers recomposition.
+        val barPullState = elasticController.barPullProgress.collectAsState()
+        val barDisplacementState = elasticController.barDisplacementPx.collectAsState()
 
-        LaunchedEffect(scrollState.isScrollInProgress) {
-            if (scrollState.isScrollInProgress) {
+        LaunchedEffect(listState.isScrollInProgress) {
+            if (listState.isScrollInProgress) {
                 priorityManager.notifyUserTouchedElement(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
                 elasticController.cancelImmediate(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
-            }
-        }
-
-        var companionScrollDriven by remember { mutableStateOf(false) }
-        val isSliding = !companionScrollDriven && (scrollState.isScrollInProgress || scrollState.value > 10)
-        val barDims = BottomBarLayoutMath.computeDimensions(
-            maxWidthDp = maxWidth.value,
-            mainTabCount = NavTab.mainTabs.size
-        )
-        val expandedBarWidth = barDims.expandedBarWidthDp.dp
-        val compactBarWidth = barDims.compactBarWidthDp.dp
-        val companionTargetWidth = compactBarWidth + (expandedBarWidth - compactBarWidth) * companionPullProgress.coerceIn(0f, 1f)
-
-        val animatedBarWidth by animateDpAsState(
-            targetValue = if (isSliding) expandedBarWidth else companionTargetWidth,
-            animationSpec = if (EchoAnimations.isMotionReduced()) tween(0) else spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-            ),
-            label = "navBarDynamicWidth"
-        )
-
-        val tabWidth = barDims.tabWidthDp.dp
-        val barInnerPadding = barDims.barInnerPaddingDp.dp
-
-        LaunchedEffect(companionPullProgress, tabWidth) {
-            if (!scrollState.isScrollInProgress &&
-                priorityManager.isAutonomousInteractionAllowed(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
-            ) {
-                if (companionPullProgress > 0.02f) {
-                    companionScrollDriven = true
-                    val pullPx = with(density) { (tabWidth * 1.35f).toPx() } * companionPullProgress
-                    scrollState.scrollTo(pullPx.toInt().coerceAtLeast(0))
-                } else if (companionScrollDriven) {
-                    companionScrollDriven = false
-                    val backTarget = BottomBarLayoutMath.targetScrollOffsetPx(
-                        tabIndex = NavTab.allTabs.indexOf(activeTab),
-                        mainTabCount = NavTab.mainTabs.size,
-                        tabWidthPx = with(density) { tabWidth.toPx() }
-                    )
-                    scrollState.animateScrollTo(backTarget)
-                }
-            } else {
-                companionScrollDriven = false
-            }
-        }
-
-        val scrollTargetTab = tourFocusTab ?: activeTab
-        LaunchedEffect(scrollTargetTab, tabWidth) {
-            val index = NavTab.allTabs.indexOf(scrollTargetTab)
-            if (index >= 0) {
-                coroutineScope.launch {
-                    val targetScrollPx = BottomBarLayoutMath.targetScrollOffsetPx(
-                        tabIndex = index,
-                        mainTabCount = NavTab.mainTabs.size,
-                        tabWidthPx = with(density) { tabWidth.toPx() }
-                    )
-                    scrollState.animateScrollTo(targetScrollPx)
-                }
             }
         }
 
@@ -562,6 +544,11 @@ fun BottomNavBar(
             )
         }
 
+        val barWidth = minOf(maxWidth, BottomBarLayoutMath.MAX_EXPANDED_BAR_WIDTH_DP.dp)
+        val compactBarWidth = minOf(barWidth, BottomBarLayoutMath.MAX_COMPACT_BAR_WIDTH_DP.dp)
+        val compactWidthPx = with(density) { compactBarWidth.roundToPx() }
+        val expandedWidthPx = with(density) { barWidth.roundToPx() }
+
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = Color.Transparent,
@@ -569,11 +556,25 @@ fun BottomNavBar(
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             modifier = Modifier
-                .width(animatedBarWidth)
+                .layout { measurable, constraints ->
+                    val pull = barPullState.value.coerceIn(0f, 1f)
+                    val targetWidth = (compactWidthPx + (expandedWidthPx - compactWidthPx) * pull)
+                        .roundToInt()
+                        .coerceIn(constraints.minWidth, constraints.maxWidth)
+                    val placeable = measurable.measure(
+                        constraints.copy(minWidth = targetWidth, maxWidth = targetWidth)
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
                 .heightIn(min = 62.dp)
                 .height(62.dp)
                 .graphicsLayer {
-                    translationX = (companionDisplacementPx * 0.14f).coerceIn(-16f, 16f)
+                    val pull = barPullState.value.coerceIn(0f, 1f)
+                    val disp = barDisplacementState.value
+                    scaleX = 1f + (pull * 0.03f)
+                    translationX = (disp * 0.14f).coerceIn(-16f, 16f)
                 }
                 .pointerInput(elasticController, priorityManager) {
                     awaitPointerEventScope {
@@ -603,13 +604,12 @@ fun BottomNavBar(
                     anchors = barAnchors,
                     responseType = InteractiveResponseType.EXPAND_BAR,
                     physicsProfile = barPhysicsProfile,
-                    expansionProgress = if (isSliding) 1f else companionPullProgress,
+                    expansionProgress = 0f,
                     isSafeForAutonomousPlay = true
                 )
                 .testTag("floating_bottom_nav_bar")
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Subtle top frost sheen line for realistic glass edge highlight
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -624,94 +624,38 @@ fun BottomNavBar(
                         )
                 )
 
-                Row(
+                SwipeTabBar(
+                    tabs = NavTab.allTabs,
+                    selected = activeTab,
+                    scrollTargetTab = tourFocusTab ?: activeTab,
+                    listState = listState,
+                    onSelect = { tab ->
+                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                        PoliteSoundSynthesizer.playPopSound()
+                        if (activeTab != tab) {
+                            onTabSelected(tab)
+                        } else {
+                            co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
-                        .horizontalScroll(scrollState)
-                        .padding(horizontal = barInnerPadding, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    NavTab.allTabs.forEach { tab ->
-                        NavTabItem(
-                            tab = tab,
-                            tabWidth = tabWidth,
-                            isSelected = activeTab == tab,
-                            currentUser = currentUser,
-                            dmBadgeCount = dmBadgeCount,
-                            activePillBg = activePillBg,
-                            activeColor = activeColor,
-                            inactiveIconColor = inactiveIconColor,
-                            inactiveTextColor = inactiveTextColor,
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                onTabBoundsChanged(tab, coords.boundsInRoot())
-                            },
-                            onClick = {
-                                EchoHapticManager.getInstance(context).performPixelClick(view)
-                                PoliteSoundSynthesizer.playPopSound()
-                                if (activeTab != tab) {
-                                    onTabSelected(tab)
-                                } else {
-                                    co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        val canScrollRight by remember { derivedStateOf { scrollState.canScrollForward } }
-        val canScrollLeft by remember { derivedStateOf { scrollState.canScrollBackward } }
-
-        if (canScrollLeft) {
-            IconButton(
-                onClick = {
-                    coroutineScope.launch { scrollState.animateScrollTo(0) }
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .minimumInteractiveComponentSize()
-                    .testTag("bottom_nav_scroll_left")
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    tonalElevation = 2.dp
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ChevronLeft,
-                        contentDescription = stringResource(R.string.nav_scroll_main_tabs),
-                        tint = activeColor,
-                        modifier = Modifier
-                            .padding(2.dp)
-                            .size(18.dp)
-                    )
-                }
-            }
-        }
-
-        if (canScrollRight) {
-            IconButton(
-                onClick = {
-                    coroutineScope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .minimumInteractiveComponentSize()
-                    .testTag("bottom_nav_scroll_right")
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    tonalElevation = 2.dp
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = stringResource(R.string.nav_scroll_more_tabs),
-                        tint = activeColor,
-                        modifier = Modifier
-                            .padding(2.dp)
-                            .size(18.dp)
+                        .padding(vertical = 2.dp)
+                ) { tab, slotWidth, isSelected, onClick ->
+                    NavTabItem(
+                        tab = tab,
+                        tabWidth = slotWidth,
+                        isSelected = isSelected,
+                        currentUser = currentUser,
+                        dmBadgeCount = dmBadgeCount,
+                        activePillBg = activePillBg,
+                        activeColor = activeColor,
+                        inactiveIconColor = inactiveIconColor,
+                        inactiveTextColor = inactiveTextColor,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            onTabBoundsChanged(tab, coords.boundsInRoot())
+                        },
+                        onClick = onClick
                     )
                 }
             }

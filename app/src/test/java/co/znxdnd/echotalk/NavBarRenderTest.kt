@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import co.znxdnd.echotalk.navigation.custom.EchoNavBar
 import co.znxdnd.echotalk.navigation.custom.NavIconCatalog
 import co.znxdnd.echotalk.navigation.custom.NavItemPref
@@ -53,11 +55,15 @@ class NavBarRenderTest {
         rule.onNodeWithTag("nav_item_profile").assertIsDisplayed()
         rule.onNodeWithTag("nav_item_dms").assertIsDisplayed()
         rule.onNodeWithTag("nav_item_settings").assertIsDisplayed()
-        rule.onNodeWithTag("nav_more_button").assertIsDisplayed()
 
         rule.onNodeWithTag("nav_item_profile").performClick()
         assertEquals("profile", selectedId)
 
+        rule.onNodeWithTag("echo_nav_bar").performTouchInput {
+            swipeLeft(startX = width * 0.9f, endX = 0f, durationMillis = 180)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav_more_button").assertIsDisplayed()
         rule.onNodeWithTag("nav_more_button").performClick()
         assertTrue(moreClicked)
     }

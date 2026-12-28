@@ -14,6 +14,7 @@ import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.github.jan.supabase.storage.Storage
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.endpoint
 import kotlinx.serialization.json.Json
 
 /**
@@ -64,7 +65,16 @@ object SupabaseClientProvider {
             supabaseKey = key
         ) {
             defaultSerializer = KotlinXSerializer(json)
-            httpEngine = httpEngineFactoryForTesting?.invoke() ?: CIO.create()
+            httpEngine = httpEngineFactoryForTesting?.invoke() ?: CIO.create {
+                requestTimeout = 20_000L
+                endpoint {
+                    connectTimeout = 10_000L
+                    socketTimeout = 15_000L
+                    keepAliveTime = 30_000L
+                    connectAttempts = 2
+                    maxConnectionsPerRoute = 16
+                }
+            }
             install(Auth) {
                 if (useInMemoryAuthStorage) {
                     sessionManager = MemorySessionManager()

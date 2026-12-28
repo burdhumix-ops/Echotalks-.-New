@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.time.Duration
 
 plugins {
   alias(libs.plugins.android.application)
@@ -171,9 +172,11 @@ dependencies {
   implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.common)
+  implementation(libs.androidx.media3.session)
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidx.profileinstaller)
   implementation(libs.play.billing.ktx)
+  implementation(libs.sceneview)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(enforcedPlatform(libs.androidx.compose.bom))
@@ -197,4 +200,5 @@ dependencies {
 tasks.withType<Test>().configureEach {
   maxHeapSize = "1536m"
   jvmArgs("-XX:+UseG1GC")
+  timeout.set(Duration.ofMinutes(45))
 }

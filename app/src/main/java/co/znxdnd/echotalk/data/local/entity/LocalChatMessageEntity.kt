@@ -116,7 +116,11 @@ data class LocalChatMessageEntity(
             }
         }
 
-        val decodedMusic = MusicTrackCodec.decode(stickerPackId)
+        val decodedMusic = co.znxdnd.echotalk.data.model.detectLegacyMusicTrack(
+            text = text,
+            stickerPackId = stickerPackId,
+            audioDuration = audioDuration
+        )
 
         return ChatMessage(
             id = id,

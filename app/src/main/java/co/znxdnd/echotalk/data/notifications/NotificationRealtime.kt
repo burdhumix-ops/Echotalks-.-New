@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Observes realtime INSERT and UPDATE events on `notifications` for the signed-in user.
@@ -109,7 +110,9 @@ class NotificationRealtime private constructor(
                         }
                     }
                 }
-                channel.subscribe()
+                withTimeoutOrNull(12_000L) {
+                    channel.subscribe()
+                }
             } catch (_: Exception) {
             }
         }
@@ -130,7 +133,10 @@ class NotificationRealtime private constructor(
         realtimeChannel = null
         if (ch != null) {
             scope.launch {
-                runCatching { ch.unsubscribe() }
+                withTimeoutOrNull(4_000L) {
+                    runCatching { ch.unsubscribe() }
+                    runCatching { SupabaseClientProvider.getClientOrNull()?.realtime?.removeChannel(ch) }
+                }
             }
         }
     }

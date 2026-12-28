@@ -164,15 +164,15 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             Log.w(TAG, "FirebaseApp unavailable; optional FirebaseAuth disabled.")
             null
         }
-    } catch (t: Throwable) {
-        Log.w(TAG, "FirebaseAuth unavailable or running in local JVM test environment: ${t.message}")
+    } catch (_: Throwable) {
+        Log.w(TAG, AuthLogCodes.FIREBASE_UNAVAILABLE)
         null
     }
 
     private val credentialManager: CredentialManager? = try {
         CredentialManager.create(context)
-    } catch (t: Throwable) {
-        Log.w(TAG, "CredentialManager unavailable on this device: ${t.message}")
+    } catch (_: Throwable) {
+        Log.w(TAG, AuthLogCodes.CREDENTIAL_MANAGER_UNAVAILABLE)
         null
     }
 
@@ -334,7 +334,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() }
                     ?: AuthConstants.GOOGLE_NOT_CONFIGURED_MESSAGE
-                Log.e(TAG, msg, e)
+                Log.e(TAG, AuthLogCodes.GOOGLE_CONFIG_ERROR)
                 _authError.value = msg
                 _isLoading.value = false
                 return@withContext Result.failure(IllegalStateException(msg, e))
@@ -380,10 +380,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                     if (primaryErr is GetCredentialCancellationException) {
                         throw primaryErr
                     }
-                    Log.w(
-                        TAG,
-                        "Primary GetSignInWithGoogleOption failed (${primaryErr::class.simpleName}): ${primaryErr.message}; retrying with GetGoogleIdOption"
-                    )
+                    Log.w(TAG, AuthLogCodes.GOOGLE_RETRY_ID_OPTION)
                     val fallbackOption = GetGoogleIdOption.Builder()
                         .setFilterByAuthorizedAccounts(false)
                         .setServerClientId(serverClientId)
@@ -404,31 +401,31 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             throw e
         } catch (e: GetCredentialCancellationException) {
             if (isUserInitiatedGoogleCancel(e)) {
-                Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}")
+                Log.w(TAG, AuthLogCodes.GOOGLE_CANCELLED)
                 _authError.value = null
                 _isLoading.value = false
                 return@withContext Result.failure(e)
             }
             val msg = mapGoogleCredentialErrorMessage(e)
-            Log.e(TAG, "Google Sign-In cancelled with error: ${e.message}", e)
+            Log.e(TAG, AuthLogCodes.GOOGLE_CANCEL_ERROR)
             _authError.value = msg
             _isLoading.value = false
             return@withContext Result.failure(IllegalStateException(msg, e))
         } catch (e: NoCredentialException) {
             val msg = mapGoogleCredentialErrorMessage(e)
-            Log.w(TAG, msg)
+            Log.w(TAG, AuthLogCodes.GOOGLE_NO_CREDENTIAL)
             _authError.value = msg
             _isLoading.value = false
             return@withContext Result.failure(e)
         } catch (e: GetCredentialException) {
             val msg = mapGoogleCredentialErrorMessage(e)
-            Log.e(TAG, "Google Sign-In failed: ${e.message}", e)
+            Log.e(TAG, AuthLogCodes.GOOGLE_SIGNIN_FAILED)
             _authError.value = msg
             _isLoading.value = false
             return@withContext Result.failure(IllegalStateException(msg, e))
         } catch (e: Exception) {
             val msg = e.message ?: "Google Sign-In could not be initialized"
-            Log.e(TAG, "Google Sign-In initialization error: $msg", e)
+            Log.e(TAG, AuthLogCodes.GOOGLE_INIT_ERROR)
             _authError.value = msg
             _isLoading.value = false
             return@withContext Result.failure(IllegalStateException(msg, e))
@@ -443,7 +440,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                     GoogleIdTokenCredential.createFrom(credential.data)
                 } catch (e: GoogleIdTokenParsingException) {
                     val msg = "Google credential could not be read. Please try again or use username and email."
-                    Log.e(TAG, "GoogleIdTokenParsingException during sign-in: ${e.message}", e)
+                    Log.e(TAG, AuthLogCodes.GOOGLE_TOKEN_PARSE_FAILED)
                     _authError.value = msg
                     return@withContext Result.failure(IllegalStateException(msg, e))
                 }
@@ -470,16 +467,15 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                     val supaUser = supaResult.getOrNull()
                     if (supaResult.isFailure || supaUser == null || supaUser.id.isBlank()) {
                         val supaErr = supaResult.exceptionOrNull()
-                        val msg = supaErr?.message?.takeIf { it.isNotBlank() }
-                            ?: "Google sign-in with your EchoTalks account failed. Please try again."
-                        Log.w(TAG, "Supabase Google sign-in failed: $msg", supaErr)
+                        val msg = GoogleSignInRules.mapGoogleSignInFailureMessage(supaErr?.message)
+                        Log.w(TAG, AuthLogCodes.GOOGLE_SUPABASE_FAILED)
                         _supabaseUserId.value = null
                         _isSignedIn.value = false
                         _idToken.value = null
                         _userEmail.value = null
                         _userDisplayName.value = null
                         _authError.value = msg
-                        return@withContext Result.failure(supaErr ?: IllegalStateException(msg))
+                        return@withContext Result.failure(IllegalStateException(msg, supaErr))
                     }
                     _supabaseUserId.value = supaUser.id
                     canonicalUid = supaUser.id
@@ -497,8 +493,8 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                         _currentUser.value = authResult.user ?: firebaseAuth.currentUser
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "FirebaseAuth signInWithCredential warning: ${e.message}")
+                    } catch (_: Exception) {
+                        Log.w(TAG, AuthLogCodes.GOOGLE_FIREBASE_WARNING)
                     }
                 }
 
@@ -507,6 +503,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 _userDisplayName.value = displayName
                 _idToken.value = token
                 _promptRestoreDialog.value = false
+                GoogleOnlyAccountStore.recordGoogleEmail(context, email)
 
                 activateSessionWithIsolation(
                     canonicalUid = canonicalUid,
@@ -527,8 +524,8 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                 Log.i(TAG, "Google Sign-In successful")
                 Result.success(token)
             } else {
-                val msg = "Unexpected credential type returned: ${credential.type}"
-                Log.w(TAG, msg)
+                val msg = "Unexpected credential type returned."
+                Log.w(TAG, AuthLogCodes.GOOGLE_UNEXPECTED_CREDENTIAL)
                 _authError.value = msg
                 Result.failure(IllegalStateException(msg))
             }
@@ -536,7 +533,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             throw e
         } catch (e: Exception) {
             val msg = e.message ?: "Sign-in post-processing failed"
-            Log.e(TAG, "Google Sign-In post-processing error: $msg", e)
+            Log.e(TAG, AuthLogCodes.GOOGLE_POSTPROCESS_FAILED)
             _authError.value = msg
             Result.failure(e)
         } finally {
@@ -722,7 +719,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             }
         } catch (e: Exception) {
             val msg = parseAuthErrorMessage(e)
-            Log.e(TAG, "Sign-in error: $msg")
+            Log.e(TAG, AuthLogCodes.SIGNIN_FAILED)
             _authError.value = msg
             Result.failure(Exception(msg, e))
         } finally {
@@ -957,8 +954,8 @@ class FirebaseAuthManager private constructor(private val context: Context) {
                             .setDisplayName(displayName.trim())
                             .build()
                         user.updateProfile(profileUpdates).await()
-                    } catch (pe: Exception) {
-                        Log.w(TAG, "Could not set displayName during signUp: ${pe.message}")
+                    } catch (_: Exception) {
+                        Log.w(TAG, AuthLogCodes.SIGNUP_DISPLAY_NAME_WARNING)
                     }
                 }
                 _currentUser.value = user
@@ -985,7 +982,7 @@ class FirebaseAuthManager private constructor(private val context: Context) {
             }
         } catch (e: Exception) {
             val msg = parseAuthErrorMessage(e)
-            Log.e(TAG, "Sign-up error: $msg")
+            Log.e(TAG, AuthLogCodes.SIGNUP_FAILED)
             _authError.value = msg
             Result.failure(Exception(msg, e))
         } finally {
@@ -1630,8 +1627,8 @@ class FirebaseAuthManager private constructor(private val context: Context) {
         }
         try {
             firebaseAuth?.signOut()
-        } catch (e: Exception) {
-            Log.w(TAG, "Firebase sign out warning: ${e.message}")
+        } catch (_: Exception) {
+            Log.w(TAG, AuthLogCodes.SIGNOUT_WARNING)
         }
         Log.i(TAG, "Signed out and full session isolation wipe complete.")
     }

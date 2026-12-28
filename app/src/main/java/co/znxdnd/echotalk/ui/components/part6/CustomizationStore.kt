@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -98,7 +99,7 @@ class SupabasePreferenceSync(
 
 @OptIn(FlowPreview::class)
 class CustomizationStore(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val local: LocalKeyValue,
     private val remote: PreferenceSync
 ) {
@@ -163,6 +164,7 @@ class CustomizationStore(
 
         internal fun resetForTesting() {
             synchronized(this) {
+                instance?.scope?.cancel()
                 instance = null
             }
         }

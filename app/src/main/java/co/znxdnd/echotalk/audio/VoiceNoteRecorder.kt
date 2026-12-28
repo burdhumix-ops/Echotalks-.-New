@@ -15,12 +15,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 data class RecordedVoiceNote(
@@ -42,7 +41,9 @@ class VoiceNoteRecorder(private val context: Context) {
     private var recordingJob: Job? = null
     private var audioRecord: AudioRecord? = null
 
-    private val pcmSamples = ArrayList<Short>()
+    private val pcmLock = Any()
+    private var pcmBuffer = ShortArray(INITIAL_BUFFER_CAPACITY)
+    private var pcmSize: Int = 0
     private var startedAtMs: Long = 0L
 
     private val _liveLevel = MutableStateFlow(0f)
@@ -55,13 +56,16 @@ class VoiceNoteRecorder(private val context: Context) {
         private const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
+        private const val INITIAL_BUFFER_CAPACITY = SAMPLE_RATE * 10
+        private const val MAX_RECORDING_SECONDS = 300
+        private const val MAX_SAMPLES = SAMPLE_RATE * MAX_RECORDING_SECONDS
     }
 
     @SuppressLint("MissingPermission")
     fun startRecording(): Boolean {
         stopInternal()
-        synchronized(pcmSamples) {
-            pcmSamples.clear()
+        synchronized(pcmLock) {
+            pcmSize = 0
         }
         startedAtMs = System.currentTimeMillis()
         _liveLevel.value = 0f
@@ -86,20 +90,48 @@ class VoiceNoteRecorder(private val context: Context) {
 
             recordingJob = scope.launch {
                 val buffer = ShortArray(minBufBytes / 2)
+                var consecutiveErrors = 0
                 while (isActive && isCapturing) {
-                    val read = recorder.read(buffer, 0, buffer.size)
+                    val read = try {
+                        recorder.read(buffer, 0, buffer.size)
+                    } catch (_: Throwable) {
+                        break
+                    }
                     if (read > 0) {
+                        consecutiveErrors = 0
                         var sumSq = 0.0
-                        synchronized(pcmSamples) {
-                            for (i in 0 until read) {
-                                val s = buffer[i]
-                                pcmSamples.add(s)
-                                val d = s.toDouble()
-                                sumSq += d * d
+                        var reachedLimit = false
+                        synchronized(pcmLock) {
+                            val remaining = MAX_SAMPLES - pcmSize
+                            if (remaining <= 0) {
+                                reachedLimit = true
+                            } else {
+                                val toCopy = read.coerceAtMost(remaining)
+                                val needed = pcmSize + toCopy
+                                if (needed > pcmBuffer.size) {
+                                    val nextCap = (pcmBuffer.size * 2)
+                                        .coerceAtLeast(needed)
+                                        .coerceAtMost(MAX_SAMPLES)
+                                    pcmBuffer = pcmBuffer.copyOf(nextCap)
+                                }
+                                System.arraycopy(buffer, 0, pcmBuffer, pcmSize, toCopy)
+                                pcmSize += toCopy
+                                for (i in 0 until toCopy) {
+                                    val d = buffer[i].toDouble()
+                                    sumSq += d * d
+                                }
+                                if (pcmSize >= MAX_SAMPLES) reachedLimit = true
                             }
                         }
                         val rms = sqrt(sumSq / read.coerceAtLeast(1))
                         _liveLevel.value = (rms / 6500.0).toFloat().coerceIn(0.06f, 1f)
+                        if (reachedLimit) {
+                            isCapturing = false
+                            break
+                        }
+                    } else if (read < 0) {
+                        consecutiveErrors++
+                        if (consecutiveErrors >= 3) break
                     }
                 }
             }
@@ -112,16 +144,28 @@ class VoiceNoteRecorder(private val context: Context) {
 
     suspend fun stopAndSave(): RecordedVoiceNote? = withContext(Dispatchers.IO) {
         isCapturing = false
-        recordingJob?.join()
+        val jobToJoin = recordingJob
         recordingJob = null
+        // Stop hardware first so a blocking AudioRecord.read() wakes up immediately.
         stopAudioHardware()
+        withTimeoutOrNull(1_500L) {
+            jobToJoin?.join()
+        }
+        jobToJoin?.cancel()
         _liveLevel.value = 0f
 
         val elapsedSec = (((System.currentTimeMillis() - startedAtMs) / 1000L).toInt()).coerceAtLeast(1)
-        val captured: ShortArray = synchronized(pcmSamples) {
-            val copy = pcmSamples.toShortArray()
-            pcmSamples.clear()
-            copy
+        val captured: ShortArray = synchronized(pcmLock) {
+            if (pcmSize == 0) {
+                ShortArray(0)
+            } else {
+                val copy = pcmBuffer.copyOf(pcmSize)
+                pcmSize = 0
+                if (pcmBuffer.size > INITIAL_BUFFER_CAPACITY * 2) {
+                    pcmBuffer = ShortArray(INITIAL_BUFFER_CAPACITY)
+                }
+                copy
+            }
         }
         if (captured.isEmpty()) return@withContext null
 
@@ -145,30 +189,33 @@ class VoiceNoteRecorder(private val context: Context) {
 
     fun cancelRecording() {
         stopInternal()
-        synchronized(pcmSamples) {
-            pcmSamples.clear()
+        synchronized(pcmLock) {
+            pcmSize = 0
+            if (pcmBuffer.size > INITIAL_BUFFER_CAPACITY * 2) {
+                pcmBuffer = ShortArray(INITIAL_BUFFER_CAPACITY)
+            }
         }
         _liveLevel.value = 0f
     }
 
     private fun stopInternal() {
         isCapturing = false
-        recordingJob?.cancel()
+        val jobToCancel = recordingJob
         recordingJob = null
         stopAudioHardware()
+        jobToCancel?.cancel()
     }
 
     private fun stopAudioHardware() {
+        val recorder = audioRecord ?: return
+        audioRecord = null
         try {
-            audioRecord?.apply {
-                if (recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    stop()
-                }
-                release()
+            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                recorder.stop()
             }
         } catch (_: Throwable) {
         } finally {
-            audioRecord = null
+            runCatching { recorder.release() }
         }
     }
 

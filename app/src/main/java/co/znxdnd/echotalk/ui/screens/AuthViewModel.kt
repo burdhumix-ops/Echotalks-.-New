@@ -14,6 +14,7 @@ import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.AuthCooldownCalculator
 import co.znxdnd.echotalk.auth.AuthIdentifierParser
 import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.auth.GoogleOnlyAccountStore
 import co.znxdnd.echotalk.auth.OnboardingManager
 import co.znxdnd.echotalk.auth.OnboardingStep
 import co.znxdnd.echotalk.auth.ParsedIdentifier
@@ -48,6 +49,7 @@ data class AuthUiState(
     val passwordShakeNonce: Int = 0,
     val failedAttempts: Int = 0,
     val cooldownRemainingSeconds: Int = 0,
+    val isGoogleOnlyAccount: Boolean = false,
     // Create account (Steps 1..3)
     val signUpStep: Int = 1,
     val signUpUid: String = "",
@@ -153,11 +155,15 @@ class AuthViewModel(
     // -------------------------------------------------------------------------
 
     fun onIdentifierChanged(value: String) {
+        val isGoogleOnly = GoogleOnlyAccountStore.isKnownGoogleOnly(getApplication(), value)
         _uiState.value = _uiState.value.copy(
             identifier = value,
             identifierError = null,
             bannerError = null,
-            googleErrorMessage = null
+            googleErrorMessage = null,
+            isGoogleOnlyAccount = isGoogleOnly,
+            password = if (isGoogleOnly) "" else _uiState.value.password,
+            passwordError = if (isGoogleOnly) null else _uiState.value.passwordError
         )
     }
 
@@ -207,6 +213,10 @@ class AuthViewModel(
     fun submitSignIn(onAuthSuccess: (String) -> Unit) {
         val current = _uiState.value
         if (current.isLoading || current.cooldownRemainingSeconds > 0) return
+        if (current.isGoogleOnlyAccount) {
+            signInWithGoogle(context = null, onAuthSuccess = onAuthSuccess)
+            return
+        }
 
         val parsed = AuthIdentifierParser.parse(current.identifier)
         val idError = when (parsed) {

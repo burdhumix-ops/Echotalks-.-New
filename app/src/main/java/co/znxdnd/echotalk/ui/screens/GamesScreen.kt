@@ -2036,6 +2036,7 @@ fun ChessGameView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -2054,6 +2055,7 @@ fun ChessGameView(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isSpectator) "Spectating" else "Cheer",
                         fontSize = 10.5.sp,

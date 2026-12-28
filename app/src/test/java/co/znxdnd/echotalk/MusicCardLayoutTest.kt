@@ -14,10 +14,14 @@ class MusicCardLayoutTest {
         assertEquals(12f, Part2MusicMetrics.artworkCorner.value, 0.01f)
         assertEquals(12f, Part2MusicMetrics.sliderThumbSize.width.value, 0.01f)
         assertEquals(64f, EchoMetrics.musicArtworkSize.value, 0.01f)
-        val src = (File("src/main/java/co/znxdnd/echotalk/ui/components/MusicChatCard.kt")
+        val adapterSrc = (File("src/main/java/co/znxdnd/echotalk/ui/components/MusicChatCard.kt")
             .takeIf { it.exists() } ?: File("app/src/main/java/co/znxdnd/echotalk/ui/components/MusicChatCard.kt"))
             .readText()
-        assertTrue(src.contains("border = null"))
-        assertTrue(src.contains(".size(48.dp)"))
+        val cardSrc = (File("src/main/java/co/znxdnd/echotalk/ui/components/MusicMessageCard.kt")
+            .takeIf { it.exists() } ?: File("app/src/main/java/co/znxdnd/echotalk/ui/components/MusicMessageCard.kt"))
+            .readText()
+        val combined = "$adapterSrc\n$cardSrc"
+        assertTrue(combined.contains("border = null"))
+        assertTrue(combined.contains(".size(48.dp)"))
     }
 }

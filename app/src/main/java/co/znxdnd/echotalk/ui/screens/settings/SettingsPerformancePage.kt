@@ -1,6 +1,5 @@
 package co.znxdnd.echotalk.ui.screens.settings
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +45,10 @@ import co.znxdnd.echotalk.companion.model.CharacterDisplayMode
 import co.znxdnd.echotalk.data.local.SyncManager
 import co.znxdnd.echotalk.data.personalization.AnimationLevel
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.SemanticInteractionColors
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.EchoHaptics
 import co.znxdnd.echotalk.utils.PerformanceManager
@@ -79,275 +81,284 @@ internal fun SettingsPerformancePage(
     val companionCtrl = remember { LivingCompanionController.getInstance() }
     val companionState by companionCtrl.uiState.collectAsState()
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
+
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = floatingBottomClearance + 20.dp
+        ),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Rendering Profile", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(activePerfProfile.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PerformanceProfile.entries.forEach { p ->
-                            val isSelected = activePerfProfile == p
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                                    perfManager.setProfile(p)
-                                },
-                                label = { Text(p.name, fontSize = 11.sp) },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Rendering & Memory")
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Rendering Profile", fontWeight = FontWeight.Medium, fontSize = 15.sp, color = primaryInk)
+                        Text(activePerfProfile.description, fontSize = 12.sp, color = secondaryInk)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PerformanceProfile.entries.forEach { p ->
+                                val isSelected = activePerfProfile == p
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                                        perfManager.setProfile(p)
+                                    },
+                                    label = { Text(p.name, fontSize = 11.5.sp) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                )
+                            }
                         }
                     }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("Heap Memory Telemetry", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Used: ${perfMetrics.memoryUsageMb} MB / Max: ${perfMetrics.maxHeapMb} MB",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Surface(
-                        color = if (perfMetrics.isLowMemory) semanticColors.redDestructive.copy(alpha = 0.2f)
-                        else semanticColors.greenSuccess.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = if (perfMetrics.isLowMemory) "Low RAM" else "Optimal",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (perfMetrics.isLowMemory) semanticColors.redDestructive else semanticColors.greenSuccess,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+
+                    SettingsRowDivider(hasLeadingIcon = false)
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("UI Sound Effects", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Heap Memory Telemetry", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
                             Text(
-                                "Chimes on message send, receive, and arcade taps",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Used: ${perfMetrics.memoryUsageMb} MB / Max: ${perfMetrics.maxHeapMb} MB",
+                                fontSize = 12.sp,
+                                color = secondaryInk
                             )
                         }
-                        Switch(
-                            checked = !isUiSoundMuted,
-                            onCheckedChange = onToggleSoundEffects
-                        )
+                        Surface(
+                            color = if (perfMetrics.isLowMemory) semanticColors.redDestructive.copy(alpha = 0.16f)
+                            else semanticColors.greenSuccess.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = if (perfMetrics.isLowMemory) "Low RAM" else "Optimal",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (perfMetrics.isLowMemory) semanticColors.redDestructive else semanticColors.greenSuccess,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
                     }
-                    if (!isUiSoundMuted) {
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Audio & Motion")
+                SettingsGroupCard(tint = AuroraGlassTint.VIOLET) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("UI Sound Effects", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
+                                Text(
+                                    text = "Chimes on message send, receive, and arcade taps",
+                                    fontSize = 12.sp,
+                                    color = secondaryInk
+                                )
+                            }
+                            Switch(
+                                checked = !isUiSoundMuted,
+                                onCheckedChange = onToggleSoundEffects
+                            )
+                        }
+                        if (!isUiSoundMuted) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Audio Volume: ${(uiSoundVolume * 100).toInt()}%",
+                                fontSize = 12.sp,
+                                color = secondaryInk
+                            )
+                            Slider(
+                                value = uiSoundVolume,
+                                onValueChange = { soundManager.setVolume(it) },
+                                valueRange = 0f..1f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { soundManager.playMessageSent() },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Test Send", fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = { soundManager.playMessageReceived() },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Test Receive", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsRowDivider(hasLeadingIcon = false)
+
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("UI Animations", fontWeight = FontWeight.Medium, fontSize = 15.sp, color = primaryInk)
+                        Text(animationLevel.displayName, fontSize = 12.sp, color = secondaryInk)
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            "Audio Volume: ${(uiSoundVolume * 100).toInt()}%",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Slider(
-                            value = uiSoundVolume,
-                            onValueChange = { soundManager.setVolume(it) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { soundManager.playMessageSent() },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text("Test Send", fontSize = 11.sp)
-                            }
-                            OutlinedButton(
-                                onClick = { soundManager.playMessageReceived() },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Text("Test Receive", fontSize = 11.sp)
+                            AnimationLevel.entries.forEach { level ->
+                                val isSelected = animationLevel == level
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                                        onSelectAnimationLevel(level)
+                                    },
+                                    label = { Text(level.displayName.substringBefore(" "), fontSize = 11.5.sp) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                )
                             }
                         }
                     }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("UI Animations", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(animationLevel.displayName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AnimationLevel.entries.forEach { level ->
-                            val isSelected = animationLevel == level
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                                    onSelectAnimationLevel(level)
-                                },
-                                label = { Text(level.displayName.substringBefore(" "), fontSize = 11.sp) },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SettingsFullPageSwitchCard(
-                title = "Reduce Motion",
-                subtitle = "Disable spring physics bouncing and scale transitions",
-                checked = reduceMotion,
-                onCheckedChange = onToggleReduceMotion
-            )
-        }
-        item(key = "settings_companion_power_card", contentType = "switch_card") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Echo Living Companion", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(
-                                text = if (companionState.isCompanionEnabled) {
-                                    "Active in 3D (${companionState.displayMode.label}) • Hair & cloth physics on"
-                                } else {
-                                    "Turned off • Hidden & stopped in background"
-                                },
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = companionState.isCompanionEnabled,
-                            onCheckedChange = { enabled ->
-                                EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                                companionCtrl.setCompanionEnabled(enabled)
-                            },
-                            modifier = Modifier.testTag("settings_companion_power_switch")
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CharacterDisplayMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = companionState.displayMode == mode,
-                                onClick = {
-                                    EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                                    companionCtrl.setDisplayMode(mode)
-                                },
-                                label = { Text(mode.label, fontSize = 11.sp) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_companion_mode_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Companion Sound Effects", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Switch(
-                            checked = companionState.soundEnabled,
-                            onCheckedChange = { companionCtrl.setSoundEnabled(it) }
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Offline Queue & Sync Engine", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Status: $syncState • Pending Queue: $pendingSyncCount items",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                    SettingsRowDivider(hasLeadingIcon = false)
+
+                    SettingsGroupedSwitchRow(
+                        title = "Reduce Motion",
+                        subtitle = "Disable spring physics bouncing and scale transitions",
+                        checked = reduceMotion,
+                        onCheckedChange = onToggleReduceMotion
                     )
-                    if (lastSyncTimestamp > 0) {
-                        val formattedTime = remember(lastSyncTimestamp) {
-                            SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(lastSyncTimestamp))
-                        }
-                        Text(
-                            "Last Sync: $formattedTime",
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            EchoHaptics.confirm(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                            syncManager.triggerSyncNow()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp),
-                        shape = RoundedCornerShape(10.dp)
+                }
+            }
+        }
+
+        item(key = "settings_companion_power_card", contentType = "switch_card") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Companion")
+                SettingsGroupCard(tint = AuroraGlassTint.PINK) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sync With Cloud Now", fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Echo Living Companion", fontWeight = FontWeight.Medium, fontSize = 15.sp, color = primaryInk)
+                                Text(
+                                    text = if (companionState.isCompanionEnabled) {
+                                        "Active in 3D (${companionState.displayMode.label}) • Hair & cloth physics on"
+                                    } else {
+                                        "Turned off • Hidden & stopped in background"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = secondaryInk
+                                )
+                            }
+                            Switch(
+                                checked = companionState.isCompanionEnabled,
+                                onCheckedChange = { enabled ->
+                                    EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                                    companionCtrl.setCompanionEnabled(enabled)
+                                },
+                                modifier = Modifier.testTag("settings_companion_power_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CharacterDisplayMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = companionState.displayMode == mode,
+                                    onClick = {
+                                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                                        companionCtrl.setDisplayMode(mode)
+                                    },
+                                    label = { Text(mode.label, fontSize = 11.5.sp) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("settings_companion_mode_${mode.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsRowDivider(hasLeadingIcon = false)
+
+                    SettingsGroupedSwitchRow(
+                        title = "Companion Sound Effects",
+                        checked = companionState.soundEnabled,
+                        onCheckedChange = { companionCtrl.setSoundEnabled(it) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Sync")
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Offline Queue & Sync Engine", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
+                        Text(
+                            text = "Status: $syncState • Pending Queue: $pendingSyncCount items",
+                            fontSize = 12.sp,
+                            color = secondaryInk
+                        )
+                        if (lastSyncTimestamp > 0) {
+                            val formattedTime = remember(lastSyncTimestamp) {
+                                SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(lastSyncTimestamp))
+                            }
+                            Text(
+                                text = "Last Sync: $formattedTime",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                EchoHaptics.confirm(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                                syncManager.triggerSyncNow()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sync With Cloud Now", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

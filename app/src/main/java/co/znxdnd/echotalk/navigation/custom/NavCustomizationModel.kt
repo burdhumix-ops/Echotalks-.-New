@@ -18,6 +18,19 @@ enum class NavSize(
     LARGE(80.dp, 28.dp, true, 12.sp, "Large")
 }
 
+enum class NavBarStyle(val label: String) {
+    DOCKED("Docked"),
+    FLOATING("Floating"),
+    OUTLINED("Outlined")
+}
+
+enum class NavLabelMode(val label: String) {
+    AUTO("Auto"),
+    ALWAYS("Always"),
+    SELECTED_ONLY("Active"),
+    HIDDEN("Hidden")
+}
+
 @Serializable
 data class NavItemPref(
     val id: String,
@@ -28,9 +41,20 @@ data class NavItemPref(
 @Serializable
 data class NavLayoutPref(
     val size: String = "MEDIUM",
-    val items: List<NavItemPref> = emptyList()
+    val items: List<NavItemPref> = emptyList(),
+    val style: String = "DOCKED",
+    val labelMode: String = "AUTO"
 ) {
     fun navSize(): NavSize = runCatching { NavSize.valueOf(size) }.getOrDefault(NavSize.MEDIUM)
+    fun navBarStyle(): NavBarStyle = runCatching { NavBarStyle.valueOf(style) }.getOrDefault(NavBarStyle.DOCKED)
+    fun navLabelMode(): NavLabelMode = runCatching { NavLabelMode.valueOf(labelMode) }.getOrDefault(NavLabelMode.AUTO)
+
+    fun shouldShowLabel(selected: Boolean): Boolean = when (navLabelMode()) {
+        NavLabelMode.AUTO -> navSize().showLabel
+        NavLabelMode.ALWAYS -> true
+        NavLabelMode.SELECTED_ONLY -> selected
+        NavLabelMode.HIDDEN -> false
+    }
 }
 
 object NavRules {
@@ -62,8 +86,19 @@ object NavRules {
                 } else item
             }
         }
-        return NavLayoutPref(size = saved.navSize().name, items = merged)
+        return NavLayoutPref(
+            size = saved.navSize().name,
+            items = merged,
+            style = saved.navBarStyle().name,
+            labelMode = saved.navLabelMode().name
+        )
     }
+
+    fun setStyle(layout: NavLayoutPref, style: NavBarStyle): NavLayoutPref =
+        layout.copy(style = style.name)
+
+    fun setLabelMode(layout: NavLayoutPref, labelMode: NavLabelMode): NavLayoutPref =
+        layout.copy(labelMode = labelMode.name)
 
     fun setVisible(layout: NavLayoutPref, id: String, visible: Boolean): NavLayoutPref {
         if (id == SETTINGS_ID) return layout

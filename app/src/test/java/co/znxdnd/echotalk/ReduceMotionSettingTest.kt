@@ -1,5 +1,6 @@
 package co.znxdnd.echotalk
 
+import androidx.compose.runtime.snapshots.Snapshot
 import co.znxdnd.echotalk.ui.components.EchoAnimations
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -11,6 +12,7 @@ class ReduceMotionSettingTest {
     @After
     fun tearDown() {
         EchoAnimations.testHookSetReduceMotion(false)
+        Snapshot.sendApplyNotifications()
     }
 
     @Test

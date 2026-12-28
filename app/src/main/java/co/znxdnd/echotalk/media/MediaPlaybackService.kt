@@ -68,6 +68,8 @@ class MediaPlaybackService : Service() {
         return START_NOT_STICKY
     }
 
+    private var lastPromotedSignature: String = ""
+
     private fun observePlaybackState() {
         if (stateObserverJob?.isActive == true) return
         stateObserverJob = serviceScope.launch {
@@ -75,13 +77,33 @@ class MediaPlaybackService : Service() {
                 val keepEnabled = MusicPlaybackManager.getInstance().keepPlayingInBackground.value
                 val hasActiveTrack = state.activeTrack != null && state.activeEngine != PlaybackEngine.NONE
                 if (!hasActiveTrack || !keepEnabled) {
+                    lastPromotedSignature = ""
                     stopForegroundCompat()
                     stopSelf()
                     return@collectLatest
                 }
-                promoteOrUpdate(state)
+                val track = state.activeTrack
+                val queueSize = MusicPlaybackManager.getInstance().listenTogetherState.value.sharedQueue.size
+                val sig = "${track?.videoId}|${track?.title}|${track?.artist}|${state.activeEngine}|${state.isPlaying}|${state.isBuffering}|${track?.isOnlineOnly}|$queueSize"
+                if (sig != lastPromotedSignature) {
+                    lastPromotedSignature = sig
+                    promoteOrUpdate(state)
+                }
             }
         }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val manager = MusicPlaybackManager.getInstance()
+        val keepRunning = EchoMediaService.shouldRunBackgroundService(
+            manager.playbackState.value,
+            manager.keepPlayingInBackground.value
+        )
+        if (!keepRunning) {
+            stopForegroundCompat()
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun promoteOrUpdate(state: MusicPlaybackState) {
@@ -114,6 +136,8 @@ class MediaPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        lastPromotedSignature = ""
+        lastSyncSignature = ""
         stateObserverJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
@@ -126,26 +150,34 @@ class MediaPlaybackService : Service() {
         const val ACTION_NEXT = "co.znxdnd.echotalk.media.ACTION_NEXT"
         const val ACTION_STOP = "co.znxdnd.echotalk.media.ACTION_STOP"
 
+        @Volatile
+        private var lastSyncSignature: String = ""
+
         fun sync(context: Context, state: MusicPlaybackState, keepInBackground: Boolean) {
-            val shouldRun = state.activeTrack != null &&
-                state.activeEngine != PlaybackEngine.NONE &&
-                !state.isPreviewMode &&
-                (state.isPlaying || state.isBuffering) &&
-                keepInBackground
+            val shouldRun = EchoMediaService.shouldRunBackgroundService(state, keepInBackground)
             val appCtx = context.applicationContext
             if (shouldRun) {
+                val track = state.activeTrack
+                val sig = "${track?.videoId}|${state.activeEngine}|${state.isPlaying}|${state.isBuffering}"
+                if (sig == lastSyncSignature) return
+                lastSyncSignature = sig
                 runCatching {
                     val intent = Intent(appCtx, MediaPlaybackService::class.java).apply {
                         action = ACTION_SYNC
                     }
                     ContextCompat.startForegroundService(appCtx, intent)
+                }.onFailure {
+                    lastSyncSignature = ""
                 }
-            } else if (state.activeTrack == null || state.activeEngine == PlaybackEngine.NONE) {
+            } else if (!keepInBackground || state.activeTrack == null || state.activeEngine == PlaybackEngine.NONE || state.activeTrack.isOnlineOnly) {
                 stop(appCtx)
+            } else {
+                lastSyncSignature = ""
             }
         }
 
         fun stop(context: Context) {
+            lastSyncSignature = ""
             runCatching {
                 context.applicationContext.stopService(
                     Intent(context.applicationContext, MediaPlaybackService::class.java)

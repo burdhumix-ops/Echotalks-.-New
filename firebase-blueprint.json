@@ -65,12 +65,44 @@
         "resolved": { "type": "boolean", "description": "Whether reviewed and resolved by admin" }
       },
       "required": ["id", "senderId", "flaggedReason"]
+    },
+    "UserPreferenceDoc": {
+      "title": "UserPreferenceDoc",
+      "description": "User-scoped synced preference and progress records (nav_layout, arcade_stats, personalization) stored with offline persistent cache",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase UID matching parent userId path segment" },
+        "size": { "type": "string", "enum": ["SMALL", "MEDIUM", "LARGE"], "description": "Custom navigation bar height preset (nav_layout)" },
+        "style": { "type": "string", "enum": ["DOCKED", "FLOATING", "OUTLINED"], "description": "Custom navigation bar style preset (nav_layout)" },
+        "labelMode": { "type": "string", "enum": ["AUTO", "ALWAYS", "SELECTED_ONLY", "HIDDEN"], "description": "Custom navigation bar label visibility mode (nav_layout)" },
+        "itemIds": { "type": "array", "description": "Ordered tab IDs (nav_layout, max 20)" },
+        "visibleIds": { "type": "array", "description": "Visible tab IDs (nav_layout, max 20)" },
+        "iconKeys": { "type": "object", "description": "Map of tab ID to icon variant key (nav_layout, max 20)" },
+        "gamesPlayed": { "type": "integer", "description": "Total Arcade matches played (arcade_stats)" },
+        "wins": { "type": "integer", "description": "Total Arcade wins (arcade_stats)" },
+        "losses": { "type": "integer", "description": "Total Arcade losses (arcade_stats)" },
+        "draws": { "type": "integer", "description": "Total Arcade draws (arcade_stats)" },
+        "currentStreak": { "type": "integer", "description": "Current Arcade win streak (arcade_stats)" },
+        "bestStreak": { "type": "integer", "description": "Best Arcade win streak (arcade_stats)" },
+        "eloRating": { "type": "integer", "description": "Arcade Elo rating clamped 600..5000 (arcade_stats)" },
+        "activeCustomThemeId": { "type": "string", "description": "Active custom theme ID (personalization)" },
+        "activeCuratedFontId": { "type": "string", "description": "Active curated font ID (personalization)" },
+        "densityId": { "type": "string", "description": "UI density preset ID (personalization)" },
+        "cornerRadiusId": { "type": "string", "description": "Corner radius preset ID (personalization)" },
+        "animationLevelId": { "type": "string", "description": "Animation level preset ID (personalization)" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
       "description": "Public user profile and presence info in EchoTalk"
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": "UserPreferenceDoc",
+      "description": "Private owner-only synced nav layout, personalization, and Arcade progress (offline persistent cache enabled)"
     },
     "/friendships/{friendshipId}": {
       "schema": "Friendship",

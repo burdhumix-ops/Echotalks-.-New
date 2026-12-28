@@ -14,15 +14,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Acceptance test for opt-in background music playback: toggle defaults OFF and persists updates.
+ * Acceptance test for background music playback: toggle defaults ON and persists updates.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class MusicBackgroundSettingTest {
 
     @Test
-    fun echoSettingsDefaultsKeepMusicPlayingInBackgroundToFalse() {
-        assertFalse(EchoSettings().keepMusicPlayingInBackground)
+    fun echoSettingsDefaultsKeepMusicPlayingInBackgroundToTrue() {
+        assertTrue(EchoSettings().keepMusicPlayingInBackground)
     }
 
     @Test

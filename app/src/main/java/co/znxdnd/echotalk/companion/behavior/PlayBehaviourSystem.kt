@@ -1,4 +1,4 @@
-package co.znxdnd.echotalk.companion.behaviour
+package co.znxdnd.echotalk.companion.behavior
 
 import android.content.Context
 import androidx.core.content.edit

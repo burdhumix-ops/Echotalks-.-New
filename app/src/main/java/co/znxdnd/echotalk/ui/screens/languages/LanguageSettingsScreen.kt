@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Translate
@@ -34,10 +33,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.data.experience.ExperienceCatalog
 import co.znxdnd.echotalk.data.languages.LanguagePreference
 import co.znxdnd.echotalk.data.languages.LanguageRepository
@@ -61,6 +59,17 @@ import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.translation.OfflineTranslationManager
 import co.znxdnd.echotalk.translation.TranslationPackInfo
 import co.znxdnd.echotalk.translation.TranslationPackStatus
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCenteredTopAppBar
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupedSwitchRow
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionTitle
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
+import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
+import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
+import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,165 +114,152 @@ fun LanguageSettingsScreen(
 
     val speaks = items.filter { it.role == "speaks" }
     val learns = items.filter { it.role == "learns" }
+    val themeColors = ThemeManager.colors
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Languages") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .padding(end = 16.dp)
-                                .size(20.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else if (items.isNotEmpty() && onOpenPartners != null) {
-                        TextButton(
-                            onClick = onOpenPartners,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("Partners")
+    Box(modifier = Modifier.fillMaxSize()) {
+        themeColors.artworkResId?.let { artworkRes ->
+            SpecialArtworkBackground(
+                artworkResId = artworkRes,
+                veilTop = themeColors.artworkVeilTop,
+                veilBottom = themeColors.artworkVeilBottom,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        if (themeColors.isAuroraPulse) {
+            AuroraPulseLivingBackground(modifier = Modifier.matchParentSize())
+        }
+
+        Scaffold(
+            containerColor = echoScaffoldContainerColor(),
+            topBar = {
+                SettingsCenteredTopAppBar(
+                    title = "Languages",
+                    onNavigateBack = onBack,
+                    actions = {
+                        if (saving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = 16.dp)
+                                    .size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else if (items.isNotEmpty() && onOpenPartners != null) {
+                            TextButton(
+                                onClick = onOpenPartners,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("Partners")
+                            }
                         }
                     }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { innerPadding ->
+            if (loading) {
+                Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
                 }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
-        if (loading) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                item(key = "speaks_header") {
-                    LanguageSectionHeader(
-                        title = "I speak",
-                        canAdd = speaks.size < LanguageRules.MAX_PER_ROLE,
-                        onAdd = { addForRole = "speaks" }
-                    )
-                }
-
-                if (speaks.isEmpty()) {
-                    item(key = "speaks_empty") {
-                        EmptyLanguageCard("Add the languages you feel comfortable speaking.")
-                    }
-                } else {
-                    items(speaks, key = { "speaks:${it.code}" }) { pref ->
-                        LanguagePreferenceCard(
-                            pref = pref,
-                            onChangeLevel = { newLevel ->
-                                saveUpdated(items.map {
-                                    if (it.role == "speaks" && it.code == pref.code) it.copy(level = newLevel) else it
-                                })
-                            },
-                            onRemove = {
-                                saveUpdated(items.filterNot { it.role == "speaks" && it.code == pref.code })
-                            }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    item(key = "speaks_header") {
+                        LanguageSectionHeader(
+                            title = "I speak",
+                            canAdd = speaks.size < LanguageRules.MAX_PER_ROLE,
+                            onAdd = { addForRole = "speaks" }
                         )
                     }
-                }
 
-                item(key = "learns_header") {
-                    LanguageSectionHeader(
-                        title = "I'm learning",
-                        canAdd = learns.size < LanguageRules.MAX_PER_ROLE,
-                        onAdd = { addForRole = "learns" },
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-
-                if (learns.isEmpty()) {
-                    item(key = "learns_empty") {
-                        EmptyLanguageCard("Add languages you would like to practise with others.")
+                    if (speaks.isEmpty()) {
+                        item(key = "speaks_empty") {
+                            EmptyLanguageCard("Add the languages you feel comfortable speaking.")
+                        }
+                    } else {
+                        items(speaks, key = { "speaks:${it.code}" }) { pref ->
+                            LanguagePreferenceCard(
+                                pref = pref,
+                                onChangeLevel = { newLevel ->
+                                    saveUpdated(items.map {
+                                        if (it.role == "speaks" && it.code == pref.code) it.copy(level = newLevel) else it
+                                    })
+                                },
+                                onRemove = {
+                                    saveUpdated(items.filterNot { it.role == "speaks" && it.code == pref.code })
+                                }
+                            )
+                        }
                     }
-                } else {
-                    items(learns, key = { "learns:${it.code}" }) { pref ->
-                        LanguagePreferenceCard(
-                            pref = pref,
-                            onChangeLevel = { newLevel ->
-                                saveUpdated(items.map {
-                                    if (it.role == "learns" && it.code == pref.code) it.copy(level = newLevel) else it
-                                })
-                            },
-                            onRemove = {
-                                saveUpdated(items.filterNot { it.role == "learns" && it.code == pref.code })
-                            }
+
+                    item(key = "learns_header") {
+                        LanguageSectionHeader(
+                            title = "I'm learning",
+                            canAdd = learns.size < LanguageRules.MAX_PER_ROLE,
+                            onAdd = { addForRole = "learns" },
+                            modifier = Modifier.padding(top = 6.dp)
                         )
                     }
-                }
 
-                item(key = "offline_packs_header") {
-                    Text(
-                        text = "Offline translation packs",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 12.dp)
-                    )
-                }
+                    if (learns.isEmpty()) {
+                        item(key = "learns_empty") {
+                            EmptyLanguageCard("Add languages you would like to practise with others.")
+                        }
+                    } else {
+                        items(learns, key = { "learns:${it.code}" }) { pref ->
+                            LanguagePreferenceCard(
+                                pref = pref,
+                                onChangeLevel = { newLevel ->
+                                    saveUpdated(items.map {
+                                        if (it.role == "learns" && it.code == pref.code) it.copy(level = newLevel) else it
+                                    })
+                                },
+                                onRemove = {
+                                    saveUpdated(items.filterNot { it.role == "learns" && it.code == pref.code })
+                                }
+                            )
+                        }
+                    }
 
-                item(key = "offline_packs_mobile_data") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Download packs on mobile data",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Off by default to save cellular data",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
+                    item(key = "offline_packs_header") {
+                        SettingsSectionTitle(
+                            title = "Offline translation packs",
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+
+                    item(key = "offline_packs_mobile_data") {
+                        SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                            SettingsGroupedSwitchRow(
+                                title = "Download packs on mobile data",
+                                subtitle = "Off by default to save cellular data",
                                 checked = appSettings.allowMobileDataTranslationPacks,
+                                switchTestTag = "translation_mobile_data_switch",
                                 onCheckedChange = { enabled ->
                                     appRepo.updateAllowMobileDataTranslationPacks(enabled)
-                                },
-                                modifier = Modifier.testTag("translation_mobile_data_switch")
+                                }
                             )
                         }
                     }
-                }
 
-                items(offlinePacks, key = { "pack:${it.code}" }) { pack ->
-                    OfflinePackRowCard(
-                        pack = pack,
-                        onDownload = {
-                            translationManager.downloadPack(
-                                code = pack.code,
-                                allowMobileData = appSettings.allowMobileDataTranslationPacks
-                            )
-                        },
-                        onDelete = {
-                            translationManager.deletePack(pack.code)
-                        }
-                    )
+                    items(offlinePacks, key = { "pack:${it.code}" }) { pack ->
+                        OfflinePackRowCard(
+                            pack = pack,
+                            onDownload = {
+                                translationManager.downloadPack(
+                                    code = pack.code,
+                                    allowMobileData = appSettings.allowMobileDataTranslationPacks
+                                )
+                            },
+                            onDelete = {
+                                translationManager.deletePack(pack.code)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -336,14 +332,17 @@ private fun LanguageSectionHeader(
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = activeSpecialTextSecondary()
         )
         if (canAdd) {
             TextButton(
@@ -361,15 +360,11 @@ private fun LanguageSectionHeader(
 
 @Composable
 private fun EmptyLanguageCard(message: String) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.5.sp,
+            color = activeSpecialTextSecondary(),
             modifier = Modifier.padding(16.dp)
         )
     }
@@ -382,11 +377,7 @@ private fun LanguagePreferenceCard(
     onChangeLevel: (String) -> Unit,
     onRemove: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -400,7 +391,7 @@ private fun LanguagePreferenceCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -412,12 +403,13 @@ private fun LanguagePreferenceCard(
                 }
                 Text(
                     text = LanguageRules.displayName(pref.code),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = activeSpecialTextPrimary(),
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onRemove) {
-                    Icon(Icons.Filled.Close, contentDescription = "Remove language")
+                    Icon(Icons.Filled.Close, contentDescription = "Remove language", tint = activeSpecialTextSecondary())
                 }
             }
             FlowRow(
@@ -450,12 +442,9 @@ private fun OfflinePackRowCard(
         TranslationPackStatus.FAILED -> "Download failed"
         TranslationPackStatus.NOT_DOWNLOADED -> "Not downloaded • ~${pack.estimatedSizeMb} MB"
     }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("translation_pack_row_${pack.code}")
+    SettingsGroupCard(
+        modifier = Modifier.testTag("translation_pack_row_${pack.code}"),
+        tint = AuroraGlassTint.CYAN
     ) {
         Row(
             modifier = Modifier
@@ -467,13 +456,14 @@ private fun OfflinePackRowCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = pack.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = activeSpecialTextPrimary()
                 )
                 Text(
                     text = statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 12.sp,
+                    color = activeSpecialTextSecondary()
                 )
             }
             if (pack.status == TranslationPackStatus.DOWNLOADED) {

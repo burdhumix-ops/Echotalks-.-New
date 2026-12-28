@@ -1080,6 +1080,8 @@ class CallController internal constructor(
                     if (fresh != null) {
                         onActiveCallRecordUpdated(fresh)
                     }
+                } else {
+                    break
                 }
             }
         }
@@ -1160,11 +1162,14 @@ class CallController internal constructor(
         preFetchedTokenPayload = null
         signaling.stopActiveCallObserver()
 
+        stopRingtone()
         val clientToRelease = activeMediaClient
         activeMediaClient = null
         if (clientToRelease != null) {
-            mainScope.launch {
-                runCatching { clientToRelease.disconnectAndRelease() }
+            mainScope.launch(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                    runCatching { clientToRelease.disconnectAndRelease() }
+                }
             }
         }
 
@@ -1192,6 +1197,7 @@ class CallController internal constructor(
     }
 
     private fun startIncomingRingtoneIfAllowed() {
+        stopRingtone()
         val ctx = appContextProvider() ?: return
         val settings = repository.settings.value
         if (settings.notificationVibration) {

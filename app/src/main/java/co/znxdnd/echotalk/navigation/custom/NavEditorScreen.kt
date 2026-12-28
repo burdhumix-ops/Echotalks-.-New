@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +49,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import co.znxdnd.echotalk.ui.components.design.ECardSurface
 import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
 import co.znxdnd.echotalk.ui.components.design.ESecondaryButton
-import co.znxdnd.echotalk.ui.components.design.ESectionHeader
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionTitle
+import co.znxdnd.echotalk.ui.screens.settings.settingsDividerColor
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.EchoSpacing
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
+import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
 
 data class NavEditorState(
     val saved: NavLayoutPref,
@@ -76,16 +83,23 @@ fun NavEditorContent(
 ) {
     val draft = state.draft
     val selectedPreviewId = draft.items.firstOrNull { it.visible }?.id ?: NavRules.SETTINGS_ID
+    val secondaryInk = activeSpecialTextSecondary()
 
-    Column(modifier = modifier.fillMaxSize().testTag("nav_editor_screen")) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("nav_editor_screen")
+    ) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(EchoSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(EchoSpacing.md)
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "nav_preview") {
-                Column(verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)) {
-                    ESectionHeader(title = "Live preview")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Live preview")
                     EchoNavBar(
                         layout = draft,
                         specs = specs,
@@ -99,40 +113,115 @@ fun NavEditorContent(
             if (!message.isNullOrBlank()) {
                 item(key = "nav_editor_message") {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.fillMaxWidth().testTag("nav_editor_message")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nav_editor_message")
                     ) {
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(EchoSpacing.md)
+                            modifier = Modifier.padding(14.dp)
                         )
                     }
                 }
             }
 
-            item(key = "nav_size_selector") {
-                Column(verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)) {
-                    ESectionHeader(title = "Bar size")
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        NavSize.entries.forEachIndexed { index, sizeOption ->
-                            SegmentedButton(
-                                selected = draft.navSize() == sizeOption,
-                                onClick = {
-                                    onDraftChange(draft.copy(size = sizeOption.name))
-                                    onMessage(null)
-                                },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = NavSize.entries.size
-                                ),
-                                modifier = Modifier
-                                    .heightIn(min = EchoSpacing.minTouchTarget)
-                                    .testTag("nav_size_${sizeOption.name.lowercase()}")
-                            ) {
-                                Text(sizeOption.label)
+            item(key = "nav_appearance_group") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Appearance")
+                    SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Bar size",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = secondaryInk
+                                )
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    NavSize.entries.forEachIndexed { index, sizeOption ->
+                                        SegmentedButton(
+                                            selected = draft.navSize() == sizeOption,
+                                            onClick = {
+                                                onDraftChange(draft.copy(size = sizeOption.name))
+                                                onMessage(null)
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = NavSize.entries.size
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = EchoSpacing.minTouchTarget)
+                                                .testTag("nav_size_${sizeOption.name.lowercase()}")
+                                        ) {
+                                            Text(sizeOption.label)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Bar style",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = secondaryInk
+                                )
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    NavBarStyle.entries.forEachIndexed { index, styleOption ->
+                                        SegmentedButton(
+                                            selected = draft.navBarStyle() == styleOption,
+                                            onClick = {
+                                                onDraftChange(NavRules.setStyle(draft, styleOption))
+                                                onMessage(null)
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = NavBarStyle.entries.size
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = EchoSpacing.minTouchTarget)
+                                                .testTag("nav_style_${styleOption.name.lowercase()}")
+                                        ) {
+                                            Text(styleOption.label)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Tab labels",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = secondaryInk
+                                )
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    NavLabelMode.entries.forEachIndexed { index, modeOption ->
+                                        SegmentedButton(
+                                            selected = draft.navLabelMode() == modeOption,
+                                            onClick = {
+                                                onDraftChange(NavRules.setLabelMode(draft, modeOption))
+                                                onMessage(null)
+                                            },
+                                            shape = SegmentedButtonDefaults.itemShape(
+                                                index = index,
+                                                count = NavLabelMode.entries.size
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = EchoSpacing.minTouchTarget)
+                                                .testTag("nav_label_mode_${modeOption.name.lowercase()}")
+                                        ) {
+                                            Text(modeOption.label, maxLines = 1)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -140,12 +229,12 @@ fun NavEditorContent(
             }
 
             item(key = "nav_items_header") {
-                ESectionHeader(title = "Destinations")
+                SettingsSectionTitle(title = "Destinations")
             }
 
             itemsIndexed(draft.items, key = { _, item -> item.id }) { index, item ->
                 val spec = specs[item.id] ?: return@itemsIndexed
-                ECardSurface(modifier = Modifier.fillMaxWidth()) {
+                SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
                     NavItemEditorRow(
                         index = index,
                         count = draft.items.size,
@@ -181,26 +270,36 @@ fun NavEditorContent(
             }
         }
 
-        Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(EchoSpacing.sm)
-            ) {
-                ESecondaryButton(
-                    text = "Reset",
-                    onClick = {
-                        onResetDraft()
-                        onMessage(null)
-                    },
-                    modifier = Modifier.weight(1f).testTag("nav_editor_reset_button")
-                )
-                EPrimaryButton(
-                    text = "Apply",
-                    onClick = onApply,
-                    modifier = Modifier.weight(1f).testTag("nav_editor_apply_button")
-                )
+        Surface(
+            color = echoScaffoldContainerColor(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(thickness = 0.5.dp, color = settingsDividerColor())
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ESecondaryButton(
+                        text = "Reset",
+                        onClick = {
+                            onResetDraft()
+                            onMessage(null)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("nav_editor_reset_button")
+                    )
+                    EPrimaryButton(
+                        text = "Apply",
+                        onClick = onApply,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("nav_editor_apply_button")
+                    )
+                }
             }
         }
     }
@@ -221,18 +320,21 @@ fun NavItemEditorRow(
     val density = LocalDensity.current
     val rowHeightPx = with(density) { 64.dp.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(horizontal = EchoSpacing.sm),
+                .heightIn(min = 60.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Default.DragHandle,
                 contentDescription = "Drag to reorder ${spec.label}",
+                tint = secondaryInk,
                 modifier = Modifier
                     .size(EchoSpacing.minTouchTarget)
                     .padding(12.dp)
@@ -258,12 +360,30 @@ fun NavItemEditorRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
-            Spacer(Modifier.width(EchoSpacing.sm))
-            Text(spec.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(EchoSpacing.minTouchTarget).testTag("nav_move_up_${item.id}")) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = spec.label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = primaryInk,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onMoveUp,
+                enabled = index > 0,
+                modifier = Modifier
+                    .size(EchoSpacing.minTouchTarget)
+                    .testTag("nav_move_up_${item.id}")
+            ) {
                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move ${spec.label} up")
             }
-            IconButton(onClick = onMoveDown, enabled = index < count - 1, modifier = Modifier.size(EchoSpacing.minTouchTarget).testTag("nav_move_down_${item.id}")) {
+            IconButton(
+                onClick = onMoveDown,
+                enabled = index < count - 1,
+                modifier = Modifier
+                    .size(EchoSpacing.minTouchTarget)
+                    .testTag("nav_move_down_${item.id}")
+            ) {
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move ${spec.label} down")
             }
             Switch(
@@ -278,8 +398,8 @@ fun NavItemEditorRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = EchoSpacing.lg, end = EchoSpacing.lg, bottom = EchoSpacing.sm),
-            horizontalArrangement = Arrangement.spacedBy(EchoSpacing.sm)
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             spec.variants.forEach { variant ->
                 val isSelected = item.iconKey == variant.key ||
@@ -288,16 +408,29 @@ fun NavItemEditorRow(
                     onClick = { onIconChange(variant.key) },
                     shape = CircleShape,
                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier
                         .size(EchoSpacing.minTouchTarget)
                         .testTag("nav_icon_${item.id}_${variant.key}")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(variant.selected, contentDescription = "${spec.label} ${variant.label} icon", modifier = Modifier.size(20.dp))
+                        Icon(
+                            imageVector = variant.selected,
+                            contentDescription = "${spec.label} ${variant.label} icon",
+                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else primaryInk,
+                            modifier = Modifier.size(20.dp)
+                        )
                         if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(12.dp))
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp)
+                                    .size(12.dp)
+                            )
                         }
                     }
                 }

@@ -71,6 +71,7 @@ fun FloatingMusicMiniPlayer(
     visible: Boolean,
     onOpenConversation: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFullPlayer: (() -> Unit)? = null,
     playbackManager: MusicPlaybackManager = remember { MusicPlaybackManager.getInstance() }
 ) {
     val context = LocalContext.current
@@ -102,7 +103,11 @@ fun FloatingMusicMiniPlayer(
                     .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         hapticManager.performPixelClick(view)
-                        onOpenConversation(playbackState.conversationId)
+                        if (onOpenFullPlayer != null) {
+                            onOpenFullPlayer()
+                        } else {
+                            onOpenConversation(playbackState.conversationId)
+                        }
                     }
                     .testTag("floating_music_mini_player"),
                 shape = RoundedCornerShape(20.dp),

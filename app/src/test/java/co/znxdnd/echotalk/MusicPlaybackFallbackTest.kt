@@ -248,7 +248,11 @@ class MusicPlaybackFallbackTest {
             assertFalse(state.isPlaying)
             assertFalse(state.isBuffering)
             assertTrue(state.canOpenExternalFallback)
-            assertTrue(state.errorMessage?.contains("YouTube", ignoreCase = true) == true)
+            assertTrue(
+                "Expected actionable fallback error message, got: ${state.errorMessage}",
+                state.errorMessage?.contains("open the link", ignoreCase = true) == true ||
+                    state.errorMessage?.contains("cannot be embedded", ignoreCase = true) == true
+            )
         } finally {
             manager.stop(clearTrack = true)
             runCurrent()

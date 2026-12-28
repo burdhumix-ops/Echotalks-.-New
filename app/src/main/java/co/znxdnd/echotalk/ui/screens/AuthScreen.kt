@@ -741,159 +741,172 @@ private fun SignInForm(
             shape = fieldShape
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        if (!uiState.isGoogleOnlyAccount) {
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // Password field with Show/Hide toggle and spring shake on failure
-        OutlinedTextField(
-            value = uiState.password,
-            onValueChange = onPasswordChange,
-            label = { Text("Password", fontSize = 15.sp) },
-            leadingIcon = {
-                Icon(
-                    Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            trailingIcon = {
-                IconButton(
-                    onClick = onTogglePasswordVisibility,
+            // Password field with Show/Hide toggle and spring shake on failure
+            OutlinedTextField(
+                value = uiState.password,
+                onValueChange = onPasswordChange,
+                label = { Text("Password", fontSize = 15.sp) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                trailingIcon = {
+                    IconButton(
+                        onClick = onTogglePasswordVisibility,
+                        enabled = !uiState.isLoading,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("auth_password_visibility_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (uiState.passwordVisible) "Hide password" else "Show password"
+                        )
+                    }
+                },
+                isError = uiState.passwordError != null,
+                supportingText = uiState.passwordError?.let { err ->
+                    { Text(err, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
+                },
+                enabled = !uiState.isLoading,
+                visualTransformation = if (uiState.passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                singleLine = true,
+                textStyle = fieldTextStyle,
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        scope.launch { submitBringIntoView.bringIntoView() }
+                        onSubmitSignIn()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .graphicsLayer { translationX = shakeOffset.value }
+                    .bringIntoViewRequester(passwordBringIntoView)
+                    .onFocusChanged { focusState ->
+                        if (focusState.isFocused) {
+                            passwordHadFocus = true
+                            scope.launch { passwordBringIntoView.bringIntoView() }
+                        } else if (passwordHadFocus) {
+                            onPasswordFocusLost()
+                        }
+                    }
+                    .echoAutofill(
+                        autofillTypes = listOf(AutofillType.Password),
+                        onFill = onPasswordChange
+                    )
+                    .testTag("auth_password_input"),
+                shape = fieldShape
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onForgotPassword,
                     enabled = !uiState.isLoading,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("auth_password_visibility_toggle")
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("auth_forgot_password_button")
                 ) {
-                    Icon(
-                        imageVector = if (uiState.passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (uiState.passwordVisible) "Hide password" else "Show password"
+                    Text(
+                        text = "Forgot password?",
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            },
-            isError = uiState.passwordError != null,
-            supportingText = uiState.passwordError?.let { err ->
-                { Text(err, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
-            },
-            enabled = !uiState.isLoading,
-            visualTransformation = if (uiState.passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            singleLine = true,
-            textStyle = fieldTextStyle,
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    scope.launch { submitBringIntoView.bringIntoView() }
-                    onSubmitSignIn()
-                }
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .graphicsLayer { translationX = shakeOffset.value }
-                .bringIntoViewRequester(passwordBringIntoView)
-                .onFocusChanged { focusState ->
-                    if (focusState.isFocused) {
-                        passwordHadFocus = true
-                        scope.launch { passwordBringIntoView.bringIntoView() }
-                    } else if (passwordHadFocus) {
-                        onPasswordFocusLost()
-                    }
-                }
-                .echoAutofill(
-                    autofillTypes = listOf(AutofillType.Password),
-                    onFill = onPasswordChange
-                )
-                .testTag("auth_password_input"),
-            shape = fieldShape
-        )
+            }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(
-                onClick = onForgotPassword,
-                enabled = !uiState.isLoading,
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val inCooldown = uiState.cooldownRemainingSeconds > 0
+            val signInInteraction = remember { MutableInteractionSource() }
+            Button(
+                onClick = onSubmitSignIn,
+                enabled = !uiState.isLoading && !inCooldown,
+                interactionSource = signInInteraction,
+                shape = buttonShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("auth_forgot_password_button")
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .bringIntoViewRequester(submitBringIntoView)
+                    .pressScale(signInInteraction, enabled = !uiState.isLoading && !inCooldown)
+                    .testTag("auth_submit_button")
             ) {
+                if (uiState.isLoading && !uiState.isGoogleSignInInProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.5.dp
+                    )
+                } else if (inCooldown) {
+                    Text(
+                        text = "Try again in ${uiState.cooldownRemainingSeconds}s",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Text(
+                        text = "Sign in",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
                 Text(
-                    text = "Forgot password?",
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    text = "  OR  ",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 )
             }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val inCooldown = uiState.cooldownRemainingSeconds > 0
-        val signInInteraction = remember { MutableInteractionSource() }
-        Button(
-            onClick = onSubmitSignIn,
-            enabled = !uiState.isLoading && !inCooldown,
-            interactionSource = signInInteraction,
-            shape = buttonShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .bringIntoViewRequester(submitBringIntoView)
-                .pressScale(signInInteraction, enabled = !uiState.isLoading && !inCooldown)
-                .testTag("auth_submit_button")
-        ) {
-            if (uiState.isLoading && !uiState.isGoogleSignInInProgress) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.5.dp
-                )
-            } else if (inCooldown) {
-                Text(
-                    text = "Try again in ${uiState.cooldownRemainingSeconds}s",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            } else {
-                Text(
-                    text = "Sign in",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            )
+            Spacer(modifier = Modifier.height(18.dp))
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "  OR  ",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                text = "This account uses Google Sign-In. Continue below with no password needed.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp)
+                    .testTag("auth_google_only_notice")
             )
         }
-
-        Spacer(modifier = Modifier.height(18.dp))
 
         val googleInteraction = remember { MutableInteractionSource() }
         FilledTonalButton(

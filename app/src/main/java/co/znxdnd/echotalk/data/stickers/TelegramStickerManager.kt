@@ -2,7 +2,8 @@ package co.znxdnd.echotalk.data.stickers
 
 import android.content.Context
 import android.content.SharedPreferences
-import kotlinx.coroutines.Dispatchers
+import android.util.Log
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +45,8 @@ data class TelegramGifItem(
     val title: String,
     val category: String, // "Trending", "Reactions", "Gaming", "Laughter", "Celebration"
     val mediaUrl: String,
-    val previewEmoji: String
+    val previewEmoji: String,
+    val tags: List<String> = emptyList()
 )
 
 /**
@@ -83,7 +85,7 @@ class TelegramStickerManager private constructor(private val context: Context) {
      * offline cache manifest files in app-private storage.
      */
     suspend fun downloadPack(packId: String, onProgress: ((Float) -> Unit)? = null): Boolean {
-        return withContext(Dispatchers.IO) {
+        return withContext(AppDispatchers.io) {
             try {
                 _downloadProgressMap.value = _downloadProgressMap.value + (packId to 0.1f)
                 onProgress?.invoke(0.1f)
@@ -119,6 +121,7 @@ class TelegramStickerManager private constructor(private val context: Context) {
 
                 true
             } catch (e: Exception) {
+                Log.w("TelegramStickerManager", "Failed to download sticker pack $packId", e)
                 val currentProgress = _downloadProgressMap.value.toMutableMap()
                 currentProgress.remove(packId)
                 _downloadProgressMap.value = currentProgress
@@ -137,7 +140,9 @@ class TelegramStickerManager private constructor(private val context: Context) {
             if (stickersDir.exists()) {
                 stickersDir.deleteRecursively()
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("TelegramStickerManager", "Failed to delete sticker pack directory for $packId", e)
+        }
     }
 
     fun restoreDownloadedPackSync(packId: String) {
@@ -148,6 +153,8 @@ class TelegramStickerManager private constructor(private val context: Context) {
             File(stickersDir, "manifest.json").writeText(
                 """{"packId":"$packId","restoredAt":${System.currentTimeMillis()},"version":1}"""
             )
+        }.onFailure { e ->
+            Log.w("TelegramStickerManager", "Failed to restore sticker pack manifest for $packId", e)
         }
         saveDownloadedPacks(_downloadedPackIds.value + packId)
     }
@@ -190,11 +197,11 @@ class TelegramStickerManager private constructor(private val context: Context) {
         val base = getCuratedGifs(category)
         val clean = query.trim().lowercase()
         if (clean.isEmpty()) return base
-        return base.filter {
-            it.title.lowercase().contains(clean) ||
-                it.category.lowercase().contains(clean) ||
-                it.id.lowercase().contains(clean) ||
-                it.id.replace('_', ' ').lowercase().contains(clean)
+        return base.filter { item ->
+            item.title.lowercase().contains(clean) ||
+                item.category.lowercase().contains(clean) ||
+                item.tags.any { tag -> tag.lowercase().contains(clean) } ||
+                item.id.lowercase().contains(clean)
         }
     }
 
@@ -208,6 +215,13 @@ class TelegramStickerManager private constructor(private val context: Context) {
         fun getInstance(context: Context): TelegramStickerManager {
             return instance ?: synchronized(this) {
                 instance ?: TelegramStickerManager(context.applicationContext).also { instance = it }
+            }
+        }
+
+        internal fun resetForTesting() {
+            synchronized(this) {
+                instance?.prefs?.edit()?.clear()?.apply()
+                instance = null
             }
         }
 
@@ -283,18 +297,18 @@ class TelegramStickerManager private constructor(private val context: Context) {
         )
 
         val CURATED_GIFS = listOf(
-            TelegramGifItem("gif_dance_vibe", "Dancing Cat Vibe", "Reactions", "https://images.unsplash.com/photo-1543852786-1cf6624b9987?w=400", "🕺"),
-            TelegramGifItem("gif_popcorn_gasp", "Dramatic Popcorn", "Reactions", "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=400", "🍿"),
-            TelegramGifItem("gif_gg_trophy", "Victory GG!", "Gaming", "https://images.unsplash.com/photo-1511512578047-dfb367046420?w=400", "🏆"),
-            TelegramGifItem("gif_headshot_win", "Epic Gaming Play", "Gaming", "https://images.unsplash.com/photo-1538481199705-c710c4e965fc?w=400", "🎮"),
-            TelegramGifItem("gif_laugh_tears", "Can't Stop Laughing", "Laughter", "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400", "😂"),
-            TelegramGifItem("gif_chuckle_roll", "Rolling on Floor", "Laughter", "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400", "🤣"),
-            TelegramGifItem("gif_fireworks_champ", "Confetti Explosion", "Celebration", "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=400", "🎉"),
-            TelegramGifItem("gif_champagne_cheers", "Golden Cheers", "Celebration", "https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?w=400", "🥂"),
-            TelegramGifItem("gif_mindblown_stars", "Cosmic Mindblown", "Reactions", "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=400", "🤯"),
-            TelegramGifItem("gif_hype_train", "Full Hype Train", "Trending", "https://images.unsplash.com/photo-1519751138087-5bf79df62d5b?w=400", "🚂"),
-            TelegramGifItem("gif_fire_hot", "Lit & On Fire", "Trending", "https://images.unsplash.com/photo-1527489377706-5bf97e608852?w=400", "🔥"),
-            TelegramGifItem("gif_speedy_run", "Sprint Rush", "Gaming", "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=400", "⚡")
+            TelegramGifItem("gif_dance_vibe", "Dancing Cat Vibe", "Reactions", "https://images.unsplash.com/photo-1543852786-1cf6624b9987?w=400", "🕺", tags = listOf("dance", "vibe", "cat", "party", "happy")),
+            TelegramGifItem("gif_popcorn_gasp", "Dramatic Popcorn", "Reactions", "https://images.unsplash.com/photo-1578849278619-e73505e9610f?w=400", "🍿", tags = listOf("popcorn", "drama", "gasp", "shock", "watch")),
+            TelegramGifItem("gif_gg_trophy", "Victory GG!", "Gaming", "https://images.unsplash.com/photo-1511512578047-dfb367046420?w=400", "🏆", tags = listOf("gg", "victory", "win", "trophy", "champ")),
+            TelegramGifItem("gif_headshot_win", "Epic Gaming Play", "Gaming", "https://images.unsplash.com/photo-1538481199705-c710c4e965fc?w=400", "🎮", tags = listOf("gaming", "play", "epic", "win", "clutch")),
+            TelegramGifItem("gif_laugh_tears", "Can't Stop Laughing", "Laughter", "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400", "😂", tags = listOf("laugh", "lol", "funny", "haha", "tears")),
+            TelegramGifItem("gif_chuckle_roll", "Rolling on Floor", "Laughter", "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400", "🤣", tags = listOf("rofl", "laugh", "funny", "chuckle", "lmao")),
+            TelegramGifItem("gif_fireworks_champ", "Confetti Explosion", "Celebration", "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=400", "🎉", tags = listOf("confetti", "fireworks", "celebrate", "party", "yay")),
+            TelegramGifItem("gif_champagne_cheers", "Golden Cheers", "Celebration", "https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?w=400", "🥂", tags = listOf("cheers", "toast", "celebrate", "champagne", "congrats")),
+            TelegramGifItem("gif_mindblown_stars", "Cosmic Mindblown", "Reactions", "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?w=400", "🤯", tags = listOf("mindblown", "wow", "shocked", "woah", "cosmos")),
+            TelegramGifItem("gif_hype_train", "Full Hype Train", "Trending", "https://images.unsplash.com/photo-1519751138087-5bf79df62d5b?w=400", "🚂", tags = listOf("hype", "train", "excited", "letsgo", "trending")),
+            TelegramGifItem("gif_fire_hot", "Lit & On Fire", "Trending", "https://images.unsplash.com/photo-1527489377706-5bf97e608852?w=400", "🔥", tags = listOf("fire", "lit", "hot", "awesome", "trending")),
+            TelegramGifItem("gif_speedy_run", "Sprint Rush", "Gaming", "https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=400", "⚡", tags = listOf("speed", "run", "fast", "rush", "clutch"))
         )
     }
 }

@@ -88,11 +88,10 @@ object RobolectricTestCleanup {
         runCatching {
             val dispatcherCls = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher")
             val delegateField = dispatcherCls.getDeclaredField("Main\$delegate").apply { isAccessible = true }
-            @Suppress("UNCHECKED_CAST")
-            val lazyDelegate = delegateField.get(null) as? Lazy<CoroutineContext>
+            val lazyDelegate = delegateField.get(null) as? Lazy<*>
             if (lazyDelegate != null && lazyDelegate.isInitialized()) {
-                val mainCtx = lazyDelegate.value
-                val uiDispatcher = mainCtx[kotlin.coroutines.ContinuationInterceptor]
+                val mainCtx = lazyDelegate.value as? CoroutineContext
+                val uiDispatcher = mainCtx?.get(kotlin.coroutines.ContinuationInterceptor)
                 if (uiDispatcher != null && dispatcherCls.isInstance(uiDispatcher)) {
                     val trampolineMethod = dispatcherCls.getDeclaredMethod(
                         "access\$performTrampolineDispatch",
@@ -129,12 +128,47 @@ object RobolectricTestCleanup {
         ObjectRegistry.instance.clear()
         co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder.resetForTesting()
         co.znxdnd.echotalk.ui.components.part6.CustomizationStore.resetForTesting()
+        co.znxdnd.echotalk.data.personalization.PersonalizationManager.resetForTesting()
+        co.znxdnd.echotalk.data.stickers.TelegramStickerManager.resetForTesting()
+        co.znxdnd.echotalk.utils.PerformanceManager.resetForTesting()
+        co.znxdnd.echotalk.data.experience.ExperiencePart4Store.resetForTests()
         co.znxdnd.echotalk.premium.PremiumRepository.resetForTesting()
         co.znxdnd.echotalk.media.MusicPlaybackManager.getInstanceOrNull()?.resetForTests()
+        co.znxdnd.echotalk.media.MusicPlaybackNotificationController.resetForTests()
+        resetCoilSingleton()
         FirebaseAuthManager.resetForTesting()
         SupabaseAuthService.resetForTesting()
         SupabaseClientProvider.resetForTesting()
         EchoTalkRepository.getInstance().resetForTesting()
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    private fun resetCoilSingleton() {
+        runCatching {
+            val coilCls = Class.forName("coil.Coil")
+            val field = coilCls.getDeclaredField("imageLoader").apply { isAccessible = true }
+            val existingLoader = field.get(null) as? coil.ImageLoader
+            if (existingLoader != null) {
+                existingLoader.shutdown()
+                val lazyDiskCache = runCatching {
+                    existingLoader.javaClass.getMethod("getDiskCacheLazy").invoke(existingLoader) as? Lazy<*>
+                }.getOrNull()
+                if (lazyDiskCache == null || lazyDiskCache.isInitialized()) {
+                    val dc = existingLoader.diskCache
+                    if (dc != null) {
+                        val diskDir = dc.directory.toFile()
+                        runCatching {
+                            val cacheField = dc.javaClass.getDeclaredField("cache").apply { isAccessible = true }
+                            val diskLru = cacheField.get(dc)
+                            (diskLru as? java.io.Flushable)?.flush()
+                            (diskLru as? java.io.Closeable)?.close()
+                        }
+                        diskDir.deleteRecursively()
+                    }
+                }
+            }
+            coil.Coil.reset()
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

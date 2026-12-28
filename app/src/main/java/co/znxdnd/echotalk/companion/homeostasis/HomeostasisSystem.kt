@@ -1,6 +1,6 @@
 package co.znxdnd.echotalk.companion.homeostasis
 
-import co.znxdnd.echotalk.companion.behaviour.PersonalityProfile
+import co.znxdnd.echotalk.companion.behavior.PersonalityProfile
 import co.znxdnd.echotalk.companion.neural.NeuralNodeId
 import co.znxdnd.echotalk.companion.neural.NeuralState
 

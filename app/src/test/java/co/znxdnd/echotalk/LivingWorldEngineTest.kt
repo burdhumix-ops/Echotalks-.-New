@@ -16,10 +16,10 @@ import co.znxdnd.echotalk.companion.awareness.TouchInteractionType
 import co.znxdnd.echotalk.companion.awareness.TouchPosition
 import co.znxdnd.echotalk.companion.awareness.TouchReactionOutput
 import co.znxdnd.echotalk.companion.animation.MotionLibrary
-import co.znxdnd.echotalk.companion.behaviour.BehaviourContext
-import co.znxdnd.echotalk.companion.behaviour.PersonalityEngine
-import co.znxdnd.echotalk.companion.behaviour.PersonalityProfile
-import co.znxdnd.echotalk.companion.behaviour.PersonalityTrait
+import co.znxdnd.echotalk.companion.behavior.BehaviourContext
+import co.znxdnd.echotalk.companion.behavior.PersonalityEngine
+import co.znxdnd.echotalk.companion.behavior.PersonalityProfile
+import co.znxdnd.echotalk.companion.behavior.PersonalityTrait
 import co.znxdnd.echotalk.companion.controller.CompanionAnimationStateMachine
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.engine.ActivityState

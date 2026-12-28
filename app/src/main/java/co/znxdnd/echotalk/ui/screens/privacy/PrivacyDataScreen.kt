@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Button
@@ -25,14 +24,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.data.albums.AlbumsRepository
 import co.znxdnd.echotalk.data.albums.ProfileAlbum
 import co.znxdnd.echotalk.data.answers.QuestionAnswerItem
@@ -55,6 +52,16 @@ import co.znxdnd.echotalk.data.answers.QuestionAnswersRepository
 import co.znxdnd.echotalk.data.presence.PresenceRepository
 import co.znxdnd.echotalk.data.privacy.PrivacyRepository
 import co.znxdnd.echotalk.ui.components.profile.WhatOthersSeeCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCenteredTopAppBar
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionTitle
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
+import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
+import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
+import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,177 +102,191 @@ fun PrivacyDataScreen(
         privacyRepo.cleanupExportsDir(context)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Privacy and data control") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+    val themeColors = ThemeManager.colors
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        themeColors.artworkResId?.let { artworkRes ->
+            SpecialArtworkBackground(
+                artworkResId = artworkRes,
+                veilTop = themeColors.artworkVeilTop,
+                veilBottom = themeColors.artworkVeilBottom,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        if (themeColors.isAuroraPulse) {
+            AuroraPulseLivingBackground(modifier = Modifier.matchParentSize())
+        }
+
+        Scaffold(
+            containerColor = echoScaffoldContainerColor(),
+            topBar = {
+                SettingsCenteredTopAppBar(
+                    title = "Privacy and data control",
+                    onNavigateBack = onBack
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { innerPadding ->
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                item(key = "picture_assurance") {
+                    SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                        Text(
+                            text = "Your pictures are never shown to anyone unless you choose to share them.",
+                            fontSize = 14.sp,
+                            color = primaryInk,
+                            modifier = Modifier.padding(16.dp)
+                        )
                     }
                 }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { innerPadding ->
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            item(key = "picture_assurance") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Your pictures are never shown to anyone unless you choose to share them.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
 
-            item(key = "download_data") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center
+                item(key = "download_data") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsSectionTitle(title = "Export")
+                        SettingsGroupCard(tint = AuroraGlassTint.BLUE) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Download,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Download,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "Download my data",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primaryInk
+                                    )
+                                }
+                                Text(
+                                    text = "Includes your profile, friends list, your discussions and replies, moments, letters you wrote, messages you sent, collections, album captions, answers, languages, reports, feedback and verification status. Messages others sent you are not included.",
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    color = secondaryInk
                                 )
-                            }
-                            Text(
-                                text = "Download my data",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = "Includes your profile, friends list, your discussions and replies, moments, letters you wrote, messages you sent, collections, album captions, answers, languages, reports, feedback and verification status. Messages others sent you are not included.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(
-                            onClick = {
-                                if (exporting) return@Button
-                                exporting = true
-                                scope.launch {
-                                    val res = privacyRepo.exportMyData()
-                                    exporting = false
-                                    res.onSuccess { jsonText ->
-                                        val file = runCatching {
-                                            privacyRepo.writeExportToCache(context, jsonText)
-                                        }.getOrNull()
-                                        if (file != null) {
-                                            val chooser = privacyRepo.buildShareIntent(context, file)
-                                            shareLauncher.launch(chooser)
-                                        } else {
-                                            snackbarHostState.showSnackbar("Could not prepare export file.")
+                                Button(
+                                    onClick = {
+                                        if (exporting) return@Button
+                                        exporting = true
+                                        scope.launch {
+                                            val res = privacyRepo.exportMyData()
+                                            exporting = false
+                                            res.onSuccess { jsonText ->
+                                                val file = runCatching {
+                                                    privacyRepo.writeExportToCache(context, jsonText)
+                                                }.getOrNull()
+                                                if (file != null) {
+                                                    val chooser = privacyRepo.buildShareIntent(context, file)
+                                                    shareLauncher.launch(chooser)
+                                                } else {
+                                                    snackbarHostState.showSnackbar("Could not prepare export file.")
+                                                }
+                                            }.onFailure { err ->
+                                                snackbarHostState.showSnackbar(err.message ?: "Could not export data.")
+                                            }
                                         }
-                                    }.onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Could not export data.")
+                                    },
+                                    enabled = !exporting,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    if (exporting) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Text("Download my data")
                                     }
                                 }
-                            },
-                            enabled = !exporting,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            if (exporting) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("Download my data")
                             }
                         }
                     }
                 }
-            }
 
-            item(key = "what_others_see") {
-                WhatOthersSeeCard(
-                    displayName = displayName,
-                    avatarUrl = avatarUrl,
-                    presence = presenceState,
-                    answers = answers,
-                    albums = albums
-                )
-            }
+                item(key = "what_others_see") {
+                    WhatOthersSeeCard(
+                        displayName = displayName,
+                        avatarUrl = avatarUrl,
+                        presence = presenceState,
+                        answers = answers,
+                        albums = albums
+                    )
+                }
 
-            item(key = "delete_account") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.errorContainer),
-                                contentAlignment = Alignment.Center
+                item(key = "delete_account") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsSectionTitle(title = "Danger zone")
+                        SettingsGroupCard(tint = AuroraGlassTint.PINK) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteForever,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.errorContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DeleteForever,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = "Delete my account",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primaryInk
+                                    )
+                                }
+                                Text(
+                                    text = "Permanently remove your profile and personal records from EchoTalk.",
+                                    fontSize = 12.sp,
+                                    color = secondaryInk
                                 )
+                                Button(
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    onClick = onRequestDeleteAccount,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Delete my account")
+                                }
                             }
-                            Text(
-                                text = "Delete my account",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = "Permanently remove your profile and personal records from EchoTalk.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
-                            onClick = onRequestDeleteAccount,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("Delete my account")
                         }
                     }
                 }

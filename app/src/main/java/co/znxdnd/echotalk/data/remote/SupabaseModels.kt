@@ -198,7 +198,8 @@ data class RoomMessageDto(
     @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("safety_case_id") val safetyCaseId: String? = null,
     @SerialName("safety_blurred") val safetyBlurred: Boolean = false,
-    @SerialName("safety_removed") val safetyRemoved: Boolean = false
+    @SerialName("safety_removed") val safetyRemoved: Boolean = false,
+    @SerialName("music_data") val musicData: co.znxdnd.echotalk.data.model.MusicDataDto? = null
 )
 
 @Serializable
@@ -269,7 +270,8 @@ data class DirectMessageDto(
     @SerialName("unsent_at") val unsentAt: String? = null,
     @SerialName("safety_case_id") val safetyCaseId: String? = null,
     @SerialName("safety_blurred") val safetyBlurred: Boolean = false,
-    @SerialName("safety_removed") val safetyRemoved: Boolean = false
+    @SerialName("safety_removed") val safetyRemoved: Boolean = false,
+    @SerialName("music_data") val musicData: co.znxdnd.echotalk.data.model.MusicDataDto? = null
 )
 
 @Serializable
@@ -710,6 +712,12 @@ object SupabaseMappers {
             content.replace(openChallengeMatch.value, "").trim()
         } else content
         val createdMs = parseIsoMillis(createdAt) ?: System.currentTimeMillis()
+        val decodedMusic = co.znxdnd.echotalk.data.model.resolveMusicTrack(
+            messageType = messageType,
+            musicData = musicData,
+            stickerPackId = null,
+            content = cleanedContent
+        )
         return ChatMessage(
             id = id ?: clientMsgId ?: "rm-$createdMs",
             sender = senderName,
@@ -718,7 +726,7 @@ object SupabaseMappers {
             status = "delivered",
             mediaUrl = if (safetyRemoved) null else mediaUrl,
             isDoodle = messageType == "doodle" || (messageType == "image" && (mediaUrl != null || safetyRemoved)),
-            isAudio = messageType == "audio",
+            isAudio = if (decodedMusic != null) false else messageType == "audio",
             audioDuration = audioDuration,
             isChallenge = parsedChallenge != null,
             challengeData = parsedChallenge,
@@ -733,6 +741,8 @@ object SupabaseMappers {
             safetyCaseId = safetyCaseId,
             safetyBlurred = safetyBlurred && !safetyRemoved,
             safetyRemoved = safetyRemoved,
+            isMusic = decodedMusic != null && !safetyRemoved,
+            musicTrack = if (safetyRemoved) null else decodedMusic,
             clientMsgId = clientMsgId
         )
     }
@@ -745,7 +755,12 @@ object SupabaseMappers {
         }
         val createdMs = parseIsoMillis(createdAt) ?: System.currentTimeMillis()
         val expiresMs = parseIsoMillis(expiresAt) ?: (createdMs + 24 * 60 * 60 * 1000L)
-        val decodedMusic = co.znxdnd.echotalk.data.model.MusicTrackCodec.decode(stickerPackId)
+        val decodedMusic = co.znxdnd.echotalk.data.model.resolveMusicTrack(
+            messageType = messageType,
+            musicData = musicData,
+            stickerPackId = stickerPackId,
+            content = content
+        )
         return ChatMessage(
             id = id ?: clientMsgId ?: "dm-$createdMs",
             sender = senderName,

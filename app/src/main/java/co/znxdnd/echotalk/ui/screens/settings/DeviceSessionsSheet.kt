@@ -290,8 +290,9 @@ private fun DeviceSessionRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("device_session_row_${session.sessionId}"),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = RoundedCornerShape(16.dp),
+        color = settingsGroupSurfaceColor(AuroraGlassTint.CYAN),
+        border = settingsGroupBorder(AuroraGlassTint.CYAN)
     ) {
         Row(
             modifier = Modifier

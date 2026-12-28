@@ -1738,7 +1738,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `telegram sticker manager simulates download pack and persists in app library`() = runBlocking {
+  fun `telegram sticker manager simulates download pack and persists in app library`() = kotlinx.coroutines.test.runTest(testDispatcher) {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val manager = TelegramStickerManager.getInstance(context)
 
@@ -1866,39 +1866,79 @@ class ExampleRobolectricTest {
   @Test
   fun `verify personalization manager enforces strict limit of max 10 custom themes`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
+    co.znxdnd.echotalk.data.personalization.PersonalizationManager.resetForTesting()
+    co.znxdnd.echotalk.premium.PremiumRepository.resetForTesting()
     val manager = co.znxdnd.echotalk.data.personalization.PersonalizationManager.getInstance(context)
 
-    // Restore defaults first
-    manager.restoreDefaultCustomThemes()
-    val initialCount = manager.config.value.customThemes.size
-    val activeLimit = manager.currentCustomThemeLimit()
-      .coerceAtMost(co.znxdnd.echotalk.data.personalization.PersonalizationManager.MAX_CUSTOM_THEMES)
-    assertTrue(initialCount <= activeLimit)
+    try {
+      // 1. Free tier limit (default 3 custom themes)
+      manager.restoreDefaultCustomThemes()
+      val initialCount = manager.config.value.customThemes.size
+      val freeLimit = manager.currentCustomThemeLimit()
+      assertEquals(co.znxdnd.echotalk.premium.Entitlements.FREE.limits.customThemes, freeLimit)
+      assertTrue(initialCount <= freeLimit)
 
-    // Add up to active entitlement limit (3 on Free, 10 on Premium)
-    for (i in (initialCount + 1)..activeLimit) {
-      val success = manager.saveCustomTheme(
+      for (i in (initialCount + 1)..freeLimit) {
+        val addedFree = manager.saveCustomTheme(
+          co.znxdnd.echotalk.data.personalization.CustomTheme(
+            id = "test_theme_free_$i",
+            name = "Free Theme $i",
+            colors = co.znxdnd.echotalk.data.personalization.SemanticColorRoles.defaultPalette()
+          )
+        )
+        assertTrue(addedFree)
+      }
+      assertEquals(freeLimit, manager.config.value.customThemes.size)
+      assertFalse(
+        manager.saveCustomTheme(
+          co.znxdnd.echotalk.data.personalization.CustomTheme(
+            id = "test_theme_free_overflow",
+            name = "Free Overflow",
+            colors = co.znxdnd.echotalk.data.personalization.SemanticColorRoles.defaultPalette()
+          )
+        )
+      )
+
+      // 2. Premium tier strict maximum (10 custom themes)
+      co.znxdnd.echotalk.premium.PremiumRepository.getOrInit(
+        co.znxdnd.echotalk.premium.InMemoryPremiumCache(
+          co.znxdnd.echotalk.premium.Entitlements(
+            status = co.znxdnd.echotalk.premium.PremiumStatusDto(active = true),
+            limits = co.znxdnd.echotalk.premium.Entitlements.PREMIUM_DEFAULT_LIMITS,
+            quota = co.znxdnd.echotalk.premium.AiQuotaDto()
+          )
+        )
+      )
+      val maxLimit = co.znxdnd.echotalk.data.personalization.PersonalizationManager.MAX_CUSTOM_THEMES
+      assertEquals(maxLimit, manager.currentCustomThemeLimit())
+
+      for (i in (freeLimit + 1)..maxLimit) {
+        val addedPremium = manager.saveCustomTheme(
+          co.znxdnd.echotalk.data.personalization.CustomTheme(
+            id = "test_theme_$i",
+            name = "Theme $i",
+            colors = co.znxdnd.echotalk.data.personalization.SemanticColorRoles.defaultPalette()
+          )
+        )
+        assertTrue(addedPremium)
+      }
+
+      assertEquals(maxLimit, manager.config.value.customThemes.size)
+
+      // 11th theme must be rejected even with Premium
+      val overflowSuccess = manager.saveCustomTheme(
         co.znxdnd.echotalk.data.personalization.CustomTheme(
-          id = "test_theme_$i",
-          name = "Theme $i",
+          id = "test_theme_overflow",
+          name = "Overflow Theme",
           colors = co.znxdnd.echotalk.data.personalization.SemanticColorRoles.defaultPalette()
         )
       )
-      assertTrue(success)
+      assertFalse(overflowSuccess)
+      assertEquals(maxLimit, manager.config.value.customThemes.size)
+    } finally {
+      co.znxdnd.echotalk.premium.PremiumRepository.resetForTesting()
+      co.znxdnd.echotalk.data.personalization.PersonalizationManager.resetForTesting()
     }
-
-    assertEquals(activeLimit, manager.config.value.customThemes.size)
-
-    // Overflow theme must be rejected to enforce entitlement/customization boundaries
-    val overflowSuccess = manager.saveCustomTheme(
-      co.znxdnd.echotalk.data.personalization.CustomTheme(
-        id = "test_theme_overflow",
-        name = "Overflow Theme",
-        colors = co.znxdnd.echotalk.data.personalization.SemanticColorRoles.defaultPalette()
-      )
-    )
-    assertFalse(overflowSuccess)
-    assertEquals(activeLimit, manager.config.value.customThemes.size)
   }
 
   @Test

@@ -15,6 +15,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
@@ -1049,6 +1051,13 @@ class MainActivity : ComponentActivity() {
                         val navBottomPx = WindowInsets.navigationBars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                         val isKeyboardOpen = imeBottomPx > navBottomPx + 8
                         val customNavLayout by co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder.navLayout.collectAsState()
+                        val hasCustomNavLayout by co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder.hasCustomNavLayout.collectAsState()
+                        val navBarClearanceHeight = if (hasCustomNavLayout && customNavLayout.items.isNotEmpty()) {
+                            customNavLayout.navSize().barHeight + 12.dp
+                        } else {
+                            // Default floating pill bar is 62.dp + 12.dp vertical padding = 74.dp, plus 10.dp breathing space
+                            84.dp
+                        }
                         val floatingBarClearance = if (
                             isImmersive ||
                             isKeyboardOpen ||
@@ -1056,7 +1065,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             0.dp
                         } else {
-                            customNavLayout.navSize().barHeight + navBarBottomInset + 12.dp
+                            navBarClearanceHeight + navBarBottomInset
                         }
 
                         CompositionLocalProvider(LocalFloatingBottomBarClearance provides floatingBarClearance) {
@@ -1368,12 +1377,45 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 // Overlapping frosted glass floating BottomNavBar (hidden cleanly when keyboard is open or side rail is used)
-                                if (!isImmersive && !isKeyboardOpen && adaptiveLayout.navigationMode == AdaptiveNavigationMode.BOTTOM_BAR) {
-                                    val activeTourTargetTab = if (tourState.isVisible && !tourState.showCelebration) {
-                                        tourFocusTabForStep(tourState.stepIndex)
-                                    } else {
-                                        null
-                                    }
+                                val showFloatingBottomBar = !isImmersive &&
+                                    !isKeyboardOpen &&
+                                    adaptiveLayout.navigationMode == AdaptiveNavigationMode.BOTTOM_BAR
+                                val activeTourTargetTab = if (tourState.isVisible && !tourState.showCelebration) {
+                                    tourFocusTabForStep(tourState.stepIndex)
+                                } else {
+                                    null
+                                }
+                                AnimatedVisibility(
+                                    visible = showFloatingBottomBar,
+                                    enter = slideInVertically(
+                                        initialOffsetY = { fullHeight -> fullHeight + 24 },
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = 0.72f,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                        )
+                                    ) + scaleIn(
+                                        initialScale = 0.90f,
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = 0.72f,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                        )
+                                    ) + fadeIn(
+                                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160)
+                                    ),
+                                    exit = slideOutVertically(
+                                        targetOffsetY = { fullHeight -> fullHeight + 24 },
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = 0.88f,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                                        )
+                                    ) + scaleOut(
+                                        targetScale = 0.92f,
+                                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 150)
+                                    ) + fadeOut(
+                                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 130)
+                                    ),
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                ) {
                                     BottomNavBar(
                                         activeTab = currentTab,
                                         onTabSelected = { tab ->
@@ -1385,8 +1427,7 @@ class MainActivity : ComponentActivity() {
                                         tourFocusTab = activeTourTargetTab,
                                         onTabBoundsChanged = { tab, rect ->
                                             tourTabBounds[tab] = rect
-                                        },
-                                        modifier = Modifier.align(Alignment.BottomCenter)
+                                        }
                                     )
                                 }
 
@@ -1438,27 +1479,81 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     14.dp + navBarBottomInset
                                 }
+                                var showFullMusicPlayer by remember { mutableStateOf(false) }
+                                var askedMusicNotifRationale by remember { mutableStateOf(false) }
+                                var showMusicNotifRationale by remember { mutableStateOf(false) }
+                                val musicNotifTrigger by remember {
+                                    co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance()
+                                        .playbackState
+                                        .map { state ->
+                                            Triple(
+                                                state.activeTrack?.videoId,
+                                                state.isPlaying,
+                                                state.activeTrack?.isOnlineOnly ?: false
+                                            )
+                                        }
+                                        .distinctUntilChanged()
+                                }.collectAsState(initial = Triple<String?, Boolean, Boolean>(null, false, false))
+                                LaunchedEffect(musicNotifTrigger.first, musicNotifTrigger.second, musicNotifTrigger.third) {
+                                    val (videoId, isPlaying, isOnlineOnly) = musicNotifTrigger
+                                    if (!askedMusicNotifRationale &&
+                                        isPlaying &&
+                                        videoId != null &&
+                                        !isOnlineOnly &&
+                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        androidx.core.content.ContextCompat.checkSelfPermission(
+                                            this@MainActivity,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        askedMusicNotifRationale = true
+                                        showMusicNotifRationale = true
+                                    }
+                                }
+                                val openMusicConversation: (String?) -> Unit = { convOrPartnerId ->
+                                    if (!convOrPartnerId.isNullOrBlank()) {
+                                        val matchedPartner = users.firstOrNull {
+                                            it.id == convOrPartnerId || repository.resolveMusicSyncConversationId(it.id) == convOrPartnerId
+                                        }
+                                        if (matchedPartner != null) {
+                                            repository.setActivePartner(matchedPartner.id)
+                                        }
+                                    }
+                                    currentTab = NavTab.DMS
+                                }
                                 FloatingMusicMiniPlayer(
                                     visible = !isImmersive &&
                                         !isKeyboardOpen &&
                                         !hasBlockingOverlay &&
                                         !isAppLocked &&
                                         !adaptiveLayout.isShortAndNarrow,
-                                    onOpenConversation = { convOrPartnerId ->
-                                        if (!convOrPartnerId.isNullOrBlank()) {
-                                            val matchedPartner = users.firstOrNull {
-                                                it.id == convOrPartnerId || repository.resolveMusicSyncConversationId(it.id) == convOrPartnerId
-                                            }
-                                            if (matchedPartner != null) {
-                                                repository.setActivePartner(matchedPartner.id)
-                                            }
-                                        }
-                                        currentTab = NavTab.DMS
-                                    },
+                                    onOpenConversation = openMusicConversation,
+                                    onOpenFullPlayer = { showFullMusicPlayer = true },
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(bottom = miniPlayerBottomPad)
                                 )
+                                if (showFullMusicPlayer) {
+                                    co.znxdnd.echotalk.ui.components.FullMusicPlayerPage(
+                                        onDismiss = { showFullMusicPlayer = false },
+                                        onOpenConversation = openMusicConversation
+                                    )
+                                }
+                                if (showMusicNotifRationale) {
+                                    PermissionRationaleDialog(
+                                        title = "Lock-screen music controls",
+                                        body = "Show music controls when the screen is locked.",
+                                        continueTestTag = "music_notif_rationale_allow_button",
+                                        dismissTestTag = "music_notif_rationale_dismiss_button",
+                                        onContinue = {
+                                            showMusicNotifRationale = false
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                        },
+                                        onDismiss = { showMusicNotifRationale = false }
+                                    )
+                                }
 
                                 InAppBannerHost(
                                     activePartnerId = activePartnerId,
@@ -2137,13 +2232,17 @@ class MainActivity : ComponentActivity() {
             repository.sessionMode.value == SessionMode.AUTHENTICATED
         ) {
             lifecycleScope.launch {
-                val repo = SupabaseSocialRepository.getInstance()
-                repo.setPresenceSharingEnabled(false)
-                repo.updatePresenceHeartbeat(
-                    online = false,
-                    ghostMode = repository.settings.value.ghostMode,
-                    force = true
-                )
+                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                    runCatching {
+                        val repo = SupabaseSocialRepository.getInstance()
+                        repo.setPresenceSharingEnabled(false)
+                        repo.updatePresenceHeartbeat(
+                            online = false,
+                            ghostMode = repository.settings.value.ghostMode,
+                            force = true
+                        )
+                    }
+                }
             }
         }
     }
@@ -2173,16 +2272,20 @@ class MainActivity : ComponentActivity() {
             repository.sessionMode.value == SessionMode.AUTHENTICATED
         ) {
             lifecycleScope.launch {
-                val repo = SupabaseSocialRepository.getInstance()
-                val visibleOnline = repository.settings.value.onlineStatus && !repository.settings.value.ghostMode
-                repo.setPresenceSharingEnabled(visibleOnline)
-                repo.updatePresenceHeartbeat(
-                    online = repository.settings.value.onlineStatus,
-                    ghostMode = repository.settings.value.ghostMode,
-                    force = true
-                )
-                co.znxdnd.echotalk.data.repository.StoriesRepository.getInstance(this@MainActivity)
-                    .sweepExpiredStories()
+                kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                    runCatching {
+                        val repo = SupabaseSocialRepository.getInstance()
+                        val visibleOnline = repository.settings.value.onlineStatus && !repository.settings.value.ghostMode
+                        repo.setPresenceSharingEnabled(visibleOnline)
+                        repo.updatePresenceHeartbeat(
+                            online = repository.settings.value.onlineStatus,
+                            ghostMode = repository.settings.value.ghostMode,
+                            force = true
+                        )
+                        co.znxdnd.echotalk.data.repository.StoriesRepository.getInstance(this@MainActivity)
+                            .sweepExpiredStories()
+                    }
+                }
             }
         }
     }

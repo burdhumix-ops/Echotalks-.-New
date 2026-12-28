@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.premium
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -35,10 +36,14 @@ class DataStorePremiumCache(context: Context) : PremiumCache {
 
     init {
         scope.launch {
-            val prefs = runCatching { appContext.premiumDataStore.data.firstOrNull() }.getOrNull()
+            val prefs = runCatching { appContext.premiumDataStore.data.firstOrNull() }
+                .onFailure { err -> Log.w("DataStorePremiumCache", "Failed to read premium cache from DataStore", err) }
+                .getOrNull()
                 ?: return@launch
             prefs[entitlementsKey]?.let { raw ->
-                memorySnapshot = runCatching { json.decodeFromString(Entitlements.serializer(), raw) }.getOrNull()
+                memorySnapshot = runCatching { json.decodeFromString(Entitlements.serializer(), raw) }
+                    .onFailure { err -> Log.w("DataStorePremiumCache", "Failed to decode cached entitlements", err) }
+                    .getOrNull()
             }
             lastRefreshSnapshot = prefs[lastRefreshKey] ?: 0L
         }
@@ -54,6 +59,8 @@ class DataStorePremiumCache(context: Context) : PremiumCache {
                 appContext.premiumDataStore.edit { prefs ->
                     prefs[entitlementsKey] = encoded
                 }
+            }.onFailure { err ->
+                Log.w("DataStorePremiumCache", "Failed to persist entitlements to DataStore", err)
             }
         }
     }
@@ -67,6 +74,8 @@ class DataStorePremiumCache(context: Context) : PremiumCache {
                 appContext.premiumDataStore.edit { prefs ->
                     prefs[lastRefreshKey] = timestampMs
                 }
+            }.onFailure { err ->
+                Log.w("DataStorePremiumCache", "Failed to persist last refresh timestamp to DataStore", err)
             }
         }
     }

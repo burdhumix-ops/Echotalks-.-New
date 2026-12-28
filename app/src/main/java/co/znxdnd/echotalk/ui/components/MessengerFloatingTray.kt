@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Translate
@@ -93,6 +94,8 @@ fun MessengerFloatingTray(
     onTagMood: (() -> Unit)? = null,
     onReplyLater: (() -> Unit)? = null,
     onReport: (() -> Unit)? = null,
+    onPlayMusic: (() -> Unit)? = null,
+    onSaveToSaved: (() -> Unit)? = null,
     entitlements: co.znxdnd.echotalk.premium.Entitlements = co.znxdnd.echotalk.premium.Entitlements.FREE,
     onOpenPremium: (() -> Unit)? = null,
     onDismiss: () -> Unit
@@ -349,215 +352,307 @@ fun MessengerFloatingTray(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                     ) {
-                        val isTextEditable = isMe && message.mediaUrl.isNullOrBlank() && !message.isSticker && !message.isAudio
-
-                        // 1. Edit (Only for user text messages)
-                        if (isTextEditable) {
-                            IosActionRowItem(
-                                actionId = "edit",
-                                label = "Edit",
-                                icon = Icons.Default.Edit,
-                                defaultIconColor = if (isAuroraPulse) Color(0xFF0284C7) else Color(0xFF38BDF8),
-                                defaultContainerColor = Color(0x2638BDF8),
-                                isActionPressed = activePressedActionId == "edit",
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("edit", onEdit)
-                                }
-                            )
-                            IosActionDivider(isAuroraPulse)
-                        }
-
-                        // 2. Reply
-                        IosActionRowItem(
-                            actionId = "reply",
-                            label = "Reply",
-                            icon = Icons.AutoMirrored.Filled.Reply,
-                            defaultIconColor = Color(0xFF0EA5E9),
-                            defaultContainerColor = Color(0x260EA5E9),
-                            isActionPressed = activePressedActionId == "reply",
-                            isAuroraPulse = isAuroraPulse,
-                            onClick = {
-                                handleActionClick("reply", onReply)
+                        val isMusicMessage = message.isMusic && message.musicTrack != null
+                        if (isMusicMessage) {
+                            if (onPlayMusic != null) {
+                                IosActionRowItem(
+                                    actionId = "play_music",
+                                    label = "Play",
+                                    icon = Icons.Default.PlayArrow,
+                                    defaultIconColor = MaterialTheme.colorScheme.primary,
+                                    defaultContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    isActionPressed = activePressedActionId == "play_music",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = { handleActionClick("play_music", onPlayMusic) }
+                                )
+                                IosActionDivider(isAuroraPulse)
                             }
-                        )
-                        IosActionDivider(isAuroraPulse)
-
-                        // 3. Copy
-                        IosActionRowItem(
-                            actionId = "copy",
-                            label = "Copy Text",
-                            icon = Icons.Default.ContentCopy,
-                            defaultIconColor = if (isAuroraPulse) Color(0xFF4F46E5) else Color(0xFF818CF8),
-                            defaultContainerColor = Color(0x26818CF8),
-                            isActionPressed = activePressedActionId == "copy",
-                            isAuroraPulse = isAuroraPulse,
-                            onClick = {
-                                handleActionClick("copy") {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("DM", message.text))
-                                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                                    onCopy()
-                                }
+                            val saveAction = onSaveToSaved ?: onBookmark
+                            if (saveAction != null) {
+                                IosActionRowItem(
+                                    actionId = "save_music",
+                                    label = if (isBookmarked) "Remove from Saved messages" else "Save to Saved messages",
+                                    icon = if (isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
+                                    defaultIconColor = MaterialTheme.colorScheme.secondary,
+                                    defaultContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+                                    isActionPressed = activePressedActionId == "save_music",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = { handleActionClick("save_music", saveAction) }
+                                )
+                                IosActionDivider(isAuroraPulse)
                             }
-                        )
-                        IosActionDivider(isAuroraPulse)
-
-                        // 4. Translate / Show original
-                        IosActionRowItem(
-                            actionId = "translate",
-                            label = if (isTranslated) "Show original" else "Translate",
-                            icon = Icons.Default.Translate,
-                            defaultIconColor = if (isAuroraPulse) Color(0xFF047857) else Color(0xFF10B981),
-                            defaultContainerColor = Color(0x2610B981),
-                            isActionPressed = activePressedActionId == "translate",
-                            isAuroraPulse = isAuroraPulse,
-                            onClick = {
-                                handleActionClick("translate", onTranslate)
+                            IosActionRowItem(
+                                actionId = "forward",
+                                label = "Forward",
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                defaultIconColor = MaterialTheme.colorScheme.tertiary,
+                                defaultContainerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                                isActionPressed = activePressedActionId == "forward",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = { handleActionClick("forward", onForward) }
+                            )
+                            IosActionDivider(isAuroraPulse)
+                            IosActionRowItem(
+                                actionId = "reply",
+                                label = "Reply",
+                                icon = Icons.AutoMirrored.Filled.Reply,
+                                defaultIconColor = MaterialTheme.colorScheme.primary,
+                                defaultContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                isActionPressed = activePressedActionId == "reply",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = { handleActionClick("reply", onReply) }
+                            )
+                            if (isMe) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "unsend",
+                                    label = "Delete",
+                                    icon = Icons.Default.DeleteOutline,
+                                    defaultIconColor = MaterialTheme.colorScheme.error,
+                                    defaultContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                                    isActionPressed = activePressedActionId == "unsend",
+                                    isUnsend = true,
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = { handleActionClick("unsend", onUnsend) }
+                                )
+                            } else {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "delete",
+                                    label = "Delete",
+                                    icon = Icons.Default.DeleteOutline,
+                                    defaultIconColor = MaterialTheme.colorScheme.error,
+                                    defaultContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+                                    isActionPressed = activePressedActionId == "delete",
+                                    isUnsend = true,
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = { handleActionClick("delete", onDelete) }
+                                )
                             }
-                        )
-                        IosActionDivider(isAuroraPulse)
-
-                        // 5. Forward
-                        IosActionRowItem(
-                            actionId = "forward",
-                            label = "Forward",
-                            icon = Icons.AutoMirrored.Filled.ArrowForward,
-                            defaultIconColor = if (isAuroraPulse) Color(0xFF7C3AED) else Color(0xFFA78BFA),
-                            defaultContainerColor = Color(0x26A78BFA),
-                            isActionPressed = activePressedActionId == "forward",
-                            isAuroraPulse = isAuroraPulse,
-                            onClick = {
-                                handleActionClick("forward", onForward)
-                            }
-                        )
-
-                        if (onSaveMoment != null) {
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "save_moment",
-                                label = "Save Moment",
-                                icon = Icons.Default.Star,
-                                defaultIconColor = if (isAuroraPulse) Color(0xFF0284C7) else Color(0xFF38BDF8),
-                                defaultContainerColor = Color(0x2638BDF8),
-                                isActionPressed = activePressedActionId == "save_moment",
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("save_moment", onSaveMoment)
-                                }
-                            )
-                        }
-
-                        if (onPin != null) {
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "pin",
-                                label = if (isPinned) "Unpin Message" else "Pin Message",
-                                icon = Icons.Default.PushPin,
-                                defaultIconColor = if (isAuroraPulse) Color(0xFFEAB308) else Color(0xFFFBBF24),
-                                defaultContainerColor = Color(0x26FBBF24),
-                                isActionPressed = activePressedActionId == "pin",
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("pin", onPin)
-                                }
-                            )
-                        }
-
-                        if (onBookmark != null) {
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "bookmark",
-                                label = if (isBookmarked) "Remove Bookmark" else "Bookmark Message",
-                                icon = if (isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
-                                defaultIconColor = if (isAuroraPulse) Color(0xFF0D9488) else Color(0xFF14B8A6),
-                                defaultContainerColor = Color(0x2614B8A6),
-                                isActionPressed = activePressedActionId == "bookmark",
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("bookmark", onBookmark)
-                                }
-                            )
-                        }
-
-                        if (onTagMood != null) {
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "tag_mood",
-                                label = "Mood Tag",
-                                icon = Icons.Default.Star,
-                                defaultIconColor = Color(0xFFA78BFA),
-                                defaultContainerColor = Color(0x26A78BFA),
-                                isActionPressed = activePressedActionId == "tag_mood",
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("tag_mood", onTagMood)
-                                }
-                            )
-                        }
-
-                        if (onReplyLater != null) {
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "reply_later",
-                                label = "Reply Later",
-                                icon = Icons.Default.BookmarkBorder,
-                                defaultIconColor = Color(0xFF38BDF8),
-                                defaultContainerColor = Color(0x2638BDF8),
-                                isActionPressed = activePressedActionId == "reply_later",
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("reply_later", onReplyLater)
-                                }
-                            )
-                        }
-
-                        // 6. Unsend (Only for messages sent by the user) or Delete
-                        if (isMe) {
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "unsend",
-                                label = "Unsend Message",
-                                icon = Icons.AutoMirrored.Filled.Undo,
-                                defaultIconColor = if (isAuroraPulse) Color(0xFFDC2626) else Color(0xFFEF4444),
-                                defaultContainerColor = Color(0x26EF4444),
-                                isActionPressed = activePressedActionId == "unsend",
-                                isUnsend = true,
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("unsend", onUnsend)
-                                }
-                            )
-                        } else {
                             if (onReport != null) {
                                 IosActionDivider(isAuroraPulse)
                                 IosActionRowItem(
                                     actionId = "report",
-                                    label = "Report Message",
+                                    label = "Report",
                                     icon = Icons.Default.Flag,
-                                    defaultIconColor = if (isAuroraPulse) Color(0xFFD97706) else Color(0xFFFBBF24),
-                                    defaultContainerColor = Color(0x26F59E0B),
+                                    defaultIconColor = MaterialTheme.colorScheme.error,
+                                    defaultContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                                     isActionPressed = activePressedActionId == "report",
                                     isAuroraPulse = isAuroraPulse,
+                                    onClick = { handleActionClick("report", onReport) }
+                                )
+                            }
+                        } else {
+                            val isTextEditable = isMe && message.mediaUrl.isNullOrBlank() && !message.isSticker && !message.isAudio
+
+                            // 1. Edit (Only for user text messages)
+                            if (isTextEditable) {
+                                IosActionRowItem(
+                                    actionId = "edit",
+                                    label = "Edit",
+                                    icon = Icons.Default.Edit,
+                                    defaultIconColor = if (isAuroraPulse) Color(0xFF0284C7) else Color(0xFF38BDF8),
+                                    defaultContainerColor = Color(0x2638BDF8),
+                                    isActionPressed = activePressedActionId == "edit",
+                                    isAuroraPulse = isAuroraPulse,
                                     onClick = {
-                                        handleActionClick("report", onReport)
+                                        handleActionClick("edit", onEdit)
+                                    }
+                                )
+                                IosActionDivider(isAuroraPulse)
+                            }
+
+                            // 2. Reply
+                            IosActionRowItem(
+                                actionId = "reply",
+                                label = "Reply",
+                                icon = Icons.AutoMirrored.Filled.Reply,
+                                defaultIconColor = Color(0xFF0EA5E9),
+                                defaultContainerColor = Color(0x260EA5E9),
+                                isActionPressed = activePressedActionId == "reply",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("reply", onReply)
+                                }
+                            )
+                            IosActionDivider(isAuroraPulse)
+
+                            // 3. Copy
+                            IosActionRowItem(
+                                actionId = "copy",
+                                label = "Copy Text",
+                                icon = Icons.Default.ContentCopy,
+                                defaultIconColor = if (isAuroraPulse) Color(0xFF4F46E5) else Color(0xFF818CF8),
+                                defaultContainerColor = Color(0x26818CF8),
+                                isActionPressed = activePressedActionId == "copy",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("copy") {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("DM", message.text))
+                                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                                        onCopy()
+                                    }
+                                }
+                            )
+                            IosActionDivider(isAuroraPulse)
+
+                            // 4. Translate / Show original
+                            IosActionRowItem(
+                                actionId = "translate",
+                                label = if (isTranslated) "Show original" else "Translate",
+                                icon = Icons.Default.Translate,
+                                defaultIconColor = if (isAuroraPulse) Color(0xFF047857) else Color(0xFF10B981),
+                                defaultContainerColor = Color(0x2610B981),
+                                isActionPressed = activePressedActionId == "translate",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("translate", onTranslate)
+                                }
+                            )
+                            IosActionDivider(isAuroraPulse)
+
+                            // 5. Forward
+                            IosActionRowItem(
+                                actionId = "forward",
+                                label = "Forward",
+                                icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                defaultIconColor = if (isAuroraPulse) Color(0xFF7C3AED) else Color(0xFFA78BFA),
+                                defaultContainerColor = Color(0x26A78BFA),
+                                isActionPressed = activePressedActionId == "forward",
+                                isAuroraPulse = isAuroraPulse,
+                                onClick = {
+                                    handleActionClick("forward", onForward)
+                                }
+                            )
+
+                            if (onSaveMoment != null) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "save_moment",
+                                    label = "Save Moment",
+                                    icon = Icons.Default.Star,
+                                    defaultIconColor = if (isAuroraPulse) Color(0xFF0284C7) else Color(0xFF38BDF8),
+                                    defaultContainerColor = Color(0x2638BDF8),
+                                    isActionPressed = activePressedActionId == "save_moment",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("save_moment", onSaveMoment)
                                     }
                                 )
                             }
-                            IosActionDivider(isAuroraPulse)
-                            IosActionRowItem(
-                                actionId = "delete",
-                                label = "Delete for Me",
-                                icon = Icons.Default.DeleteOutline,
-                                defaultIconColor = if (isAuroraPulse) Color(0xFFBE123C) else Color(0xFFFB7185),
-                                defaultContainerColor = Color(0x26FB7185),
-                                isActionPressed = activePressedActionId == "delete",
-                                isUnsend = true,
-                                isAuroraPulse = isAuroraPulse,
-                                onClick = {
-                                    handleActionClick("delete", onDelete)
+
+                            if (onPin != null) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "pin",
+                                    label = if (isPinned) "Unpin Message" else "Pin Message",
+                                    icon = Icons.Default.PushPin,
+                                    defaultIconColor = if (isAuroraPulse) Color(0xFFEAB308) else Color(0xFFFBBF24),
+                                    defaultContainerColor = Color(0x26FBBF24),
+                                    isActionPressed = activePressedActionId == "pin",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("pin", onPin)
+                                    }
+                                )
+                            }
+
+                            if (onBookmark != null) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "bookmark",
+                                    label = if (isBookmarked) "Remove Bookmark" else "Bookmark Message",
+                                    icon = if (isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
+                                    defaultIconColor = if (isAuroraPulse) Color(0xFF0D9488) else Color(0xFF14B8A6),
+                                    defaultContainerColor = Color(0x2614B8A6),
+                                    isActionPressed = activePressedActionId == "bookmark",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("bookmark", onBookmark)
+                                    }
+                                )
+                            }
+
+                            if (onTagMood != null) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "tag_mood",
+                                    label = "Mood Tag",
+                                    icon = Icons.Default.Star,
+                                    defaultIconColor = Color(0xFFA78BFA),
+                                    defaultContainerColor = Color(0x26A78BFA),
+                                    isActionPressed = activePressedActionId == "tag_mood",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("tag_mood", onTagMood)
+                                    }
+                                )
+                            }
+
+                            if (onReplyLater != null) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "reply_later",
+                                    label = "Reply Later",
+                                    icon = Icons.Default.BookmarkBorder,
+                                    defaultIconColor = Color(0xFF38BDF8),
+                                    defaultContainerColor = Color(0x2638BDF8),
+                                    isActionPressed = activePressedActionId == "reply_later",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("reply_later", onReplyLater)
+                                    }
+                                )
+                            }
+
+                            // 6. Unsend (Only for messages sent by the user) or Delete
+                            if (isMe) {
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "unsend",
+                                    label = "Unsend Message",
+                                    icon = Icons.AutoMirrored.Filled.Undo,
+                                    defaultIconColor = if (isAuroraPulse) Color(0xFFDC2626) else Color(0xFFEF4444),
+                                    defaultContainerColor = Color(0x26EF4444),
+                                    isActionPressed = activePressedActionId == "unsend",
+                                    isUnsend = true,
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("unsend", onUnsend)
+                                    }
+                                )
+                            } else {
+                                if (onReport != null) {
+                                    IosActionDivider(isAuroraPulse)
+                                    IosActionRowItem(
+                                        actionId = "report",
+                                        label = "Report Message",
+                                        icon = Icons.Default.Flag,
+                                        defaultIconColor = if (isAuroraPulse) Color(0xFFD97706) else Color(0xFFFBBF24),
+                                        defaultContainerColor = Color(0x26F59E0B),
+                                        isActionPressed = activePressedActionId == "report",
+                                        isAuroraPulse = isAuroraPulse,
+                                        onClick = {
+                                            handleActionClick("report", onReport)
+                                        }
+                                    )
                                 }
-                            )
+                                IosActionDivider(isAuroraPulse)
+                                IosActionRowItem(
+                                    actionId = "delete",
+                                    label = "Delete for Me",
+                                    icon = Icons.Default.DeleteOutline,
+                                    defaultIconColor = if (isAuroraPulse) Color(0xFFBE123C) else Color(0xFFFB7185),
+                                    defaultContainerColor = Color(0x26FB7185),
+                                    isActionPressed = activePressedActionId == "delete",
+                                    isUnsend = true,
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = {
+                                        handleActionClick("delete", onDelete)
+                                    }
+                                )
+                            }
                         }
                     }
                 }

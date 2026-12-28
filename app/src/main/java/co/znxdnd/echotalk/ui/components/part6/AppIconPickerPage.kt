@@ -54,11 +54,16 @@ import co.znxdnd.echotalk.premium.Entitlements
 import co.znxdnd.echotalk.premium.PremiumFeature
 import co.znxdnd.echotalk.premium.applyAppIcon
 import co.znxdnd.echotalk.premium.unlocks
-import co.znxdnd.echotalk.ui.components.design.ECardSurface
 import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
-import co.znxdnd.echotalk.ui.components.design.ESectionHeader
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsRowDivider
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionCaption
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionTitle
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.EchoRadius
 import co.znxdnd.echotalk.ui.theme.EchoSpacing
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 import co.znxdnd.echotalk.utils.EchoHapticManager
 
 private const val PREFS_APP_ICON = "echotalk_app_icon_prefs"
@@ -103,144 +108,153 @@ fun AppIconPickerPage(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     val canUsePremiumIcons = entitlements.unlocks(PremiumFeature.PREMIUM_ICONS)
     var selectedIcon by remember(context) { mutableStateOf(loadSelectedIcon(context)) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("app_icon_picker_page"),
-        contentPadding = PaddingValues(EchoSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(EchoSpacing.md)
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("app_icon_picker_page"),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "app_icon_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(EchoSpacing.xs)) {
-                ESectionHeader(title = "Launcher icon")
-                Text(
-                    text = "Pick how EchoTalk appears on your home screen. Some launchers briefly refresh when switching icons.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        items(AppIconChoice.entries, key = { it.alias }) { choice ->
-            val isSelected = selectedIcon == choice
-            val isLocked = choice.requiresPremium && !canUsePremiumIcons
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed) 0.97f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "appIconPress_${choice.alias}"
-            )
-
-            Surface(
-                shape = EchoRadius.cardShape,
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(EchoRadius.cardShape)
-                    .clickable(interactionSource = interactionSource, indication = null) {
-                        EchoHapticManager.getInstance(context).performPixelClick(view)
-                        if (isLocked) {
-                            statusBanner = "${choice.label} icon is included with Premium."
-                        } else {
-                            applyAppIcon(context, choice)
-                            saveSelectedIcon(context, choice)
-                            selectedIcon = choice
-                            statusBanner = "App icon updated to ${choice.label}."
-                        }
-                    }
-                    .testTag("app_icon_option_${choice.name.lowercase()}")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 72.dp)
-                        .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(iconDrawableRes(choice)),
-                            contentDescription = "${choice.label} app icon preview",
-                            modifier = Modifier.size(44.dp)
+        item(key = "app_icon_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Launcher icon")
+                SettingsGroupCard(tint = AuroraGlassTint.VIOLET) {
+                    AppIconChoice.entries.forEachIndexed { idx, choice ->
+                        if (idx > 0) SettingsRowDivider(hasLeadingIcon = true)
+                        val isSelected = selectedIcon == choice
+                        val isLocked = choice.requiresPremium && !canUsePremiumIcons
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val scale by animateFloatAsState(
+                            targetValue = if (isPressed) 0.985f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "appIconPress_${choice.alias}"
                         )
-                    }
-                    Spacer(Modifier.width(EchoSpacing.md))
-                    Column(modifier = Modifier.weight(1f)) {
+
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(EchoSpacing.xs)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable(interactionSource = interactionSource, indication = null) {
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    if (isLocked) {
+                                        statusBanner = "${choice.label} icon is included with Premium."
+                                    } else {
+                                        applyAppIcon(context, choice)
+                                        saveSelectedIcon(context, choice)
+                                        selectedIcon = choice
+                                        statusBanner = "App icon updated to ${choice.label}."
+                                    }
+                                }
+                                .heightIn(min = 68.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("app_icon_option_${choice.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = choice.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (choice.requiresPremium) {
-                                Surface(
-                                    shape = EchoRadius.chipShape,
-                                    color = if (canUsePremiumIcons) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(MaterialTheme.colorScheme.surface),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(iconDrawableRes(choice)),
+                                    contentDescription = "${choice.label} app icon preview",
+                                    modifier = Modifier.size(42.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Premium",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (canUsePremiumIcons) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        text = choice.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primaryInk
                                     )
+                                    if (choice.requiresPremium) {
+                                        Surface(
+                                            shape = EchoRadius.chipShape,
+                                            color = if (canUsePremiumIcons) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "Premium",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (canUsePremiumIcons) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    secondaryInk
+                                                },
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
+                                Text(
+                                    text = iconSubtitle(choice),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = secondaryInk
+                                )
+                            }
+                            when {
+                                isSelected -> Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Selected icon",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                isLocked -> Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = "Premium icon locked",
+                                    tint = secondaryInk
+                                )
                             }
                         }
-                        Text(
-                            text = iconSubtitle(choice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    when {
-                        isSelected -> Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Selected icon",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        isLocked -> Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Premium icon locked",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
+                SettingsSectionCaption(
+                    text = "Pick how EchoTalk appears on your home screen. Some launchers briefly refresh when switching icons."
+                )
             }
         }
 
         item(key = "app_icon_status") {
             AnimatedVisibility(visible = !statusBanner.isNullOrBlank()) {
-                ECardSurface(modifier = Modifier.fillMaxWidth().testTag("app_icon_status_banner")) {
+                SettingsGroupCard(
+                    modifier = Modifier.testTag("app_icon_status_banner"),
+                    tint = AuroraGlassTint.CYAN
+                ) {
                     Text(
                         text = statusBanner.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(EchoSpacing.md)
+                        color = primaryInk,
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
@@ -251,7 +265,9 @@ fun AppIconPickerPage(
                 EPrimaryButton(
                     text = "See Premium",
                     onClick = onOpenPremium,
-                    modifier = Modifier.fillMaxWidth().testTag("app_icon_see_premium_button")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_icon_see_premium_button")
                 )
             }
         }

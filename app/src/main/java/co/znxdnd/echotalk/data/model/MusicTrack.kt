@@ -28,7 +28,6 @@ data class MusicTrack(
             return when {
                 normalized.contains("upload") -> MusicSourceType.UPLOADED
                 normalized.contains("licensed") ||
-                    normalized.contains("catalog") ||
                     normalized.contains("echotalk") -> MusicSourceType.LICENSED
                 else -> MusicSourceType.YOUTUBE
             }
@@ -43,8 +42,8 @@ data class MusicTrack(
     val sourceBadgeLabel: String
         get() = when (sourceType) {
             MusicSourceType.YOUTUBE -> "Online only"
-            MusicSourceType.LICENSED -> "Offline ready"
-            MusicSourceType.UPLOADED -> "Uploaded"
+            MusicSourceType.LICENSED -> "Licensed"
+            MusicSourceType.UPLOADED -> "Shared file"
         }
 
     fun formattedDuration(): String = MusicTrackCodec.formatSeconds(durationSeconds)
@@ -65,9 +64,8 @@ data class MusicQueueItem(
 )
 
 /**
- * Deterministic serializer codec for embedding MusicTrack payloads into existing
- * ChatMessage / DirectMessageDto / RoomMessageDto / LocalChatMessageEntity fields
- * without violating Postgres message_type constraints or bumping the Room schema.
+ * Deterministic serializer codec for local Room round-tripping and legacy
+ * message decoding without bumping the Room schema.
  */
 object MusicTrackCodec {
     const val PREFIX = "ytmusic:v1:"
@@ -93,7 +91,7 @@ object MusicTrackCodec {
     }
 
     fun toTransportText(track: MusicTrack): String {
-        val cleanArtist = track.artist.ifBlank { "YouTube Music" }
+        val cleanArtist = track.artist.ifBlank { "Shared Track" }
         return "${track.title} — $cleanArtist"
     }
 

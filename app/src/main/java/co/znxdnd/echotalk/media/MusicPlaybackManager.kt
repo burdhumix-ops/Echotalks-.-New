@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -121,6 +124,9 @@ interface NativeAudioCallbacks {
 
 interface NativeAudioBackend {
     fun loadAndPlay(stream: ResolvedAudioStream, startPositionSeconds: Float)
+    fun loadAndPlay(stream: ResolvedAudioStream, startPositionSeconds: Float, track: MusicTrack?) {
+        loadAndPlay(stream, startPositionSeconds)
+    }
     fun play()
     fun pause()
     fun seekTo(seconds: Float)
@@ -175,6 +181,8 @@ private class ExoPlayerNativeAudioBackend(
 
         val created = ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 Media3AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -210,11 +218,20 @@ private class ExoPlayerNativeAudioBackend(
         return created
     }
 
+    fun getOrCreateSharedPlayer(): ExoPlayer = buildOrReusePlayer(currentUserAgent)
+
     override fun loadAndPlay(stream: ResolvedAudioStream, startPositionSeconds: Float) {
+        loadAndPlay(stream, startPositionSeconds, null)
+    }
+
+    override fun loadAndPlay(stream: ResolvedAudioStream, startPositionSeconds: Float, track: MusicTrack?) {
         val exo = buildOrReusePlayer(stream.userAgent)
         val itemBuilder = MediaItem.Builder().setUri(stream.url)
         if (stream.isHls) {
             itemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        if (track != null) {
+            itemBuilder.setMediaMetadata(MusicPlaybackManager.buildMediaMetadata(track))
         }
         exo.setMediaItem(itemBuilder.build())
         val startMs = (startPositionSeconds * 1000f).toLong().coerceAtLeast(0L)
@@ -313,6 +330,21 @@ class MusicPlaybackManager private constructor() {
                 null
             }
         }
+
+        fun buildMediaMetadata(track: MusicTrack): androidx.media3.common.MediaMetadata {
+            val builder = androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist)
+            if (!track.album.isNullOrBlank()) {
+                builder.setAlbumTitle(track.album)
+            }
+            if (track.thumbnailUrl.isNotBlank()) {
+                runCatching { android.net.Uri.parse(track.thumbnailUrl) }
+                    .getOrNull()
+                    ?.let { builder.setArtworkUri(it) }
+            }
+            return builder.build()
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob())
@@ -323,7 +355,7 @@ class MusicPlaybackManager private constructor() {
     private val _listenTogetherState = MutableStateFlow(ListenTogetherState())
     val listenTogetherState: StateFlow<ListenTogetherState> = _listenTogetherState.asStateFlow()
 
-    private val _keepPlayingInBackground = MutableStateFlow(false)
+    private val _keepPlayingInBackground = MutableStateFlow(true)
     val keepPlayingInBackground: StateFlow<Boolean> = _keepPlayingInBackground.asStateFlow()
 
     private val _playerCommands = MutableSharedFlow<PlayerHostCommand>(
@@ -502,12 +534,9 @@ class MusicPlaybackManager private constructor() {
                 pauseInternal(fromSync = false, reason = "FOCUS_LOSS_TRANSIENT")
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                if (!_playbackState.value.isPlaying && !pausedByFocus) {
-                    return@OnAudioFocusChangeListener
-                }
-                focusHeld = true
                 if (pausedByFocus) {
                     pausedByFocus = false
+                    focusHeld = true
                     resume(fromSync = false)
                 }
             }
@@ -565,11 +594,20 @@ class MusicPlaybackManager private constructor() {
     internal fun resetForTests() {
         notificationSyncJob?.cancel()
         notificationSyncJob = null
+        streamLoadJob?.cancel()
+        streamLoadJob = null
+        watchdogJob?.cancel()
+        watchdogJob = null
+        nativePositionPollJob?.cancel()
+        nativePositionPollJob = null
+        scope.coroutineContext[Job]?.cancelChildren()
         externalSyncBroadcaster = null
         stop(clearTrack = true)
         appContext = null
         audioManager = null
         coordinatorToken = null
+        localUserIdProvider = { "" }
+        localUserNameProvider = { "You" }
         streamResolver = { videoId, forceRefresh ->
             YouTubeMusicService.getInstance().resolveDirectAudioStream(videoId, forceRefresh)
         }
@@ -586,6 +624,7 @@ class MusicPlaybackManager private constructor() {
         recordedPauseReasonsForTests.clear()
         _listenTogetherState.value = ListenTogetherState()
         _playbackState.value = MusicPlaybackState()
+        MusicPlaybackNotificationController.resetForTests()
     }
 
     fun attachContext(
@@ -608,14 +647,29 @@ class MusicPlaybackManager private constructor() {
         val ctx = appContext
         if (ctx != null && notificationSyncJob?.isActive != true) {
             notificationSyncJob = scope.launch(co.znxdnd.echotalk.utils.AppDispatchers.io) {
-                _playbackState.collect { state ->
-                    if (state.isPreviewMode) return@collect
-                    val allowBackground = _keepPlayingInBackground.value
-                    runCatching {
-                        MusicPlaybackNotificationController.update(ctx, state, allowBackground)
-                        MediaPlaybackService.sync(ctx, state, allowBackground)
+                _playbackState
+                    .map { state ->
+                        val t = state.activeTrack
+                        listOf(
+                            t?.videoId,
+                            t?.title,
+                            t?.artist,
+                            t?.sourcePlatform,
+                            state.activeEngine,
+                            state.isPlaying,
+                            state.isBuffering,
+                            state.isPreviewMode,
+                            _keepPlayingInBackground.value,
+                            _listenTogetherState.value.sharedQueue.size
+                        )
                     }
-                }
+                    .distinctUntilChanged()
+                    .collect {
+                        val state = _playbackState.value
+                        if (state.isPreviewMode) return@collect
+                        val allowBackground = _keepPlayingInBackground.value
+                        syncBackgroundMediaServices(ctx, state, allowBackground)
+                    }
             }
         }
         localUserIdProvider = currentUserIdProvider
@@ -625,17 +679,59 @@ class MusicPlaybackManager private constructor() {
         }
     }
 
+    fun attachContext(context: Context) {
+        if (appContext == null) {
+            appContext = context.applicationContext
+            audioManager = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        }
+    }
+
+    fun sharedPlayer(context: Context? = appContext): Player? {
+        if (context != null) attachContext(context)
+        val backend = ensureNativeBackend()
+        return (backend as? ExoPlayerNativeAudioBackend)?.getOrCreateSharedPlayer()
+    }
+
+    private fun syncBackgroundMediaServices(
+        ctx: Context,
+        state: MusicPlaybackState,
+        allowBackground: Boolean
+    ) {
+        runCatching {
+            val shouldRunSession = EchoMediaService.shouldRunBackgroundService(state, allowBackground)
+            if (shouldRunSession) {
+                // Use EchoMediaService (Media3 MediaSessionService) as the canonical foreground service
+                // so lock-screen controls work reliably while the app is closed without two services fighting.
+                MediaPlaybackService.stop(ctx)
+                EchoMediaService.sync(ctx, state, true)
+                MusicPlaybackNotificationController.update(ctx, state, allowBackground)
+            } else {
+                MusicPlaybackNotificationController.update(ctx, state, allowBackground)
+                if (!allowBackground ||
+                    state.activeTrack == null ||
+                    state.activeEngine == PlaybackEngine.NONE ||
+                    state.activeTrack.isOnlineOnly ||
+                    state.activeEngine == PlaybackEngine.YOUTUBE_IFRAME
+                ) {
+                    MediaPlaybackService.stop(ctx)
+                    EchoMediaService.stop(ctx)
+                }
+            }
+        }
+    }
+
     fun setKeepPlayingInBackground(enabled: Boolean) {
         _keepPlayingInBackground.value = enabled
         val ctx = appContext ?: return
         if (!enabled) {
+            EchoMediaService.stop(ctx)
             MediaPlaybackService.stop(ctx)
             MusicPlaybackNotificationController.cancel(ctx)
         } else {
             val state = _playbackState.value
-            if (!state.isPreviewMode && state.activeTrack != null && state.activeEngine != PlaybackEngine.NONE) {
-                MusicPlaybackNotificationController.update(ctx, state, keepInBackground = true)
-                MediaPlaybackService.sync(ctx, state, true)
+            val canBg = EchoMediaService.shouldRunBackgroundService(state, true)
+            if (canBg) {
+                syncBackgroundMediaServices(ctx, state, true)
             }
         }
     }
@@ -643,18 +739,30 @@ class MusicPlaybackManager private constructor() {
     fun onAppBackgrounded(keepPlayingInBackground: Boolean = _keepPlayingInBackground.value) {
         _keepPlayingInBackground.value = keepPlayingInBackground
         val state = _playbackState.value
+        val activeTrack = state.activeTrack
+        val isOnlineOnlyOrEmbedded = activeTrack?.isOnlineOnly == true ||
+            state.activeEngine == PlaybackEngine.YOUTUBE_IFRAME
+        if (isOnlineOnlyOrEmbedded && (state.isPlaying || state.isBuffering)) {
+            pauseInternal(fromSync = false, reason = "ONLINE_ONLY_BACKGROUND")
+            appContext?.let { ctx ->
+                EchoMediaService.stop(ctx)
+                MediaPlaybackService.stop(ctx)
+                MusicPlaybackNotificationController.cancel(ctx)
+            }
+            return
+        }
         if (!keepPlayingInBackground) {
             if (state.isPlaying || state.isBuffering) {
                 pauseInternal(fromSync = false, reason = "BACKGROUND_DISABLED")
             }
             appContext?.let { ctx ->
+                EchoMediaService.stop(ctx)
                 MediaPlaybackService.stop(ctx)
                 MusicPlaybackNotificationController.cancel(ctx)
             }
-        } else if (state.activeTrack != null && (state.isPlaying || state.isBuffering) && !state.isPreviewMode) {
+        } else if (activeTrack != null && (state.isPlaying || state.isBuffering) && !state.isPreviewMode) {
             appContext?.let { ctx ->
-                MusicPlaybackNotificationController.update(ctx, state, keepInBackground = true)
-                MediaPlaybackService.sync(ctx, state, true)
+                syncBackgroundMediaServices(ctx, state, true)
             }
         }
     }
@@ -836,7 +944,7 @@ class MusicPlaybackManager private constructor() {
             }
 
             if (cacheManager != null && cacheManager.canAutoDownload(track) && cachedFile == null && preResolvedUrl != null) {
-                scope.launch(Dispatchers.IO) {
+                scope.launch(co.znxdnd.echotalk.utils.AppDispatchers.io) {
                     runCatching { cacheManager.downloadIfAllowed(track, preResolvedUrl) }
                 }
             }
@@ -884,7 +992,7 @@ class MusicPlaybackManager private constructor() {
         }
         startPlaybackWatchdog(track.videoId, generation)
         runCatching {
-            backend.loadAndPlay(stream, startSeconds)
+            backend.loadAndPlay(stream, startSeconds, track)
         }.onFailure { err ->
             handleNativePlaybackFailure(err.message ?: "Stream error")
         }
@@ -964,7 +1072,7 @@ class MusicPlaybackManager private constructor() {
                     startYouTubeIframePlayback(track, resumePos, generation)
                 } else {
                     markFatalPlaybackError(
-                        message = "Couldn't play this song right now. Tap play to try again or open in YouTube.",
+                        message = "Couldn't play this song right now. Tap play to try again or open the link.",
                         pauseReason = "STREAM_RECOVERY_FAILED"
                     )
                 }
@@ -988,7 +1096,7 @@ class MusicPlaybackManager private constructor() {
                     startYouTubeIframePlayback(track, resumePos, generation)
                 } else {
                     markFatalPlaybackError(
-                        message = "Couldn't stream this song right now. Tap play or open in YouTube.",
+                        message = "Couldn't stream this song right now. Tap play or open the link.",
                         pauseReason = "STREAM_RECOVERY_FAILED"
                     )
                 }
@@ -1002,7 +1110,7 @@ class MusicPlaybackManager private constructor() {
             startYouTubeIframePlayback(track, resumePos, generation)
         } else {
             markFatalPlaybackError(
-                message = "Couldn't play this song right now. Tap play to try again or open in YouTube.",
+                message = "Couldn't play this song right now. Tap play to try again or open the link.",
                 pauseReason = "STREAM_RECOVERY_FAILED"
             )
         }
@@ -1145,6 +1253,7 @@ class MusicPlaybackManager private constructor() {
             appContext?.let {
                 MusicPlaybackNotificationController.cancel(it)
                 MediaPlaybackService.stop(it)
+                EchoMediaService.stop(it)
             }
         } else {
             _playbackState.update {
@@ -1166,7 +1275,9 @@ class MusicPlaybackManager private constructor() {
     }
 
     fun releaseHeavyResources() {
-        if (!_playbackState.value.isPlaying) {
+        val state = _playbackState.value
+        val preserveActiveBackground = state.isPlaying || state.isBuffering || pausedByFocus
+        if (!preserveActiveBackground) {
             stop(clearTrack = false)
             runCatching { nativeBackend?.release() }
         }
@@ -1322,12 +1433,12 @@ class MusicPlaybackManager private constructor() {
 
     private fun userFriendlyHostErrorMessage(errorCode: Int): String {
         return when (errorCode) {
-            -1 -> "Playback timed out. Check your internet or open in YouTube."
+            -1 -> "Playback timed out. Check your connection or open the link."
             2 -> "This song link is invalid."
-            5, 152, 153 -> "In-app player couldn't start this track. Retry or open in YouTube."
-            100 -> "This song was removed from YouTube."
-            101, 150 -> "Owner blocked in-app embedding for this song. Open in YouTube to listen."
-            else -> "Couldn't play this song right now. Tap play to retry or open in YouTube."
+            5, 152, 153 -> "In-app player couldn't start this track. Retry or open the link."
+            100 -> "This song is no longer available online."
+            101, 150 -> "This song cannot be embedded in the app. Open the link to listen."
+            else -> "Couldn't play this song right now. Tap play to retry or open the link."
         }
     }
 

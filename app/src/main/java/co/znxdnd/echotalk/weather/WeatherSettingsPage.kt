@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -47,18 +49,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.companion.identity.CompanionIdentity
-import co.znxdnd.echotalk.ui.components.design.ECardSurface
 import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
 import co.znxdnd.echotalk.ui.components.design.ESecondaryButton
-import co.znxdnd.echotalk.ui.components.design.ESectionHeader
 import co.znxdnd.echotalk.ui.motion.EchoMotion
 import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCardShape
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupedSwitchRow
+import co.znxdnd.echotalk.ui.screens.settings.SettingsRowDivider
+import co.znxdnd.echotalk.ui.screens.settings.SettingsSectionTitle
+import co.znxdnd.echotalk.ui.screens.settings.settingsDividerColor
+import co.znxdnd.echotalk.ui.screens.settings.settingsGroupBorder
+import co.znxdnd.echotalk.ui.screens.settings.settingsGroupSurfaceColor
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.EchoRadius
 import co.znxdnd.echotalk.ui.theme.EchoSpacing
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
+import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -100,6 +112,8 @@ fun WeatherSettingsContent(
     onApply: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     val reduceMotion = rememberReduceMotion()
     val tier = remember(context) { deviceTier(context) }
     var previewKind by remember {
@@ -120,15 +134,18 @@ fun WeatherSettingsContent(
 
     Column(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("weather_settings_list"),
-            contentPadding = PaddingValues(EchoSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(EchoSpacing.md)
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("weather_settings_list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "weather_preview") {
                 Surface(
-                    shape = EchoRadius.cardShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = SettingsCardShape,
+                    color = settingsGroupSurfaceColor(AuroraGlassTint.BLUE),
+                    border = settingsGroupBorder(AuroraGlassTint.BLUE),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(160.dp)
@@ -154,7 +171,7 @@ fun WeatherSettingsContent(
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .padding(EchoSpacing.sm)
+                                .padding(10.dp)
                                 .graphicsLayer {
                                     alpha = if (isTestingPreview && !reduceMotion) pulseAlpha else 1f
                                 }
@@ -166,7 +183,8 @@ fun WeatherSettingsContent(
                                     "${previewKind.emoji} ${previewKind.displayName} preview"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = EchoSpacing.sm, vertical = EchoSpacing.xs)
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -176,7 +194,7 @@ fun WeatherSettingsContent(
             item(key = "weather_test_button_row") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(EchoSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ESecondaryButton(
@@ -201,7 +219,7 @@ fun WeatherSettingsContent(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = EchoSpacing.md, vertical = EchoSpacing.sm)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -211,46 +229,52 @@ fun WeatherSettingsContent(
             if (!message.isNullOrBlank()) {
                 item(key = "weather_editor_message") {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.fillMaxWidth().testTag("weather_editor_message")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("weather_editor_message")
                     ) {
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(EchoSpacing.md)
+                            modifier = Modifier.padding(14.dp)
                         )
                     }
                 }
             }
 
             item(key = "weather_intensity") {
-                Column(verticalArrangement = Arrangement.spacedBy(EchoSpacing.sm)) {
-                    ESectionHeader(title = "Effect intensity")
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        EffectIntensity.entries.forEachIndexed { index, option ->
-                            val isSelected = prefs.intensityValue() == option
-                            SegmentedButton(
-                                selected = isSelected,
-                                onClick = { onPrefsChange(prefs.withIntensity(option)) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = EffectIntensity.entries.size
-                                ),
-                                border = if (isSelected) {
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                },
-                                modifier = Modifier
-                                    .heightIn(min = EchoSpacing.minTouchTarget)
-                                    .semantics {
-                                        stateDescription = if (isSelected) "Selected" else "Not selected"
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Effect intensity")
+                    SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                        Box(modifier = Modifier.padding(14.dp)) {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                EffectIntensity.entries.forEachIndexed { index, option ->
+                                    val isSelected = prefs.intensityValue() == option
+                                    SegmentedButton(
+                                        selected = isSelected,
+                                        onClick = { onPrefsChange(prefs.withIntensity(option)) },
+                                        shape = SegmentedButtonDefaults.itemShape(
+                                            index = index,
+                                            count = EffectIntensity.entries.size
+                                        ),
+                                        border = if (isSelected) {
+                                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                        } else {
+                                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = EchoSpacing.minTouchTarget)
+                                            .semantics {
+                                                stateDescription = if (isSelected) "Selected" else "Not selected"
+                                            }
+                                            .testTag("weather_intensity_${option.name.lowercase()}")
+                                    ) {
+                                        Text(option.label)
                                     }
-                                    .testTag("weather_intensity_${option.name.lowercase()}")
-                            ) {
-                                Text(option.label)
+                                }
                             }
                         }
                     }
@@ -258,29 +282,38 @@ fun WeatherSettingsContent(
             }
 
             item(key = "weather_toggles_header") {
-                ESectionHeader(title = "Effects")
+                SettingsSectionTitle(title = "Effects")
             }
 
             items(WeatherKind.entries, key = { it.name }) { kind ->
                 val checked = kind in prefs.enabledKinds()
-                ECardSurface(
+                SettingsGroupCard(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .clickable { previewKind = kind }
-                        .testTag("weather_row_${kind.name.lowercase()}")
+                        .testTag("weather_row_${kind.name.lowercase()}"),
+                    tint = AuroraGlassTint.CYAN
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
-                            .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(kind.emoji, style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.width(EchoSpacing.md))
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(kind.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = kind.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = primaryInk
+                            )
+                            Text(
+                                text = kind.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = secondaryInk
+                            )
                         }
                         Switch(
                             checked = checked,
@@ -297,49 +330,24 @@ fun WeatherSettingsContent(
                 }
             }
 
-            item(key = "weather_companion_toggle") {
-                ECardSurface(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${CompanionIdentity.DISPLAY_NAME} reacts to weather", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("Play expressive weather reactions inside empty space", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
+            item(key = "weather_behavior_group") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionTitle(title = "Reactions & Power")
+                    SettingsGroupCard(tint = AuroraGlassTint.VIOLET) {
+                        SettingsGroupedSwitchRow(
+                            title = "${CompanionIdentity.DISPLAY_NAME} reacts to weather",
+                            subtitle = "Play expressive weather reactions inside empty space",
                             checked = prefs.companionReacts,
                             onCheckedChange = { onPrefsChange(prefs.copy(companionReacts = it)) },
-                            modifier = Modifier
-                                .heightIn(min = EchoSpacing.minTouchTarget)
-                                .testTag("weather_aiden_reacts_switch")
+                            switchTestTag = "weather_aiden_reacts_switch"
                         )
-                    }
-                }
-            }
-
-            item(key = "weather_battery_saver_toggle") {
-                ECardSurface(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Pause in battery saver", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("Pause weather effects while battery saver is active", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
+                        SettingsRowDivider(hasLeadingIcon = false)
+                        SettingsGroupedSwitchRow(
+                            title = "Pause in battery saver",
+                            subtitle = "Pause weather effects while battery saver is active",
                             checked = prefs.pauseInBatterySaver,
                             onCheckedChange = { onPrefsChange(prefs.copy(pauseInBatterySaver = it)) },
-                            modifier = Modifier
-                                .heightIn(min = EchoSpacing.minTouchTarget)
-                                .testTag("weather_pause_battery_saver_switch")
+                            switchTestTag = "weather_pause_battery_saver_switch"
                         )
                     }
                 }
@@ -347,23 +355,33 @@ fun WeatherSettingsContent(
         }
 
         if (onResetDraft != null && onApply != null) {
-            Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = EchoSpacing.lg, vertical = EchoSpacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(EchoSpacing.sm)
-                ) {
-                    ESecondaryButton(
-                        text = "Reset",
-                        onClick = onResetDraft,
-                        modifier = Modifier.weight(1f).testTag("weather_editor_reset_button")
-                    )
-                    EPrimaryButton(
-                        text = "Apply",
-                        onClick = onApply,
-                        modifier = Modifier.weight(1f).testTag("weather_editor_apply_button")
-                    )
+            Surface(
+                color = echoScaffoldContainerColor(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(thickness = 0.5.dp, color = settingsDividerColor())
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ESecondaryButton(
+                            text = "Reset",
+                            onClick = onResetDraft,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("weather_editor_reset_button")
+                        )
+                        EPrimaryButton(
+                            text = "Apply",
+                            onClick = onApply,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("weather_editor_apply_button")
+                        )
+                    }
                 }
             }
         }

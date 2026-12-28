@@ -55,7 +55,16 @@ import co.znxdnd.echotalk.data.theme.ThemeScheduleRules
 import co.znxdnd.echotalk.data.theme.ThemeScheduleState
 import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
 import co.znxdnd.echotalk.premium.LimitReachedDialog
+import co.znxdnd.echotalk.ui.screens.settings.SettingsCardShape
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.screens.settings.SettingsRowDivider
+import co.znxdnd.echotalk.ui.screens.settings.settingsDividerColor
+import co.znxdnd.echotalk.ui.screens.settings.settingsGroupBorder
+import co.znxdnd.echotalk.ui.screens.settings.settingsGroupSurfaceColor
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import kotlinx.coroutines.launch
@@ -94,6 +103,14 @@ fun PersonalizationSettingsView(
     val quickReplies by quickRepliesStore.repliesFlow.collectAsState(initial = emptyList())
 
     val customThemeStore = remember(context) { CustomThemeStore.getInstance(context) }
+    val premiumRepo = co.znxdnd.echotalk.premium.PremiumRepository.peek()
+    val entitlements by (premiumRepo?.state
+        ?: remember { kotlinx.coroutines.flow.MutableStateFlow(co.znxdnd.echotalk.premium.Entitlements.FREE) }).collectAsState()
+    val currentThemeLimit = entitlements.limits.customThemes
+        .coerceIn(1, PersonalizationManager.MAX_CUSTOM_THEMES)
+    val maxThemeLimit = personalizationManager.premiumCustomThemeLimit()
+        .coerceAtLeast(currentThemeLimit)
+        .coerceAtMost(PersonalizationManager.MAX_CUSTOM_THEMES)
 
     var activeSubSection by remember(initialSection) { mutableStateOf(initialSection.ifBlank { "themes" }) }
     var editingTheme by remember { mutableStateOf<CustomTheme?>(null) }
@@ -168,34 +185,38 @@ fun PersonalizationSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(scrollState)
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             sections.forEach { (id, label) ->
                 val isSelected = activeSubSection == id
                 Surface(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .defaultMinSize(minHeight = 40.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable {
                             EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             activeSubSection = id
                         }
                         .testTag("personalization_tab_$id"),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(10.dp)
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else settingsGroupSurfaceColor(),
+                    border = if (isSelected) null else settingsGroupBorder(),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text(
-                        text = label,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else activeSpecialTextSecondary(),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        HorizontalDivider(thickness = 0.5.dp, color = settingsDividerColor())
 
         // Content Area
         Box(
@@ -209,6 +230,8 @@ fun PersonalizationSettingsView(
                     config = config,
                     activeTheme = activeTheme,
                     scheduleState = scheduleState,
+                    currentThemeLimit = currentThemeLimit,
+                    maxThemeLimit = maxThemeLimit,
                     onUpdateSchedule = { enabled, darkMin, lightMin ->
                         coroutineScope.launch {
                             themeScheduleStore.setSchedule(enabled, darkMin, lightMin)
@@ -404,7 +427,7 @@ fun PersonalizationSettingsView(
                 } else {
                     Toast.makeText(
                         context,
-                        "Open Settings → Premium to save up to $premiumLimit custom themes.",
+                        "Open Settings → Premium to unlock up to $premiumLimit.",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -567,6 +590,8 @@ private fun ThemesAndColorsSection(
     config: PersonalizationConfig,
     activeTheme: AppTheme,
     scheduleState: ThemeScheduleState,
+    currentThemeLimit: Int,
+    maxThemeLimit: Int,
     onUpdateSchedule: (Boolean, Int, Int) -> Unit,
     onSelectBuiltInTheme: (AppTheme) -> Unit,
     onSelectCustomTheme: (CustomTheme) -> Unit,
@@ -582,9 +607,11 @@ private fun ThemesAndColorsSection(
     val todayIso = remember { LocalDate.now().toString() }
 
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = floatingBottomClearance + 20.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item(key = "accessibility_contrast_card") {
@@ -595,22 +622,21 @@ private fun ThemesAndColorsSection(
             val part4Toggles by part4Store.toggleStates.collectAsState()
             val hcOn = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.HIGH_CONTRAST_ACCESSIBILITY] == true
             val ltOn = part4Toggles[co.znxdnd.echotalk.data.experience.Part4ToggleKeys.LARGE_TEXT_ACCESSIBILITY] == true
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("accessibility_contrast_card")
+            SettingsGroupCard(
+                modifier = Modifier.testTag("accessibility_contrast_card"),
+                tint = AuroraGlassTint.CYAN
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("High contrast mode", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("Boost text and surface contrast (WCAG AAA)", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("High contrast mode", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
+                            Text("Boost text and surface contrast (WCAG AAA)", fontSize = 12.5.sp, color = secondaryInk)
                         }
                         Switch(
                             checked = hcOn,
@@ -620,14 +646,17 @@ private fun ThemesAndColorsSection(
                             modifier = Modifier.testTag("high_contrast_switch")
                         )
                     }
+                    SettingsRowDivider(hasLeadingIcon = false)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Larger accessible text", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("Increase interface font scale to 1.25x", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Larger accessible text", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
+                            Text("Increase interface font scale to 1.25x", fontSize = 12.5.sp, color = secondaryInk)
                         }
                         Switch(
                             checked = ltOn,
@@ -643,12 +672,9 @@ private fun ThemesAndColorsSection(
 
         // Light & Dark Schedule Card
         item(key = "theme_schedule_card") {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_schedule_card")
+            SettingsGroupCard(
+                modifier = Modifier.testTag("theme_schedule_card"),
+                tint = AuroraGlassTint.BLUE
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -659,17 +685,17 @@ private fun ThemesAndColorsSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = "Light & dark schedule",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = primaryInk
                             )
                             Text(
                                 text = "Switches between light and dark mode automatically",
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 12.5.sp,
+                                color = secondaryInk
                             )
                         }
                         Switch(
@@ -718,8 +744,8 @@ private fun ThemesAndColorsSection(
                             ) {
                                 Text(
                                     text = "Paused for today after manual switch",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 11.5.sp,
+                                    color = secondaryInk,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(
@@ -785,15 +811,16 @@ private fun ThemesAndColorsSection(
             }
         }
 
-        // Custom Themes Header with 10 themes count constraint
+        // Custom Themes Header with reactive Free/Premium tier limits
         item {
             Spacer(modifier = Modifier.height(6.dp))
+            val atLimit = config.customThemes.size >= currentThemeLimit
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Custom Saved Themes",
                         fontSize = 12.5.sp,
@@ -801,25 +828,30 @@ private fun ThemesAndColorsSection(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "${config.customThemes.size} of ${PersonalizationManager.MAX_CUSTOM_THEMES} maximum saved",
+                        text = if (currentThemeLimit < maxThemeLimit) {
+                            "${config.customThemes.size} of $currentThemeLimit saved ($maxThemeLimit with Premium)"
+                        } else {
+                            "${config.customThemes.size} of $currentThemeLimit maximum saved"
+                        },
                         fontSize = 10.5.sp,
-                        color = if (config.customThemes.size >= PersonalizationManager.MAX_CUSTOM_THEMES) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (atLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     TextButton(
                         onClick = onRestoreDefaults,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text("Restore Default", fontSize = 10.5.sp)
                     }
 
-                    val currentLimit = remember(config.customThemes.size) {
-                        co.znxdnd.echotalk.premium.PremiumRepository.peek()?.state?.value?.limits?.customThemes
-                            ?: co.znxdnd.echotalk.premium.Entitlements.FREE.limits.customThemes
-                    }
-                    val atLimit = config.customThemes.size >= currentLimit
                     Button(
                         onClick = onCreateTheme,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -835,7 +867,7 @@ private fun ThemesAndColorsSection(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (atLimit) "Limit ($currentLimit)" else "New Theme",
+                            text = if (atLimit) "Limit ($currentThemeLimit)" else "New Theme",
                             fontSize = 11.sp
                         )
                     }
@@ -916,17 +948,19 @@ private fun TypographySection(
     onSetMessageTextSize: (Float) -> Unit
 ) {
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = floatingBottomClearance + 20.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
             Text(
                 text = "Curated Built-in Fonts (8)",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = secondaryInk
             )
         }
 
@@ -936,33 +970,35 @@ private fun TypographySection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .defaultMinSize(minHeight = 52.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable { onSelectCuratedFont(font) },
-                shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = RoundedCornerShape(16.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else settingsGroupSurfaceColor(),
+                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else settingsGroupBorder()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
                         Text(
                             text = font.displayName,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = font.fontFamily,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else primaryInk
                         )
                         Text(
                             text = "The quick brown fox jumps over the lazy dog",
-                            fontSize = 10.5.sp,
+                            fontSize = 11.5.sp,
                             fontFamily = font.fontFamily,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else secondaryInk
                         )
                     }
                     if (isSelected) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -978,14 +1014,14 @@ private fun TypographySection(
             ) {
                 Text(
                     text = "Imported Custom Fonts (Max 2)",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = secondaryInk
                 )
                 Text(
                     text = "${config.customFontSlots.size}/2 Imported",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 11.sp,
+                    color = secondaryInk
                 )
             }
         }
@@ -993,27 +1029,23 @@ private fun TypographySection(
         listOf(1, 2).forEach { slotIndex ->
             item {
                 val slot = config.customFontSlots.find { it.slotIndex == slotIndex }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (slot != null) "Slot $slotIndex: ${slot.name}" else "Slot $slotIndex: [Empty Slot]",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (slot != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (slot != null) primaryInk else secondaryInk
                             )
                             Text(
                                 text = if (slot != null) slot.filePath else "Supports TTF and OTF files only",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 11.5.sp,
+                                color = secondaryInk
                             )
                         }
 
@@ -1024,10 +1056,11 @@ private fun TypographySection(
                         } else {
                             OutlinedButton(
                                 onClick = { onOpenImportFont(slotIndex) },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                shape = RoundedCornerShape(8.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text("Import", fontSize = 10.sp)
+                                Text("Import", fontSize = 12.sp)
                             }
                         }
                     }
@@ -1040,10 +1073,11 @@ private fun TypographySection(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "General Interface Text Scaling (${(config.interfaceTextScale * 100).toInt()}%)",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = secondaryInk
             )
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1053,17 +1087,19 @@ private fun TypographySection(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onSetTextScale(scale) },
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else settingsGroupSurfaceColor(),
+                        border = if (isSelected) null else settingsGroupBorder(),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
                             Text(
                                 text = label,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else primaryInk
                             )
                         }
                     }
@@ -1076,10 +1112,11 @@ private fun TypographySection(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Message Bubble Text Size (${config.messageTextSizeSp.toInt()}sp)",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = secondaryInk
             )
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1089,17 +1126,19 @@ private fun TypographySection(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onSetMessageTextSize(size) },
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp)
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else settingsGroupSurfaceColor(),
+                        border = if (isSelected) null else settingsGroupBorder(),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)) {
                             Text(
                                 text = label,
-                                fontSize = 9.5.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else primaryInk
                             )
                         }
                     }
@@ -1120,15 +1159,17 @@ private fun DisplayAndMotionSection(
     onSetAnimationLevel: (AnimationLevel) -> Unit
 ) {
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = floatingBottomClearance + 20.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Density Presets
         item {
-            Text("Layout Density", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Adjusts padding and spacing density across lists and cards", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Layout Density", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = secondaryInk)
+            Text("Adjusts padding and spacing density across lists and cards", fontSize = 11.5.sp, color = secondaryInk)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1139,10 +1180,12 @@ private fun DisplayAndMotionSection(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable { onSetDensity(density) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else settingsGroupSurfaceColor(),
+                        border = if (isSelected) null else settingsGroupBorder()
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
@@ -1150,14 +1193,14 @@ private fun DisplayAndMotionSection(
                         ) {
                             Text(
                                 text = density.displayName,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else primaryInk
                             )
                             Text(
                                 text = "${(density.paddingMultiplier * 100).toInt()}% padding",
-                                fontSize = 9.sp,
-                                color = if (isSelected) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 9.5.sp,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else secondaryInk
                             )
                         }
                     }
@@ -1167,8 +1210,8 @@ private fun DisplayAndMotionSection(
 
         // Corner Radius Presets
         item {
-            Text("Corner Radius", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Select edge curve radius applied across cards, buttons, and bubbles", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Corner Radius", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = secondaryInk)
+            Text("Select edge curve radius applied across cards, buttons, and bubbles", fontSize = 11.5.sp, color = secondaryInk)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1179,17 +1222,19 @@ private fun DisplayAndMotionSection(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(corner.radiusDp))
                             .clickable { onSetCornerRadius(corner) },
                         shape = RoundedCornerShape(corner.radiusDp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else settingsGroupSurfaceColor(),
+                        border = if (isSelected) null else settingsGroupBorder()
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
                             Text(
                                 text = corner.displayName,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else primaryInk
                             )
                         }
                     }
@@ -1199,8 +1244,8 @@ private fun DisplayAndMotionSection(
 
         // Animation Levels
         item {
-            Text("Motion & Animation Levels", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Controls transition durations and spring physics", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Motion & Animation Levels", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = secondaryInk)
+            Text("Controls transition durations and spring physics", fontSize = 11.5.sp, color = secondaryInk)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1211,10 +1256,12 @@ private fun DisplayAndMotionSection(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable { onSetAnimationLevel(anim) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else settingsGroupSurfaceColor(),
+                        border = if (isSelected) null else settingsGroupBorder()
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
@@ -1222,9 +1269,9 @@ private fun DisplayAndMotionSection(
                         ) {
                             Text(
                                 text = anim.displayName,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else primaryInk
                             )
                         }
                     }
@@ -1275,26 +1322,28 @@ private fun ChatAppearanceSection(
     }
 
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = floatingBottomClearance + 20.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // Strict Separation Notice Banner
         item(key = "chat_notice_banner") {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
             ) {
                 Row(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                     Text(
                         text = "Public room messages maintain neutral theme styling. Custom DM bubble colors apply strictly to your personal direct messages.",
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
@@ -1303,12 +1352,9 @@ private fun ChatAppearanceSection(
 
         // Live Preview Built From Real TelegramChatBubble
         item(key = "chat_live_preview") {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("chat_appearance_live_preview")
+            SettingsGroupCard(
+                modifier = Modifier.testTag("chat_appearance_live_preview"),
+                tint = AuroraGlassTint.CYAN
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -1316,9 +1362,9 @@ private fun ChatAppearanceSection(
                 ) {
                     Text(
                         text = "Live preview",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = secondaryInk
                     )
                     TelegramChatBubble(
                         message = previewIncomingMsg,
@@ -1588,34 +1634,26 @@ private fun ChatAppearanceSection(
 
         if (quickReplies.isEmpty()) {
             item(key = "quick_replies_empty") {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                     Text(
                         text = "No quick replies yet. Add one to insert it in one tap.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
+                        fontSize = 13.sp,
+                        color = activeSpecialTextSecondary(),
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
         } else {
             items(quickReplies, key = { it.id }) { reply ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                     Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = reply.text,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 14.sp,
+                            color = activeSpecialTextPrimary(),
                             modifier = Modifier.weight(1f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -1701,26 +1739,24 @@ private fun AudioAndHapticsSection(
     val view = LocalView.current
 
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = floatingBottomClearance + 20.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         // UI Sound Effects Master Switch
         item {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("UI Sound Effects", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        Text("Enable acoustic feedback for taps, sends, and moves", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("UI Sound Effects", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
+                        Text("Enable acoustic feedback for taps, sends, and moves", fontSize = 12.sp, color = secondaryInk)
                     }
                     Switch(
                         checked = config.soundEffectsEnabled,
@@ -1732,7 +1768,7 @@ private fun AudioAndHapticsSection(
 
         // 4 Sound Profiles
         item {
-            Text("Sound Profile (4)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("Sound Profile (4)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = secondaryInk)
         }
 
         items(SoundProfile.entries.toList(), key = { it.name }, contentType = { "sound_profile_row" }) { profile ->
@@ -1740,27 +1776,33 @@ private fun AudioAndHapticsSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .defaultMinSize(minHeight = 52.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable {
                         onSetSoundProfile(profile)
                         PoliteSoundSynthesizer.playPopSound()
                     },
-                shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = RoundedCornerShape(16.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else settingsGroupSurfaceColor(),
+                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else settingsGroupBorder()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = profile.displayName,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else primaryInk
                         )
-                        Text(text = profile.description, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = profile.description,
+                            fontSize = 11.5.sp,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else secondaryInk
+                        )
                     }
                     IconButton(
                         onClick = {
@@ -1777,19 +1819,15 @@ private fun AudioAndHapticsSection(
         // Haptic Feedback Master Switch
         item {
             Spacer(modifier = Modifier.height(4.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Haptic Feedback", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                        Text("Vibrational haptic motor responses on gestures", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Haptic Feedback", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = primaryInk)
+                        Text("Vibrational haptic motor responses on gestures", fontSize = 12.sp, color = secondaryInk)
                     }
                     Switch(
                         checked = config.hapticFeedbackEnabled,
@@ -1801,7 +1839,8 @@ private fun AudioAndHapticsSection(
 
         // 2 Haptic Intensity Levels
         item {
-            Text("Haptic Intensity", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("Haptic Intensity", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = secondaryInk)
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1811,7 +1850,8 @@ private fun AudioAndHapticsSection(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 onSetHapticIntensity(intensity)
                                 if (intensity == HapticIntensity.CRISP_GENTLE) {
@@ -1820,15 +1860,16 @@ private fun AudioAndHapticsSection(
                                     EchoHapticManager.getInstance(context).performPixelHeavyClick(view)
                                 }
                             },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else settingsGroupSurfaceColor(),
+                        border = if (isSelected) null else settingsGroupBorder()
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 12.dp)) {
                             Text(
                                 text = intensity.displayName,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else primaryInk
                             )
                         }
                     }
@@ -1847,22 +1888,24 @@ private fun PerformanceSection(
     onSetMode: (PerformanceMode) -> Unit
 ) {
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = floatingBottomClearance + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = floatingBottomClearance + 20.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item {
             Text(
                 text = "Performance Profiles (3)",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = secondaryInk
             )
             Text(
                 text = "Optimizes frame rates, wave visualizers, and battery usage",
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = 11.5.sp,
+                color = secondaryInk
             )
         }
 
@@ -1871,31 +1914,33 @@ private fun PerformanceSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clip(SettingsCardShape)
                     .clickable { onSetMode(mode) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = SettingsCardShape,
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else settingsGroupSurfaceColor(),
+                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else settingsGroupBorder()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = mode.displayName,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else primaryInk
                         )
                         Text(
                             text = mode.description,
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 12.sp,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else secondaryInk
                         )
                     }
                     if (isSelected) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     }
                 }
             }

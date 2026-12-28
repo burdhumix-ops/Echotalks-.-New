@@ -6,8 +6,8 @@ import co.znxdnd.echotalk.companion.awareness.EnvironmentSnapshot
 import co.znxdnd.echotalk.companion.awareness.EnvironmentalAdaptationController
 import co.znxdnd.echotalk.companion.awareness.SurfaceAwareness
 import co.znxdnd.echotalk.companion.awareness.TouchReactionOutput
-import co.znxdnd.echotalk.companion.behaviour.BehaviourPreference
-import co.znxdnd.echotalk.companion.behaviour.PersonalityEngine
+import co.znxdnd.echotalk.companion.behavior.BehaviourPreference
+import co.znxdnd.echotalk.companion.behavior.PersonalityEngine
 import co.znxdnd.echotalk.companion.engine.ActivityState
 import co.znxdnd.echotalk.companion.engine.ActivityTransition
 import co.znxdnd.echotalk.companion.engine.BehaviourInterruptHandler

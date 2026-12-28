@@ -42,7 +42,7 @@ data class EchoSettings(
     val showTimestamps: Boolean = true,
     val autoDownloadImages: Boolean = true,
     val autoDownloadAudio: Boolean = true,
-    val keepMusicPlayingInBackground: Boolean = false,
+    val keepMusicPlayingInBackground: Boolean = true,
     val allowMobileDataTranslationPacks: Boolean = false,
     val openSettingsOnLaunch: Boolean = false,
     val allowRoomInvitations: Boolean = true,
@@ -63,7 +63,12 @@ data class EchoSettings(
     val chessClockPresetId: String = "blitz_5_0",
     val chessRatingHistoryCsv: String = "1200",
     val chessWinStreak: Int = 0,
-    val chessBestWinStreak: Int = 0
+    val chessBestWinStreak: Int = 0,
+    // Aiden 3D companion preferences (off by default; 2D companion stays default)
+    val use3DAiden: Boolean = false,
+    val keepKidAiden: Boolean = false,
+    val aidenStoryStartedAtMillis: Long = 0L,
+    val aidenGrownAlready: Boolean = false
 ) {
     fun getTextSizeSp(): Float {
         return when (chatTextSize.lowercase()) {
@@ -140,6 +145,10 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_CHESS_RATING_HISTORY = stringPreferencesKey("chess_rating_history")
         private val KEY_CHESS_WIN_STREAK = intPreferencesKey("chess_win_streak")
         private val KEY_CHESS_BEST_STREAK = intPreferencesKey("chess_best_win_streak")
+        private val KEY_USE_3D_AIDEN = booleanPreferencesKey("use_3d_aiden")
+        private val KEY_KEEP_KID_AIDEN = booleanPreferencesKey("keep_kid_aiden")
+        private val KEY_AIDEN_STORY_STARTED_AT = longPreferencesKey("aiden_story_started_at_millis")
+        private val KEY_AIDEN_GROWN_ALREADY = booleanPreferencesKey("aiden_grown_already")
 
         @Volatile
         private var instance: SettingsDataStore? = null
@@ -194,7 +203,7 @@ class SettingsDataStore(private val context: Context) {
                 showTimestamps = prefs[KEY_SHOW_TIMESTAMPS] ?: true,
                 autoDownloadImages = prefs[KEY_AUTO_DOWNLOAD_IMAGES] ?: true,
                 autoDownloadAudio = prefs[KEY_AUTO_DOWNLOAD_AUDIO] ?: true,
-                keepMusicPlayingInBackground = prefs[KEY_KEEP_MUSIC_IN_BACKGROUND] ?: false,
+                keepMusicPlayingInBackground = prefs[KEY_KEEP_MUSIC_IN_BACKGROUND] ?: true,
                 allowMobileDataTranslationPacks = prefs[KEY_ALLOW_MOBILE_DATA_PACKS] ?: false,
                 openSettingsOnLaunch = prefs[KEY_OPEN_SETTINGS_ON_LAUNCH] ?: false,
                 allowRoomInvitations = prefs[KEY_ALLOW_ROOM_INVITES] ?: true,
@@ -214,7 +223,11 @@ class SettingsDataStore(private val context: Context) {
                 chessClockPresetId = prefs[KEY_CHESS_CLOCK_PRESET] ?: "blitz_5_0",
                 chessRatingHistoryCsv = prefs[KEY_CHESS_RATING_HISTORY] ?: "1200",
                 chessWinStreak = prefs[KEY_CHESS_WIN_STREAK] ?: 0,
-                chessBestWinStreak = prefs[KEY_CHESS_BEST_STREAK] ?: 0
+                chessBestWinStreak = prefs[KEY_CHESS_BEST_STREAK] ?: 0,
+                use3DAiden = prefs[KEY_USE_3D_AIDEN] ?: false,
+                keepKidAiden = prefs[KEY_KEEP_KID_AIDEN] ?: false,
+                aidenStoryStartedAtMillis = prefs[KEY_AIDEN_STORY_STARTED_AT] ?: 0L,
+                aidenGrownAlready = prefs[KEY_AIDEN_GROWN_ALREADY] ?: false
             )
         }
 
@@ -393,6 +406,48 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateUse3DAiden(enabled: Boolean, nowMillis: Long = System.currentTimeMillis()) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_USE_3D_AIDEN] = enabled
+            if (enabled && (prefs[KEY_AIDEN_STORY_STARTED_AT] ?: 0L) <= 0L) {
+                prefs[KEY_AIDEN_STORY_STARTED_AT] = nowMillis
+            }
+        }
+    }
+
+    suspend fun updateKeepKidAiden(keepKid: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            if (!(prefs[KEY_AIDEN_GROWN_ALREADY] ?: false)) {
+                prefs[KEY_KEEP_KID_AIDEN] = keepKid
+            }
+        }
+    }
+
+    suspend fun markAidenGrownAlready() {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_AIDEN_GROWN_ALREADY] = true
+        }
+    }
+
+    suspend fun applyAidenStorySnapshot(
+        startedAtMillis: Long,
+        grownAlready: Boolean,
+        keepKid: Boolean
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            val localStart = prefs[KEY_AIDEN_STORY_STARTED_AT] ?: 0L
+            if (startedAtMillis > 0L && (localStart <= 0L || startedAtMillis < localStart)) {
+                prefs[KEY_AIDEN_STORY_STARTED_AT] = startedAtMillis
+            }
+            if (grownAlready) {
+                prefs[KEY_AIDEN_GROWN_ALREADY] = true
+            }
+            if (!(prefs[KEY_AIDEN_GROWN_ALREADY] ?: false) && !grownAlready) {
+                prefs[KEY_KEEP_KID_AIDEN] = keepKid
+            }
+        }
+    }
+
     suspend fun clearUserSessionPreferences() {
         val dismissedSafetyKey = stringSetPreferencesKey("dm_safety_note_dismissed_ids")
         context.settingsDataStore.edit { prefs ->
@@ -442,6 +497,10 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(KEY_CHESS_RATING_HISTORY)
             prefs.remove(KEY_CHESS_WIN_STREAK)
             prefs.remove(KEY_CHESS_BEST_STREAK)
+            prefs.remove(KEY_USE_3D_AIDEN)
+            prefs.remove(KEY_KEEP_KID_AIDEN)
+            prefs.remove(KEY_AIDEN_STORY_STARTED_AT)
+            prefs.remove(KEY_AIDEN_GROWN_ALREADY)
             prefs.remove(dismissedSafetyKey)
         }
     }

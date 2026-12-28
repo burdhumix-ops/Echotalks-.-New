@@ -38,6 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper
+import co.znxdnd.echotalk.ui.screens.settings.SettingsGroupCard
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 
 @Composable
 fun DriveConnectionStatusCard(
@@ -60,24 +64,23 @@ fun DriveConnectionStatusCard(
     val badgeBg = when {
         needsAttention -> MaterialTheme.colorScheme.errorContainer
         isConnected -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val badgeFg = when {
         needsAttention -> MaterialTheme.colorScheme.onErrorContainer
         isConnected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> activeSpecialTextSecondary()
     }
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("settings_drive_status_card"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant
+    SettingsGroupCard(
+        modifier = modifier.testTag("settings_drive_status_card"),
+        tint = AuroraGlassTint.BLUE
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -86,13 +89,13 @@ fun DriveConnectionStatusCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(badgeBg),
                         contentAlignment = Alignment.Center
                     ) {
@@ -100,15 +103,15 @@ fun DriveConnectionStatusCard(
                             imageVector = if (isConnected) Icons.Default.CloudDone else Icons.Default.CloudOff,
                             contentDescription = null,
                             tint = badgeFg,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Google Drive",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = primaryInk
                         )
                         Text(
                             text = when {
@@ -116,8 +119,8 @@ fun DriveConnectionStatusCard(
                                 isConnected -> "Connected for EchoTalks Stories & backups"
                                 else -> "Not connected"
                             },
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 12.sp,
+                            color = secondaryInk
                         )
                     }
                 }
@@ -126,7 +129,7 @@ fun DriveConnectionStatusCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(badgeBg)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = when {
@@ -134,8 +137,8 @@ fun DriveConnectionStatusCard(
                             isConnected -> "Connected"
                             else -> "Disconnected"
                         },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = badgeFg,
                         modifier = Modifier.testTag("settings_drive_status_badge")
                     )
@@ -145,26 +148,26 @@ fun DriveConnectionStatusCard(
             if (backupStatus.isNotBlank()) {
                 Text(
                     text = backupStatus,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 12.sp,
+                    color = secondaryInk
                 )
             }
 
             if (hasMismatch) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("drive_account_mismatch_banner")
                 ) {
                     Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "Drive is linked to $driveEmail instead of your signed-in Google account ($signedInGoogleEmail).",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         if (onSwitchAccount != null) {
@@ -174,7 +177,7 @@ fun DriveConnectionStatusCard(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("drive_switch_account_button"),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(12.dp)
                             ) {
                                 Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -199,7 +202,7 @@ fun DriveConnectionStatusCard(
             Button(
                 onClick = onManageOrConnect,
                 colors = ButtonDefaults.buttonColors(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -207,21 +210,21 @@ fun DriveConnectionStatusCard(
             ) {
                 Text(
                     text = if (isConnected) "Manage Google Drive Storage" else "Connect Google Drive",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
             if (isConnected && onDisconnect != null) {
                 OutlinedButton(
                     onClick = { confirmDisconnect = true },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("settings_drive_disconnect_button")
                 ) {
-                    Text("Disconnect Google Drive", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Disconnect Google Drive", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

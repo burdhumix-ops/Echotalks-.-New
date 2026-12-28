@@ -58,11 +58,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +84,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import co.znxdnd.echotalk.BuildConfig
-import co.znxdnd.echotalk.companion.behaviour.PersonalityTrait
+import co.znxdnd.echotalk.companion.behavior.PersonalityTrait
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.engine.CharacterRenderer
 import co.znxdnd.echotalk.companion.engine.EmotionCategory
@@ -112,7 +114,13 @@ import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.companion.story.AidenStage
+import co.znxdnd.echotalk.companion.story.AidenStory
+import co.znxdnd.echotalk.companion.story.AidenStoryStore
+import co.znxdnd.echotalk.data.local.EchoSettings
+import co.znxdnd.echotalk.data.local.SettingsDataStore
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -624,6 +632,25 @@ fun CompanionStudioDialog(
     val view = LocalView.current
     val haptic = remember(context) { EchoHapticManager.getInstance(context) }
     val uiState by controller.uiState.collectAsState()
+    val scope = rememberCoroutineScope()
+    val settingsStore = remember(context) { SettingsDataStore.getInstance(context) }
+    val storyStore = remember(context) { AidenStoryStore.getInstance(context) }
+    val echoSettings by settingsStore.settingsFlow.collectAsState(initial = EchoSettings())
+    var lastStoryStage by remember { mutableStateOf(AidenStage.KID) }
+    val currentStoryStage = AidenStory.stageFor(
+        startedAtMillis = echoSettings.aidenStoryStartedAtMillis,
+        nowMillis = System.currentTimeMillis(),
+        grownAlready = echoSettings.aidenGrownAlready,
+        keepKid = echoSettings.keepKidAiden
+    )
+    val shouldPlayGrowth = AidenStory.shouldPlayGrowthScene(
+        previous = lastStoryStage,
+        current = currentStoryStage,
+        grownAlready = echoSettings.aidenGrownAlready
+    )
+    LaunchedEffect(currentStoryStage) {
+        if (!shouldPlayGrowth) lastStoryStage = currentStoryStage
+    }
 
     val showcaseActions = remember {
         listOf(
@@ -781,12 +808,33 @@ fun CompanionStudioDialog(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        LivingCharacterCanvas(
-                            controller = controller,
-                            isPaused = isPaused || !uiState.isCompanionEnabled,
-                            showSpeechCues = uiState.isCompanionEnabled,
-                            modifier = Modifier.size(188.dp)
-                        )
+                        if (echoSettings.use3DAiden && uiState.isCompanionEnabled) {
+                            val activeAnim = when (uiState.currentState) {
+                                CharacterState.WAVING -> "Wave"
+                                CharacterState.DANCING -> "Dance"
+                                CharacterState.CLIMBING -> "Climb"
+                                else -> "Idle"
+                            }
+                            Aiden3DView(
+                                stage = currentStoryStage,
+                                animationName = activeAnim,
+                                playGrowthScene = shouldPlayGrowth,
+                                onGrowthSceneCompleted = {
+                                    lastStoryStage = AidenStage.ADULT
+                                    scope.launch { storyStore.recordGrowthCompleted() }
+                                },
+                                fallbackController = controller,
+                                isVisible = !isPaused && uiState.isCompanionEnabled,
+                                modifier = Modifier.size(188.dp)
+                            )
+                        } else {
+                            LivingCharacterCanvas(
+                                controller = controller,
+                                isPaused = isPaused || !uiState.isCompanionEnabled,
+                                showSpeechCues = uiState.isCompanionEnabled,
+                                modifier = Modifier.size(188.dp)
+                            )
+                        }
                         if (uiState.isCompanionEnabled) {
                             val telemetry = controller.poseState.value.let { controller.getLiveTelemetry() }
                             Surface(

@@ -42,6 +42,8 @@ import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.SPECIAL_ARTWORK_CREDIT
 import co.znxdnd.echotalk.data.repository.ThemeGroup
 import co.znxdnd.echotalk.ui.theme.SpecialThemeMotion
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
+import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 import co.znxdnd.echotalk.ui.theme.rememberTiltOffset
 
 /** One heading of the theme picker: title, subtitle, count, and for Special Themes the artwork tiles. */
@@ -54,6 +56,8 @@ fun ThemeGroupHeader(
     onPickSpecial: (AppTheme) -> Unit
 ) {
     val context = LocalContext.current
+    val primaryInk = activeSpecialTextPrimary()
+    val secondaryInk = activeSpecialTextSecondary()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -64,28 +68,29 @@ fun ThemeGroupHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                     text = group.title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primaryInk
                 )
                 Text(
                     text = group.subtitle,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontSize = 11.5.sp,
+                    color = secondaryInk
                 )
             }
             Surface(
                 shape = RoundedCornerShape(percent = 50),
-                color = MaterialTheme.colorScheme.surfaceVariant
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
             ) {
                 Text(
                     text = if (count == 1) "1 theme" else "$count themes",
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }

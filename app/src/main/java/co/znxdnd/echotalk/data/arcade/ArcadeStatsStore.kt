@@ -119,7 +119,31 @@ class ArcadeStatsStore private constructor(context: Context) {
         persist(fresh)
     }
 
+    suspend fun syncFromFirestore(userId: String) {
+        val remote = co.znxdnd.echotalk.data.remote.UserProgressFirestoreSync
+            .loadArcadeStats(userId)
+            .getOrNull() ?: return
+        val merged = co.znxdnd.echotalk.data.remote.UserProgressFirestoreSync
+            .mergeArcadeStats(_stats.value, remote)
+        if (merged != _stats.value) {
+            _stats.value = merged
+            persistLocal(merged)
+        }
+    }
+
     private fun persist(stats: ArcadePlayerStats) {
+        persistLocal(stats)
+        val uid = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (uid != null) {
+            scope.launch {
+                co.znxdnd.echotalk.data.remote.UserProgressFirestoreSync.saveArcadeStats(uid, stats)
+            }
+        }
+    }
+
+    private fun persistLocal(stats: ArcadePlayerStats) {
         scope.launch {
             runCatching {
                 appContext.arcadeStatsDataStore.edit { prefs ->

@@ -4,18 +4,24 @@ import android.content.Context
 import co.znxdnd.echotalk.ui.components.NavTab
 import co.znxdnd.echotalk.ui.components.part6.CustomizationStore
 import co.znxdnd.echotalk.weather.WeatherPrefs
+import co.znxdnd.echotalk.data.remote.UserProgressFirestoreSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
- * Shared in-memory state holder backed by [CustomizationStore] so edits applied in
- * [NavEditorContent] or [WeatherSettingsContent] take effect immediately in the live bar and chats.
+ * Shared in-memory state holder backed by [CustomizationStore] and offline-first Firestore sync
+ * so edits applied in [NavEditorContent] or [WeatherSettingsContent] take effect immediately.
  */
 object CustomizationStateHolder {
     private val defaultAvailableIds = NavTab.allTabs.map { it.id }
     private val defaultOrder = NavTab.allTabs.map { it.id }
     private val defaultHidden = NavTab.scrollableTabs.map { it.id }.toSet()
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _navLayout = MutableStateFlow(
         NavRules.restoreDefault(
@@ -56,6 +62,20 @@ object CustomizationStateHolder {
         _navLayout.value = normalized
         _hasCustomNavLayout.value = normalized != defaultNavLayout()
         CustomizationStore.getInstance(context, userIdProvider).saveNavLayout(normalized)
+        val uid = userIdProvider()?.takeIf { it.isNotBlank() }
+        if (uid != null) {
+            syncScope.launch {
+                UserProgressFirestoreSync.saveNavLayout(uid, normalized)
+            }
+        }
+    }
+
+    suspend fun syncNavLayoutFromFirestore(context: Context, userId: String) {
+        val remote = UserProgressFirestoreSync.loadNavLayout(userId).getOrNull() ?: return
+        val normalized = NavRules.normalize(remote, defaultAvailableIds, defaultOrder)
+        _navLayout.value = normalized
+        _hasCustomNavLayout.value = normalized != defaultNavLayout()
+        CustomizationStore.getInstance(context) { userId }.saveNavLayout(normalized)
     }
 
     fun defaultNavLayout(): NavLayoutPref =

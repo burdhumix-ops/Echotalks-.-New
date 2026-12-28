@@ -25,6 +25,7 @@ object MusicPlaybackNotificationController {
     const val ACTION_TOGGLE_PLAY_PAUSE = "co.znxdnd.echotalk.ACTION_MUSIC_TOGGLE"
     const val ACTION_STOP = "co.znxdnd.echotalk.ACTION_MUSIC_STOP"
     const val ACTION_NEXT = "co.znxdnd.echotalk.ACTION_MUSIC_NEXT"
+    const val ACTION_TOGGLE_BACKGROUND = "co.znxdnd.echotalk.ACTION_MUSIC_TOGGLE_BG"
 
     @Volatile
     private var lastSignature: String = ""
@@ -49,7 +50,11 @@ object MusicPlaybackNotificationController {
         manager.createNotificationChannel(channel)
     }
 
-    fun buildNotification(context: Context, state: MusicPlaybackState): android.app.Notification? {
+    fun buildNotification(
+        context: Context,
+        state: MusicPlaybackState,
+        keepInBackground: Boolean = MusicPlaybackManager.getInstance().keepPlayingInBackground.value
+    ): android.app.Notification? {
         val track = state.activeTrack ?: return null
         if (state.activeEngine == PlaybackEngine.NONE) return null
         ensureChannel(context)
@@ -120,6 +125,18 @@ object MusicPlaybackNotificationController {
         if (hasNext) {
             builder.addAction(android.R.drawable.ic_media_next, "Next", nextIntent)
         }
+        if (!track.isOnlineOnly) {
+            val bgIntent = PendingIntent.getBroadcast(
+                context,
+                4,
+                Intent(context, MusicPlaybackActionReceiver::class.java).apply {
+                    action = ACTION_TOGGLE_BACKGROUND
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val bgIcon = if (keepInBackground) R.drawable.ic_bg_play_on else R.drawable.ic_bg_play_off
+            builder.addAction(bgIcon, "", bgIntent)
+        }
         builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
@@ -157,11 +174,11 @@ object MusicPlaybackNotificationController {
             return
         }
         val queueCount = MusicPlaybackManager.getInstance().listenTogetherState.value.sharedQueue.size
-        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}|${track.sourcePlatform}|$queueCount"
+        val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}|${track.sourcePlatform}|$queueCount|$keepInBackground"
         if (signature == lastSignature) return
         lastSignature = signature
 
-        val notification = buildNotification(context, state) ?: return
+        val notification = buildNotification(context, state, keepInBackground) ?: return
         notifyBuilt(context, notification)
     }
 
@@ -170,5 +187,10 @@ object MusicPlaybackNotificationController {
         runCatching {
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         }
+    }
+
+    internal fun resetForTests() {
+        lastSignature = ""
+        cachedLargeIcon = null
     }
 }

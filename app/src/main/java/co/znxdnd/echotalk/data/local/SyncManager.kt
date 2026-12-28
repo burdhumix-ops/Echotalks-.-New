@@ -70,7 +70,7 @@ class SyncManager private constructor(private val context: Context) {
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
-    val pendingCount: Flow<Int> = queueManager.pendingTasks.map { it.size }
+    val pendingCount: Flow<Int> = queueManager.pendingTasks.map { it.size }.distinctUntilChanged()
 
     init {
         // Schedule WorkManager periodic sync and quiet experience refresh in background (deduplicated)

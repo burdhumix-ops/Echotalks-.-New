@@ -1,5 +1,6 @@
 package co.znxdnd.echotalk.premium
 
+import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.size
@@ -79,7 +80,11 @@ object PremiumBadgeRepository {
     ): Boolean {
         if (userId.isBlank()) return false
         cache.get(userId, nowMs)?.let { return it }
-        val result = runCatching { fetcher(userId) }.getOrDefault(false)
+        val fetched = runCatching { fetcher(userId) }
+        fetched.onFailure { err ->
+            Log.w("PremiumBadgeRepository", "Failed to fetch premium badge visibility for $userId", err)
+        }
+        val result = fetched.getOrNull() ?: return false
         cache.put(userId, result, nowMs)
         return result
     }
