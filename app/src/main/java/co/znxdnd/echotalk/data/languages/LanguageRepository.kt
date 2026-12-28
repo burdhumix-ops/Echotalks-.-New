@@ -7,10 +7,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +30,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-private val Context.languagesDataStore: DataStore<Preferences> by preferencesDataStore(name = "echotalk_languages")
+private val Context.languagesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "echotalk_languages",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+)
 
 data class LanguagePartner(
     val userId: String,
@@ -69,7 +74,7 @@ class LanguageRepository private constructor() {
     private fun currentUid(): String? =
         runCatching { SupabaseClientProvider.getClientOrNull()?.auth?.currentUserOrNull()?.id }.getOrNull()
 
-    suspend fun loadCachedLanguages(context: Context): List<LanguagePreference> = withContext(Dispatchers.IO) {
+    suspend fun loadCachedLanguages(context: Context): List<LanguagePreference> = withContext(AppDispatchers.io) {
         val prefs = runCatching { context.applicationContext.languagesDataStore.data.first() }.getOrNull()
         val raw = prefs?.get(KEY_MY_LANGUAGES)
         val cached = if (!raw.isNullOrBlank()) {
@@ -99,7 +104,7 @@ class LanguageRepository private constructor() {
     }
 
     suspend fun setLanguages(context: Context, list: List<LanguagePreference>): Result<Unit> =
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             val validationError = LanguageRules.validateList(list)
             if (validationError != null) {
                 return@withContext Result.failure(IllegalArgumentException(validationError))
@@ -130,7 +135,7 @@ class LanguageRepository private constructor() {
             }
         }
 
-    suspend fun partners(limit: Int = 40): Result<List<LanguagePartner>> = withContext(Dispatchers.IO) {
+    suspend fun partners(limit: Int = 40): Result<List<LanguagePartner>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
         currentUid() ?: return@withContext Result.failure(IllegalStateException("Please sign in first."))

@@ -8,13 +8,19 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import co.znxdnd.echotalk.utils.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.LocalTime
 
-private val Context.themeScheduleDataStore: DataStore<Preferences> by preferencesDataStore(name = "echotalk_theme_schedule")
+private val Context.themeScheduleDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "echotalk_theme_schedule",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+)
 
 data class ThemeScheduleState(
     val enabled: Boolean = false,

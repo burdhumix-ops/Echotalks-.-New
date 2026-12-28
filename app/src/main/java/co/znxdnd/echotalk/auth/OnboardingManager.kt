@@ -123,7 +123,7 @@ class OnboardingManager private constructor(private val context: Context) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(
-        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+        SupervisorJob() + ResilienceGuardian.safeScopeExceptionHandler(TAG)
     )
     private val isCompletingGuard = AtomicBoolean(false)
     private var evaluateJob: Job? = null
@@ -174,15 +174,14 @@ class OnboardingManager private constructor(private val context: Context) {
             _state.value = OnboardingState.Completed(repo.currentUser.value.id)
             return
         }
-        val syncFirebaseUid = try {
-            FirebaseAuth.getInstance().currentUser?.uid
-        } catch (_: Throwable) {
-            null
-        }
+        val authManager = AuthManager.getInstance(context)
+        val degradedUid = if (authManager.isDegradedReconnecting.value) {
+            authManager.resolveActiveUserId()
+        } else null
         val explicitNonPlaceholderUid = userId?.takeIf { it.isNotBlank() && it != "u-zavier" }
         val syncTargetUid = explicitNonPlaceholderUid
             ?: SupabaseAuthService.getInstance(context).getCurrentUserIdOrNull()
-            ?: syncFirebaseUid
+            ?: degradedUid
 
         val isRobolectric = "robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true) && SupabaseClientProvider.httpEngineFactoryForTesting == null
         if ((!SupabaseConfig.isConfigured || isRobolectric) && syncTargetUid.isNullOrBlank()) {
@@ -192,16 +191,17 @@ class OnboardingManager private constructor(private val context: Context) {
         }
 
         evaluateJob?.cancel()
-        evaluateJob = scope.launch {
+        evaluateJob = scope.launch(AppDispatchers.io) {
             _state.value = OnboardingState.CheckingAccount
 
-            val restoredSupaUser = if (SupabaseConfig.isConfigured) {
+            val restoredSupaUser = if (SupabaseConfig.isConfigured && !isRobolectric) {
                 SupabaseAuthService.getInstance(context).restoreSession()
             } else null
 
             val targetUid = explicitNonPlaceholderUid
                 ?: restoredSupaUser?.id
-                ?: syncFirebaseUid
+                ?: SupabaseAuthService.getInstance(context).getCurrentUserIdOrNull()
+                ?: degradedUid
 
             if (targetUid.isNullOrBlank()) {
                 _accountState.value = "active"
@@ -257,7 +257,7 @@ class OnboardingManager private constructor(private val context: Context) {
                 } catch (e: Exception) {
                     Log.w(TAG, "Supabase onboarding fetch warning: ${e.message}")
                 }
-            } else {
+            } else if (!isRobolectric) {
                 // Legacy Firestore fallback if present
                 try {
                     val firestore = DatabaseModule.getInstanceOrNull()

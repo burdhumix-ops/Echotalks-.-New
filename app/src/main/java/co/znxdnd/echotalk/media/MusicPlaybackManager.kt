@@ -529,8 +529,9 @@ class MusicPlaybackManager private constructor() {
                 if (!_playbackState.value.isPlaying) {
                     return@OnAudioFocusChangeListener
                 }
+                val hadFocus = focusHeld
                 focusHeld = false
-                pausedByFocus = true
+                pausedByFocus = hadFocus
                 pauseInternal(fromSync = false, reason = "FOCUS_LOSS_TRANSIENT")
             }
             AudioManager.AUDIOFOCUS_GAIN -> {

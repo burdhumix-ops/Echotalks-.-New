@@ -73,6 +73,16 @@ object AuthLogCodes {
     const val SESSION_RESTORE_WARNING = "auth_session_restore_warning"
     const val SESSION_REFRESH_SKIPPED = "auth_session_refresh_skipped"
     const val GOOGLE_EXCHANGE_FAILED = "auth_google_exchange_failed"
+    const val FIREBASE_PROVIDER_FAILED = "auth_firebase_provider_failed"
+    const val SUPABASE_PROVIDER_FAILED = "auth_supabase_provider_failed"
+    const val FIREBASE_SIGNUP_FALLBACK = "auth_firebase_signup_fallback"
+    const val SYNC_ACCOUNT_FAILED = "auth_sync_account_failed"
+    const val DEGRADED_RECONNECT_QUEUED = "auth_degraded_reconnect_queued"
+    const val DEGRADED_RECONNECT_SUCCEEDED = "auth_degraded_reconnect_succeeded"
+    const val QUIET_FIREBASE_SYNC_FAILED = "auth_quiet_firebase_sync_failed"
+    const val PASSWORD_RESET_FAILED = "auth_password_reset_failed"
+    const val PASSWORD_UPDATE_WARNING = "auth_password_update_warning"
+    const val ACCOUNT_DELETE_WARNING = "auth_account_delete_warning"
 }
 
 /**
@@ -108,6 +118,32 @@ object GoogleOnlyAccountStore {
     }
 
     fun clearForTesting(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { clear() }
+    }
+}
+
+/**
+ * Stores only the last signed-in non-sensitive email address so the Sign-In screen
+ * can pre-fill it when no active session exists. Cleared on account deletion and tests.
+ */
+object LastSignedInEmailStore {
+    private const val PREFS_NAME = "echotalk_auth_last_email_prefs"
+    private const val KEY_LAST_EMAIL = "last_signed_in_email"
+
+    fun save(context: Context, email: String?) {
+        val clean = email?.trim()?.lowercase().orEmpty()
+        if (clean.isEmpty() || !AuthIdentifierParser.isValidEmailFormat(clean)) return
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { putString(KEY_LAST_EMAIL, clean) }
+    }
+
+    fun get(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_LAST_EMAIL, "")?.trim()?.lowercase().orEmpty()
+    }
+
+    fun clear(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit { clear() }
     }

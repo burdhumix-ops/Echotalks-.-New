@@ -53,6 +53,13 @@ data class SignedInDeviceSession(
     val updatedAtIso: String? = null
 )
 
+class SyncAccountException(
+    val code: String,
+    val isReachabilityFailure: Boolean,
+    message: String,
+    cause: Throwable? = null
+) : Exception(message, cause)
+
 internal object EmailOtpValidator {
     fun extractDigits(raw: String): String = raw.filter { it.isDigit() }
 
@@ -393,6 +400,75 @@ class SupabaseAuthService private constructor(private val context: Context) {
                 } else {
                     mapAuthThrowable(e)
                 }
+            )
+        }
+    }
+
+    suspend fun syncAccountFromFirebase(email: String, password: String): Result<Unit> = withContext(AppDispatchers.io) {
+        val cleanEmail = email.trim().lowercase()
+        val client = SupabaseClientProvider.getClientOrNull()
+            ?: return@withContext Result.failure(
+                SyncAccountException(
+                    code = "supabase_not_configured",
+                    isReachabilityFailure = true,
+                    message = AuthConstants.OFFLINE_ERROR_MESSAGE
+                )
+            )
+        try {
+            val response = client.functions.invoke(
+                function = SupabaseConfig.EDGE_FN_SYNC_ACCOUNT,
+                body = buildJsonObject {
+                    put("email", cleanEmail)
+                    put("password", password)
+                }
+            )
+            val bodyText = response.bodyAsText()
+            if (response.status.isSuccess()) {
+                return@withContext Result.success(Unit)
+            }
+            val parsed = runCatching {
+                SupabaseClientProvider.json.parseToJsonElement(bodyText).jsonObject
+            }.getOrNull()
+            val code = parsed?.get("code")?.jsonPrimitive?.contentOrNull ?: "http_${response.status.value}"
+            val errMsg = parsed?.get("error")?.jsonPrimitive?.contentOrNull
+                ?: "Account sync failed (HTTP ${response.status.value})."
+            val reachability = response.status.value >= 500 ||
+                code == "firebase_unavailable" ||
+                code == "firebase_timeout"
+            Log.w(TAG, "${AuthLogCodes.SYNC_ACCOUNT_FAILED}:$code")
+            Result.failure(
+                SyncAccountException(
+                    code = code,
+                    isReachabilityFailure = reachability,
+                    message = errMsg
+                )
+            )
+        } catch (e: RestException) {
+            val raw = e.description ?: e.message.orEmpty()
+            val parsed = runCatching {
+                SupabaseClientProvider.json.parseToJsonElement(raw).jsonObject
+            }.getOrNull()
+            val code = parsed?.get("code")?.jsonPrimitive?.contentOrNull ?: "http_${e.statusCode}"
+            val reachability = e.statusCode >= 500 || isNetworkError(e)
+            Log.w(TAG, "${AuthLogCodes.SYNC_ACCOUNT_FAILED}:$code")
+            Result.failure(
+                SyncAccountException(
+                    code = code,
+                    isReachabilityFailure = reachability,
+                    message = parsed?.get("error")?.jsonPrimitive?.contentOrNull ?: AuthConstants.OFFLINE_ERROR_MESSAGE,
+                    cause = e
+                )
+            )
+        } catch (e: Exception) {
+            val reachability = isNetworkError(e)
+            Log.w(TAG, AuthLogCodes.SYNC_ACCOUNT_FAILED)
+            Result.failure(
+                SyncAccountException(
+                    code = if (reachability) "network_error" else "sync_exception",
+                    isReachabilityFailure = reachability,
+                    message = if (reachability) AuthConstants.OFFLINE_ERROR_MESSAGE else "Could not sync your account. Please try again.",
+                    cause = e
+                )
             )
         }
     }
@@ -747,12 +823,20 @@ class SupabaseAuthService private constructor(private val context: Context) {
         return mapAuthThrowable(e)
     }
 
+    internal fun isReachabilityThrowable(e: Throwable?): Boolean {
+        if (e is SyncAccountException) return e.isReachabilityFailure
+        if (e is RestException && e.statusCode >= 500) return true
+        return isNetworkError(e)
+    }
+
     private fun isNetworkError(e: Throwable?): Boolean {
         var cur: Throwable? = e
         while (cur != null) {
-            if (cur is java.net.UnknownHostException ||
+            if (cur is kotlinx.coroutines.TimeoutCancellationException ||
+                cur is java.net.UnknownHostException ||
                 cur is java.net.ConnectException ||
-                cur is java.net.SocketTimeoutException
+                cur is java.net.SocketTimeoutException ||
+                cur is java.io.IOException
             ) {
                 return true
             }

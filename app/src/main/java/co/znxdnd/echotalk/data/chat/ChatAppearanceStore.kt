@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.utils.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -17,7 +20,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 
-private val Context.chatAppearanceDataStore: DataStore<Preferences> by preferencesDataStore(name = "echotalk_chat_appearance")
+private val Context.chatAppearanceDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "echotalk_chat_appearance",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+)
 
 enum class BubbleStyle(val wire: String, val label: String, val cornerDp: Int) {
     ROUNDED("rounded", "Rounded", 22),

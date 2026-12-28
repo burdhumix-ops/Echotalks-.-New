@@ -6,11 +6,15 @@ package co.znxdnd.echotalk.auth
  */
 object AuthConstants {
     const val GENERIC_INVALID_CREDENTIALS = "Wrong username/email or password"
+    const val WRONG_EMAIL_OR_PASSWORD = "Wrong email or password"
     const val FORGOT_PASSWORD_GENERIC_MESSAGE = "If an account exists, we sent an email"
     const val OFFLINE_ERROR_MESSAGE = "You're offline. Check your connection and try again."
+    const val PROVIDERS_UNREACHABLE_MESSAGE = "Couldn't reach sign-in servers. Check your connection and try again."
+    const val CHECK_EMAIL_VERIFICATION_MESSAGE = "Check your email and verify your address to continue."
     const val ACCOUNT_UNAVAILABLE_MESSAGE = "This account is unavailable. Contact support."
     const val EMAIL_DELIVERY_ERROR_MESSAGE = "We couldn't send the email. Try again in a few minutes."
     const val GOOGLE_NOT_CONFIGURED_MESSAGE = "Google sign-in isn't set up in this build"
+    const val PROVIDER_TIMEOUT_MS = 10_000L
     const val MIN_SIGNUP_PASSWORD_LENGTH = 8
     const val MAX_FAILED_SIGNIN_ATTEMPTS = 5
     const val CLIENT_COOLDOWN_MS = 30_000L

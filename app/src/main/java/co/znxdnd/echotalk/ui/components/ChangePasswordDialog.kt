@@ -64,7 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import co.znxdnd.echotalk.R
-import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.auth.AuthManager
 import co.znxdnd.echotalk.auth.PasswordStrengthEvaluator
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
@@ -93,7 +93,7 @@ fun ChangePasswordDialog(
     val view = LocalView.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
-    val authManager = remember(context) { FirebaseAuthManager.getInstance(context) }
+    val authManager = remember(context) { AuthManager.getInstance(context) }
 
     val resolvedIsGoogleAccount = isGoogleAccount ?: remember(authManager) {
         authManager.isGoogleAccountSession()

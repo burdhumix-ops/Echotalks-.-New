@@ -9,7 +9,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.premium.Entitlements
 import co.znxdnd.echotalk.premium.PremiumRepository
-import kotlinx.coroutines.Dispatchers
+import co.znxdnd.echotalk.utils.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -18,7 +20,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.util.UUID
 
-private val Context.quickRepliesDataStore: DataStore<Preferences> by preferencesDataStore(name = "echotalk_quick_replies")
+private val Context.quickRepliesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "echotalk_quick_replies",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+)
 
 @Serializable
 data class QuickReplyItem(
@@ -55,7 +60,7 @@ class QuickRepliesStore private constructor(private val context: Context) {
 
     fun premiumLimit(): Int = Entitlements.PREMIUM_DEFAULT_LIMITS.quickReplies
 
-    suspend fun getAll(): List<QuickReplyItem> = withContext(Dispatchers.IO) {
+    suspend fun getAll(): List<QuickReplyItem> = withContext(AppDispatchers.io) {
         val prefs = runCatching { appContext.quickRepliesDataStore.data.first() }.getOrNull()
         decodeList(prefs?.get(KEY_REPLIES))
     }
@@ -63,7 +68,7 @@ class QuickRepliesStore private constructor(private val context: Context) {
     suspend fun addReply(
         text: String,
         maxAllowed: Int = currentLimit()
-    ): Result<QuickReplyItem> = withContext(Dispatchers.IO) {
+    ): Result<QuickReplyItem> = withContext(AppDispatchers.io) {
         val clean = text.trim()
         if (clean.isEmpty() || clean.length > MAX_TEXT_LENGTH) {
             return@withContext Result.failure(IllegalArgumentException("Quick reply must be 1 to $MAX_TEXT_LENGTH characters."))
@@ -77,7 +82,7 @@ class QuickRepliesStore private constructor(private val context: Context) {
         Result.success(item)
     }
 
-    suspend fun updateReply(id: String, text: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updateReply(id: String, text: String): Result<Unit> = withContext(AppDispatchers.io) {
         val clean = text.trim()
         if (clean.isEmpty() || clean.length > MAX_TEXT_LENGTH) {
             return@withContext Result.failure(IllegalArgumentException("Quick reply must be 1 to $MAX_TEXT_LENGTH characters."))
@@ -87,12 +92,12 @@ class QuickRepliesStore private constructor(private val context: Context) {
         Result.success(Unit)
     }
 
-    suspend fun deleteReply(id: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteReply(id: String) = withContext(AppDispatchers.io) {
         val current = getAll()
         saveList(current.filterNot { it.id == id })
     }
 
-    suspend fun clearForSessionEnd() = withContext(Dispatchers.IO) {
+    suspend fun clearForSessionEnd() = withContext(AppDispatchers.io) {
         appContext.quickRepliesDataStore.edit { it.clear() }
     }
 

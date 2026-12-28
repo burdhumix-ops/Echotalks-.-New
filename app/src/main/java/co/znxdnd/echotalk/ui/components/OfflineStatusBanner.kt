@@ -43,7 +43,8 @@ fun OfflineStatusBanner(
     visible: Boolean,
     isReconnecting: Boolean,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canRetryWhileReconnecting: Boolean = false
 ) {
     val motionReduced = EchoAnimations.isMotionReduced()
     AnimatedVisibility(
@@ -122,13 +123,13 @@ fun OfflineStatusBanner(
                 )
                 TextButton(
                     onClick = onRetry,
-                    enabled = !isReconnecting,
+                    enabled = !isReconnecting || canRetryWhileReconnecting,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("offline_retry_button")
                 ) {
                     Text(
-                        text = if (isReconnecting) {
+                        text = if (isReconnecting && !canRetryWhileReconnecting) {
                             stringResource(R.string.offline_syncing)
                         } else {
                             stringResource(R.string.offline_retry)

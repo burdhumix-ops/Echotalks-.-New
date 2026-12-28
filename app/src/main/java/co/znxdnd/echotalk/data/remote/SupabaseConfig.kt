@@ -88,6 +88,7 @@ object SupabaseConfig {
     const val EDGE_FN_LOGIN_WITH_USERNAME = "login-with-username"
     const val EDGE_FN_REQUEST_PASSWORD_RESET = "request-password-reset"
     const val EDGE_FN_DELETE_ACCOUNT = "delete-account"
+    const val EDGE_FN_SYNC_ACCOUNT = "sync-account"
     const val EDGE_FN_VAULT_IMAGE_INTAKE = "vault-image-intake"
     const val EDGE_FN_VAULT_PURGE = "vault-purge"
     const val DM_PAGE_SIZE = 30

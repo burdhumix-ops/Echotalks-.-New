@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import co.znxdnd.echotalk.R
-import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.auth.AuthManager
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseInkPrimary
@@ -64,7 +64,7 @@ fun PasscodeDialog(
     var isVerifying by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
 
-    val authManager = remember(context) { FirebaseAuthManager.getInstance(context) }
+    val authManager = remember(context) { AuthManager.getInstance(context) }
     val isSignedIn by authManager.isSignedIn.collectAsState()
     val isPreviewSession by repository.isPreSignInPreviewSession.collectAsState()
     val ownerPreviewSession by repository.ownerPreviewSession.collectAsState()

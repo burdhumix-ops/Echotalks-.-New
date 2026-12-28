@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import co.znxdnd.echotalk.audio.UiSoundManager
-import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.auth.AuthManager
 import co.znxdnd.echotalk.data.discover.DiscoverRepository
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
 import co.znxdnd.echotalk.data.local.SyncManager
@@ -119,7 +119,7 @@ fun SettingsScreen(
     val isBiometricLockEnabled by appLockManager.isBiometricEnabled.collectAsState()
     val lockOnBackground by appLockManager.lockOnBackground.collectAsState()
 
-    val authManager = remember { FirebaseAuthManager.getInstance(context) }
+    val authManager = remember { AuthManager.getInstance(context) }
     val isAuthSignedIn by authManager.isSignedIn.collectAsState()
     val authIdToken by authManager.idToken.collectAsState()
     val isGoogleSignedIn = remember(currentUser.id, isAuthSignedIn, authIdToken) {

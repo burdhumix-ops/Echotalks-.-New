@@ -395,8 +395,10 @@ class MainActivity : ComponentActivity() {
             var acknowledgedWarningUid by rememberSaveable { mutableStateOf<String?>(null) }
             val tourState by onboardingManager.tourState.collectAsState()
             val tourTabBounds = remember { mutableStateMapOf<NavTab, androidx.compose.ui.geometry.Rect>() }
-            val authManager = remember { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(this@MainActivity) }
+            val authManager = remember { co.znxdnd.echotalk.auth.AuthManager.getInstance(this@MainActivity) }
             val wasReactivatedOnSignIn by authManager.wasReactivatedOnSignIn.collectAsState()
+            val isAuthReconnecting by authManager.isDegradedReconnecting.collectAsState()
+            val isRetryingAuthSync by authManager.isRetryingDegradedSyncNow.collectAsState()
             var showUserGuideScreen by rememberSaveable { mutableStateOf(false) }
 
             LaunchedEffect(wasReactivatedOnSignIn) {
@@ -828,7 +830,11 @@ class MainActivity : ComponentActivity() {
                             onAuthSuccess = { uid ->
                                 val sbUser = SupabaseAuthService.getInstance(this@MainActivity).currentUser.value
                                 val fbUser = try { FirebaseAuth.getInstance().currentUser } catch (_: Throwable) { null }
-                                val resolvedUid = sbUser?.id ?: fbUser?.uid ?: uid
+                                val activeManagerUid = authManager.resolveActiveUserId()
+                                val resolvedUid = sbUser?.id
+                                    ?: activeManagerUid?.takeIf { it.isNotBlank() }
+                                    ?: fbUser?.uid
+                                    ?: uid
                                 val alreadyActivated =
                                     resolvedUid.isNotBlank() &&
                                         repository.resolveCanonicalAccountId() == resolvedUid &&
@@ -849,9 +855,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                         fbUser != null -> {
                                             repository.activateAuthenticatedSession(
-                                                canonicalUid = fbUser.uid,
+                                                canonicalUid = resolvedUid,
                                                 initialUser = User(
-                                                    id = fbUser.uid,
+                                                    id = resolvedUid,
                                                     name = fbUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
                                                     role = "member"
                                                 ),
@@ -1183,10 +1189,12 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                         Column(modifier = Modifier.fillMaxSize()) {
                                             OfflineStatusBanner(
-                                                visible = showOfflineBanner,
-                                                isReconnecting = isHydratingRemote,
+                                                visible = showOfflineBanner || isAuthReconnecting,
+                                                isReconnecting = isHydratingRemote || isAuthReconnecting,
+                                                canRetryWhileReconnecting = isAuthReconnecting && !isRetryingAuthSync && !isHydratingRemote,
                                                 onRetry = {
                                                     connectivityWatcher.refreshStatus()
+                                                    mainScope.launch { authManager.retrySupabaseSyncFromMemory() }
                                                     repository.hydrateFromSupabase()
                                                 }
                                             )

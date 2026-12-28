@@ -137,6 +137,7 @@ object RobolectricTestCleanup {
         co.znxdnd.echotalk.media.MusicPlaybackNotificationController.resetForTests()
         resetCoilSingleton()
         FirebaseAuthManager.resetForTesting()
+        co.znxdnd.echotalk.auth.OnboardingManager.resetForTesting()
         SupabaseAuthService.resetForTesting()
         SupabaseClientProvider.resetForTesting()
         EchoTalkRepository.getInstance().resetForTesting()

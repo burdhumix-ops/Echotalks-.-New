@@ -53,7 +53,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.auth.AuthManager
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.showUndoWithCommit
@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 internal fun SettingsLogoutConfirmDialog(
     isLoggingOut: Boolean,
     onLoggingOutChange: (Boolean) -> Unit,
-    authManager: FirebaseAuthManager,
+    authManager: AuthManager,
     onDismissDialog: () -> Unit,
     onExitSettings: () -> Unit
 ) {
@@ -144,7 +144,7 @@ internal fun SettingsDeactivateConfirmDialog(
     errorMessage: String?,
     onDeactivatingChange: (Boolean) -> Unit,
     onErrorChange: (String?) -> Unit,
-    authManager: FirebaseAuthManager,
+    authManager: AuthManager,
     semanticTokens: SemanticColorTokens,
     onDismissDialog: () -> Unit,
     onExitSettings: () -> Unit
@@ -237,7 +237,7 @@ internal fun SettingsDeleteAccountDialog(
     isDeleting: Boolean,
     onDeletingChange: (Boolean) -> Unit,
     isGoogleSignedIn: Boolean,
-    authManager: FirebaseAuthManager,
+    authManager: AuthManager,
     semanticTokens: SemanticColorTokens,
     semanticColors: SemanticInteractionColors,
     onSwitchToDeactivate: () -> Unit,

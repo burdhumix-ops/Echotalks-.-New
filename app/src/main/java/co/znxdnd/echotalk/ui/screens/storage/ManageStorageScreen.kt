@@ -99,7 +99,7 @@ fun ManageStorageScreen(
             ?: runCatching { SupabaseClientProvider.getClientOrNull()?.auth?.currentUserOrNull()?.id }.getOrNull().orEmpty()
     }
 
-    val authManager = remember(context) { co.znxdnd.echotalk.auth.FirebaseAuthManager.getInstance(context) }
+    val authManager = remember(context) { co.znxdnd.echotalk.auth.AuthManager.getInstance(context) }
     val signedInEmail = remember { authManager.takeIf { it.isGoogleAccountSession() }?.userEmail?.value }
     var driveAccountEmail by remember {
         mutableStateOf(DriveService.getConnectedEmail(context))

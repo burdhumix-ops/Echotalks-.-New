@@ -13,6 +13,9 @@ import androidx.lifecycle.viewModelScope
 import co.znxdnd.echotalk.auth.AuthConstants
 import co.znxdnd.echotalk.auth.AuthCooldownCalculator
 import co.znxdnd.echotalk.auth.AuthIdentifierParser
+import co.znxdnd.echotalk.auth.AuthInFlightException
+import co.znxdnd.echotalk.auth.AuthManager
+import co.znxdnd.echotalk.auth.CheckEmailRequiredException
 import co.znxdnd.echotalk.auth.FirebaseAuthManager
 import co.znxdnd.echotalk.auth.GoogleOnlyAccountStore
 import co.znxdnd.echotalk.auth.OnboardingManager
@@ -21,6 +24,7 @@ import co.znxdnd.echotalk.auth.ParsedIdentifier
 import co.znxdnd.echotalk.auth.PasswordPolicyValidator
 import co.znxdnd.echotalk.auth.PasswordStrengthEvaluator
 import co.znxdnd.echotalk.auth.PasswordStrengthResult
+import co.znxdnd.echotalk.auth.ProvidersUnreachableException
 import co.znxdnd.echotalk.auth.RateLimitAuthException
 import co.znxdnd.echotalk.auth.UsernameValidator
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
@@ -46,6 +50,7 @@ data class AuthUiState(
     val identifierError: String? = null,
     val passwordError: String? = null,
     val bannerError: String? = null,
+    val showSignInRetry: Boolean = false,
     val passwordShakeNonce: Int = 0,
     val failedAttempts: Int = 0,
     val cooldownRemainingSeconds: Int = 0,
@@ -72,6 +77,7 @@ data class AuthUiState(
     val forgotPasswordStatusMessage: String? = null,
     val forgotPasswordIsError: Boolean = false,
     val forgotPasswordCooldownSeconds: Int = 0,
+    val forgotPasswordUsedAlternate: Boolean = false,
     val emailRetryCooldownSeconds: Int = 0
 )
 
@@ -89,7 +95,7 @@ class AuthViewModel(
         private const val KEY_COOLDOWN_UNTIL_MS = "cooldown_until_ms"
     }
 
-    private val authManager = FirebaseAuthManager.getInstance(application)
+    private val authManager = AuthManager.getInstance(application)
     private val onboardingManager = OnboardingManager.getInstance(application)
 
     private var usernameCheckJob: Job? = null
@@ -125,9 +131,14 @@ class AuthViewModel(
         val uid = savedStateHandle.get<String>(KEY_SIGNUP_UID).orEmpty()
         val username = savedStateHandle.get<String>(KEY_SIGNUP_USERNAME).orEmpty()
         val failed = (savedStateHandle.get<Int>(KEY_FAILED_ATTEMPTS) ?: 0).coerceAtLeast(0)
+        val lastEmail = authManager.getLastSignedInEmail()
+        val isGoogleOnly = lastEmail.isNotBlank() &&
+            GoogleOnlyAccountStore.isKnownGoogleOnly(getApplication(), lastEmail)
 
         return AuthUiState(
             mode = initialMode,
+            identifier = lastEmail,
+            isGoogleOnlyAccount = isGoogleOnly,
             signUpStep = if (uid.isBlank() && step > 1) 1 else step,
             signUpUid = uid,
             signUpUsername = username,
@@ -141,6 +152,7 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(
             mode = mode,
             bannerError = null,
+            showSignInRetry = false,
             googleErrorMessage = null,
             identifierError = null,
             passwordError = null,
@@ -160,6 +172,7 @@ class AuthViewModel(
             identifier = value,
             identifierError = null,
             bannerError = null,
+            showSignInRetry = false,
             googleErrorMessage = null,
             isGoogleOnlyAccount = isGoogleOnly,
             password = if (isGoogleOnly) "" else _uiState.value.password,
@@ -191,6 +204,7 @@ class AuthViewModel(
             password = value,
             passwordError = null,
             bannerError = null,
+            showSignInRetry = false,
             googleErrorMessage = null
         )
     }
@@ -209,6 +223,10 @@ class AuthViewModel(
     // -------------------------------------------------------------------------
     // Sign-In Submission + Cooldown + Shake
     // -------------------------------------------------------------------------
+
+    fun retrySignIn(onAuthSuccess: (String) -> Unit) {
+        submitSignIn(onAuthSuccess)
+    }
 
     fun submitSignIn(onAuthSuccess: (String) -> Unit) {
         val current = _uiState.value
@@ -239,7 +257,10 @@ class AuthViewModel(
         }
 
         if (!isNetworkConnected() && !isRobolectricEnvironment() && SupabaseConfig.isConfigured) {
-            _uiState.value = current.copy(bannerError = AuthConstants.OFFLINE_ERROR_MESSAGE)
+            _uiState.value = current.copy(
+                bannerError = AuthConstants.PROVIDERS_UNREACHABLE_MESSAGE,
+                showSignInRetry = true
+            )
             return
         }
 
@@ -248,6 +269,7 @@ class AuthViewModel(
                 isLoading = true,
                 isGoogleSignInInProgress = false,
                 bannerError = null,
+                showSignInRetry = false,
                 googleErrorMessage = null,
                 identifierError = null,
                 passwordError = null
@@ -264,22 +286,48 @@ class AuthViewModel(
                         password = "",
                         failedAttempts = 0,
                         cooldownRemainingSeconds = 0,
-                        bannerError = null
+                        bannerError = null,
+                        showSignInRetry = false
                     )
                     onAuthSuccess(uid)
                 },
                 onFailure = { error ->
+                    if (error is AuthInFlightException) {
+                        _uiState.value = _uiState.value.copy(isLoading = false)
+                        return@fold
+                    }
+                    if (error is CheckEmailRequiredException) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            bannerError = null,
+                            showSignInRetry = false
+                        )
+                        return@fold
+                    }
                     val now = System.currentTimeMillis()
                     val rateLimit = findRateLimitException(error)
                     val msgText = error.message.orEmpty()
-                    val isOffline = msgText.contains("offline", ignoreCase = true)
+                    val isUnreachable = error is ProvidersUnreachableException ||
+                        msgText == AuthConstants.PROVIDERS_UNREACHABLE_MESSAGE ||
+                        msgText.contains("offline", ignoreCase = true) ||
+                        msgText.contains("unreachable", ignoreCase = true) ||
+                        msgText.contains("couldn't reach", ignoreCase = true)
                     val isConfigOrUnavailable = msgText.contains("not configured", ignoreCase = true) ||
-                        msgText.contains("service unavailable", ignoreCase = true)
-                    val isEmailNotConfirmed = msgText.contains("confirm your email", ignoreCase = true)
-                    if (isOffline || isConfigOrUnavailable) {
+                        msgText.contains("service unavailable", ignoreCase = true) ||
+                        error is SecurityException
+                    val isEmailNotConfirmed = msgText.contains("confirm your email", ignoreCase = true) ||
+                        msgText == AuthConstants.CHECK_EMAIL_VERIFICATION_MESSAGE
+                    if (isUnreachable) {
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            bannerError = msgText.ifBlank { AuthConstants.OFFLINE_ERROR_MESSAGE }
+                            bannerError = msgText.ifBlank { AuthConstants.PROVIDERS_UNREACHABLE_MESSAGE },
+                            showSignInRetry = true
+                        )
+                    } else if (isConfigOrUnavailable) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            bannerError = msgText.ifBlank { AuthConstants.ACCOUNT_UNAVAILABLE_MESSAGE },
+                            showSignInRetry = false
                         )
                     } else if (rateLimit != null) {
                         val deadline = AuthCooldownCalculator.nextCooldownDeadline(
@@ -292,7 +340,8 @@ class AuthViewModel(
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
                             passwordShakeNonce = _uiState.value.passwordShakeNonce + 1,
-                            bannerError = "Too many failed attempts. Try again in ${rateLimit.retryAfterSeconds}s."
+                            bannerError = "Too many failed attempts. Try again in ${rateLimit.retryAfterSeconds}s.",
+                            showSignInRetry = false
                         )
                     } else {
                         val nextFailures = _uiState.value.failedAttempts + 1
@@ -306,6 +355,8 @@ class AuthViewModel(
                         val msg = when {
                             remaining > 0 -> "Too many failed attempts. Try again in ${remaining}s."
                             isEmailNotConfirmed -> msgText
+                            msgText == AuthConstants.WRONG_EMAIL_OR_PASSWORD -> AuthConstants.WRONG_EMAIL_OR_PASSWORD
+                            parsed is ParsedIdentifier.Username -> AuthConstants.GENERIC_INVALID_CREDENTIALS
                             else -> AuthConstants.GENERIC_INVALID_CREDENTIALS
                         }
                         _uiState.value = _uiState.value.copy(
@@ -313,7 +364,8 @@ class AuthViewModel(
                             failedAttempts = nextFailures,
                             cooldownRemainingSeconds = remaining,
                             passwordShakeNonce = _uiState.value.passwordShakeNonce + 1,
-                            bannerError = msg
+                            bannerError = msg,
+                            showSignInRetry = false
                         )
                     }
                 }
@@ -448,7 +500,45 @@ class AuthViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     forgotPasswordStatusMessage = AuthConstants.FORGOT_PASSWORD_GENERIC_MESSAGE,
-                    forgotPasswordIsError = false
+                    forgotPasswordIsError = false,
+                    forgotPasswordUsedAlternate = false
+                )
+                onComplete()
+            }
+        }
+    }
+
+    fun sendPasswordResetAlternate(identifier: String, onComplete: () -> Unit = {}) {
+        val current = _uiState.value
+        if (current.isLoading) return
+        val clean = identifier.trim()
+        if (clean.isEmpty()) {
+            _uiState.value = current.copy(
+                forgotPasswordStatusMessage = "Enter your username or email.",
+                forgotPasswordIsError = true
+            )
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                forgotPasswordStatusMessage = null,
+                forgotPasswordIsError = false
+            )
+            val res = authManager.sendPasswordResetAlternate(clean)
+            if (res.isFailure) {
+                val errMsg = res.exceptionOrNull()?.message.orEmpty()
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    forgotPasswordStatusMessage = errMsg.ifBlank { AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE },
+                    forgotPasswordIsError = true
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    forgotPasswordStatusMessage = AuthConstants.FORGOT_PASSWORD_GENERIC_MESSAGE,
+                    forgotPasswordIsError = false,
+                    forgotPasswordUsedAlternate = true
                 )
                 onComplete()
             }
@@ -458,7 +548,8 @@ class AuthViewModel(
     fun clearForgotPasswordStatus() {
         _uiState.value = _uiState.value.copy(
             forgotPasswordStatusMessage = null,
-            forgotPasswordIsError = false
+            forgotPasswordIsError = false,
+            forgotPasswordUsedAlternate = false
         )
     }
 
@@ -503,7 +594,7 @@ class AuthViewModel(
         _uiState.value = _uiState.value.copy(signUpPasswordVisible = !_uiState.value.signUpPasswordVisible)
     }
 
-    fun submitCreateAccountStep1() {
+    fun submitCreateAccountStep1(onExistingAccountSignedIn: (String) -> Unit = {}) {
         val current = _uiState.value
         if (current.isLoading || current.emailRetryCooldownSeconds > 0) return
 
@@ -537,33 +628,45 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, bannerError = null)
             try {
-                val result = authManager.signUpAccountStep1(cleanEmail, current.signUpPassword)
+                val result = authManager.signUpAccountStep1Detailed(cleanEmail, current.signUpPassword)
                 result.fold(
-                    onSuccess = { uid ->
-                        if (uid.isBlank() && authManager.pendingEmailVerification.value?.codeRequired == true) {
+                    onSuccess = { outcome ->
+                        val pending = authManager.pendingEmailVerification.value
+                        if (outcome.userId.isBlank() && (pending?.codeRequired == true || pending?.isFirebaseLink == true)) {
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
                                 signUpUid = "",
                                 signUpStep = 1,
                                 bannerError = null
                             )
-                        } else if (uid.isBlank()) {
+                        } else if (outcome.resolvedViaExistingSignIn && outcome.userId.isNotBlank()) {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                signUpPassword = "",
+                                bannerError = null
+                            )
+                            onExistingAccountSignedIn(outcome.userId)
+                        } else if (outcome.userId.isBlank()) {
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
                                 bannerError = "Could not complete account setup. Please try signing in."
                             )
                         } else {
-                            savedStateHandle[KEY_SIGNUP_UID] = uid
+                            savedStateHandle[KEY_SIGNUP_UID] = outcome.userId
                             savedStateHandle[KEY_SIGNUP_STEP] = 2
                             _uiState.value = _uiState.value.copy(
                                 isLoading = false,
-                                signUpUid = uid,
+                                signUpUid = outcome.userId,
                                 signUpStep = 2,
                                 bannerError = null
                             )
                         }
                     },
                     onFailure = { err ->
+                        if (err is AuthInFlightException) {
+                            _uiState.value = _uiState.value.copy(isLoading = false)
+                            return@fold
+                        }
                         val msg = err.message?.takeIf { it.isNotBlank() }
                             ?: "Could not create account. Check your email and password and try again."
                         val isEmailFailure = msg == AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE

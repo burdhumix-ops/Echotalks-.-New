@@ -5,12 +5,18 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import co.znxdnd.echotalk.data.repository.AppTheme
+import co.znxdnd.echotalk.utils.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
-val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "echotalk_settings")
+val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "echotalk_settings",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+)
 
 /**
  * Immutable data snapshot representing all persistent user settings.

@@ -123,7 +123,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.auth.AuthConstants
-import co.znxdnd.echotalk.auth.FirebaseAuthManager
+import co.znxdnd.echotalk.auth.AuthManager
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.ui.components.AdaptiveContainer
 import co.znxdnd.echotalk.ui.components.EchoAnimations
@@ -205,10 +205,11 @@ fun AuthScreen(
     val haptics = remember { EchoHapticManager.getInstance(context) }
 
     val uiState by authViewModel.uiState.collectAsState()
-    val authManager = remember(context) { FirebaseAuthManager.getInstance(context) }
+    val authManager = remember(context) { AuthManager.getInstance(context) }
     val pendingEmailVerification by authManager.pendingEmailVerification.collectAsState()
     val isCodeStepActive = uiState.mode == AuthScreenMode.CREATE_ACCOUNT &&
         pendingEmailVerification?.codeRequired == true
+    val isFirebaseLinkStepActive = pendingEmailVerification?.isFirebaseLink == true
     val reducedMotion = EchoAnimations.isMotionReduced()
 
     var isVerifyingCode by remember { mutableStateOf(false) }
@@ -242,13 +243,16 @@ fun AuthScreen(
         }
     }
 
-    // Back gesture returns cleanly within 3-step create-account flow or email code verification
-    BackHandler(enabled = uiState.mode == AuthScreenMode.CREATE_ACCOUNT && !uiState.isLoading && !isVerifyingCode) {
-        if (isCodeStepActive) {
+    // Back gesture returns cleanly within 3-step create-account flow or email verification steps
+    BackHandler(
+        enabled = (isFirebaseLinkStepActive || uiState.mode == AuthScreenMode.CREATE_ACCOUNT) &&
+            !uiState.isLoading && !isVerifyingCode
+    ) {
+        if (isCodeStepActive || isFirebaseLinkStepActive) {
             codeStepError = null
             resendNotice = null
             authManager.clearPendingEmailVerification()
-            if (uiState.signUpStep > 1) {
+            if (uiState.mode == AuthScreenMode.CREATE_ACCOUNT && uiState.signUpStep > 1) {
                 authViewModel.stepBackInSignUp()
             }
         } else {
@@ -268,7 +272,68 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            if (uiState.mode == AuthScreenMode.SIGN_IN) {
+            if (isFirebaseLinkStepActive) {
+                val verifyEmail = pendingEmailVerification?.email?.takeIf { it.isNotBlank() }
+                    ?: uiState.signUpEmail.trim().ifBlank { uiState.identifier.trim() }
+                FirebaseEmailVerificationStep(
+                    email = verifyEmail,
+                    isVerifying = isVerifyingCode,
+                    isResending = isResendingCode,
+                    statusMessage = resendNotice,
+                    errorMessage = codeStepError,
+                    onVerifiedClick = {
+                        if (isVerifyingCode || isResendingCode) return@FirebaseEmailVerificationStep
+                        focusManager.clearFocus()
+                        haptics.performPixelClick(view)
+                        isVerifyingCode = true
+                        codeStepError = null
+                        resendNotice = null
+                        scope.launch {
+                            val res = authManager.verifyFirebaseEmailVerifiedAndSync()
+                            isVerifyingCode = false
+                            res.fold(
+                                onSuccess = { verifiedUid ->
+                                    if (uiState.mode == AuthScreenMode.CREATE_ACCOUNT) {
+                                        authViewModel.onEmailVerificationComplete(verifiedUid)
+                                    } else {
+                                        onAuthSuccess(verifiedUid)
+                                    }
+                                },
+                                onFailure = { err ->
+                                    codeStepError = err.message ?: "Email isn't verified yet."
+                                }
+                            )
+                        }
+                    },
+                    onResendClick = {
+                        if (isVerifyingCode || isResendingCode) return@FirebaseEmailVerificationStep
+                        haptics.performPixelClick(view)
+                        isResendingCode = true
+                        codeStepError = null
+                        resendNotice = null
+                        scope.launch {
+                            val res = authManager.resendFirebaseVerificationEmail()
+                            isResendingCode = false
+                            res.fold(
+                                onSuccess = {
+                                    resendNotice = "We sent another verification email to $verifyEmail."
+                                },
+                                onFailure = { err ->
+                                    codeStepError = err.message ?: AuthConstants.EMAIL_DELIVERY_ERROR_MESSAGE
+                                }
+                            )
+                        }
+                    },
+                    onBack = {
+                        if (!isVerifyingCode) {
+                            haptics.performPixelClick(view)
+                            codeStepError = null
+                            resendNotice = null
+                            authManager.clearPendingEmailVerification()
+                        }
+                    }
+                )
+            } else if (uiState.mode == AuthScreenMode.SIGN_IN) {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Animated Companion Mascot Greeting Header
@@ -437,6 +502,25 @@ fun AuthScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f)
                             )
+                            if (uiState.showSignInRetry) {
+                                TextButton(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        haptics.performPixelClick(view)
+                                        authViewModel.retrySignIn(onAuthSuccess)
+                                    },
+                                    enabled = !uiState.isLoading,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("auth_retry_button")
+                                ) {
+                                    Text(
+                                        text = "Retry",
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -555,7 +639,7 @@ fun AuthScreen(
                     onSubmitStep1 = {
                         focusManager.clearFocus()
                         haptics.performPixelClick(view)
-                        authViewModel.submitCreateAccountStep1()
+                        authViewModel.submitCreateAccountStep1(onExistingAccountSignedIn = onAuthSuccess)
                     },
                     onUsernameChange = authViewModel::onSignUpUsernameChanged,
                     onUsernameFocusLost = authViewModel::onSignUpUsernameFocusLost,
@@ -611,6 +695,26 @@ fun AuthScreen(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.testTag("forgot_password_status_text")
                         )
+                        if (!uiState.forgotPasswordIsError) {
+                            Text(
+                                text = "Once you reset it, come back here and sign in with your new password.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!uiState.forgotPasswordUsedAlternate) {
+                                TextButton(
+                                    onClick = {
+                                        authViewModel.sendPasswordResetAlternate(forgotPasswordIdentifier)
+                                    },
+                                    enabled = !uiState.isLoading,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("forgot_password_send_another_way_button")
+                                ) {
+                                    Text("Didn't get it? Send another way")
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -644,6 +748,155 @@ fun AuthScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun FirebaseEmailVerificationStep(
+    email: String,
+    isVerifying: Boolean,
+    isResending: Boolean,
+    statusMessage: String?,
+    errorMessage: String?,
+    onVerifiedClick: () -> Unit,
+    onResendClick: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .testTag("email_link_verification_step"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                enabled = !isVerifying && !isResending,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("email_link_back_button")
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Check your email",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Email,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "We sent a verification email to $email. Tap the link in that email, then tap I've verified.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+
+        if (!errorMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer
+            ) {
+                Text(
+                    text = errorMessage,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .testTag("email_link_status_text")
+                )
+            }
+        } else if (!statusMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = statusMessage,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .testTag("email_link_status_text")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        Button(
+            onClick = onVerifiedClick,
+            enabled = !isVerifying && !isResending,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .testTag("email_link_verified_button")
+        ) {
+            if (isVerifying) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    strokeWidth = 2.5.dp
+                )
+            } else {
+                Text("I've verified", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = onResendClick,
+            enabled = !isVerifying && !isResending,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("email_link_resend_button")
+        ) {
+            if (isResending) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Text("Resend", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
