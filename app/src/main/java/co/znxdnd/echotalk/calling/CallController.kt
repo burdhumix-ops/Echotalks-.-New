@@ -14,6 +14,7 @@ import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseMappers.toDomain
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import io.github.jan.supabase.postgrest.postgrest
 import io.livekit.android.renderer.TextureViewRenderer
@@ -1166,7 +1167,7 @@ class CallController internal constructor(
         val clientToRelease = activeMediaClient
         activeMediaClient = null
         if (clientToRelease != null) {
-            mainScope.launch(Dispatchers.IO) {
+            mainScope.launch(AppDispatchers.io) {
                 kotlinx.coroutines.withTimeoutOrNull(3_000L) {
                     runCatching { clientToRelease.disconnectAndRelease() }
                 }

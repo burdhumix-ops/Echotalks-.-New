@@ -5,11 +5,11 @@ import android.util.Log
 import co.znxdnd.echotalk.data.remote.SupabaseConfig
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +24,7 @@ object FcmNotificationManager {
 
     private const val TAG = "FcmNotificationManager"
     private val ioScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
     )
     private val _fcmToken = MutableStateFlow<String?>(null)
     val fcmToken: StateFlow<String?> = _fcmToken.asStateFlow()

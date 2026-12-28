@@ -13,7 +13,9 @@ import androidx.work.workDataOf
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
 import co.znxdnd.echotalk.premium.Entitlements
 import co.znxdnd.echotalk.premium.PremiumRepository
-import kotlinx.coroutines.Dispatchers
+import co.znxdnd.echotalk.utils.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,7 +25,10 @@ import kotlinx.serialization.encodeToString
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-private val Context.scheduledMessagesDataStore: DataStore<Preferences> by preferencesDataStore(name = "echotalk_scheduled_messages")
+private val Context.scheduledMessagesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "echotalk_scheduled_messages",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+)
 
 @Serializable
 data class ScheduledMessageEntry(
@@ -90,7 +95,7 @@ class ScheduledMessageStore private constructor(private val context: Context) {
                 .sortedBy { it.sendAtMillis }
         }
 
-    suspend fun getAll(): List<ScheduledMessageEntry> = withContext(Dispatchers.IO) {
+    suspend fun getAll(): List<ScheduledMessageEntry> = withContext(AppDispatchers.io) {
         val prefs = runCatching { appContext.scheduledMessagesDataStore.data.first() }.getOrNull()
         decodeList(prefs?.get(KEY_ENTRIES))
     }
@@ -110,7 +115,7 @@ class ScheduledMessageStore private constructor(private val context: Context) {
         text: String,
         sendAtMillis: Long,
         maxAllowed: Int = currentLimit()
-    ): Result<ScheduledMessageEntry> = withContext(Dispatchers.IO) {
+    ): Result<ScheduledMessageEntry> = withContext(AppDispatchers.io) {
         val now = System.currentTimeMillis()
         val current = getAll()
         val cleanText = text.trim()
@@ -132,7 +137,7 @@ class ScheduledMessageStore private constructor(private val context: Context) {
         Result.success(entry)
     }
 
-    suspend fun markFailedAndMaybeRetry(entryId: String, scheduleRetry: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun markFailedAndMaybeRetry(entryId: String, scheduleRetry: Boolean) = withContext(AppDispatchers.io) {
         val current = getAll()
         val target = current.firstOrNull { it.id == entryId } ?: return@withContext
         val updated = target.copy(
@@ -146,7 +151,7 @@ class ScheduledMessageStore private constructor(private val context: Context) {
         }
     }
 
-    suspend fun remove(entryId: String) = withContext(Dispatchers.IO) {
+    suspend fun remove(entryId: String) = withContext(AppDispatchers.io) {
         val current = getAll()
         saveList(current.filterNot { it.id == entryId })
         runCatching {
@@ -154,7 +159,7 @@ class ScheduledMessageStore private constructor(private val context: Context) {
         }
     }
 
-    suspend fun clearForSessionEnd() = withContext(Dispatchers.IO) {
+    suspend fun clearForSessionEnd() = withContext(AppDispatchers.io) {
         val current = getAll()
         val wm = runCatching { WorkManager.getInstance(appContext) }.getOrNull()
         current.forEach { entry ->

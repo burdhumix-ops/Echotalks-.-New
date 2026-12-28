@@ -5,8 +5,8 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +37,7 @@ data class RecordedVoiceNote(
  */
 class VoiceNoteRecorder(private val context: Context) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
     private var recordingJob: Job? = null
     private var audioRecord: AudioRecord? = null
 
@@ -142,7 +142,7 @@ class VoiceNoteRecorder(private val context: Context) {
         }
     }
 
-    suspend fun stopAndSave(): RecordedVoiceNote? = withContext(Dispatchers.IO) {
+    suspend fun stopAndSave(): RecordedVoiceNote? = withContext(AppDispatchers.io) {
         isCapturing = false
         val jobToJoin = recordingJob
         recordingJob = null

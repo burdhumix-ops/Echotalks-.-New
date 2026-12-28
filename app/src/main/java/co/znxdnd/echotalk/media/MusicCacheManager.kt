@@ -2,9 +2,10 @@ package co.znxdnd.echotalk.media
 
 import android.content.Context
 import co.znxdnd.echotalk.data.model.MusicTrack
+import co.znxdnd.echotalk.utils.AppDispatchers
 import java.io.File
 import java.security.MessageDigest
-import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +30,11 @@ class MusicCacheManager(
     private val _stats = MutableStateFlow(MusicCacheStats(maxBytes = maxCacheBytes))
     val stats: StateFlow<MusicCacheStats> = _stats.asStateFlow()
 
-    private val httpClient = OkHttpClient.Builder().build()
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .build()
 
     @Volatile
     private var protectedFileKeys: Set<String> = emptySet()
@@ -85,7 +90,7 @@ class MusicCacheManager(
     }
 
     suspend fun downloadIfAllowed(track: MusicTrack, urlOverride: String? = null): File? =
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             if (!canAutoDownload(track)) return@withContext null
             getCachedFile(track)?.let { return@withContext it }
             val url = (urlOverride ?: track.previewAudioUrl)?.trim()

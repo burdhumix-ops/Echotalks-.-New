@@ -4,8 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import co.znxdnd.echotalk.data.local.SettingsDataStore
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
@@ -24,9 +25,14 @@ class MusicPlaybackActionReceiver : BroadcastReceiver() {
                 val next = !manager.keepPlayingInBackground.value
                 manager.setKeepPlayingInBackground(next)
                 val appCtx = context.applicationContext
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching {
-                        SettingsDataStore.getInstance(appCtx).updateKeepMusicPlayingInBackground(next)
+                val pendingResult = goAsync()
+                CoroutineScope(SupervisorJob() + AppDispatchers.io).launch {
+                    try {
+                        runCatching {
+                            SettingsDataStore.getInstance(appCtx).updateKeepMusicPlayingInBackground(next)
+                        }
+                    } finally {
+                        runCatching { pendingResult.finish() }
                     }
                 }
             }

@@ -1,10 +1,10 @@
 package co.znxdnd.echotalk.data.discover
 
 import co.znxdnd.echotalk.data.remote.SupabaseClientProvider
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -20,7 +20,7 @@ class DiscoverRepository private constructor() {
         cachedDeck = null
     }
 
-    suspend fun getDeck(): Result<DiscoverDeckResponse> = withContext(Dispatchers.IO) {
+    suspend fun getDeck(): Result<DiscoverDeckResponse> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
 
@@ -41,7 +41,7 @@ class DiscoverRepository private constructor() {
         }
     }
 
-    suspend fun hide(userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun hide(userId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
 
@@ -60,7 +60,7 @@ class DiscoverRepository private constructor() {
         }
     }
 
-    suspend fun unhide(userId: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun unhide(userId: String): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
 
@@ -75,7 +75,7 @@ class DiscoverRepository private constructor() {
         }
     }
 
-    suspend fun hiddenList(): Result<List<DiscoverHiddenPerson>> = withContext(Dispatchers.IO) {
+    suspend fun hiddenList(): Result<List<DiscoverHiddenPerson>> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
 
@@ -94,7 +94,7 @@ class DiscoverRepository private constructor() {
         }
     }
 
-    suspend fun appSettings(): Result<AppSettingsResponse> = withContext(Dispatchers.IO) {
+    suspend fun appSettings(): Result<AppSettingsResponse> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
 
@@ -113,7 +113,7 @@ class DiscoverRepository private constructor() {
         }
     }
 
-    suspend fun setDiscoverEnabled(value: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun setDiscoverEnabled(value: Boolean): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
 

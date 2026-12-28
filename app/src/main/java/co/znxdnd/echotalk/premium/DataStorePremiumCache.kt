@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 private val Context.premiumDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "echotalk_premium_cache"
+    name = "echotalk_premium_cache",
+    scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
 )
 
 /**

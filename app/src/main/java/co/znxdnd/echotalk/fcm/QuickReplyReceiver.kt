@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -38,7 +38,7 @@ class QuickReplyReceiver : BroadcastReceiver() {
         if (replyText.isBlank() || recipientId.isBlank() || recipientId == "u-unknown") return
 
         val pendingResult = goAsync()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
         scope.launch {
             try {
                 EchoTalkRepository.getInstance().sendDM(
@@ -50,7 +50,7 @@ class QuickReplyReceiver : BroadcastReceiver() {
                     nm?.cancel(notificationId)
                 }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }

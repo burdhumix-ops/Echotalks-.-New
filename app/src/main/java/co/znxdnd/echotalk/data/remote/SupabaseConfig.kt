@@ -10,7 +10,8 @@ import co.znxdnd.echotalk.BuildConfig
 object SupabaseConfig {
 
     private const val PUBLIC_SUPABASE_URL = "https://tifdmhqhoeiqcbqjcchu.supabase.co"
-    private const val PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRpZmRtaHFob2VpcWNicWpjY2h1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDIwNDQ5MTksImV4cCI6MjA1NzYyMDkxOX0.c94vMvQ-J3bBv2t1qF8x7Y6z5W4v3u2t1s0r9q8p7o6"
+    private const val MISSING_CONFIG_ERROR =
+        "Supabase is not configured. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env or AI Studio Secrets."
 
     val url: String
         get() {
@@ -26,8 +27,12 @@ object SupabaseConfig {
     val publishableKey: String
         get() {
             val fromConfig = readBuildConfigField("SUPABASE_PUBLISHABLE_KEY").trim().trim('"', '\'')
-            return if (fromConfig.isBlank() || fromConfig.startsWith("YOUR_", true) || fromConfig.contains("placeholder", true)) {
-                PUBLIC_SUPABASE_ANON_KEY
+            return if (
+                fromConfig.isBlank() ||
+                fromConfig.startsWith("YOUR_", true) ||
+                fromConfig.contains("placeholder", true)
+            ) {
+                ""
             } else {
                 fromConfig
             }
@@ -44,6 +49,12 @@ object SupabaseConfig {
 
     val isConfigured: Boolean
         get() = isValidConfig(url, publishableKey)
+
+    fun requireConfiguration() {
+        check(isConfigured) { MISSING_CONFIG_ERROR }
+    }
+
+    fun missingConfigErrorMessage(): String = MISSING_CONFIG_ERROR
 
     fun isValidConfig(candidateUrl: String, candidateKey: String): Boolean {
         val cleanUrl = candidateUrl.trim().trim('"', '\'')

@@ -1,5 +1,11 @@
 package co.znxdnd.echotalk.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -44,6 +50,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,13 +64,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -131,6 +141,38 @@ fun CallModalDialog(
     }
 
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val colorScheme = MaterialTheme.colorScheme
+    val isRingingOrConnecting = uiState.state == CallState.OUTGOING_RINGING || uiState.state == CallState.CONNECTING
+    val animatePulse = isRingingOrConnecting && EchoAnimations.isAmbientAnimationAllowed()
+    val ringPulseScale: Float
+    val ringPulseAlpha: Float
+    if (animatePulse) {
+        val infiniteTransition = rememberInfiniteTransition(label = "outgoing_call_pulse")
+        val animatedScale by infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.36f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "outgoing_pulse_scale"
+        )
+        val animatedAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.48f,
+            targetValue = 0.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "outgoing_pulse_alpha"
+        )
+        ringPulseScale = animatedScale
+        ringPulseAlpha = animatedAlpha
+    } else {
+        ringPulseScale = 1.1f
+        ringPulseAlpha = if (isRingingOrConnecting) 0.22f else 0f
+    }
+
     Dialog(
         onDismissRequest = {
             if (uiState.state.isTerminal) onDismissTerminal() else onEndCall()
@@ -143,7 +185,22 @@ fun CallModalDialog(
                 .testTag("call_modal_dialog"),
             color = if (isAuroraPulse) Color.Transparent else Color(0xFF020617)
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isAuroraPulse) Modifier
+                        else Modifier.background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    colorScheme.surfaceContainerHigh.copy(alpha = 0.36f),
+                                    Color(0xFF050B18),
+                                    Color(0xFF020617)
+                                )
+                            )
+                        )
+                    )
+            ) {
                 if (isAuroraPulse) {
                     AuroraPulseLivingBackground(modifier = Modifier.matchParentSize())
                 }
@@ -166,7 +223,8 @@ fun CallModalDialog(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (isCover) 5.dp else 8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isCover) 5.dp else 8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -179,6 +237,8 @@ fun CallModalDialog(
                                 fontSize = if (isCover) 11.5.sp else 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("call_header_status")
                             )
                         }
@@ -332,59 +392,83 @@ fun CallModalDialog(
                                 verticalArrangement = Arrangement.spacedBy(if (isCover) 8.dp else 16.dp),
                                 modifier = Modifier.padding(horizontal = if (isCover) 12.dp else 24.dp)
                             ) {
-                                val avatarSize = if (isCover) 68.dp else 124.dp
-                                Box(modifier = Modifier.size(avatarSize)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF6366F1)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (partner.avatarUrl.isNotBlank()) {
-                                            SubcomposeAsyncImage(
-                                                model = rememberBoundedImageRequest(
-                                                    data = partner.avatarUrl,
-                                                    width = avatarSize
-                                                ),
-                                                contentDescription = partner.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                                error = {
-                                                    Text(
-                                                        text = partner.name.take(1).uppercase(),
-                                                        fontSize = if (isCover) 26.sp else 48.sp,
-                                                        fontWeight = FontWeight.Black,
-                                                        color = Color.White
-                                                    )
+                                val avatarSize = if (isCover) 68.dp else 128.dp
+                                val haloSize = if (isCover) 82.dp else 156.dp
+                                Box(
+                                    modifier = Modifier.size(haloSize),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (ringPulseAlpha > 0.01f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(avatarSize)
+                                                .graphicsLayer {
+                                                    scaleX = ringPulseScale
+                                                    scaleY = ringPulseScale
+                                                    alpha = ringPulseAlpha
                                                 }
-                                            )
-                                        } else {
-                                            Text(
-                                                text = partner.name.take(1).uppercase(),
-                                                fontSize = if (isCover) 26.sp else 48.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = Color.White
-                                            )
-                                        }
+                                                .border(2.5.dp, statusDotColor, CircleShape)
+                                        )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                            .border(3.dp, Color(0xFF818CF8).copy(alpha = 0.6f), CircleShape)
-                                    )
+                                    Box(modifier = Modifier.size(avatarSize)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .background(colorScheme.primary),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (partner.avatarUrl.isNotBlank()) {
+                                                SubcomposeAsyncImage(
+                                                    model = rememberBoundedImageRequest(
+                                                        data = partner.avatarUrl,
+                                                        width = avatarSize
+                                                    ),
+                                                    contentDescription = partner.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    error = {
+                                                        Text(
+                                                            text = partner.name.take(1).uppercase(),
+                                                            fontSize = if (isCover) 26.sp else 48.sp,
+                                                            fontWeight = FontWeight.Black,
+                                                            color = colorScheme.onPrimary
+                                                        )
+                                                    }
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = partner.name.take(1).uppercase(),
+                                                    fontSize = if (isCover) 26.sp else 48.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = colorScheme.onPrimary
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .border(
+                                                    3.dp,
+                                                    (if (isAuroraPulse) AuroraPulseRoyalBlue else colorScheme.primary).copy(alpha = 0.65f),
+                                                    CircleShape
+                                                )
+                                        )
+                                    }
                                 }
 
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
                                         text = partner.name,
-                                        fontSize = if (isCover) 17.sp else 24.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color.White
+                                        fontSize = if (isCover) 17.sp else 25.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     val subCaption = when {
                                         uiState.state == CallState.OUTGOING_RINGING -> uiState.statusMessage
@@ -397,8 +481,10 @@ fun CallModalDialog(
                                         text = subCaption,
                                         fontSize = if (isCover) 10.5.sp else 12.sp,
                                         color = if (uiState.isMuted) (if (isAuroraPulse) Color(0xFFFECDD3) else Color(0xFFFB7185))
-                                        else Color.White.copy(alpha = 0.92f),
-                                        textAlign = TextAlign.Center
+                                        else Color.White.copy(alpha = 0.88f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -449,9 +535,14 @@ fun CallModalDialog(
 
                 // Bottom Call Controls Dock (shown during active/ringing/connecting states)
                 if (!uiState.state.isTerminal) {
-                    val inactiveDockBtnBg = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color.White.copy(alpha = 0.15f)
+                    val inactiveDockBtnBg = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.CYAN) else Color.White.copy(alpha = 0.14f)
                     val inactiveDockIconTint = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White
-                    val btnSize = if (isCover) 42.dp else 48.dp
+                    val dockLabelColor = if (isAuroraPulse) AuroraPulseInkPrimary.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.78f)
+                    // Always reserve at least 48dp touch targets even on compact/cover screens
+                    val btnTouchSize = 48.dp
+                    val endBtnTouchSize = if (isCover) 48.dp else 54.dp
+                    val endColor = colorScheme.error.takeUnless { isAuroraPulse } ?: Color(0xFFE11D48)
+
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -459,123 +550,177 @@ fun CallModalDialog(
                             .align(Alignment.BottomCenter)
                             .padding(
                                 bottom = if (isCover) 8.dp else 24.dp,
-                                start = if (isCover) 8.dp else 20.dp,
-                                end = if (isCover) 8.dp else 20.dp
+                                start = if (isCover) 8.dp else 18.dp,
+                                end = if (isCover) 8.dp else 18.dp
                             )
                             .testTag("call_controls_dock"),
-                        shape = RoundedCornerShape(if (isCover) 22.dp else 32.dp),
-                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0B1329).copy(alpha = 0.95f),
+                        shape = RoundedCornerShape(if (isCover) 24.dp else 32.dp),
+                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0B1329).copy(alpha = 0.92f),
                         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                        else null,
+                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                         tonalElevation = if (isAuroraPulse) 0.dp else 8.dp
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = if (isCover) 8.dp else 16.dp,
-                                    vertical = if (isCover) 8.dp else 14.dp
+                                    horizontal = if (isCover) 6.dp else 12.dp,
+                                    vertical = if (isCover) 6.dp else 12.dp
                                 ),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // 1. Mic Mute
-                            IconButton(
-                                onClick = {
-                                    haptic.performPixelClick(view)
-                                    onToggleMute()
-                                },
-                                modifier = Modifier
-                                    .size(btnSize)
-                                    .clip(CircleShape)
-                                    .background(if (uiState.isMuted) Color(0xFFE11D48) else inactiveDockBtnBg)
-                                    .testTag("call_mute_button")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (uiState.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                                    contentDescription = if (uiState.isMuted) "Unmute Microphone" else "Mute Microphone",
-                                    tint = if (uiState.isMuted) Color.White else inactiveDockIconTint
-                                )
-                            }
-
-                            // 2. Audio Output Route (Earpiece / Speaker / Bluetooth / Headset)
-                            Box {
-                                val audioIcon = when (uiState.activeAudioRoute) {
-                                    AudioOutputRoute.SPEAKERPHONE -> Icons.AutoMirrored.Filled.VolumeUp
-                                    AudioOutputRoute.BLUETOOTH -> Icons.Default.BluetoothAudio
-                                    AudioOutputRoute.WIRED_HEADSET -> Icons.Default.Headset
-                                    AudioOutputRoute.EARPIECE -> Icons.Default.Hearing
-                                }
-                                val isBoostedRoute = uiState.activeAudioRoute != AudioOutputRoute.EARPIECE
                                 IconButton(
                                     onClick = {
                                         haptic.performPixelClick(view)
-                                        showAudioMenu = true
+                                        onToggleMute()
                                     },
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(btnTouchSize)
                                         .clip(CircleShape)
-                                        .background(if (isBoostedRoute) Color(0xFF10B981) else inactiveDockBtnBg)
-                                        .testTag("call_audio_route_button")
+                                        .background(if (uiState.isMuted) endColor else inactiveDockBtnBg)
+                                        .testTag("call_mute_button")
                                 ) {
                                     Icon(
-                                        imageVector = audioIcon,
-                                        contentDescription = "Select Audio Output (${uiState.activeAudioRoute.label})",
-                                        tint = if (isBoostedRoute) Color.White else inactiveDockIconTint
+                                        imageVector = if (uiState.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                        contentDescription = if (uiState.isMuted) "Unmute Microphone" else "Mute Microphone",
+                                        tint = if (uiState.isMuted) Color.White else inactiveDockIconTint
                                     )
                                 }
+                                if (!isCover) {
+                                    Text(
+                                        text = if (uiState.isMuted) "Muted" else "Mute",
+                                        fontSize = 10.sp,
+                                        color = dockLabelColor,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
 
-                                DropdownMenu(
-                                    expanded = showAudioMenu,
-                                    onDismissRequest = { showAudioMenu = false },
-                                    modifier = Modifier.testTag("call_audio_route_menu")
-                                ) {
-                                    uiState.availableAudioRoutes.forEach { route ->
-                                        DropdownMenuItem(
-                                            text = { Text(route.label, fontWeight = FontWeight.SemiBold) },
-                                            trailingIcon = if (route == uiState.activeAudioRoute) {
-                                                { Icon(Icons.Default.Check, contentDescription = "Selected") }
-                                            } else null,
-                                            onClick = {
-                                                showAudioMenu = false
-                                                onSelectAudioRoute(route)
-                                            }
+                            // 2. Audio Output Route (Earpiece / Speaker / Bluetooth / Headset)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box {
+                                    val audioIcon = when (uiState.activeAudioRoute) {
+                                        AudioOutputRoute.SPEAKERPHONE -> Icons.AutoMirrored.Filled.VolumeUp
+                                        AudioOutputRoute.BLUETOOTH -> Icons.Default.BluetoothAudio
+                                        AudioOutputRoute.WIRED_HEADSET -> Icons.Default.Headset
+                                        AudioOutputRoute.EARPIECE -> Icons.Default.Hearing
+                                    }
+                                    val isBoostedRoute = uiState.activeAudioRoute != AudioOutputRoute.EARPIECE
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performPixelClick(view)
+                                            showAudioMenu = true
+                                        },
+                                        modifier = Modifier
+                                            .size(btnTouchSize)
+                                            .clip(CircleShape)
+                                            .background(if (isBoostedRoute) Color(0xFF10B981) else inactiveDockBtnBg)
+                                            .testTag("call_audio_route_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = audioIcon,
+                                            contentDescription = "Select Audio Output (${uiState.activeAudioRoute.label})",
+                                            tint = if (isBoostedRoute) Color.White else inactiveDockIconTint
                                         )
                                     }
+
+                                    DropdownMenu(
+                                        expanded = showAudioMenu,
+                                        onDismissRequest = { showAudioMenu = false },
+                                        modifier = Modifier.testTag("call_audio_route_menu")
+                                    ) {
+                                        uiState.availableAudioRoutes.forEach { route ->
+                                            DropdownMenuItem(
+                                                text = { Text(route.label, fontWeight = FontWeight.SemiBold) },
+                                                trailingIcon = if (route == uiState.activeAudioRoute) {
+                                                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                                } else null,
+                                                onClick = {
+                                                    showAudioMenu = false
+                                                    onSelectAudioRoute(route)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                if (!isCover) {
+                                    Text(
+                                        text = when (uiState.activeAudioRoute) {
+                                            AudioOutputRoute.SPEAKERPHONE -> "Speaker"
+                                            AudioOutputRoute.BLUETOOTH -> "BT"
+                                            AudioOutputRoute.WIRED_HEADSET -> "Headset"
+                                            AudioOutputRoute.EARPIECE -> "Audio"
+                                        },
+                                        fontSize = 10.sp,
+                                        color = dockLabelColor,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 }
                             }
 
                             // 3. Camera Toggle
-                            IconButton(
-                                onClick = {
-                                    haptic.performPixelClick(view)
-                                    onToggleCamera()
-                                },
-                                modifier = Modifier
-                                    .size(btnSize)
-                                    .clip(CircleShape)
-                                    .background(if (uiState.isCameraEnabled) (if (isAuroraPulse) AuroraPulseRoyalBlue else Color(0xFF6366F1)) else inactiveDockBtnBg)
-                                    .testTag("call_camera_toggle_button")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (uiState.isCameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                                    contentDescription = if (uiState.isCameraEnabled) "Turn Camera Off" else "Turn Camera On",
-                                    tint = if (uiState.isCameraEnabled) Color.White else inactiveDockIconTint
-                                )
+                                IconButton(
+                                    onClick = {
+                                        haptic.performPixelClick(view)
+                                        onToggleCamera()
+                                    },
+                                    modifier = Modifier
+                                        .size(btnTouchSize)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (uiState.isCameraEnabled) {
+                                                if (isAuroraPulse) AuroraPulseRoyalBlue else colorScheme.primary
+                                            } else {
+                                                inactiveDockBtnBg
+                                            }
+                                        )
+                                        .testTag("call_camera_toggle_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.isCameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                                        contentDescription = if (uiState.isCameraEnabled) "Turn Camera Off" else "Turn Camera On",
+                                        tint = if (uiState.isCameraEnabled) Color.White else inactiveDockIconTint
+                                    )
+                                }
+                                if (!isCover) {
+                                    Text(
+                                        text = if (uiState.isCameraEnabled) "Video" else "Cam",
+                                        fontSize = 10.sp,
+                                        color = dockLabelColor,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
 
                             // 4. Flip Camera (when local camera enabled)
                             if (uiState.isCameraEnabled) {
-                                IconButton(
-                                    onClick = {
-                                        haptic.performPixelTick(view)
-                                        onFlipCamera()
-                                    },
-                                    modifier = Modifier
-                                        .size(btnSize)
-                                        .clip(CircleShape)
-                                        .background(inactiveDockBtnBg)
-                                        .testTag("call_flip_camera_button")
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performPixelTick(view)
+                                            onFlipCamera()
+                                        },
+                                        modifier = Modifier
+                                            .size(btnTouchSize)
+                                            .clip(CircleShape)
+                                            .background(inactiveDockBtnBg)
+                                            .testTag("call_flip_camera_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.FlipCameraAndroid,
@@ -583,26 +728,48 @@ fun CallModalDialog(
                                             tint = inactiveDockIconTint
                                         )
                                     }
+                                    if (!isCover) {
+                                        Text(
+                                            text = "Flip",
+                                            fontSize = 10.sp,
+                                            color = dockLabelColor,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
                             }
 
                             // 5. End Call
-                            IconButton(
-                                onClick = {
-                                    haptic.performPixelHeavyClick(view)
-                                    onEndCall()
-                                },
-                                modifier = Modifier
-                                    .size(if (isCover) 44.dp else 52.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE11D48))
-                                    .testTag("call_end_button")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CallEnd,
-                                    contentDescription = "End Call",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                IconButton(
+                                    onClick = {
+                                        haptic.performPixelHeavyClick(view)
+                                        onEndCall()
+                                    },
+                                    modifier = Modifier
+                                        .size(endBtnTouchSize)
+                                        .clip(CircleShape)
+                                        .background(endColor)
+                                        .testTag("call_end_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CallEnd,
+                                        contentDescription = "End Call",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                if (!isCover) {
+                                    Text(
+                                        text = "End",
+                                        fontSize = 10.sp,
+                                        color = if (isAuroraPulse) Color(0xFFFECDD3) else Color(0xFFFDA4AF),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }

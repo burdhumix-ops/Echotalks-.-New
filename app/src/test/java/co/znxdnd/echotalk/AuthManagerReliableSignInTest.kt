@@ -575,8 +575,8 @@ class AuthManagerReliableSignInTest {
             ProviderResult.Success(u)
         }
 
-        val first = async(testDispatcher) { mgr.signInWithIdentifier("dup@example.com", "SecretPass1!") }
-        val second = async(testDispatcher) { mgr.signInWithIdentifier("dup@example.com", "SecretPass1!") }
+        val first = async { mgr.signInWithIdentifier("dup@example.com", "SecretPass1!") }
+        val second = async { mgr.signInWithIdentifier("dup@example.com", "SecretPass1!") }
 
         val secondResult = second.await()
         assertTrue(secondResult.isFailure)

@@ -90,6 +90,11 @@ object SupabaseClientProvider {
 
     fun getClientOrNull(): SupabaseClient? {
         if (!SupabaseConfig.isConfigured && httpEngineFactoryForTesting == null) {
+            val message = SupabaseConfig.missingConfigErrorMessage()
+            if (lastInitError != message) {
+                lastInitError = message
+                Log.e(TAG, message)
+            }
             return null
         }
         val url = SupabaseConfig.url
@@ -131,7 +136,7 @@ object SupabaseClientProvider {
 
     fun requireClient(): SupabaseClient {
         return getClientOrNull()
-            ?: throw IllegalStateException("Supabase is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in AI Studio Secrets or .env.")
+            ?: throw IllegalStateException(lastInitError ?: SupabaseConfig.missingConfigErrorMessage())
     }
 
     fun resetForTesting(clearPersistedSession: Boolean = true) {

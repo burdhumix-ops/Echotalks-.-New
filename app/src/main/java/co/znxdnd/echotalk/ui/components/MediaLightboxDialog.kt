@@ -98,6 +98,9 @@ fun MediaLightboxDialog(
     val isVideo = remember(mediaUrl) { MediaImportFormatting.isVideoReference(mediaUrl) }
 
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
+    val colorScheme = MaterialTheme.colorScheme
+    val frostedDarkBg = Color(0xFF0A1020).copy(alpha = 0.78f)
+    val frostedDarkBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -200,7 +203,7 @@ fun MediaLightboxDialog(
                                 modifier = Modifier.fillMaxSize()
                             )
                             if (!videoReady && !videoFailed) {
-                                CircularProgressIndicator(color = Color(0xFF38BDF8))
+                                CircularProgressIndicator(color = colorScheme.primary)
                             }
                             if (videoFailed) {
                                 Text(
@@ -220,7 +223,7 @@ fun MediaLightboxDialog(
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(
                                         progress = { 0.65f },
-                                        color = Color(0xFF38BDF8)
+                                        color = colorScheme.primary
                                     )
                                 }
                             },
@@ -255,11 +258,11 @@ fun MediaLightboxDialog(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color.Transparent,
-                        border = if (isAuroraPulse) auroraGlassBorder(0.75f, AuroraGlassTint.DIALOG) else null
+                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else frostedDarkBg,
+                        border = if (isAuroraPulse) auroraGlassBorder(0.75f, AuroraGlassTint.DIALOG) else frostedDarkBorder
                     ) {
                         Column(
-                            modifier = if (isAuroraPulse) Modifier.padding(horizontal = 12.dp, vertical = 6.dp) else Modifier
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = message.sender,
@@ -270,18 +273,21 @@ fun MediaLightboxDialog(
                             Text(
                                 text = if (isVideo) "${message.timestamp} • Video Playback"
                                 else "${message.timestamp} • Pinch or double-tap to zoom (${String.format(Locale.US, "%.1fx", scale)})",
-                                color = if (isAuroraPulse) AuroraPulseInkSecondary else Color.White.copy(alpha = 0.65f),
+                                color = if (isAuroraPulse) AuroraPulseInkSecondary else Color.White.copy(alpha = 0.72f),
                                 fontSize = 11.sp
                             )
                         }
                     }
                     Surface(
                         shape = androidx.compose.foundation.shape.CircleShape,
-                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color.Transparent
+                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else frostedDarkBg,
+                        border = if (isAuroraPulse) auroraGlassBorder(0.75f, AuroraGlassTint.DIALOG) else frostedDarkBorder
                     ) {
                         IconButton(
                             onClick = onDismiss,
-                            modifier = Modifier.testTag("media_lightbox_close")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("media_lightbox_close")
                         ) {
                             Icon(
                                 Icons.Default.Close,
@@ -294,7 +300,7 @@ fun MediaLightboxDialog(
 
                 // Bottom Studio Actions Dock
                 val dockTextColor = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White
-                val dockOutlineColor = if (isAuroraPulse) AuroraPulseRoyalBlue.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.2f)
+                val dockOutlineColor = if (isAuroraPulse) AuroraPulseRoyalBlue.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.22f)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -302,9 +308,8 @@ fun MediaLightboxDialog(
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp, vertical = 18.dp),
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xFF0F172A),
-                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                    else null
+                    color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else frostedDarkBg,
+                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG) else frostedDarkBorder
                 ) {
                     Row(
                         modifier = Modifier
@@ -393,12 +398,14 @@ fun MediaLightboxDialog(
                                         onEditInStudio(mediaUrl!!)
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isAuroraPulse) AuroraPulseRoyalBlue else Color(0xFF38BDF8),
-                                        contentColor = if (isAuroraPulse) Color.White else Color.Black
+                                        containerColor = if (isAuroraPulse) AuroraPulseRoyalBlue else colorScheme.primary,
+                                        contentColor = if (isAuroraPulse) Color.White else colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("media_lightbox_edit_studio")
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("media_lightbox_edit_studio")
                                 ) {
                                     Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))

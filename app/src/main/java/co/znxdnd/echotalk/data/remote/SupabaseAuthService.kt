@@ -119,6 +119,33 @@ class SupabaseAuthService private constructor(private val context: Context) {
         fun resetForTesting() {
             instance = null
         }
+
+        internal fun mapSyncAccountError(
+            statusCode: Int,
+            rawBody: String,
+            fallbackMessage: String = "Account sync failed (HTTP $statusCode)."
+        ): Pair<String, String> {
+            val parsed = runCatching {
+                SupabaseClientProvider.json.parseToJsonElement(rawBody).jsonObject
+            }.getOrNull()
+            val rawErr = parsed?.get("error")?.jsonPrimitive?.contentOrNull
+            val code = parsed?.get("code")?.jsonPrimitive?.contentOrNull
+                ?: when {
+                    rawErr?.contains("PASSWORD_LOGIN_DISABLED", ignoreCase = true) == true -> "firebase_password_disabled"
+                    rawErr.equals("invalid_credentials", ignoreCase = true) -> "sync_invalid_credentials"
+                    else -> "http_$statusCode"
+                }
+            val errMsg = when (code) {
+                "firebase_password_disabled" ->
+                    "Email/Password sign-in is disabled in Firebase Console. Enable it to finish account sync."
+                "server_not_configured" ->
+                    "Account sync service is missing required server secrets (FIREBASE_WEB_API_KEY)."
+                "http_404" ->
+                    "Account sync function (sync-account) is not deployed yet."
+                else -> rawErr ?: fallbackMessage
+            }
+            return code to errMsg
+        }
     }
 
     private val _currentUser = MutableStateFlow<SupabaseAuthUser?>(null)
@@ -410,8 +437,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
             ?: return@withContext Result.failure(
                 SyncAccountException(
                     code = "supabase_not_configured",
-                    isReachabilityFailure = true,
-                    message = AuthConstants.OFFLINE_ERROR_MESSAGE
+                    isReachabilityFailure = false,
+                    message = SupabaseConfig.missingConfigErrorMessage()
                 )
             )
         try {
@@ -426,12 +453,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
             if (response.status.isSuccess()) {
                 return@withContext Result.success(Unit)
             }
-            val parsed = runCatching {
-                SupabaseClientProvider.json.parseToJsonElement(bodyText).jsonObject
-            }.getOrNull()
-            val code = parsed?.get("code")?.jsonPrimitive?.contentOrNull ?: "http_${response.status.value}"
-            val errMsg = parsed?.get("error")?.jsonPrimitive?.contentOrNull
-                ?: "Account sync failed (HTTP ${response.status.value})."
+            val (code, errMsg) = mapSyncAccountError(response.status.value, bodyText)
             val reachability = response.status.value >= 500 ||
                 code == "firebase_unavailable" ||
                 code == "firebase_timeout"
@@ -445,17 +467,18 @@ class SupabaseAuthService private constructor(private val context: Context) {
             )
         } catch (e: RestException) {
             val raw = e.description ?: e.message.orEmpty()
-            val parsed = runCatching {
-                SupabaseClientProvider.json.parseToJsonElement(raw).jsonObject
-            }.getOrNull()
-            val code = parsed?.get("code")?.jsonPrimitive?.contentOrNull ?: "http_${e.statusCode}"
+            val (code, errMsg) = mapSyncAccountError(
+                statusCode = e.statusCode,
+                rawBody = raw,
+                fallbackMessage = AuthConstants.OFFLINE_ERROR_MESSAGE
+            )
             val reachability = e.statusCode >= 500 || isNetworkError(e)
             Log.w(TAG, "${AuthLogCodes.SYNC_ACCOUNT_FAILED}:$code")
             Result.failure(
                 SyncAccountException(
                     code = code,
                     isReachabilityFailure = reachability,
-                    message = parsed?.get("error")?.jsonPrimitive?.contentOrNull ?: AuthConstants.OFFLINE_ERROR_MESSAGE,
+                    message = errMsg,
                     cause = e
                 )
             )

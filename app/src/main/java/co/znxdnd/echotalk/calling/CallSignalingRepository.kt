@@ -20,8 +20,8 @@ import io.github.jan.supabase.realtime.realtime
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
 import io.ktor.http.HttpStatusCode
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -94,7 +94,7 @@ class SupabaseCallSignalingGateway(
         private const val TAG = "CallSignalingGateway"
     }
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ioScope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
 
     private var incomingChannel: RealtimeChannel? = null
     private var incomingJob: Job? = null
@@ -106,7 +106,7 @@ class SupabaseCallSignalingGateway(
     override fun currentUserId(): String? = socialRepo.currentUid()
 
     override suspend fun createCallInvitation(calleeId: String, callType: CallType): Result<CallSessionRecord> =
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             val client = SupabaseClientProvider.getClientOrNull()
                 ?: return@withContext Result.failure(
                     IllegalStateException("Cloud backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY first.")
@@ -140,7 +140,7 @@ class SupabaseCallSignalingGateway(
         }
 
     override suspend fun fetchCallSession(callId: String): Result<CallSessionRecord?> =
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             val client = SupabaseClientProvider.getClientOrNull()
                 ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
             try {
@@ -161,7 +161,7 @@ class SupabaseCallSignalingGateway(
         status: String,
         endReason: String?,
         durationSeconds: Int?
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(AppDispatchers.io) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Supabase not configured"))
         if (!CallSecurityValidator.isUuid(callId)) {
@@ -187,7 +187,7 @@ class SupabaseCallSignalingGateway(
     }
 
     override suspend fun requestLiveKitToken(callId: String): Result<LiveKitTokenPayload> =
-        withContext(Dispatchers.IO) {
+        withContext(AppDispatchers.io) {
             val client = SupabaseClientProvider.getClientOrNull()
                 ?: return@withContext Result.failure(
                     TokenFetchFailure.LiveKitNotConfigured("Supabase backend is not configured.")

@@ -2,8 +2,8 @@ package co.znxdnd.echotalk.data.discovery
 
 import co.znxdnd.echotalk.data.experience.ExperienceState
 import co.znxdnd.echotalk.data.remote.SupabaseSocialRepository
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 object DiscoveryPreferencesSync {
     const val DEBOUNCE_MS = 800L
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
 
     @Volatile
     private var syncJob: Job? = null

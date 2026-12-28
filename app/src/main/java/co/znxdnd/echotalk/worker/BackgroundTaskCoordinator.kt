@@ -2,8 +2,8 @@ package co.znxdnd.echotalk.worker
 
 import android.content.Context
 import co.znxdnd.echotalk.data.experience.BackgroundRefreshResult
+import co.znxdnd.echotalk.utils.AppDispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
  */
 object BackgroundTaskCoordinator {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
 
     fun initializeBackgroundSchedules(context: Context) {
         runCatching { SyncWorker.schedulePeriodicSync(context) }
