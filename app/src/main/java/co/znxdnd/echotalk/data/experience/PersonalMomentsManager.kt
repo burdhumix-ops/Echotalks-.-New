@@ -53,6 +53,10 @@ class PersonalMomentsManager(
         repository.removeMoment(momentId)
     }
 
+    fun restoreMoment(moment: SavedMoment) {
+        repository.saveMoment(moment)
+    }
+
     fun clearAll() {
         repository.clearAllMoments()
     }

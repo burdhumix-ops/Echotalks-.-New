@@ -123,15 +123,39 @@ class RubyRigAndPhysicsTest {
     }
 
     @Test
-    fun `animation director coordinates all 16 states jump landing sequence and reactivation`() {
-        assertEquals(16, RubyAnimState.entries.size)
+    fun `animation director coordinates all 21 states jump fall landing sequence and reactivation`() {
+        assertEquals(21, RubyAnimState.entries.size)
         val director = RubyAnimationDirector()
         director.triggerJumpSequence()
         assertEquals(RubyAnimState.JUMPING, director.currentState)
-        repeat(45) { director.step(0.02f, reducedMotion = false) } // 0.90s -> LANDING
+        repeat(30) { director.step(0.02f, reducedMotion = false) } // 0.60s -> FALLING
+        assertEquals(RubyAnimState.FALLING, director.currentState)
+        repeat(15) { director.step(0.02f, reducedMotion = false) } // 0.90s -> LANDING
         assertEquals(RubyAnimState.LANDING, director.currentState)
-        repeat(35) { director.step(0.02f, reducedMotion = false) } // 0.70s -> IDLE
+        repeat(35) { director.step(0.02f, reducedMotion = false) } // +0.70s -> IDLE
         assertEquals(RubyAnimState.IDLE, director.currentState)
+
+        // LookingAround sweeps eye gaze and yaw safely; Blinking triggers blink closure
+        director.requestActionClip("LookAround")
+        assertEquals(RubyAnimState.LOOKING_AROUND, director.currentState)
+        repeat(12) { director.step(0.02f, reducedMotion = false) }
+        assertTrue(abs(director.latestFrame.body.head.yawDeg) > 1f)
+
+        director.requestActionClip("Blink")
+        assertEquals(RubyAnimState.BLINKING, director.currentState)
+        repeat(4) { director.step(0.02f, reducedMotion = false) }
+        assertTrue(director.latestFrame.face.blinkClosure > 0.2f)
+
+        // Crawling and Climbing obey joint recovery limits
+        director.requestActionClip("Crawl")
+        assertEquals(RubyAnimState.CRAWLING, director.currentState)
+        repeat(15) { director.step(0.02f, reducedMotion = false) }
+        assertTrue(director.latestFrame.body.spine01.pitchDeg <= 30f)
+
+        director.requestActionClip("Climb")
+        assertEquals(RubyAnimState.CLIMBING, director.currentState)
+        repeat(15) { director.step(0.02f, reducedMotion = false) }
+        assertTrue(abs(director.latestFrame.body.leftUpperArm.pitchDeg) <= 155f)
 
         // Pause & reactivate resets cleanly without jump
         director.onCompanionEvent(RubyCompanionEvent.SHY_REACTION)

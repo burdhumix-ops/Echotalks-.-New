@@ -1,14 +1,17 @@
 package co.znxdnd.echotalk.ui.screens.dms
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -28,9 +31,16 @@ internal fun DmConversationOverflowMenu(
     isPageTranslationOn: Boolean,
     chatRewindAvailable: Boolean,
     isPartnerBlocked: Boolean,
+    isPinned: Boolean = false,
+    isArchived: Boolean = false,
+    hasPartnerBio: Boolean = false,
     onToggleChatSearch: () -> Unit,
     onOpenSharedMedia: (GalleryTab) -> Unit,
     onToggleTranslation: (Boolean) -> Unit,
+    onOpenTranslateBio: () -> Unit = {},
+    onTogglePinChat: () -> Unit = {},
+    onToggleArchiveChat: () -> Unit = {},
+    onOpenChatTheme: () -> Unit = {},
     onOpenWallpaper: () -> Unit,
     onOpenAccentPicker: () -> Unit,
     onOpenRewindSheet: () -> Unit,
@@ -60,16 +70,56 @@ internal fun DmConversationOverflowMenu(
             }
         )
         DropdownMenuItem(
-            text = { Text(if (isPageTranslationOn) "Translate: On" else "Translate") },
+            text = { Text(if (isPageTranslationOn) "Translate (On)" else "Translate") },
             leadingIcon = { Icon(Icons.Default.Translate, contentDescription = null) },
+            modifier = Modifier.testTag("dm_header_translate_chat_item"),
             onClick = {
                 onDismiss()
                 onToggleTranslation(!isPageTranslationOn)
             }
         )
+        if (hasPartnerBio) {
+            DropdownMenuItem(
+                text = { Text("Translate bio") },
+                leadingIcon = { Icon(Icons.Default.Translate, contentDescription = null) },
+                modifier = Modifier.testTag("dm_header_translate_bio_item"),
+                onClick = {
+                    onDismiss()
+                    onOpenTranslateBio()
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(if (isPinned) "Unpin chat" else "Pin chat") },
+            leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+            modifier = Modifier.testTag("dm_header_pin_chat_item"),
+            onClick = {
+                onDismiss()
+                onTogglePinChat()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(if (isArchived) "Unarchive chat" else "Archive chat") },
+            leadingIcon = { Icon(if (isArchived) Icons.Default.Unarchive else Icons.Default.Archive, contentDescription = null) },
+            modifier = Modifier.testTag("dm_header_archive_chat_item"),
+            onClick = {
+                onDismiss()
+                onToggleArchiveChat()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text("Chat theme & bubbles") },
+            leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null) },
+            modifier = Modifier.testTag("dm_header_chat_theme_item"),
+            onClick = {
+                onDismiss()
+                onOpenChatTheme()
+            }
+        )
         DropdownMenuItem(
             text = { Text("Wallpaper") },
             leadingIcon = { Icon(Icons.Default.Wallpaper, contentDescription = null) },
+            modifier = Modifier.testTag("dm_header_wallpaper_item"),
             onClick = {
                 onDismiss()
                 onOpenWallpaper()

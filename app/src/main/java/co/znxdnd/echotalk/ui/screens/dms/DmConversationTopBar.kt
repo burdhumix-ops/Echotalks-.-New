@@ -51,6 +51,8 @@ internal fun DmConversationTopBar(
     dmChatSearchQuery: String,
     isPageTranslationOn: Boolean,
     chatRewindEnabled: Boolean,
+    isChatPinned: Boolean = false,
+    isChatArchived: Boolean = false,
     pinnedMessages: List<ChatMessage>,
     partnerThread: List<ChatMessage>,
     presenceRepo: PresenceRepository,
@@ -63,6 +65,10 @@ internal fun DmConversationTopBar(
     onCloseChatSearch: () -> Unit,
     onOpenSharedMedia: (GalleryTab) -> Unit,
     onToggleTranslation: (Boolean) -> Unit,
+    onOpenTranslateBio: () -> Unit = {},
+    onTogglePinChat: () -> Unit = {},
+    onToggleArchiveChat: () -> Unit = {},
+    onOpenChatTheme: () -> Unit = {},
     onOpenWallpaper: () -> Unit,
     onOpenAccentPicker: () -> Unit,
     onOpenRewindSheet: () -> Unit,
@@ -154,14 +160,28 @@ internal fun DmConversationTopBar(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = activePartner.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = activePartner.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (isChatPinned) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = "Pinned conversation",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp).testTag("dm_header_pinned_badge")
+                                )
+                            }
+                        }
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.labelSmall,
@@ -199,9 +219,16 @@ internal fun DmConversationTopBar(
                         isPageTranslationOn = isPageTranslationOn,
                         chatRewindAvailable = chatRewindEnabled && partnerThread.isNotEmpty(),
                         isPartnerBlocked = isPartnerBlocked,
+                        isPinned = isChatPinned,
+                        isArchived = isChatArchived,
+                        hasPartnerBio = activePartner.bio.isNotBlank(),
                         onToggleChatSearch = onToggleChatSearch,
                         onOpenSharedMedia = onOpenSharedMedia,
                         onToggleTranslation = onToggleTranslation,
+                        onOpenTranslateBio = onOpenTranslateBio,
+                        onTogglePinChat = onTogglePinChat,
+                        onToggleArchiveChat = onToggleArchiveChat,
+                        onOpenChatTheme = onOpenChatTheme,
                         onOpenWallpaper = onOpenWallpaper,
                         onOpenAccentPicker = onOpenAccentPicker,
                         onOpenRewindSheet = onOpenRewindSheet,

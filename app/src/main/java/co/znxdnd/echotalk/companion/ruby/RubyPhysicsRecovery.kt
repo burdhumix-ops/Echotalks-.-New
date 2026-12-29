@@ -96,10 +96,13 @@ object RubyPhysicsRecovery {
         maxTransientDurationSec: Float = 8.0f
     ): RubyAnimState {
         val isTransient = state == RubyAnimState.JUMPING ||
+            state == RubyAnimState.FALLING ||
             state == RubyAnimState.LANDING ||
             state == RubyAnimState.WAKING ||
             state == RubyAnimState.SURPRISED ||
             state == RubyAnimState.INTERACTING ||
+            state == RubyAnimState.LOOKING_AROUND ||
+            state == RubyAnimState.BLINKING ||
             state == RubyAnimState.RECOVERY
         if (isTransient && (!stateElapsedSec.isFinite() || stateElapsedSec > maxTransientDurationSec)) {
             return RubyAnimState.IDLE

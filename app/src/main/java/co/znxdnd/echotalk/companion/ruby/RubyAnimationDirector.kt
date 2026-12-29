@@ -8,22 +8,27 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** All 16 coordinated animation states for Ruby (Part 8). */
+/** All 21 coordinated animation states for Ruby (Part 7 / Part 8). */
 enum class RubyAnimState(val priority: Int, val autoDurationSec: Float? = null) {
     IDLE(priority = 1),
     WALKING(priority = 2),
     RUNNING(priority = 2),
     SITTING(priority = 2),
     SLEEPING(priority = 2),
+    CRAWLING(priority = 2),
+    CLIMBING(priority = 2),
+    LOOKING_AROUND(priority = 2, autoDurationSec = 2.1f),
     LISTENING(priority = 3),
     CURIOUS(priority = 3),
+    BLINKING(priority = 3, autoDurationSec = 0.24f),
     TALKING(priority = 4),
     HAPPY(priority = 4, autoDurationSec = 2.6f),
     SHY(priority = 4, autoDurationSec = 2.8f),
     WAKING(priority = 5, autoDurationSec = 1.6f),
     SURPRISED(priority = 5, autoDurationSec = 1.4f),
     INTERACTING(priority = 5, autoDurationSec = 1.8f),
-    JUMPING(priority = 6, autoDurationSec = 0.65f),
+    JUMPING(priority = 6, autoDurationSec = 0.50f),
+    FALLING(priority = 6, autoDurationSec = 0.35f),
     LANDING(priority = 6, autoDurationSec = 0.42f),
     RECOVERY(priority = 10, autoDurationSec = 0.35f)
 }
@@ -79,20 +84,31 @@ class RubyAnimationDirector {
         applyStateEntrySideEffects(next)
     }
 
-    /** Convenience mapper from legacy body action clip names into coordinated states. */
+    /** Convenience mapper from body action clip names into coordinated states. */
     fun requestActionClip(clipName: String) {
         when (clipName) {
             "Wave" -> {
                 onCompanionEvent(RubyCompanionEvent.TAP_WAVE)
                 requestState(RubyAnimState.INTERACTING, force = true)
             }
-            "Hop" -> requestState(RubyAnimState.JUMPING, force = true)
-            "Dance" -> {
+            "Hop", "Jumping" -> requestState(RubyAnimState.JUMPING, force = true)
+            "Fall", "Falling" -> requestState(RubyAnimState.FALLING, force = true)
+            "Dance", "Happy" -> {
                 onCompanionEvent(RubyCompanionEvent.HAPPY_REACTION)
                 requestState(RubyAnimState.HAPPY, force = true)
             }
-            "Stretch" -> requestState(RubyAnimState.WAKING, force = true)
-            "Read" -> requestState(RubyAnimState.CURIOUS, force = true)
+            "Stretch", "Waking" -> requestState(RubyAnimState.WAKING, force = true)
+            "Read", "Curious" -> requestState(RubyAnimState.CURIOUS, force = true)
+            "LookAround", "LookingAround" -> requestState(RubyAnimState.LOOKING_AROUND, force = true)
+            "Blink", "Blinking" -> requestState(RubyAnimState.BLINKING, force = true)
+            "Crawl", "Crawling" -> requestState(RubyAnimState.CRAWLING, force = true)
+            "Climb", "Climbing" -> requestState(RubyAnimState.CLIMBING, force = true)
+            "Walk", "Walking" -> requestState(RubyAnimState.WALKING, force = true)
+            "Run", "Running" -> requestState(RubyAnimState.RUNNING, force = true)
+            "Sit", "Sitting" -> requestState(RubyAnimState.SITTING, force = true)
+            "Sleep", "Sleeping" -> requestState(RubyAnimState.SLEEPING, force = true)
+            "Talk", "Talking" -> requestState(RubyAnimState.TALKING, force = true)
+            "Listen", "Listening" -> requestState(RubyAnimState.LISTENING, force = true)
             else -> requestState(RubyAnimState.IDLE)
         }
     }
@@ -235,7 +251,8 @@ class RubyAnimationDirector {
         val dur = currentState.autoDurationSec ?: return
         if (stateElapsedSec >= dur) {
             when (currentState) {
-                RubyAnimState.JUMPING -> requestState(RubyAnimState.LANDING, force = true, blendSec = 0.08f)
+                RubyAnimState.JUMPING -> requestState(RubyAnimState.FALLING, force = true, blendSec = 0.08f)
+                RubyAnimState.FALLING -> requestState(RubyAnimState.LANDING, force = true, blendSec = 0.08f)
                 else -> requestState(RubyAnimState.IDLE, force = true, blendSec = 0.28f)
             }
         }
@@ -247,9 +264,16 @@ class RubyAnimationDirector {
                 hairPhysics.applyImpulse(verticalVel = -85f, horizontalVel = 0f)
                 earPhysics.impulseBoth(verticalVel = -75f, excitePerk = 40f)
             }
+            RubyAnimState.FALLING -> {
+                hairPhysics.applyImpulse(verticalVel = -65f, horizontalVel = 0f)
+                earPhysics.impulseBoth(verticalVel = -45f, excitePerk = 28f)
+            }
             RubyAnimState.LANDING -> {
                 hairPhysics.applyImpulse(verticalVel = 95f, horizontalVel = 0f)
                 earPhysics.impulseBoth(verticalVel = 85f, excitePerk = -25f)
+            }
+            RubyAnimState.BLINKING -> {
+                facialRig.triggerBlink()
             }
             RubyAnimState.HAPPY -> {
                 hairPhysics.applyImpulse(verticalVel = -25f, horizontalVel = 22f)
@@ -272,7 +296,14 @@ class RubyAnimationDirector {
         when (state) {
             RubyAnimState.IDLE -> facialRig.applyExpressionTargets(0.28f, RubyMouthShape.NATURAL_SMILE, 0.05f, 0.05f)
             RubyAnimState.WALKING, RubyAnimState.RUNNING -> facialRig.applyExpressionTargets(0.45f, RubyMouthShape.NATURAL_SMILE, 0.15f, 0.15f)
+            RubyAnimState.CRAWLING, RubyAnimState.CLIMBING -> facialRig.applyExpressionTargets(0.32f, RubyMouthShape.PLAYFUL, 0.25f, 0.25f)
+            RubyAnimState.LOOKING_AROUND -> {
+                facialRig.setLookTarget(sin(stateElapsedSec * 3.0f) * 0.85f, 0.08f)
+                facialRig.applyExpressionTargets(0.35f, RubyMouthShape.PLAYFUL, 0.3f, 0.15f)
+            }
+            RubyAnimState.BLINKING -> facialRig.applyExpressionTargets(0.28f, RubyMouthShape.NATURAL_SMILE, 0.05f, 0.05f)
             RubyAnimState.JUMPING -> facialRig.applyExpressionTargets(0.8f, RubyMouthShape.OPEN_SMILE, 0.45f, 0.45f, eyeWide = 0.4f)
+            RubyAnimState.FALLING -> facialRig.applyExpressionTargets(0.45f, RubyMouthShape.SURPRISED_O, 0.55f, 0.55f, eyeWide = 0.55f)
             RubyAnimState.LANDING -> facialRig.applyExpressionTargets(0.55f, RubyMouthShape.PLAYFUL, 0.1f, 0.1f, eyeSquint = 0.3f)
             RubyAnimState.SITTING -> facialRig.applyExpressionTargets(0.25f, RubyMouthShape.NATURAL_SMILE, 0f, 0f)
             RubyAnimState.SLEEPING -> facialRig.applyExpressionTargets(0.05f, RubyMouthShape.CLOSED, -0.25f, -0.25f, eyeSquint = 0.9f)
@@ -290,8 +321,8 @@ class RubyAnimationDirector {
 
     private fun earTargetsForState(state: RubyAnimState): Pair<Float, Float> = when (state) {
         RubyAnimState.HAPPY, RubyAnimState.INTERACTING -> 9f to -9f
-        RubyAnimState.SURPRISED, RubyAnimState.JUMPING -> 13f to -13f
-        RubyAnimState.CURIOUS, RubyAnimState.LISTENING -> 8f to -2f
+        RubyAnimState.SURPRISED, RubyAnimState.JUMPING, RubyAnimState.FALLING -> 13f to -13f
+        RubyAnimState.CURIOUS, RubyAnimState.LISTENING, RubyAnimState.LOOKING_AROUND -> 8f to -2f
         RubyAnimState.SHY, RubyAnimState.SLEEPING, RubyAnimState.LANDING -> -8f to 8f
         else -> 2f to -2f
     }
@@ -340,8 +371,8 @@ class RubyAnimationDirector {
                 )
             }
             RubyAnimState.JUMPING -> {
-                val p = (t / (state.autoDurationSec ?: 0.65f)).coerceIn(0f, 1f)
-                val arc = sin(p * PI).toFloat()
+                val p = (t / (state.autoDurationSec ?: 0.50f)).coerceIn(0f, 1f)
+                val arc = sin(p * PI * 0.5).toFloat()
                 RubyBodyPose(
                     rootOffset = Vec3(0f, arc * 0.42f, 0f),
                     spine01 = Euler3D(pitchDeg = -6f * arc),
@@ -355,6 +386,65 @@ class RubyAnimationDirector {
                     stretchY = (1f + arc * 0.12f).coerceIn(0.88f, 1.14f)
                 )
             }
+            RubyAnimState.FALLING -> {
+                val p = (t / (state.autoDurationSec ?: 0.35f)).coerceIn(0f, 1f)
+                val drop = cos(p * PI * 0.5).toFloat()
+                RubyBodyPose(
+                    rootOffset = Vec3(0f, 0.42f * drop, 0f),
+                    spine01 = Euler3D(pitchDeg = 5f),
+                    leftUpperArm = Euler3D(pitchDeg = -20f, rollDeg = 62f),
+                    rightUpperArm = Euler3D(pitchDeg = -20f, rollDeg = -62f),
+                    leftLeg = Euler3D(pitchDeg = -10f),
+                    leftKnee = Euler3D(pitchDeg = 18f),
+                    rightLeg = Euler3D(pitchDeg = -10f),
+                    rightKnee = Euler3D(pitchDeg = 18f),
+                    squashX = 0.94f,
+                    stretchY = 1.07f
+                )
+            }
+            RubyAnimState.CRAWLING -> {
+                val crawl = sin(globalT * 5.2f)
+                RubyBodyPose(
+                    rootOffset = Vec3(0f, -0.18f, 0f),
+                    spine01 = Euler3D(pitchDeg = 28f),
+                    neck = Euler3D(pitchDeg = -18f),
+                    head = Euler3D(pitchDeg = -10f),
+                    leftUpperArm = Euler3D(pitchDeg = -52f + crawl * 24f, rollDeg = 14f),
+                    leftElbow = Euler3D(pitchDeg = 18f),
+                    rightUpperArm = Euler3D(pitchDeg = -52f - crawl * 24f, rollDeg = -14f),
+                    rightElbow = Euler3D(pitchDeg = 18f),
+                    leftLeg = Euler3D(pitchDeg = -36f - crawl * 18f),
+                    leftKnee = Euler3D(pitchDeg = 72f),
+                    rightLeg = Euler3D(pitchDeg = -36f + crawl * 18f),
+                    rightKnee = Euler3D(pitchDeg = 72f)
+                )
+            }
+            RubyAnimState.CLIMBING -> {
+                val climb = sin(globalT * 5.5f)
+                RubyBodyPose(
+                    rootOffset = Vec3(0f, 0.04f + abs(climb) * 0.05f, 0f),
+                    spine01 = Euler3D(pitchDeg = 12f),
+                    leftUpperArm = Euler3D(pitchDeg = -75f + climb * 32f, rollDeg = 16f),
+                    leftElbow = Euler3D(pitchDeg = 42f - climb * 16f),
+                    rightUpperArm = Euler3D(pitchDeg = -75f - climb * 32f, rollDeg = -16f),
+                    rightElbow = Euler3D(pitchDeg = 42f + climb * 16f),
+                    leftLeg = Euler3D(pitchDeg = -28f - climb * 20f),
+                    leftKnee = Euler3D(pitchDeg = 46f + climb * 18f),
+                    rightLeg = Euler3D(pitchDeg = -28f + climb * 20f),
+                    rightKnee = Euler3D(pitchDeg = 46f - climb * 18f)
+                )
+            }
+            RubyAnimState.LOOKING_AROUND -> {
+                val scan = sin(t * 3.0f)
+                RubyBodyPose(
+                    head = Euler3D(pitchDeg = -3f, yawDeg = scan * 22f, rollDeg = scan * 4f),
+                    chest = Euler3D(yawDeg = scan * 6f)
+                )
+            }
+            RubyAnimState.BLINKING -> RubyBodyPose(
+                spine01 = Euler3D(pitchDeg = breath * 1.1f),
+                head = Euler3D(pitchDeg = 1.5f)
+            )
             RubyAnimState.LANDING -> {
                 val p = (t / (state.autoDurationSec ?: 0.42f)).coerceIn(0f, 1f)
                 val sq = (1f - p) * cos(p * PI * 0.5).toFloat()

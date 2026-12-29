@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.companion.ruby
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.filament.Filament
 import io.github.sceneview.Scene
 import io.github.sceneview.math.Position
 import io.github.sceneview.node.ModelNode
@@ -58,7 +60,8 @@ fun shouldAnimateEarClip(reducedMotion: Boolean): Boolean = !reducedMotion
  * In-app 3D view for Ruby using SceneView 2.3.0 + Filament, driven by a single
  * coordinated RubyAnimationDirector (simplified body rig, 21 curly hair chains,
  * 3-bone soft plush horizontal fawn/animal ears, facial rig, and event-driven blush controller).
- * Falls back safely to ruby_companion_cutout or Pixar-styled RubyPixarCanvas rig.
+ * Falls back safely to ruby_companion_cutout or Pixar-styled RubyPixarCanvas rig when
+ * running on JVM/Robolectric without native Filament JNI libs or when GLB loading fails.
  */
 @Composable
 fun Ruby3DView(
@@ -84,6 +87,9 @@ fun Ruby3DView(
     var frameSnapshot by remember { mutableStateOf(director.latestFrame) }
 
     val hasGlb = remember(context) { hasRubyAsset(context, RubySpec.GLB_ASSET_PATH) }
+    val filamentAvailable = remember { canUseFilamentRuntime() }
+    val canRenderGlb = hasGlb && filamentAvailable && !loadFailed
+
     val cutoutResId = remember(context) {
         context.resources.getIdentifier(RubySpec.CUTOUT_DRAWABLE_NAME, "drawable", context.packageName)
     }
@@ -114,9 +120,9 @@ fun Ruby3DView(
         }
     }
 
-    // Drive director tick loop for the fallback rig (SceneView drives onFrame when GLB exists).
-    LaunchedEffect(hasGlb, loadFailed, isVisible, isForeground, reducedMotion, targetFps) {
-        if (hasGlb && !loadFailed) return@LaunchedEffect
+    // Drive director tick loop for fallback rig (SceneView drives onFrame when GLB is rendered).
+    LaunchedEffect(canRenderGlb, isVisible, isForeground, reducedMotion, targetFps) {
+        if (canRenderGlb) return@LaunchedEffect
         val stepMs = (1000L / targetFps.coerceAtLeast(1)).coerceAtLeast(16L)
         while (isVisible && isForeground) {
             frameSnapshot = director.step(stepMs / 1000f, reducedMotion)
@@ -140,7 +146,7 @@ fun Ruby3DView(
         return
     }
 
-    if (!hasGlb || loadFailed) {
+    if (!canRenderGlb) {
         Box(modifier = rootModifier.testTag("ruby_3d_fallback"), contentAlignment = Alignment.Center) {
             if (cutoutResId != 0 && yawAngleDeg == 0f) {
                 Image(
@@ -167,47 +173,59 @@ fun Ruby3DView(
     val renderer = rememberRenderer(engine)
     val scene = rememberScene(engine)
     val cameraNode = rememberCameraNode(engine) {
-        position = Position(0f, 0.48f, 1.85f)
-        lookAt(Position(0f, 0.44f, 0f))
+        position = Position(0f, 0.54f, 1.75f)
+        lookAt(Position(0f, 0.52f, 0f))
     }
     val mainLightNode = rememberMainLightNode(engine) {
-        intensity = 92_000f
+        intensity = 96_000f
         isShadowCaster = true
     }
     val childNodes = rememberNodes()
     var activeNode by remember { mutableStateOf<ModelNode?>(null) }
+    var rigBinder by remember { mutableStateOf<RubyFilamentRigBinder?>(null) }
     var lastFrameNanos by remember { mutableLongStateOf(0L) }
 
-    DisposableEffect(modelLoader) {
+    DisposableEffect(modelLoader, engine) {
         val created = runCatching {
             val instance = modelLoader.createModelInstance(RubySpec.GLB_ASSET_PATH)
                 ?: throw IllegalStateException("Ruby GLB missing")
-            ModelNode(modelInstance = instance, scaleToUnits = null).apply {
+            val binder = RubyFilamentRigBinder.bind(engine, instance)
+            val node = ModelNode(modelInstance = instance, scaleToUnits = null).apply {
                 position = Position(0f, 0f, 0f)
             }
+            binder to node
         }.getOrElse {
             loadFailed = true
             null
         }
         if (created != null) {
+            val (binder, node) = created
             childNodes.clear()
-            childNodes.add(created)
-            activeNode = created
+            childNodes.add(node)
+            rigBinder = binder
+            activeNode = node
+            // Apply initial coordinated frame before the first draw call
+            runCatching { binder.applyFrame(node, director.latestFrame, yawAngleDeg) }
         }
         onDispose {
             director.setPaused(true)
             childNodes.clear()
+            rigBinder = null
             activeNode?.destroy()
             activeNode = null
         }
     }
 
-    LaunchedEffect(activeNode, bodyAction, earAction, reducedMotion) {
+    LaunchedEffect(activeNode, rigBinder, bodyAction, earAction, reducedMotion) {
         val node = activeNode ?: return@LaunchedEffect
-        val clip = resolveRubyBodyAction(bodyAction, reducedMotion)
-        runCatching { node.playAnimation(clip, loop = clip == "Idle") }
-        if (shouldAnimateEarClip(reducedMotion)) {
-            runCatching { node.playAnimation(earAction, loop = true) }
+        val binder = rigBinder
+        // When procedural binder has 102 bones resolved, RubyAnimationDirector owns skeletal + spring transforms directly.
+        if (binder == null || binder.boundBoneCount == 0) {
+            val clip = resolveRubyBodyAction(bodyAction, reducedMotion)
+            runCatching { node.playAnimation(clip, loop = clip == "Idle") }
+            if (shouldAnimateEarClip(reducedMotion)) {
+                runCatching { node.playAnimation(earAction, loop = true) }
+            }
         }
     }
 
@@ -229,17 +247,30 @@ fun Ruby3DView(
                     lastFrameNanos = frameTimeNanos
                     val f = director.step(dt, reducedMotion)
                     frameSnapshot = f
-                    activeNode?.let { node ->
+                    val node = activeNode
+                    if (node != null) {
                         runCatching {
-                            node.setMorphWeights(f.face.toMorphWeightArray())
-                            // Recompute Filament bone matrices when custom joint animations run.
-                            node.modelInstance.animator.updateBoneMatrices()
+                            val binder = rigBinder
+                            if (binder != null && binder.boundBoneCount > 0) {
+                                binder.applyFrame(node, f, yawAngleDeg)
+                            } else {
+                                node.setMorphWeights(f.face.toMorphWeightArray())
+                                node.modelInstance.animator.updateBoneMatrices()
+                            }
                         }
                     }
                 }
             }
         )
     }
+}
+
+private fun canUseFilamentRuntime(): Boolean {
+    if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return false
+    return runCatching {
+        Filament.init()
+        true
+    }.getOrDefault(false)
 }
 
 private fun hasRubyAsset(context: Context, assetPath: String): Boolean =

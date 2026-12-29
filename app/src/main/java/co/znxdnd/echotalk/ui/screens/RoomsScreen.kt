@@ -106,6 +106,10 @@ import kotlinx.coroutines.launch
 
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.identity.CompanionIdentity
+import co.znxdnd.echotalk.companion.model.CompanionAppEvent
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabChatDialog
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabCompanionCard
+import co.znxdnd.echotalk.companion.ruby.RubyPrefsStore
 import co.znxdnd.echotalk.companion.weather.CompanionCue
 import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
 import co.znxdnd.echotalk.premium.LimitReachedDialog
@@ -121,7 +125,8 @@ fun RoomsScreen(
     repository: EchoTalkRepository,
     onOpenDoodle: () -> Unit = {},
     onOpenSafetyCenter: (() -> Unit)? = null,
-    onOpenPremium: (() -> Unit)? = null
+    onOpenPremium: (() -> Unit)? = null,
+    aidenOverlayVisible: Boolean = false
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -212,6 +217,12 @@ fun RoomsScreen(
     }
 
     val activeRoom = rooms.find { it.id == activeRoomId }
+    var showRubyChat by remember { mutableStateOf(false) }
+    val rubyState = remember(showRubyChat) { RubyPrefsStore.load(context) }
+
+    LaunchedEffect(activeRoom?.id) {
+        activeRoom?.let { companionController.onAppEvent(CompanionAppEvent.RoomJoined(it.name)) }
+    }
 
     var showRoomMicRationale by remember { mutableStateOf(false) }
 
@@ -358,12 +369,14 @@ fun RoomsScreen(
                                 repository.setActiveRoom(null)
                                 showAdminPanel = false
                                 showMembersDrawer = false
-                            },
-                            modifier = Modifier
-                                .size(if (adaptiveLayout.isShortAndNarrow) 34.dp else 40.dp)
-                                .minimumInteractiveComponentSize()
+                            }
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Rooms", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Rooms",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
@@ -406,6 +419,7 @@ fun RoomsScreen(
                     ) {
                         Surface(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     roomChessError = null
@@ -431,6 +445,7 @@ fun RoomsScreen(
                         }
                         Surface(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     val next = !showMembersDrawer
@@ -455,6 +470,7 @@ fun RoomsScreen(
                         if (isUserAdminOrOwner) {
                             Surface(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { showAdminPanel = !showAdminPanel },
                                 color = if (showAdminPanel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -766,6 +782,7 @@ fun RoomsScreen(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .clickable { showVoiceRoomChat = false },
                         color = if (!showVoiceRoomChat) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -784,6 +801,7 @@ fun RoomsScreen(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .clickable { showVoiceRoomChat = true },
                         color = if (showVoiceRoomChat) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -1757,6 +1775,15 @@ fun RoomsScreen(
                 }
             }
 
+            item(key = "ruby_rooms_card", contentType = "ruby_card") {
+                RubyCrossTabCompanionCard(
+                    tabId = "rooms",
+                    rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
+                    aidenOverlayVisible = aidenOverlayVisible,
+                    onOpenRubyChat = { showRubyChat = true }
+                )
+            }
+
             if (recentRoomToResume != null && selectedCategory == "All Spaces") {
                 item(key = "rooms_continue_pill", contentType = "rooms_continue_pill") {
                     Surface(
@@ -2523,4 +2550,10 @@ fun RoomsScreen(
             )
     )
     }
+
+    RubyCrossTabChatDialog(
+        visible = showRubyChat,
+        onDismiss = { showRubyChat = false },
+        onOpenSafetyCenter = onOpenSafetyCenter
+    )
 }

@@ -104,6 +104,9 @@ import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabChatDialog
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabCompanionCard
+import co.znxdnd.echotalk.companion.ruby.RubyPrefsStore
 import co.znxdnd.echotalk.companion.weather.CompanionCue
 import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
 import co.znxdnd.echotalk.data.arcade.ArcadePlayerStats
@@ -139,7 +142,9 @@ fun GamesScreen(
     repository: EchoTalkRepository,
     initialGameId: String? = null,
     opponentName: String? = null,
-    isSpectator: Boolean = false
+    isSpectator: Boolean = false,
+    aidenOverlayVisible: Boolean = false,
+    onOpenSafetyCenter: (() -> Unit)? = null
 ) {
     var activeGame by remember { mutableStateOf<String?>(initialGameId) }
     var gameMode by remember { mutableStateOf(if (isSpectator) "spectator" else "ai") } // "ai" or "pass_and_play" or "online" or "spectator"
@@ -149,6 +154,7 @@ fun GamesScreen(
     val floatingTaunts = remember { mutableStateListOf<FloatingTaunt>() }
     val coroutineScope = rememberCoroutineScope()
     var showMatchmaking by remember { mutableStateOf(false) }
+    var showRubyChat by remember { mutableStateOf(false) }
 
     val gameCatalog = remember {
         listOf(
@@ -244,8 +250,7 @@ fun GamesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = { activeGame = null },
-                        modifier = Modifier.size(if (isShort) 30.dp else 38.dp)
+                        onClick = { activeGame = null }
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
@@ -397,6 +402,17 @@ fun GamesScreen(
                         showMatchmaking = true
                     }
                 )
+
+                val rubyState = remember(showRubyChat) { RubyPrefsStore.load(arcadeContext) }
+                if (co.znxdnd.echotalk.companion.ruby.RubyCrossTabRules.shouldShowCard(rubyState.settings.rubyVisitsChats, aidenOverlayVisible)) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    RubyCrossTabCompanionCard(
+                        tabId = "arcade",
+                        rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
+                        aidenOverlayVisible = aidenOverlayVisible,
+                        onOpenRubyChat = { showRubyChat = true }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -652,6 +668,12 @@ fun GamesScreen(
             }
         )
     }
+
+    RubyCrossTabChatDialog(
+        visible = showRubyChat,
+        onDismiss = { showRubyChat = false },
+        onOpenSafetyCenter = onOpenSafetyCenter
+    )
 }
 
 @Composable
@@ -769,8 +791,7 @@ fun InGameVoiceAndTauntBar(
                         onClick = {
                             haptic.performPixelClick(view)
                             isMuted = !isMuted
-                        },
-                        modifier = Modifier.size(32.dp)
+                        }
                     ) {
                         Icon(
                             if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
@@ -784,8 +805,7 @@ fun InGameVoiceAndTauntBar(
                         onClick = {
                             haptic.performPixelClick(view)
                             showTaunts = !showTaunts
-                        },
-                        modifier = Modifier.size(32.dp)
+                        }
                     ) {
                         Icon(
                             Icons.Default.Celebration,
@@ -810,6 +830,7 @@ fun InGameVoiceAndTauntBar(
                             text = emoji,
                             fontSize = 20.sp,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clickable {
                                     haptic.performMessengerEmojiSelect(view, emoji)
                                     onFireTaunt(emoji)

@@ -176,6 +176,7 @@ fun ProfileTabsView(
     onOpenPhoto: (SharedMediaItem) -> Unit,
     onOpenLink: (SharedMediaItem) -> Unit,
     onPlayAudio: (SharedMediaItem) -> Unit,
+    onOpenMoment: ((SharedMediaItem) -> Unit)? = null,
     onOpenSavedMessages: (() -> Unit)? = null,
     onJumpToDate: ((ProfileTabKind, String) -> Unit)? = null,
     onSaveItem: ((SharedMediaItem) -> Unit)? = null,
@@ -376,7 +377,8 @@ fun ProfileTabsView(
                                             item = item,
                                             onClick = {
                                                 when (tab) {
-                                                    ProfileTabKind.PHOTOS, ProfileTabKind.GIFS, ProfileTabKind.MOMENTS -> onOpenPhoto(item)
+                                                    ProfileTabKind.PHOTOS, ProfileTabKind.GIFS -> onOpenPhoto(item)
+                                                    ProfileTabKind.MOMENTS -> (onOpenMoment ?: onOpenPhoto).invoke(item)
                                                     ProfileTabKind.LINKS -> onOpenLink(item)
                                                     ProfileTabKind.AUDIO, ProfileTabKind.MUSIC -> onPlayAudio(item)
                                                 }

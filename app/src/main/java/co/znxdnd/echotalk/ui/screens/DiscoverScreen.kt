@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.interaction.AnchorRole
 import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
 import co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager
@@ -45,6 +47,9 @@ import co.znxdnd.echotalk.companion.interaction.registerInteractiveElement
 import co.znxdnd.echotalk.companion.physics.SurfaceMaterial
 import co.znxdnd.echotalk.companion.physics.SurfaceShape
 import co.znxdnd.echotalk.companion.physics.registerPhysicsSurface
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabChatDialog
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabCompanionCard
+import co.znxdnd.echotalk.companion.ruby.RubyPrefsStore
 import co.znxdnd.echotalk.data.discover.DiscoverCard
 import co.znxdnd.echotalk.data.discover.DiscoverDeckResponse
 import co.znxdnd.echotalk.data.discover.DiscoverRepository
@@ -87,9 +92,13 @@ fun DiscoverScreen(
     onOpenTopic: (String) -> Unit = {},
     onOpenLetter: (String) -> Unit = {},
     onOpenSafetyCenter: () -> Unit = {},
+    aidenOverlayVisible: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val companionController = remember(context) { LivingCompanionController.getInstance(context) }
+    var showRubyChat by remember { mutableStateOf(false) }
+    val rubyState = remember(showRubyChat) { RubyPrefsStore.load(context) }
     val experienceCoordinator = remember(context) { ExperienceCoordinator.getInstance(context) }
     val personalizationManager = remember { PersonalizationManager.getInstance(context) }
     val personalizationConfig by personalizationManager.config.collectAsState()
@@ -156,6 +165,9 @@ fun DiscoverScreen(
 
     LaunchedEffect(selectedGender, selectedCountry, minAge, maxAge) {
         personalizationManager.setLastDiscoverFilters(selectedGender, selectedCountry, minAge, maxAge)
+        if (selectedGender != "All" || selectedCountry != "All") {
+            companionController.onInterestsUpdatedContext()
+        }
     }
 
     LaunchedEffect(searchQuery) {
@@ -941,6 +953,14 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "ruby_discover_card", contentType = "ruby_card") {
+                    RubyCrossTabCompanionCard(
+                        tabId = "discover",
+                        rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
+                        aidenOverlayVisible = aidenOverlayVisible,
+                        onOpenRubyChat = { showRubyChat = true }
+                    )
+                }
                 itemsIndexed(
                     filteredUsers,
                     key = { _, user -> user.id },
@@ -1119,4 +1139,10 @@ fun DiscoverScreen(
             }
         )
     }
+
+    RubyCrossTabChatDialog(
+        visible = showRubyChat,
+        onDismiss = { showRubyChat = false },
+        onOpenSafetyCenter = onOpenSafetyCenter
+    )
 }

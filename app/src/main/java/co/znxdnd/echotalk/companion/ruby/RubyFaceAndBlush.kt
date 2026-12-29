@@ -158,6 +158,11 @@ class RubyFacialRigController(
         targetLookY = KinematicsSanitizer.sanitizeFloat(y, 0f, -1f, 1f)
     }
 
+    fun triggerBlink() {
+        blinkStartSec = elapsedSec
+        nextBlinkAtSec = elapsedSec + blinkIntervalSec
+    }
+
     fun applyExpressionTargets(
         smileOpen: Float,
         mouthShape: RubyMouthShape,

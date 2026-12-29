@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +79,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import co.znxdnd.echotalk.companion.controller.LivingCompanionController
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabChatDialog
+import co.znxdnd.echotalk.companion.ruby.RubyCrossTabCompanionCard
+import co.znxdnd.echotalk.companion.ruby.RubyPrefsStore
 import co.znxdnd.echotalk.data.moments.MomentItem
 import co.znxdnd.echotalk.data.moments.MomentReplyItem
 import co.znxdnd.echotalk.data.moments.MomentRules
@@ -99,10 +104,13 @@ import kotlinx.coroutines.launch
 fun MomentsScreen(
     onBack: () -> Unit,
     highlightedMomentId: String? = null,
-    onNavigateToSafetyCenter: (() -> Unit)? = null
+    onNavigateToSafetyCenter: (() -> Unit)? = null,
+    aidenOverlayVisible: Boolean = false
 ) {
+    val context = LocalContext.current
     val repo = remember { MomentsRepository.getInstance() }
     val supabaseRepo = remember { SupabaseSocialRepository.getInstance() }
+    val companionController = remember(context) { LivingCompanionController.getInstance(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -112,6 +120,8 @@ fun MomentsScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var allMoments by remember { mutableStateOf<List<MomentItem>>(emptyList()) }
     var showComposer by remember { mutableStateOf(false) }
+    var showRubyChat by remember { mutableStateOf(false) }
+    val rubyState = remember(showRubyChat) { RubyPrefsStore.load(context) }
 
     var actionMoment by remember { mutableStateOf<MomentItem?>(null) }
     var deleteConfirmMoment by remember { mutableStateOf<MomentItem?>(null) }
@@ -137,8 +147,20 @@ fun MomentsScreen(
             .onFailure { errorText = it.message ?: "Could not load moments." }
     }
 
+    val listState = rememberLazyListState()
+
     LaunchedEffect(Unit) {
         loadMoments()
+    }
+
+    LaunchedEffect(highlightedMomentId, allMoments) {
+        val targetId = highlightedMomentId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val target = allMoments.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
+        selectedTab = when {
+            target.isMine && target.archived -> 2
+            target.isMine -> 1
+            else -> 0
+        }
     }
 
     val filteredMoments = remember(allMoments, selectedTab, highlightedMomentId) {
@@ -153,6 +175,12 @@ fun MomentsScreen(
             hit + rest
         } else {
             base
+        }
+    }
+
+    LaunchedEffect(highlightedMomentId, filteredMoments.size) {
+        if (!highlightedMomentId.isNullOrBlank() && filteredMoments.firstOrNull()?.id == highlightedMomentId) {
+            listState.animateScrollToItem(0)
         }
     }
 
@@ -243,18 +271,25 @@ fun MomentsScreen(
                     }
                     else -> {
                         LazyColumn(
+                            state = listState,
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(filteredMoments, key = { it.id }) { moment ->
-                                var visible by remember(moment.id) { mutableStateOf(false) }
-                                LaunchedEffect(moment.id) { visible = true }
-
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = visible,
-                                    enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 6 }
-                                ) {
+                            item(key = "ruby_moments_card", contentType = "ruby_card") {
+                                RubyCrossTabCompanionCard(
+                                    tabId = "moments",
+                                    rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
+                                    aidenOverlayVisible = aidenOverlayVisible,
+                                    onOpenRubyChat = { showRubyChat = true }
+                                )
+                            }
+                            items(
+                                items = filteredMoments,
+                                key = { it.id },
+                                contentType = { if (it.isMine) "own_moment" else "friend_moment" }
+                            ) { moment ->
+                                Box(modifier = Modifier.animateItem()) {
                                     if (moment.isMine) {
                                         val nextArchived = !moment.archived
                                         val dismissState = rememberSwipeToDismissBoxState(
@@ -404,6 +439,7 @@ fun MomentsScreen(
             onDismiss = { showComposer = false },
             onPublished = {
                 showComposer = false
+                companionController.onMomentSavedContext()
                 scope.launch { loadMoments(isPullRefresh = true) }
             }
         )
@@ -582,6 +618,12 @@ fun MomentsScreen(
             }
         )
     }
+
+    RubyCrossTabChatDialog(
+        visible = showRubyChat,
+        onDismiss = { showRubyChat = false },
+        onOpenSafetyCenter = onNavigateToSafetyCenter
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
