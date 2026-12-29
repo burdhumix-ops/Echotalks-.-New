@@ -177,6 +177,8 @@ dependencies {
   implementation(libs.androidx.profileinstaller)
   implementation(libs.play.billing.ktx)
   implementation(libs.sceneview)
+  implementation(libs.zxing.core)
+  implementation(libs.mlkit.barcode.scanning)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(enforcedPlatform(libs.androidx.compose.bom))

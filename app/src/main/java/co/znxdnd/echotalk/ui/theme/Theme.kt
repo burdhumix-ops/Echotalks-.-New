@@ -251,12 +251,52 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             errorContainer = Color(0xE6FFE0EE),
             onErrorContainer = Color(0xFF6B002B)
         )
+        AppTheme.BLACK -> darkColorScheme(
+            primary = Color(0xFFFFFFFF),
+            onPrimary = Color(0xFF000000),
+            primaryContainer = Color(0xFF1F1F24),
+            onPrimaryContainer = Color(0xFFFFFFFF),
+            secondary = Color(0xFF9EA4B0),
+            onSecondary = Color(0xFF000000),
+            background = Color(0xFF000000),
+            surface = Color(0xFF0F0F12),
+            surfaceVariant = Color(0xFF1A1A1F),
+            onBackground = Color(0xFFFFFFFF),
+            onSurface = Color(0xFFFFFFFF),
+            onSurfaceVariant = Color(0xFFB8BDC7),
+            outline = Color(0xFF2C2C33),
+            outlineVariant = Color(0xFF222228)
+        )
+        AppTheme.EMBER_SMOKE -> liveThemeColorScheme(LiveThemePalettes.EmberSmoke)
+        AppTheme.OCEAN_HAZE -> liveThemeColorScheme(LiveThemePalettes.OceanHaze)
+        AppTheme.VIOLET_DUSK -> liveThemeColorScheme(LiveThemePalettes.VioletDusk)
+        AppTheme.FOREST_MIST -> liveThemeColorScheme(LiveThemePalettes.ForestMist)
+        AppTheme.ROSE_CLOUD -> liveThemeColorScheme(LiveThemePalettes.RoseCloud)
     }
 }
 
+private fun liveThemeColorScheme(palette: LiveThemePalette): ColorScheme = darkColorScheme(
+    primary = palette.smoke3,
+    onPrimary = Color(0xFF0B0B0D),
+    primaryContainer = palette.smoke2,
+    onPrimaryContainer = Color.White,
+    secondary = palette.smoke2,
+    onSecondary = Color.White,
+    tertiary = palette.smoke3,
+    onTertiary = Color(0xFF0B0B0D),
+    background = palette.base,
+    surface = palette.surface,
+    surfaceVariant = palette.smoke1.copy(alpha = LiveThemeSpecs.LIVE_SURFACE_ALPHA),
+    onBackground = palette.onBackground,
+    onSurface = palette.onSurface,
+    onSurfaceVariant = palette.onSurfaceVariant,
+    outline = palette.smoke2.copy(alpha = 0.55f),
+    outlineVariant = palette.smoke1.copy(alpha = 0.65f)
+)
+
 @Composable
 fun EchoTalkTheme(
-    theme: AppTheme = AppTheme.IOS_GLASS,
+    theme: AppTheme = AppTheme.BLACK,
     content: @Composable () -> Unit
 ) {
     DynamicThemeProvider(theme = theme, content = content)

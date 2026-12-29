@@ -91,6 +91,22 @@ fun Aiden3DSettingsCard(
                 },
                 switchTestTag = "switch_keep_kid_aiden"
             )
+            SettingsRowDivider(hasLeadingIcon = false)
+            val aidenVisitorState = remember {
+                androidx.compose.runtime.mutableStateOf(
+                    co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences.isAidenNoticesVisitorsEnabled(context)
+                )
+            }
+            SettingsGroupedSwitchRow(
+                title = "${CompanionIdentity.DISPLAY_NAME} notices visitors",
+                subtitle = "Give a single calm glance when a friend opens your profile",
+                checked = aidenVisitorState.value,
+                onCheckedChange = { enabled ->
+                    aidenVisitorState.value = enabled
+                    co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences.setAidenNoticesVisitorsEnabled(context, enabled)
+                },
+                switchTestTag = "switch_aiden_notices_visitors"
+            )
         }
     }
 }

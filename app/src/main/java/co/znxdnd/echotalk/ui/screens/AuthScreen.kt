@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -221,6 +222,20 @@ fun AuthScreen(
 
     var showForgotPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var forgotPasswordIdentifier by rememberSaveable { mutableStateOf("") }
+
+    var showEmailLinkDialog by rememberSaveable { mutableStateOf(false) }
+    var emailLinkStatus by remember { mutableStateOf<String?>(null) }
+    var emailLinkError by remember { mutableStateOf<String?>(null) }
+    val emailLinkManager = remember(context) {
+        co.znxdnd.echotalk.auth.EmailLinkAuthManager.getInstance(context)
+    }
+    val isSendingEmailLink by emailLinkManager.isBusy.collectAsState()
+
+    var showPhoneAuthDialog by rememberSaveable { mutableStateOf(false) }
+    val phoneAuthManager = remember(context) {
+        co.znxdnd.echotalk.auth.PhoneAuthManager.getInstance(context)
+    }
+    val phoneAuthState by phoneAuthManager.state.collectAsState()
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
@@ -547,6 +562,15 @@ fun AuthScreen(
                         authViewModel.clearForgotPasswordStatus()
                         showForgotPasswordDialog = true
                     },
+                    onOpenEmailLinkDialog = {
+                        emailLinkStatus = null
+                        emailLinkError = null
+                        showEmailLinkDialog = true
+                    },
+                    onOpenPhoneAuthDialog = {
+                        phoneAuthManager.reset()
+                        showPhoneAuthDialog = true
+                    },
                     onContinueWithGoogle = {
                         haptics.performPixelClick(view)
                         authViewModel.signInWithGoogle(context.findActivity() ?: context, onAuthSuccess)
@@ -749,6 +773,114 @@ fun AuthScreen(
             }
         )
     }
+
+    if (showEmailLinkDialog) {
+        co.znxdnd.echotalk.ui.components.EmailLinkSendDialog(
+            initialEmail = uiState.identifier.takeIf { it.contains("@") }.orEmpty(),
+            isSending = isSendingEmailLink,
+            statusMessage = emailLinkStatus,
+            errorMessage = emailLinkError,
+            onSendLink = { targetEmail ->
+                emailLinkStatus = null
+                emailLinkError = null
+                scope.launch {
+                    val res = emailLinkManager.sendSignInLink(targetEmail)
+                    res.onSuccess {
+                        emailLinkStatus = "Check your inbox and tap the sign-in link on this device."
+                    }.onFailure { err ->
+                        emailLinkError = err.message ?: "Could not send sign-in link."
+                    }
+                }
+            },
+            onDismiss = {
+                showEmailLinkDialog = false
+                emailLinkStatus = null
+                emailLinkError = null
+            }
+        )
+    }
+
+    if (showPhoneAuthDialog) {
+        LaunchedEffect(phoneAuthState) {
+            val verified = phoneAuthState as? co.znxdnd.echotalk.auth.PhoneAuthState.Verified ?: return@LaunchedEffect
+            showPhoneAuthDialog = false
+            when (verified.mode) {
+                co.znxdnd.echotalk.auth.PhoneAuthMode.SIGN_IN -> {
+                    scope.launch {
+                        co.znxdnd.echotalk.auth.FirebaseProviderSync
+                            .getInstance(context)
+                            .syncAuthenticatedProvider(
+                                firebaseUid = verified.user.uid,
+                                provider = "phone",
+                                displayHint = co.znxdnd.echotalk.auth.AuthDiagnostics.maskPhone(verified.user.phoneNumber)
+                            )
+                    }
+                    onAuthSuccess(verified.user.uid)
+                }
+                co.znxdnd.echotalk.auth.PhoneAuthMode.LINK_ACCOUNT -> {
+                    scope.launch {
+                        co.znxdnd.echotalk.auth.FirebaseProviderSync
+                            .getInstance(context)
+                            .syncAuthenticatedProvider(
+                                firebaseUid = verified.user.uid,
+                                provider = "phone",
+                                displayHint = co.znxdnd.echotalk.auth.AuthDiagnostics.maskPhone(verified.user.phoneNumber)
+                            )
+                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        "Phone number linked to your account.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                co.znxdnd.echotalk.auth.PhoneAuthMode.REAUTHENTICATE -> {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Account verified with phone number.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            phoneAuthManager.reset()
+        }
+
+        co.znxdnd.echotalk.ui.components.PhoneAuthDialog(
+            state = phoneAuthState,
+            isSignedInForLinkOrReauth = phoneAuthManager.hasCurrentUser(),
+            initialMode = co.znxdnd.echotalk.auth.PhoneAuthMode.SIGN_IN,
+            onSendCode = { number, mode, isResend ->
+                val activity = context.findActivity()
+                if (activity == null) {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Unable to open phone verification from this context.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    phoneAuthManager.sendVerificationCode(
+                        rawPhoneNumber = number,
+                        activity = activity,
+                        mode = mode,
+                        isResend = isResend
+                    )
+                }
+            },
+            onVerifyCode = { code, verificationId, mode ->
+                scope.launch {
+                    phoneAuthManager.verifyCode(
+                        rawSmsCode = code,
+                        verificationIdOverride = verificationId,
+                        modeOverride = mode
+                    )
+                }
+            },
+            onChangeNumber = { phoneAuthManager.changePhoneNumber() },
+            onDismiss = {
+                showPhoneAuthDialog = false
+                phoneAuthManager.reset()
+            }
+        )
+    }
 }
 
 @Composable
@@ -916,6 +1048,8 @@ private fun SignInForm(
     onSubmitSignIn: () -> Unit,
     onMoveFocusNext: () -> Unit,
     onForgotPassword: () -> Unit,
+    onOpenEmailLinkDialog: () -> Unit = {},
+    onOpenPhoneAuthDialog: () -> Unit = {},
     onContinueWithGoogle: () -> Unit,
     onSwitchToCreateAccount: () -> Unit
 ) {
@@ -1067,8 +1201,22 @@ private fun SignInForm(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                TextButton(
+                    onClick = onOpenEmailLinkDialog,
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("auth_email_link_button")
+                ) {
+                    Text(
+                        text = "Email link",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
                 TextButton(
                     onClick = onForgotPassword,
                     enabled = !uiState.isLoading,
@@ -1205,6 +1353,35 @@ private fun SignInForm(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val phoneInteraction = remember { MutableInteractionSource() }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onOpenPhoneAuthDialog,
+            enabled = !uiState.isLoading,
+            interactionSource = phoneInteraction,
+            shape = buttonShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .pressScale(phoneInteraction, enabled = !uiState.isLoading)
+                .testTag("auth_phone_button")
+        ) {
+            Icon(
+                Icons.Default.Phone,
+                contentDescription = "Phone",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Continue with phone",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
 
         AnimatedVisibility(visible = !uiState.googleErrorMessage.isNullOrBlank()) {

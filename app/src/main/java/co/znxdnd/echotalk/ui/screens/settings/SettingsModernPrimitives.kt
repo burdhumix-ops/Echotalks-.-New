@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import co.znxdnd.echotalk.ui.components.EchoGlassTopBar
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.activeSpecialPalette
@@ -385,38 +386,19 @@ fun SettingsCenteredTopAppBar(
     backContentDescription: String = "Back",
     backButtonTestTag: String? = null,
     navigationIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    collapsed: Boolean = true,
+    showDivider: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val titleColor = activeSpecialTextPrimary()
-    CenterAlignedTopAppBar(
-        title = {
-            Text(
-                text = title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics {}
-            )
-        },
-        navigationIcon = {
-            IconButton(
-                onClick = onNavigateBack,
-                modifier = if (backButtonTestTag != null) Modifier.testTag(backButtonTestTag) else Modifier
-            ) {
-                Icon(
-                    imageVector = navigationIcon,
-                    contentDescription = backContentDescription,
-                    tint = titleColor
-                )
-            }
-        },
-        actions = actions,
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = echoScaffoldContainerColor(),
-            scrolledContainerColor = echoScaffoldContainerColor()
-        )
+    EchoGlassTopBar(
+        title = title,
+        collapsed = collapsed,
+        showDivider = showDivider,
+        onBack = onNavigateBack,
+        backIcon = navigationIcon,
+        backContentDescription = backContentDescription,
+        backButtonTestTag = backButtonTestTag,
+        actions = actions
     )
 }
 

@@ -68,7 +68,7 @@ class SpecialThemeTest {
         AppTheme.entries
             .filter { it != AppTheme.CLASSIC && it != AppTheme.MIDNIGHT_SLATE }
             .forEach { assertEquals(true, it.isVisibleInPicker()) }
-        assertEquals(12, AppTheme.entries.count { it.isVisibleInPicker() })
+        assertEquals(18, AppTheme.entries.count { it.isVisibleInPicker() })
     }
 
     @Test

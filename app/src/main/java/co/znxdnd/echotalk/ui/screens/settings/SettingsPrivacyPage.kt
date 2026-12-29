@@ -101,6 +101,8 @@ internal fun SettingsPrivacyPage(
     val floatingBottomClearance = LocalFloatingBottomBarClearance.current
     val primaryInk = activeSpecialTextPrimary()
     val secondaryInk = activeSpecialTextSecondary()
+    val privacyScope = rememberCoroutineScope()
+    var findableEnabled by remember { mutableStateOf(true) }
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -311,6 +313,23 @@ internal fun SettingsPrivacyPage(
                         onCheckedChange = {
                             EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
                             onUpdateProfileVisibility(it)
+                        }
+                    )
+                    SettingsRowDivider(hasLeadingIcon = false)
+                    SettingsGroupedSwitchRow(
+                        title = co.znxdnd.echotalk.ui.components.PeopleSearchSpecs.FINDABLE_SWITCH_TITLE,
+                        subtitle = co.znxdnd.echotalk.ui.components.PeopleSearchSpecs.FINDABLE_SWITCH_SUBTITLE,
+                        checked = findableEnabled,
+                        rowTestTag = "settings_findable_switch",
+                        onCheckedChange = { enabled ->
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                            findableEnabled = enabled
+                            privacyScope.launch {
+                                co.znxdnd.echotalk.ui.components.updateProfileFindable(
+                                    userId = currentUserId,
+                                    findable = enabled
+                                )
+                            }
                         }
                     )
                     SettingsRowDivider(hasLeadingIcon = false)

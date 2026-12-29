@@ -258,6 +258,39 @@ internal fun DmChatActionsDialogsHost(
                     onSelectedMessageForMenuChange(null)
                 }
             } else null,
+            onAddToProfile = menuMsg.musicTrack?.takeIf { !it.isOnlineOnly }?.let { track ->
+                {
+                    val uid = currentUser.id
+                    onSelectedMessageForMenuChange(null)
+                    coroutineScope.launch {
+                        val existing = co.znxdnd.echotalk.ui.screens.profile.fetchProfileTracks(uid)
+                            .getOrElse { err ->
+                                confirmationController.show(err.message ?: "Could not add track to profile.")
+                                return@launch
+                            }
+                        val mappedSource = if (track.sourceType == co.znxdnd.echotalk.data.model.MusicSourceType.UPLOADED) {
+                            "upload"
+                        } else {
+                            "licensed"
+                        }
+                        val candidate = co.znxdnd.echotalk.ui.screens.profile.ProfileTrack(
+                            title = track.title,
+                            artist = track.artist,
+                            artwork = track.thumbnailUrl,
+                            source = mappedSource,
+                            trackRef = track.previewAudioUrl?.takeIf { it.isNotBlank() } ?: track.videoId,
+                            durationMs = (track.durationSeconds.coerceAtLeast(1) * 1000L)
+                        )
+                        co.znxdnd.echotalk.ui.screens.profile.addTrackToProfile(uid, existing, candidate)
+                            .onSuccess {
+                                confirmationController.show("Added to profile.")
+                            }
+                            .onFailure { err ->
+                                confirmationController.show(err.message ?: "Could not add track to profile.")
+                            }
+                    }
+                }
+            },
             onDismiss = { onSelectedMessageForMenuChange(null) }
         )
     }

@@ -158,8 +158,10 @@ object MusicPlaybackNotificationController {
             }.getOrDefault(false)
             if (!granted) return
         }
+        val compat = NotificationManagerCompat.from(context)
+        if (!runCatching { compat.areNotificationsEnabled() }.getOrDefault(true)) return
         runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            compat.notify(NOTIFICATION_ID, notification)
         }
     }
 
@@ -176,9 +178,9 @@ object MusicPlaybackNotificationController {
         val queueCount = MusicPlaybackManager.getInstance().listenTogetherState.value.sharedQueue.size
         val signature = "${track.videoId}|${track.title}|${track.artist}|${state.isPlaying}|${state.isBuffering}|${track.sourcePlatform}|$queueCount|$keepInBackground"
         if (signature == lastSignature) return
-        lastSignature = signature
 
         val notification = buildNotification(context, state, keepInBackground) ?: return
+        lastSignature = signature
         notifyBuilt(context, notification)
     }
 
@@ -187,6 +189,14 @@ object MusicPlaybackNotificationController {
         runCatching {
             NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         }
+    }
+
+    /**
+     * Releases the cached notification artwork bitmap under system memory pressure
+     * without interrupting active playback notifications.
+     */
+    fun clearCachedLargeIcon() {
+        cachedLargeIcon = null
     }
 
     internal fun resetForTests() {

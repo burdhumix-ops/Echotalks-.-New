@@ -87,7 +87,13 @@ enum class AppTheme(val id: String, val displayName: String, val description: St
     AURORA_BLOOM("aurora_bloom", "Aurora Bloom", "Luminous Aqua #72CDBB, soft rose #F2A6C7, lavender & deep violet #7867D8"),
     AURORA_PULSE("aurora_pulse", "Aurora Pulse", "Living full-screen turquoise, cyan, electric blue, violet & magenta liquid gradient"),
     SPECIAL_AIKO("special_aiko", "Aiko", "Blush pink and silver lilac, soft pastel glow"),
-    SPECIAL_WEB("special_web", "Ichiro", "Midnight plum and lavender, spider-web shimmer")
+    SPECIAL_WEB("special_web", "Ichiro", "Midnight plum and lavender, spider-web shimmer"),
+    BLACK("black", "Black", "Pure black #000000 background with crisp white text"),
+    EMBER_SMOKE("ember_smoke", "Ember Smoke", "Animated ember smoke over deep obsidian coal"),
+    OCEAN_HAZE("ocean_haze", "Ocean Haze", "Animated deep sea haze with luminous cyan currents"),
+    VIOLET_DUSK("violet_dusk", "Violet Dusk", "Animated twilight violet mist over midnight ink"),
+    FOREST_MIST("forest_mist", "Forest Mist", "Animated emerald pine mist over night moss"),
+    ROSE_CLOUD("rose_cloud", "Rose Cloud", "Animated velvet rose cloud over deep burgundy")
 }
 
 enum class ChatBackgroundPreset(
@@ -317,7 +323,7 @@ class EchoTalkRepository private constructor() {
     private val _adminVault = MutableStateFlow<List<AdminVaultEntry>>(emptyList())
     val adminVault: StateFlow<List<AdminVaultEntry>> = _adminVault.asStateFlow()
 
-    private val _theme = MutableStateFlow(AppTheme.IOS_GLASS)
+    private val _theme = MutableStateFlow(AppTheme.BLACK)
     val theme: StateFlow<AppTheme> = _theme.asStateFlow()
 
     private val _chatUploadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())

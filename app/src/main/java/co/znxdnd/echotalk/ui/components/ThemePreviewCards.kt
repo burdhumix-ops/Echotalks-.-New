@@ -30,6 +30,8 @@ import co.znxdnd.echotalk.data.personalization.CustomThemeContrastRules
 import co.znxdnd.echotalk.data.repository.AppTheme
 import co.znxdnd.echotalk.data.repository.themeCredit
 import co.znxdnd.echotalk.ui.screens.settings.SettingsCardShape
+import co.znxdnd.echotalk.ui.theme.LiveThemeGalleryPreview
+import co.znxdnd.echotalk.ui.theme.LiveThemePalettes
 import co.znxdnd.echotalk.ui.theme.ThemeCustomColors
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.getColorSchemeForTheme
@@ -57,8 +59,17 @@ fun BuiltInThemePreviewCard(
         color = scheme.background
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            customColors.bgGradient?.let { brush ->
-                Box(modifier = Modifier.matchParentSize().background(brush))
+            val livePalette = remember(theme) { LiveThemePalettes.forTheme(theme) }
+            if (livePalette != null) {
+                LiveThemeGalleryPreview(
+                    palette = livePalette,
+                    isVisible = true,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                customColors.bgGradient?.let { brush ->
+                    Box(modifier = Modifier.matchParentSize().background(brush))
+                }
             }
             customColors.artworkResId?.let { resId ->
                 Image(

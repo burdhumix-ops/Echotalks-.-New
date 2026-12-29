@@ -31,6 +31,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import co.znxdnd.echotalk.ui.components.EchoGlassSearchField
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.activeSpecialTextPrimary
 import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
@@ -38,10 +44,27 @@ import co.znxdnd.echotalk.ui.theme.activeSpecialTextSecondary
 @Composable
 fun SettingsSearchSheet(
     onSelectEntry: (SettingsSearchEntry) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    queryOverride: String? = null,
+    onQueryOverrideChange: ((String) -> Unit)? = null,
+    isAdmin: Boolean = false,
+    onSelectRegistryEntry: ((SettingsRegistryEntry) -> Unit)? = null
 ) {
-    var query by remember { mutableStateOf("") }
-    val results = remember(query) { SettingsSearchIndex.search(query) }
+    var localQuery by remember { mutableStateOf("") }
+    val query = queryOverride ?: localQuery
+    val updateQuery: (String) -> Unit = { newValue ->
+        if (onQueryOverrideChange != null) {
+            onQueryOverrideChange(newValue)
+        } else {
+            localQuery = newValue
+        }
+    }
+    val registryResults = remember(query, isAdmin, onSelectRegistryEntry) {
+        if (onSelectRegistryEntry != null) SettingsRegistry.search(query, isAdmin) else emptyList()
+    }
+    val legacyResults = remember(query, onSelectRegistryEntry) {
+        if (onSelectRegistryEntry == null) SettingsSearchIndex.search(query) else emptyList()
+    }
     val surfaceColor = settingsGroupSurfaceColor(AuroraGlassTint.CYAN)
     val primaryInk = activeSpecialTextPrimary()
     val secondaryInk = activeSpecialTextSecondary()
@@ -50,52 +73,19 @@ fun SettingsSearchSheet(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = {
-                Text(
-                    text = "Search settings",
-                    fontSize = 14.5.sp,
-                    color = secondaryInk
-                )
-            },
-            singleLine = true,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = secondaryInk,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Clear",
-                            tint = secondaryInk
-                        )
-                    }
-                }
-            },
-            shape = SettingsCardShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = surfaceColor,
-                unfocusedContainerColor = surfaceColor,
-                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                unfocusedBorderColor = Color.Transparent,
-                focusedTextColor = primaryInk,
-                unfocusedTextColor = primaryInk
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_search_input")
+        EchoGlassSearchField(
+            query = query,
+            onQueryChange = updateQuery,
+            placeholder = "Search settings",
+            containerColor = surfaceColor,
+            textColor = primaryInk,
+            placeholderColor = secondaryInk,
+            testTag = "settings_search_input"
         )
 
         if (query.trim().isNotEmpty()) {
-            if (results.isEmpty()) {
+            val hasResults = if (onSelectRegistryEntry != null) registryResults.isNotEmpty() else legacyResults.isNotEmpty()
+            if (!hasResults) {
                 SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
                     Text(
                         text = "No matching setting found.",
@@ -104,15 +94,84 @@ fun SettingsSearchSheet(
                         modifier = Modifier.padding(16.dp)
                     )
                 }
+            } else if (onSelectRegistryEntry != null) {
+                SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
+                    registryResults.forEachIndexed { index, entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable {
+                                    updateQuery("")
+                                    onSelectRegistryEntry(entry)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = entry.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = entry.section.title,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = entry.title,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = primaryInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = entry.description,
+                                    fontSize = 12.sp,
+                                    color = secondaryInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = secondaryInk.copy(alpha = 0.65f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (index < registryResults.lastIndex) {
+                            SettingsRowDivider(hasLeadingIcon = true)
+                        }
+                    }
+                }
             } else {
                 SettingsGroupCard(tint = AuroraGlassTint.CYAN) {
-                    results.forEachIndexed { index, entry ->
+                    legacyResults.forEachIndexed { index, entry ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
                                 .clickable {
-                                    query = ""
+                                    updateQuery("")
                                     onSelectEntry(entry)
                                 }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -148,7 +207,7 @@ fun SettingsSearchSheet(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        if (index < results.lastIndex) {
+                        if (index < legacyResults.lastIndex) {
                             SettingsRowDivider(hasLeadingIcon = false)
                         }
                     }

@@ -9,6 +9,7 @@ sealed class DeepLinkDestination {
     data class FriendRequest(val userId: String? = null) : DeepLinkDestination()
     data class LiveRoom(val roomId: String) : DeepLinkDestination()
     data class UserProfile(val userId: String) : DeepLinkDestination()
+    data class UsernameProfile(val username: String) : DeepLinkDestination()
     data class IncomingOrActiveCall(
         val callId: String,
         val callTypeWire: String?,
@@ -55,6 +56,12 @@ object NotificationDeepLinkRouter {
             val gameId = dataUri.getQueryParameter("game_id")
             destinations += DeepLinkDestination.ChessChallenge(challengeCode = code, gameId = gameId)
             if (clearConsumedExtras) intent.data = null
+        } else if (dataUri != null && dataUri.scheme == "echotalk" && dataUri.host == "user") {
+            val parsedUsername = co.znxdnd.echotalk.ui.screens.profile.ProfileLinkHelper.parseUsername(dataUri.toString())
+            if (!parsedUsername.isNullOrBlank()) {
+                destinations += DeepLinkDestination.UsernameProfile(parsedUsername)
+                if (clearConsumedExtras) intent.data = null
+            }
         }
 
         val extras = intent.extras ?: return destinations

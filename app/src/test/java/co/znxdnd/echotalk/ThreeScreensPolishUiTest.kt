@@ -200,8 +200,9 @@ class ThreeScreensPolishUiTest {
         composeRule.onNodeWithTag("profile_action_bar_row").assertIsDisplayed()
         composeRule.onNodeWithText("Message").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("profile_more_actions_button").performClick()
+        composeRule.waitForIdle()
         val giftButton = composeRule.onNodeWithTag("profile_gift_button")
-        giftButton.performScrollTo()
         giftButton.assertIsDisplayed()
         val giftBounds = giftButton.getUnclippedBoundsInRoot()
         assertTrue(

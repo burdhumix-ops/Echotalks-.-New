@@ -57,6 +57,10 @@ data class ProfileDto(
     @SerialName("likes_count") val likesCount: Int = 0,
     @SerialName("account_state") val accountState: String = "active",
     @SerialName("premium_badge_visible") val premiumBadgeVisible: Boolean = true,
+    val findable: Boolean = true,
+    @SerialName("username_changed_at") val usernameChangedAt: String? = null,
+    @SerialName("profile_tab_settings") val profileTabSettings: co.znxdnd.echotalk.ui.screens.profile.ProfileTabSettings? = null,
+    @SerialName("profile_accent_id") val profileAccentId: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
 )
@@ -615,7 +619,10 @@ object SupabaseMappers {
             onboardingCompleted = onboardingCompleted,
             profileCompleted = profileCompleted,
             lastSeenAtMillis = visibleLastSeen,
-            accountState = accountState
+            accountState = accountState,
+            usernameChangedAt = usernameChangedAt,
+            profileTabSettings = profileTabSettings,
+            profileAccentId = profileAccentId
         )
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
@@ -96,6 +97,7 @@ fun MessengerFloatingTray(
     onReport: (() -> Unit)? = null,
     onPlayMusic: (() -> Unit)? = null,
     onSaveToSaved: (() -> Unit)? = null,
+    onAddToProfile: (() -> Unit)? = null,
     entitlements: co.znxdnd.echotalk.premium.Entitlements = co.znxdnd.echotalk.premium.Entitlements.FREE,
     onOpenPremium: (() -> Unit)? = null,
     onDismiss: () -> Unit
@@ -378,6 +380,22 @@ fun MessengerFloatingTray(
                                     isActionPressed = activePressedActionId == "save_music",
                                     isAuroraPulse = isAuroraPulse,
                                     onClick = { handleActionClick("save_music", saveAction) }
+                                )
+                                IosActionDivider(isAuroraPulse)
+                            }
+                            val addToProfileAction = onAddToProfile?.takeIf {
+                                message.musicTrack?.isOnlineOnly == false
+                            }
+                            if (addToProfileAction != null) {
+                                IosActionRowItem(
+                                    actionId = "add_to_profile",
+                                    label = "Add to profile",
+                                    icon = Icons.Default.MusicNote,
+                                    defaultIconColor = MaterialTheme.colorScheme.primary,
+                                    defaultContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    isActionPressed = activePressedActionId == "add_to_profile",
+                                    isAuroraPulse = isAuroraPulse,
+                                    onClick = { handleActionClick("add_to_profile", addToProfileAction) }
                                 )
                                 IosActionDivider(isAuroraPulse)
                             }

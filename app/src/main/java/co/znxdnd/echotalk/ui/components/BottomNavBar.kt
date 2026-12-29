@@ -1,8 +1,10 @@
 package co.znxdnd.echotalk.ui.components
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -18,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -75,6 +78,7 @@ import co.znxdnd.echotalk.ui.theme.EchoMotion
 import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -120,6 +124,8 @@ internal object BottomBarLayoutMath {
     const val MAX_TAB_WIDTH_DP = 76f
     const val MAX_EXPANDED_BAR_WIDTH_DP = 384f
     const val MAX_COMPACT_BAR_WIDTH_DP = 336f
+    const val COMPACT_BAR_HEIGHT_DP = 56f
+    const val EXPANDED_BAR_HEIGHT_DP = 64f
 
     fun computeDimensions(
         maxWidthDp: Float,
@@ -229,6 +235,7 @@ private fun NavTabItem(
             )
         )
     } else null
+    val reducedMotion = EchoAnimations.isMotionReduced()
     val pillAnimMs = EchoAnimations.scaledDuration(EchoMotion.fadeDurationMs)
     val animatedPillColor by animateColorAsState(
         targetValue = if (isSelected) activePillBg else Color.Transparent,
@@ -239,6 +246,24 @@ private fun NavTabItem(
         targetValue = if (isSelected) activeColor else inactiveIconColor,
         animationSpec = tween(durationMillis = pillAnimMs),
         label = "contentColor_${tab.id}"
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0.90f,
+        animationSpec = if (reducedMotion) {
+            tween(durationMillis = 80)
+        } else {
+            spring(dampingRatio = 0.68f, stiffness = 420f)
+        },
+        label = "activePillScale_${tab.id}"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.08f else 1f,
+        animationSpec = if (reducedMotion) {
+            tween(durationMillis = 80)
+        } else {
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 400f)
+        },
+        label = "activeIconScale_${tab.id}"
     )
 
     Box(
@@ -252,6 +277,7 @@ private fun NavTabItem(
     ) {
         Box(
             modifier = Modifier
+                .graphicsLayer(scaleX = pillScale, scaleY = pillScale)
                 .let { baseMod ->
                     if (animatedPillBrush != null) {
                         baseMod.background(animatedPillBrush, RoundedCornerShape(22.dp))
@@ -267,7 +293,9 @@ private fun NavTabItem(
                 verticalArrangement = Arrangement.Center
             ) {
                 Box(
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier
+                        .size(26.dp)
+                        .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
                     contentAlignment = Alignment.Center
                 ) {
                     if (tab == NavTab.PROFILE) {
@@ -378,7 +406,9 @@ fun BottomNavBar(
     currentUser: User?,
     modifier: Modifier = Modifier,
     tourFocusTab: NavTab? = null,
-    onTabBoundsChanged: (NavTab, Rect) -> Unit = { _, _ -> }
+    onTabBoundsChanged: (NavTab, Rect) -> Unit = { _, _ -> },
+    onHideBar: (() -> Unit)? = null,
+    onDoubleTapActiveTab: ((NavTab) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -432,33 +462,33 @@ fun BottomNavBar(
         )
     )
 
-    // Smooth translucent frosted glass surface that lets scrolling items & live backgrounds show softly underneath
+    // Layered translucent frosted glass surface compatible with every EchoTalk theme
     val specialBarPalette = activeSpecialPalette()
     val frostSurfaceBrush = when {
         specialBarPalette != null -> specialBarBrush(specialBarPalette)
         isAuroraPulse -> Brush.horizontalGradient(
             listOf(
-                Color(0xCCE6FBFF),
-                Color(0xC7E5EEFF),
-                Color(0xC9F1E4FF)
+                Color(0xBFE6FBFF),
+                Color(0xBAE5EEFF),
+                Color(0xBCF1E4FF)
             )
         )
         isMintGlowLive -> Brush.verticalGradient(
             listOf(
-                co.znxdnd.echotalk.ui.theme.MintGlowLiveSurface,
-                co.znxdnd.echotalk.ui.theme.MintGlowLiveCard
+                co.znxdnd.echotalk.ui.theme.MintGlowLiveSurface.copy(alpha = 0.78f),
+                co.znxdnd.echotalk.ui.theme.MintGlowLiveCard.copy(alpha = 0.68f)
             )
         )
         isDarkTheme -> Brush.verticalGradient(
             listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.74f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
             )
         )
         else -> Brush.verticalGradient(
             listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.76f)
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.66f)
             )
         )
     }
@@ -468,10 +498,10 @@ fun BottomNavBar(
             width = 1.dp,
             brush = Brush.horizontalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.92f),
-                    AuroraPulseCyan.copy(alpha = 0.55f),
-                    AuroraPulseViolet.copy(alpha = 0.50f),
-                    AuroraPulseMagenta.copy(alpha = 0.40f)
+                    Color.White.copy(alpha = 0.94f),
+                    AuroraPulseCyan.copy(alpha = 0.60f),
+                    AuroraPulseViolet.copy(alpha = 0.54f),
+                    AuroraPulseMagenta.copy(alpha = 0.44f)
                 )
             )
         )
@@ -479,19 +509,19 @@ fun BottomNavBar(
             width = 1.dp,
             brush = Brush.horizontalGradient(
                 listOf(
-                    co.znxdnd.echotalk.ui.theme.MintGlowPrimary.copy(alpha = 0.45f),
-                    co.znxdnd.echotalk.ui.theme.MintGlowSecondary.copy(alpha = 0.35f),
+                    co.znxdnd.echotalk.ui.theme.MintGlowPrimary.copy(alpha = 0.52f),
+                    co.znxdnd.echotalk.ui.theme.MintGlowSecondary.copy(alpha = 0.40f),
                     co.znxdnd.echotalk.ui.theme.MintGlowBorder
                 )
             )
         )
         else -> BorderStroke(
-            width = 0.8.dp,
+            width = 0.9.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    if (isDarkTheme) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.85f),
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                    if (isDarkTheme) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    if (isDarkTheme) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.92f),
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
+                    if (isDarkTheme) Color.White.copy(alpha = 0.10f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
                 )
             )
         )
@@ -515,16 +545,42 @@ fun BottomNavBar(
     ) {
         val elasticController = ElasticInteractionController.instance
         val priorityManager = InteractionPriorityManager.instance
-        // Keep as State objects and read .value strictly inside graphicsLayer so companion motion never triggers recomposition.
+        val reducedMotion = EchoAnimations.isMotionReduced()
+        // Keep as State objects and read .value strictly inside layout/graphicsLayer so motion never triggers recomposition.
         val barPullState = elasticController.barPullProgress.collectAsState()
         val barDisplacementState = elasticController.barDisplacementPx.collectAsState()
 
+        // Smooth scroll-hold so the pill glides open during horizontal scroll and settles gently without jitter.
+        var scrollExpanded by remember { mutableStateOf(false) }
         LaunchedEffect(listState.isScrollInProgress) {
             if (listState.isScrollInProgress) {
                 priorityManager.notifyUserTouchedElement(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
                 elasticController.cancelImmediate(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
+                scrollExpanded = true
+            } else if (scrollExpanded) {
+                delay(380L)
+                scrollExpanded = false
             }
         }
+
+        val scrollExpandProgressState = animateFloatAsState(
+            targetValue = if (scrollExpanded) 1f else 0f,
+            animationSpec = if (reducedMotion) {
+                tween(durationMillis = 100)
+            } else {
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            },
+            label = "bottomBarScrollExpand"
+        )
+        val animatedElevation by animateDpAsState(
+            targetValue = if (scrollExpanded) 12.dp else 6.dp,
+            animationSpec = if (reducedMotion) {
+                tween(durationMillis = 100)
+            } else {
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            },
+            label = "bottomBarGlassElevation"
+        )
 
         val barAnchors = remember {
             listOf(
@@ -548,32 +604,42 @@ fun BottomNavBar(
         val compactBarWidth = minOf(barWidth, BottomBarLayoutMath.MAX_COMPACT_BAR_WIDTH_DP.dp)
         val compactWidthPx = with(density) { compactBarWidth.roundToPx() }
         val expandedWidthPx = with(density) { barWidth.roundToPx() }
+        val compactHeightPx = with(density) { BottomBarLayoutMath.COMPACT_BAR_HEIGHT_DP.dp.roundToPx() }
+        val expandedHeightPx = with(density) { BottomBarLayoutMath.EXPANDED_BAR_HEIGHT_DP.dp.roundToPx() }
 
         Surface(
             shape = RoundedCornerShape(30.dp),
             color = Color.Transparent,
             border = specialBarBorder(specularBorder),
-            shadowElevation = 0.dp,
+            shadowElevation = animatedElevation,
             tonalElevation = 0.dp,
             modifier = Modifier
                 .layout { measurable, constraints ->
-                    val pull = barPullState.value.coerceIn(0f, 1f)
+                    val pull = maxOf(barPullState.value, scrollExpandProgressState.value).coerceIn(0f, 1f)
                     val targetWidth = (compactWidthPx + (expandedWidthPx - compactWidthPx) * pull)
                         .roundToInt()
                         .coerceIn(constraints.minWidth, constraints.maxWidth)
+                    val targetHeight = (compactHeightPx + (expandedHeightPx - compactHeightPx) * pull)
+                        .roundToInt()
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
                     val placeable = measurable.measure(
-                        constraints.copy(minWidth = targetWidth, maxWidth = targetWidth)
+                        constraints.copy(
+                            minWidth = targetWidth,
+                            maxWidth = targetWidth,
+                            minHeight = targetHeight,
+                            maxHeight = targetHeight
+                        )
                     )
                     layout(placeable.width, placeable.height) {
                         placeable.placeRelative(0, 0)
                     }
                 }
-                .heightIn(min = 62.dp)
-                .height(62.dp)
+                .heightIn(min = BottomBarLayoutMath.COMPACT_BAR_HEIGHT_DP.dp)
                 .graphicsLayer {
-                    val pull = barPullState.value.coerceIn(0f, 1f)
+                    val pull = maxOf(barPullState.value, scrollExpandProgressState.value).coerceIn(0f, 1f)
                     val disp = barDisplacementState.value
-                    scaleX = 1f + (pull * 0.03f)
+                    scaleX = 1f + (pull * 0.025f)
+                    scaleY = 1f + (pull * 0.018f)
                     translationX = (disp * 0.14f).coerceIn(-16f, 16f)
                 }
                 .pointerInput(elasticController, priorityManager) {
@@ -588,7 +654,6 @@ fun BottomNavBar(
                     }
                 }
                 .clip(RoundedCornerShape(30.dp))
-                .background(frostSurfaceBrush)
                 .registerPhysicsSurface(
                     surfaceId = "bottom_nav_bar_surface",
                     material = SurfaceMaterial.WALKABLE_BAR,
@@ -604,21 +669,50 @@ fun BottomNavBar(
                     anchors = barAnchors,
                     responseType = InteractiveResponseType.EXPAND_BAR,
                     physicsProfile = barPhysicsProfile,
-                    expansionProgress = 0f,
+                    expansionProgress = if (scrollExpanded) 1f else 0f,
                     isSafeForAutonomousPlay = true
                 )
                 .testTag("floating_bottom_nav_bar")
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                // Dedicated frosted glass backdrop layer so RenderEffect blur softens only the glass, never icons or labels.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .let { base ->
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                base.blur(18.dp)
+                            } else {
+                                base
+                            }
+                        }
+                        .background(frostSurfaceBrush)
+                )
+                // Top specular glass sheen
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(18.dp)
+                        .height(20.dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = if (isDarkTheme) 0.08f else 0.30f),
+                                    Color.White.copy(alpha = if (isDarkTheme) 0.14f else 0.42f),
                                     Color.Transparent
+                                )
+                            )
+                        )
+                )
+                // Delicate bottom inner rim reflection for dimensional glass depth
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.10f else 0.08f)
                                 )
                             )
                         )
@@ -634,6 +728,8 @@ fun BottomNavBar(
                         PoliteSoundSynthesizer.playPopSound()
                         if (activeTab != tab) {
                             onTabSelected(tab)
+                        } else if (onDoubleTapActiveTab != null) {
+                            onDoubleTapActiveTab(tab)
                         } else {
                             co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
                         }
@@ -656,6 +752,15 @@ fun BottomNavBar(
                             onTabBoundsChanged(tab, coords.boundsInRoot())
                         },
                         onClick = onClick
+                    )
+                }
+
+                if (onHideBar != null) {
+                    NavBarHideButton(
+                        onHideBar = onHideBar,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 2.dp, y = (-6).dp)
                     )
                 }
             }

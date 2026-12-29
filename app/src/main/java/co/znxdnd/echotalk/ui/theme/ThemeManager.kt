@@ -116,15 +116,15 @@ val LocalThemeManager = staticCompositionLocalOf<ThemeManager> {
 }
 
 val LocalThemeCustomColors = staticCompositionLocalOf {
-    ThemeManager.getCustomColors(AppTheme.IOS_GLASS)
+    ThemeManager.getCustomColors(AppTheme.BLACK)
 }
 
 val LocalSemanticInteractionColors = staticCompositionLocalOf {
-    ThemeManager.getSemanticColors(AppTheme.IOS_GLASS)
+    ThemeManager.getSemanticColors(AppTheme.BLACK)
 }
 
 val LocalSemanticColorTokens = staticCompositionLocalOf {
-    ThemeManager.getSemanticTokens(AppTheme.IOS_GLASS)
+    ThemeManager.getSemanticTokens(AppTheme.BLACK)
 }
 
 /**
@@ -278,6 +278,12 @@ object ThemeManager {
                 AppTheme.VELVET_ROSE_GOLD -> VelvetRoseGoldPrimary
                 AppTheme.MINT_GLOW, AppTheme.MINT_GLOW_LIVE -> MintGlowPrimary
                 AppTheme.MIDNIGHT_SLATE -> MidnightSlatePrimary
+                AppTheme.BLACK -> Color.White
+                AppTheme.EMBER_SMOKE -> LiveThemePalettes.EmberSmoke.smoke3
+                AppTheme.OCEAN_HAZE -> LiveThemePalettes.OceanHaze.smoke3
+                AppTheme.VIOLET_DUSK -> LiveThemePalettes.VioletDusk.smoke3
+                AppTheme.FOREST_MIST -> LiveThemePalettes.ForestMist.smoke3
+                AppTheme.ROSE_CLOUD -> LiveThemePalettes.RoseCloud.smoke3
                 else -> Color(0xFFE85D9E)
             }
             val darkBorder = when (theme) {
@@ -286,6 +292,12 @@ object ThemeManager {
                 AppTheme.VELVET_ROSE_GOLD -> VelvetBorder
                 AppTheme.MINT_GLOW, AppTheme.MINT_GLOW_LIVE -> MintGlowBorder
                 AppTheme.MIDNIGHT_SLATE -> MidnightSlateBorder
+                AppTheme.BLACK -> Color(0xFF2C2C33)
+                AppTheme.EMBER_SMOKE -> LiveThemePalettes.EmberSmoke.smoke2
+                AppTheme.OCEAN_HAZE -> LiveThemePalettes.OceanHaze.smoke2
+                AppTheme.VIOLET_DUSK -> LiveThemePalettes.VioletDusk.smoke2
+                AppTheme.FOREST_MIST -> LiveThemePalettes.ForestMist.smoke2
+                AppTheme.ROSE_CLOUD -> LiveThemePalettes.RoseCloud.smoke2
                 else -> Color(0x66E85D9E)
             }
             val onDarkHighlight = when (theme) {
@@ -293,6 +305,7 @@ object ThemeManager {
                 AppTheme.OBSIDIAN -> Color(0xFF111111)
                 AppTheme.VELVET_ROSE_GOLD -> Color(0xFF2B1220)
                 AppTheme.MINT_GLOW, AppTheme.MINT_GLOW_LIVE -> MintGlowOnPrimary
+                AppTheme.BLACK -> Color.Black
                 else -> Color.White
             }
             SemanticInteractionColors(
@@ -537,8 +550,40 @@ object ThemeManager {
                 isDark = false,
                 isAuroraPulse = true
             )
+            AppTheme.BLACK -> ThemeCustomColors(
+                theme = theme,
+                primaryAccent = Color.White,
+                secondaryAccent = Color(0xFFB8BDC7),
+                gradientBrush = Brush.horizontalGradient(listOf(Color(0xFF1C1C21), Color(0xFF0F0F12))),
+                bgGradient = Brush.verticalGradient(listOf(Color.Black, Color.Black)),
+                cardBackground = Color(0xFF121216),
+                surfaceTranslucent = Color(0xD90F0F12),
+                ambientGlowColor = Color.White.copy(alpha = 0.08f),
+                unreadBadgeColor = Color.White,
+                borderStroke = Color(0xFF2C2C33),
+                isDark = true
+            )
+            AppTheme.EMBER_SMOKE -> liveCustomColors(LiveThemePalettes.EmberSmoke)
+            AppTheme.OCEAN_HAZE -> liveCustomColors(LiveThemePalettes.OceanHaze)
+            AppTheme.VIOLET_DUSK -> liveCustomColors(LiveThemePalettes.VioletDusk)
+            AppTheme.FOREST_MIST -> liveCustomColors(LiveThemePalettes.ForestMist)
+            AppTheme.ROSE_CLOUD -> liveCustomColors(LiveThemePalettes.RoseCloud)
         }
     }
+
+    private fun liveCustomColors(palette: LiveThemePalette): ThemeCustomColors = ThemeCustomColors(
+        theme = palette.theme,
+        primaryAccent = palette.smoke3,
+        secondaryAccent = palette.smoke2,
+        gradientBrush = Brush.horizontalGradient(listOf(palette.smoke1, palette.smoke2, palette.smoke3)),
+        bgGradient = Brush.verticalGradient(listOf(palette.base, palette.smoke1, palette.base)),
+        cardBackground = palette.surface,
+        surfaceTranslucent = palette.surface,
+        ambientGlowColor = palette.smoke3.copy(alpha = 0.28f),
+        unreadBadgeColor = palette.smoke3,
+        borderStroke = palette.smoke2.copy(alpha = 0.50f),
+        isDark = true
+    )
 
     /**
      * Accessor for currently injected theme custom colors in any Composable.

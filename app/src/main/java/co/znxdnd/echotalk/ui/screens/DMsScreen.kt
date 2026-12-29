@@ -150,7 +150,8 @@ fun DMsScreen(
     onViewProfile: (User) -> Unit,
     aiService: GeminiChatService? = null,
     onOpenSafetyCenter: (() -> Unit)? = null,
-    onOpenPremium: (() -> Unit)? = null
+    onOpenPremium: (() -> Unit)? = null,
+    aidenOverlayVisible: Boolean = false
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -318,6 +319,7 @@ fun DMsScreen(
 
     var showFirestoreChatScreen by remember { mutableStateOf(false) }
     var showLettersInbox by rememberSaveable { mutableStateOf(false) }
+    var showRubyChat by rememberSaveable { mutableStateOf(false) }
 
     val activeBubbleColor = if (personalizationConfig.hasCustomDmBubbleColor) {
         personalizationConfig.personalDmBubbleColor
@@ -1867,7 +1869,9 @@ fun DMsScreen(
             onEditFolder = { folder ->
                 editingFolder = folder
                 showFolderEditor = true
-            }
+            },
+            onViewPartnerProfile = onViewProfile,
+            onOpenRubyChat = { showRubyChat = true }
         )
     }
 
@@ -1926,6 +1930,26 @@ fun DMsScreen(
                 currentUserId = currentUser.id,
                 friends = acceptedPartners,
                 onBack = { showLettersInbox = false },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (!showLettersInbox && !showRubyChat) {
+            val rubyState = remember(showRubyChat) {
+                co.znxdnd.echotalk.companion.ruby.RubyPrefsStore.load(context)
+            }
+            co.znxdnd.echotalk.companion.ruby.RubyVisitSafeAreaWidget(
+                rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
+                aidenOverlayVisible = aidenOverlayVisible,
+                onOpenRubyChat = { showRubyChat = true },
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
+        }
+
+        if (showRubyChat) {
+            co.znxdnd.echotalk.companion.ruby.RubyChatScreen(
+                onBack = { showRubyChat = false },
+                onOpenSafetyCenter = onOpenSafetyCenter,
                 modifier = Modifier.fillMaxSize()
             )
         }

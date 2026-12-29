@@ -1,0 +1,228 @@
+ECHOTALK PROFILE V2: TABS, PROFILE PLAYLIST, SHARED MEDIA, FRIEND FACTS, QR SHARING, PRIVACY, PROFILE UI, BLUR, ANIMATION, SPEED, SMOOTHNESS AND MORE PROFILE FEATURES. Package co.znxdnd.echotalk.
+Complete in one pass. Follow the sections in order. Do not skip, reorder or add sections, and do not change this plan. Do not stop to ask questions. Record everything in the final report.
+
+THE ONE RULE (read it three times, and again before the report)
+DO NOT DISABLE, DELETE, HIDE, COMMENT OUT, FEATURE-FLAG OR SKIP ANYTHING TO FIX OR CLEAR A BUG OR AN ERROR.
+FIX THE CAUSE CLEANLY AND PROPERLY. IF A PROFILE PART HAS AN ERROR, FIX THAT PART. DO NOT CLOSE IT OFF.
+Every existing profile action stays reachable. This prompt extends the profile from the UI pass (Section 7). Keep everything that pass kept.
+
+THE METHOD (for every item)
+1. REASON: find the cause or the gap. Name the file, the function and the line.
+2. PROBLEM: one sentence, what the person sees.
+3. FIX: change the smallest thing that works. One sentence on the change.
+4. TEST: name the acceptance test. It must fail before the fix and pass after it.
+
+WORKSPACE RULES
+1. Create and change files only with the file-write and file-edit tools. Never use shell commands.
+2. Write one file per section. Keep each file under 300 lines.
+3. Never generate binary files.
+4. Do not run the build or the tests. Verify by reading the code and writing the tests.
+5. Report every changed file path. Never paste whole files into the chat.
+
+RULES
+1. Keep every existing profile action: Message, friend request, Block, Report, and any call or gift action already present. Move an action into More when the action row is full. Never delete one.
+2. Only the signed-in person changes their own profile settings. Everyone else sees only what the owner allowed.
+3. Never print or log an email address, a user id, a token, a message, a track reference or a file path.
+4. Mutual friends are shown as a number only. Never show the names of mutual friends.
+5. Profile music uses licensed or uploaded tracks only. Songs from a streaming page are never added to a profile. Profile music plays in the app only.
+6. Colours come from the theme. The only premium colour is the accent in Section 7.
+7. New dependencies, exactly these two, with their versions recorded:
+   - com.google.zxing:core, to draw the QR code.
+   - com.google.mlkit:barcode-scanning, to scan a QR code.
+   Add nothing else.
+8. Do not name any other product or app anywhere in code, strings, comments or the interface.
+9. The server is already set up, and you must not change it. These names exist and are verified:
+   - profiles.profile_tab_settings: a small object holding main_tab (moments, photos, music, audio, links or gifs) and visibility for moments, photos and music (everyone, friends or only_me).
+   - set_profile_tab_settings(p_settings jsonb): saves the settings after validating them.
+   - profile_tracks: id, user_id, title, artist, artwork, source (licensed or upload), track_ref, duration_ms, position, created_at. A person can hold up to 20 songs. Anyone signed in can read it, and only the owner can change it.
+   - shared_media_with(p_partner uuid, p_kind text, p_limit int, p_before timestamptz): returns the media shared between the signed-in person and one other person. The kinds are photos, gifs, audio, music and links. Blocked people get an empty list.
+   - mutual_friend_count(p_other uuid): returns an integer.
+   - friendships.accepted_at, friend_private_notes (user_id, friend_id, note), chat_set_mute, moments with moment_visible(id), profiles.photos, change_my_username and check_username_available.
+   - Also already in the database, found by searching for their names in the project: friendship weather, friendship milestones, friend memories, mood boards, quiet rooms, time capsules, the shared queue, profile answers, presence, and gift messages (message type gift).
+
+SECTION 1: HEADER
+1.1 Problem: the avatar is small and cannot be enlarged. Fix: tapping the avatar opens a full-screen photo viewer. Pulling down on the avatar enlarges it, and releasing returns it to its place. Test: AvatarViewTest.
+1.2 Problem: the banner and the header are static. Fix: the banner moves at half the scroll speed, like a parallax. When the banner leaves the screen, a compact bar appears with the avatar, the name and two actions, Share and More. Test: ParallaxHeaderTest.
+1.3 Problem: sharing a profile is not possible. Fix: Share opens a sheet with the profile link, a QR code of the same link, Copy link, and the system share sheet. The link format is echotalk://user/<username>, and the app opens the profile when it receives that link. Test: ProfileShareTest.
+1.4 The line under the name shows "@username · Joined <month year>". Test: ProfileFactLineTest.
+
+SECTION 2: PROFILE PLAYLIST (music under the avatar)
+2.1 Problem: there is no way to show music on a profile. Fix: a playlist bar sits under the avatar, showing up to 20 songs from profile_tracks. Each row shows the title, the artist and a play or pause button. Swiping moves between songs. The bar is hidden when there are no songs. Test: ProfilePlaylistTest.
+2.2 Problem: songs cannot be added to a profile. Fix: on a music message, More has the action "Add to profile". It inserts the song into profile_tracks. If the song is already there, show "Already on your profile". At 20 songs, show "Your profile can hold up to 20 songs." Test: AddToProfileTest.
+2.3 The owner's edit mode can remove a song and drag songs into a new order. The order is saved through position. Test: PlaylistEditTest.
+2.4 The playlist follows the music visibility in profile_tab_settings. Anyone the owner has not allowed sees nothing. Test: PlaylistVisibilityTest.
+2.5 Playback uses the shared player. Leaving the profile stops playback that started here, unless background playback is on in settings. Test: PlaylistPlaybackTest.
+
+SECTION 3: TABS
+3.1 Problem: the profile has no organised way to show what a person has shared. Fix: a tab row under the header with Moments, Photos, Music, Audio, Links and GIFs. Tabs scroll sideways, and swiping moves between them. Test: ProfileTabsTest.
+3.2 On someone else's profile, Photos, Audio, Links and GIFs show what you have shared with that person, using shared_media_with. Moments shows the person's moments that you are allowed to see. Music shows the playlist from Section 2. A tab with nothing to show is hidden from the viewer.
+3.3 On your own profile, Photos shows your profile photos from profiles.photos, Moments shows your moments, and Music shows your playlist. Audio, Links and GIFs do not appear, because they depend on a second person. A Saved button opens Saved messages.
+3.4 The tab the owner chose as the main tab opens first. If that tab has nothing to show, the first tab with content opens instead. Test: MainTabTest.
+3.5 Each tab loads its list in pages of 30. The next page loads near the end of the list. Each tab keeps its last page for five minutes. Test: TabPagingTest.
+3.6 A tapped photo opens the viewer. A tapped link opens the in-app browser. An audio item plays in the app. Each tab has an empty state and an error state with a Retry button. Test: TabItemActionsTest.
+
+SECTION 4: FRIEND FACTS AND ACTIONS (for someone else's profile)
+4.1 If you are friends, show "Friends since <month year>", from friendships.accepted_at. Test: FriendSinceTest.
+4.2 Show "Mutual friends: N" from mutual_friend_count, and only when N is above zero. It is never shown to people who are not friends with you. Test: MutualCountTest.
+4.3 Private note: a note and a nickname that only you can see, stored in friend_private_notes. Edit it in a sheet, up to 200 characters. Test: PrivateNoteTest.
+4.4 Notifications: a control that uses the existing mute sheet from chat_set_mute, with the options On, 1 hour, 8 hours, Until tomorrow and Forever. Test: ProfileMuteTest.
+4.5 Action row: Message (primary), Add friend, Requested or Friends (secondary), and More. More holds Block, Report, Copy link, Share and Mute. Remove any action that repeats one of these. Test: ProfileActionRowTest.
+
+SECTION 5: OWN PROFILE TOOLS
+5.1 Edit profile (from the UI pass) and a Profile visibility sheet. The sheet has a main-tab chooser and a visibility choice for Moments, Photos and Music: Everyone, Friends or Only me. Save calls set_profile_tab_settings, and the sheet shows saving, saved or failed. Test: ProfileTabSettingsTest.
+5.2 A "Preview as others" toggle shows your profile using the same rules that others see. It only changes what is shown on this screen, and it does not write anything. Test: PreviewAsOthersTest.
+5.3 Saved messages is reachable from the Share sheet and from the Saved button in Section 3.3. Test: SavedShortcutTest.
+
+SECTION 6: ADD A FRIEND BY QR CODE
+6.1 In Add friend, a Scan QR button. The camera permission has a short explanation first, and the app asks only when the person taps the button.
+6.2 A scanned echotalk link opens that profile. It does not add the friend automatically. Test: QrScanTest.
+
+SECTION 7: PREMIUM EXTRAS
+7.1 A Premium person can choose a profile accent colour from eight theme-safe colours. The accent colours the header gradient and the tab indicator. A contrast check keeps the name and the text readable.
+7.2 The badge switch from the UI pass stays as it is.
+7.3 A person who is not Premium sees the accent option with a "Premium" label and a "See Premium" button. Nothing is blocked, and there are no countdowns or pressure words.
+Tests: AccentContrastTest, PremiumAccentGateTest.
+
+SECTION 8: SAFETY AND CLEANUP
+8.1 More has Block, Report (with a list of reasons) and Copy link. The existing report flow is unchanged. Test: ReportFlowTest.
+8.2 Remove vanity counters such as the likes count from the profile. Remove any public display of gifts. Test: CleanupTest.
+8.3 Mutual friends show a number only, as Rule 4 says. Test: MutualNameLeakTest.
+
+SECTION 9: SMOOTH AND FAST
+9.1 The parallax header and the collapsing bar run at 60 frames per second. Compute the collapse fraction with derivedStateOf. Do not allocate objects inside a frame.
+9.2 Images are decoded at the size they are shown, and tab thumbnails are smaller than the full images.
+9.3 Tabs load only when they are opened. Pull to refresh works on each tab.
+9.4 The profile has no looping animation. Skeletons fade in once.
+Test: ProfilePerformanceTest.
+
+SECTION 10: PROFILE UI SYSTEM
+10.1 Page layout: a single scrollable column on the background colour from the theme, with a 16 dp page margin and 12 dp gaps between cards. The header is the banner, with the avatar overlapping its lower edge. The avatar is 96 dp with a 3 dp ring in the theme's primary colour, or in the premium accent when Section 7 applies.
+10.2 Header text: the display name in headlineSmall with bold weight, on one line. The username in bodyMedium in onSurfaceVariant. The fact line in labelMedium. The bio in bodyLarge, up to three lines, with a "Show more" control in primary colour.
+10.3 Cards: profile cards use the surfaceContainerHigh colour at 90 percent opacity, with a 20 dp corner radius and no border. Dividers are 0.5 dp in outlineVariant.
+10.4 Action row: the primary button fills the remaining width and is 48 dp tall. Secondary buttons are 48 dp tall. The More button is an icon-only 48 dp button.
+10.5 Tab row: labels use labelLarge with 20 dp icons. The selected indicator is a rounded pill in the primary colour with 12 dp corners. The pill's width and position animate together. When the header is collapsed, the tab row sticks to the top, under the compact bar.
+10.6 Playlist card: a horizontal card with 56 dp artwork, the title in titleMedium, the artist in bodyMedium, and a 48 dp play button. A thin progress line runs along the bottom edge of the card.
+10.7 Shared media grid: a three-column grid with 2 dp gaps for photos and GIFs. Audio and link items are 64 dp rows with a leading icon in a 40 dp tonal circle.
+10.8 Empty states: a 64 dp vector icon, one title line in titleMedium and one description line in bodyMedium, centred. Error states use the same layout with a Retry button.
+10.9 Settings sheets opened from the profile (edit, private note, visibility and share) use the glass surface from the settings pass: 28 dp top corners, a 32 by 4 dp handle, and a 40 percent scrim.
+10.10 Spacing uses the design tokens: 4, 8, 12, 16, 24 and 32 dp.
+10.11 Accessibility: each tab, action and tile has a content description. Custom accessibility actions expose the actions on the playlist items and the shared media items. Text scales up to 200 percent without clipping.
+
+SECTION 11: BLUR EFFECT ON THE PROFILE
+11.1 Banner blur on scroll: as the header scrolls up, the banner becomes blurred and darker. The blur radius grows from 0 to 12 dp across the first 240 dp of scroll, using RenderEffect blur on Android 12 and newer. On older versions, the same ramp raises a black scrim from 0 to 60 percent alpha.
+11.2 Compact bar glass: once the header collapses, the compact bar shows the same glass surface as the settings header: the theme surface at 72 percent opacity, with a 20 dp blur on Android 12 and newer, and a shaded gradient on older versions. Its hairline divider fades in with the collapse.
+11.3 Sticky tab row glass: when the tab row sticks, it uses the same glass surface as the compact bar.
+11.4 Avatar viewer backdrop: the full-screen avatar viewer shows a blurred copy of the avatar behind the photo. The copy is made from a bitmap at one eighth of the size, then blurred at 40 dp on Android 12 and newer. On older versions, the backdrop is the avatar's dominant colour at 85 percent black.
+11.5 Playlist card glass: the playlist card sits on a blurred copy of its own artwork at 24 dp blur, with a 60 percent surface overlay, so the card has depth.
+11.6 Blur layers are background layers. Text, icons and buttons sit above them and stay sharp.
+11.7 Blur adapts to speed: during a fast fling, the banner blur uses 8 dp instead of the full value, and it returns to the full value when the scroll stops.
+
+SECTION 12: ANIMATION
+12.1 Open: the profile content fades in and rises 12 dp over 300 ms with standard easing. The avatar uses the shared element from the chat row or the friend list, so it grows from its place.
+12.2 Avatar pull: the avatar follows the finger with a rubber-band effect at 0.5 resistance. Releasing returns it with a spring (dampingRatio 0.8, stiffness 400). A haptic tick plays when the avatar reaches its enlarged size.
+12.3 Parallax: the banner moves at half the scroll speed.
+12.4 Collapse: the compact bar fades in over 200 ms, and the avatar scales from 96 dp to 36 dp while it moves into the bar with a spring (dampingRatio 0.9, stiffness 500).
+12.5 Tabs: the pill indicator moves with a spring (dampingRatio 0.85, stiffness 450). The tab content crossfades over 200 ms. Swiping between tabs slides the content for 250 ms with standard easing.
+12.6 Follow state: the action button changes width over 200 ms, and the check icon scales in from 0.6 to 1.0 with a spring.
+12.7 Playlist: the progress line grows with the playback position without recomposing the card. Reordering songs uses animateItem over 200 ms.
+12.8 Stagger: the first six items of a tab fade in and rise 8 dp, each delayed by 20 ms from the one before. The stagger runs once each time a tab opens.
+12.9 Press feedback: every tappable card and tile scales to 0.97 with a spring, and returns in 120 ms.
+12.10 Share sheet: slides up over 300 ms. The QR code fades in over 200 ms after the sheet settles.
+12.11 Reduced motion: parallax, stagger and the rubber-band effect are off, and every transition becomes a 150 ms crossfade. The blur ramp still applies, because it is static.
+12.12 The profile has no looping animation. The skeleton fades in once and holds.
+
+SECTION 13: SPEED AND SMOOTHNESS
+13.1 Two-phase load: the profile opens from the local cache first, showing the header, tabs and playlist from the last visit. The network data then replaces the cached data. The target is the first frame under 100 ms from the cache.
+13.2 Parallel load: the profile, the tab settings, the friendship state, the mutual count, the playlist and the first tab page start at the same time, using async inside one coroutine scope. No request waits for another one to finish first.
+13.3 Image sizes: the avatar is decoded at 96 dp, the banner at the screen width times 0.5, tab thumbnails at 120 dp, and the blurred backdrops are built from bitmaps at one eighth of their size.
+13.4 Blur cost: each blur runs on a static layer. The compact bar, the tab row and the playlist blur are rendered once as a cached layer while the scroll is idle. The blur budget is 3 ms per frame.
+13.5 Lists: every list uses a stable key and a content type. The header and tab row use derivedStateOf for the collapse fraction, so the rest of the page does not recompose on each scroll frame.
+13.6 Paging: the next page of a tab loads when the person is five items from the end. Pages are cached per tab for five minutes.
+13.7 Realtime: presence for the profile is subscribed while the profile is visible, and released when it leaves the screen.
+13.8 Memory: bitmaps other than the avatar are released when the profile leaves the screen. The avatar stays cached for the next visit.
+13.9 Network: requests are cancelled when the screen closes. Failed requests retry with back-off. The profile cache is valid for five minutes and is cleared after an edit.
+13.10 Startup: the signed-in person's own profile loads in the background when the app starts, so opening it is instant.
+13.11 Offline: the cached profile shows with a small "Offline" line under the name. Actions that need a network stay visible, and tapping one shows a clear message.
+13.12 Performance targets: the profile content appears within 300 ms from the cache and within 800 ms from the network. Scrolling runs at 60 frames per second on a mid-range phone.
+
+SECTION 14: MORE FEATURES (inspired by the profile pages of messaging apps, adapted for this app)
+14.1 A last-seen line under the username: "Online", "Last seen recently" or "Last seen <date>", following presence visibility. The line is hidden when the person has turned last seen off.
+14.2 "Chat theme for this chat" in More opens the existing wallpaper picker for this chat only, using chat_wallpaper_by_chat.
+14.3 "Pin chat" and "Archive chat" in More, using the existing pinned and archived flags.
+14.4 "Send contact card" in More sends a contact message with the person's name and username.
+14.5 Quick edit on your own profile: the camera badge on the avatar changes the photo directly, and tapping the banner changes the banner. Both use the existing upload path.
+14.6 Photo history: the Photos tab on your own profile shows older photos from profiles.photos, newest first, and each photo has a "Set as main photo" action.
+14.7 Media stats on your own profile: a line under the tabs shows the number of photos, songs and moments, visible to the owner only.
+14.8 Voice and video call buttons stay in the action row when those features exist for this person. When the person's call setting does not allow a call, the button shows the reason instead of starting a call.
+14.9 The mute sheet for this profile's chat includes a Sound choice beside the mute options.
+14.10 Long-press on one of your own shared photos shows Save, Forward and Delete.
+
+SECTION 15: PROFILE COMPLETION (owner only)
+15.1 Problem: a new person does not know what to add to their profile. Fix: a checklist card at the top of your own profile with six items: add a photo, set a banner, write a bio, add a song, choose a main tab, and add a language or an interest. Each item shows a check when it is done. Tapping an item opens the matching edit screen. The card hides when all six items are checked, and the person can dismiss it. Test: CompletionChecklistTest.
+15.2 A progress ring in the card shows how much is complete.
+15.3 After seven days, if the bio is still empty, the card shows one plain line suggesting a bio. The suggestion can be dismissed.
+Tests: CompletionProgressTest, CompletionSuggestionTest.
+
+SECTION 16: FRIEND MOMENTS (someone else's profile)
+16.1 Friendship weather: show the existing friendship weather label, in words only, as a small chip under the fact line. Tapping it opens a sheet that explains the label in plain words. It is hidden when the feature is off for either person. Test: FriendshipWeatherChipTest.
+16.2 Milestones: show up to three milestones from the existing friendship milestone data, such as "One year as friends". Only friends see them. Test: MilestoneChipsTest.
+16.3 Memories: a "Memories with <name>" row opens the existing friend memories list. Only you can see it. Test: FriendMemoriesRowTest.
+16.4 Shared mood board: an "Open mood board" button appears when a mood board exists between you, using the existing mood board data. Test: MoodBoardButtonTest.
+16.5 More has "Invite to a quiet room", using the existing quiet room function. Test: QuietRoomInviteTest.
+16.6 When a shared queue exists between you, a "Listening together" chip opens that queue. Test: ListeningTogetherChipTest.
+16.7 More has "Send a time capsule", using the existing time capsule function. Test: TimeCapsuleActionTest.
+
+SECTION 17: PROFILE DETAILS
+17.1 Profile answers: up to five answered prompts from the person's profile answers appear as cards. Each card shows the question in labelMedium and the answer in bodyLarge. The owner can reorder the answers and hide any of them. Test: ProfileAnswersTest.
+17.2 Interests and languages: chips, with a country flag for the country when it is shared, and a language code for each language. Up to six chips show, and they wrap onto more rows. Test: LanguageChipTest.
+17.3 Badges row: a verified badge, a premium badge when it is visible, and a "Member since <year>" chip for accounts older than one year. Test: BadgesRowTest.
+17.4 Translate bio: when the bio's language differs from the viewer's language, a "Translate" button appears under the bio. It uses the existing translation routes and the daily quota. Free people see the quota message from the translation feature. Test: TranslateBioTest.
+
+SECTION 18: SHARING AND DISCOVERY
+18.1 Share as card: the Share sheet has "Share as card". The app draws a card on the device with the avatar, the name, the @username and the QR code, and shares it as an image. Nothing is uploaded. Test: ShareCardTest.
+18.2 Tapping the @username copies it. A snackbar shows "Username copied" and a haptic tick plays. Test: CopyUsernameTest.
+18.3 On your own profile, a "Find on EchoTalk" button opens people search with your username filled in, using the existing find_people function. Test: FindOnEchoTalkTest.
+
+SECTION 19: SHARED MEDIA TOOLS
+19.1 Jump to date: a calendar button in the shared tabs opens a date picker. The list reloads from the chosen date by passing it as p_before. Test: JumpToDateTest.
+19.2 Search in shared media: a search field filters the loaded items by their text, such as links and captions. More results load while the person types. Test: SharedMediaSearchTest.
+19.3 Grid density: a toggle switches the photo grid between two, three and four columns. The choice is saved on the device. Test: GridDensityTest.
+19.4 Long-press a shared item to Save to Saved messages, Forward, or Open in chat. Test: SharedItemMenuTest.
+
+SECTION 20: OWNER TOOLS
+20.1 A "Your profile at a glance" card, visible only to you, shows the counts of friends, songs on your profile, moments and photos. Test: AtAGlanceCardTest.
+20.2 After you remove a song, a photo or a private note, a snackbar offers Undo for five seconds. The removal is saved only when the snackbar ends. Test: UndoRemovalTest.
+20.3 Gifts you received appear in a private Gifts section on your own profile only, using the existing gift messages. Nobody else sees them. Test: PrivateGiftsTest.
+
+SECTION 21: AIDEN ON THE PROFILE (optional, off by default)
+21.1 A setting in the Aiden settings, "Aiden notices visitors", is off by default. When it is on, Aiden turns toward the profile card when a friend opens your profile. He makes one small glance, then settles, using the existing companion reaction. He never presses a button and never moves over text. Test: AidenVisitorTest.
+
+SECTION 22: PROFILE SONG AUTOPLAY (optional, off by default)
+22.1 A setting, "Play my profile song when someone opens my profile", is off by default. When it is on, the first profile song plays at low volume for 20 seconds, then fades out over two seconds. It uses the shared player and respects audio focus. Test: ProfileAutoplayTest.
+
+SECTION 23: FEEDBACK AND MOTION DETAILS
+23.1 Haptic ticks play on Copy, on Add to profile, on the avatar reaching its enlarged size, and on completing a checklist item.
+23.2 When the checklist ring completes, the ring fills over 400 ms, and each completed item's check scales in with a spring.
+23.3 Every save on the profile shows its result in the existing snackbar component.
+Test: FeedbackTest.
+
+SECTION 24: TESTS AND REPORT
+24.1 Write every named test file. Each covers its item. All tests compile against the current code. Tests never use a real account, a real network, a real camera or a real device.
+24.2 Write PROFILE_V2_REPORT.md with one block per item: Problem, Reason (file, function, line), Fix, Test, Status (DONE, NOT_DONE with the reason, NEEDS_OUTSIDE_CODE with the exact step, or NEEDS_DEVICE_CHECK). List both new dependencies with their versions.
+24.3 Device checks:
+- Tap the avatar, and then pull it down to enlarge it. The release springs back.
+- Scroll the profile. The banner blurs and darkens, and the compact bar shows the glass surface.
+- Open a profile from a chat, and watch the avatar grow from its place.
+- Share the profile, scan its QR code from another phone, and share it as a card.
+- Add a music message to your profile, and play the playlist.
+- Set the main tab, and check that it opens first for a friend.
+- Open someone's shared photos, links and audio, and check that a stranger sees none of them.
+- Check that mutual friends shows a number only, never names.
+- Check that the private note appears only to you.
+- Check that the completion checklist updates as you add each item, and hides once all six are done.
+- Check that the friendship weather chip, the milestones and the memories appear only for friends.
+- Check that Aiden's visitor glance and the profile song autoplay are off until you turn them on.
+- Check that every existing action is still reachable.
+- Check that the profile opens from the cache before the network answers, and that scrolling stays smooth with the blur on.
+
+One more time: DO NOT DISABLE, DELETE, HIDE OR SKIP ANYTHING TO FIX OR CLEAR A BUG OR AN ERROR. FIX IT CLEANLY AND PROPERLY.

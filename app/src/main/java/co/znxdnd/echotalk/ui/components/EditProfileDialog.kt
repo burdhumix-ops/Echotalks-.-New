@@ -47,6 +47,11 @@ import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
 import co.znxdnd.echotalk.ui.components.design.ESectionHeader
 import co.znxdnd.echotalk.ui.components.discover.DiscoverProfileCard
+import co.znxdnd.echotalk.ui.screens.profile.ProfileFieldLimits
+import co.znxdnd.echotalk.ui.screens.profile.ProfileSaveState
+import co.znxdnd.echotalk.ui.screens.profile.UsernameEditField
+import co.znxdnd.echotalk.ui.screens.profile.UsernameRules
+import co.znxdnd.echotalk.ui.screens.profile.changeMyUsernameRpc
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
 import co.znxdnd.echotalk.ui.theme.EchoTypeScale
@@ -114,6 +119,7 @@ fun EditProfileDialog(
     var limitsReadSucceeded by remember { mutableStateOf(false) }
     var isRefreshingServer by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
+    var profileSaveState by remember { mutableStateOf<ProfileSaveState>(ProfileSaveState.Idle) }
     var saveErrorMessage by remember { mutableStateOf<String?>(null) }
     var postCountryChangeNotice by remember { mutableStateOf<String?>(null) }
 
@@ -723,8 +729,9 @@ fun EditProfileDialog(
 
                                     OutlinedTextField(
                                         value = name,
-                                        onValueChange = { name = it },
+                                        onValueChange = { name = it.take(ProfileFieldLimits.MAX_DISPLAY_NAME) },
                                         label = { Text("Display Name") },
+                                        supportingText = { Text("${name.length}/${ProfileFieldLimits.MAX_DISPLAY_NAME}") },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .bringIntoViewRequester(nameRequester)
@@ -733,23 +740,22 @@ fun EditProfileDialog(
                                         singleLine = true
                                     )
 
-                                    OutlinedTextField(
+                                    UsernameEditField(
+                                        currentUsername = serverUser.handle,
                                         value = handle,
                                         onValueChange = { handle = it },
-                                        label = { Text("Username (@handle)") },
-                                        prefix = { Text("@") },
+                                        usernameChangedAtIso = serverUser.usernameChangedAt,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .bringIntoViewRequester(handleRequester)
-                                            .onFocusChanged { if (it.isFocused) scope.launch { handleRequester.bringIntoView() } },
-                                        shape = RoundedCornerShape(14.dp),
-                                        singleLine = true
+                                            .onFocusChanged { if (it.isFocused) scope.launch { handleRequester.bringIntoView() } }
                                     )
 
                                     OutlinedTextField(
                                         value = bio,
-                                        onValueChange = { bio = it },
+                                        onValueChange = { bio = it.take(ProfileFieldLimits.MAX_BIO) },
                                         label = { Text("Bio (Describe your audio passions & vibe)") },
+                                        supportingText = { Text("${bio.length}/${ProfileFieldLimits.MAX_BIO}") },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .bringIntoViewRequester(bioRequester)
@@ -881,10 +887,24 @@ fun EditProfileDialog(
                                             (!isCountrySetOnServer || !selectedCountryCode.equals(serverUser.countryCode, ignoreCase = true))
                                         val didChangeAge = ageChanged &&
                                             (!isAgeSetOnServer || selectedAge != serverUser.age)
+                                        val nextUsername = UsernameRules.normalize(handle)
+                                        val prevUsername = UsernameRules.normalize(serverUser.handle)
+                                        val didChangeUsername = nextUsername.isNotBlank() && nextUsername != prevUsername
+                                        if (didChangeUsername && !UsernameRules.isValidFormat(nextUsername)) {
+                                            saveErrorMessage = "Use 3–24 lowercase letters, numbers, or underscores."
+                                            profileSaveState = ProfileSaveState.Failed(saveErrorMessage.orEmpty())
+                                            return@EPrimaryButton
+                                        }
+                                        if (didChangeUsername && !UsernameRules.canChangeNow(serverUser.usernameChangedAt)) {
+                                            val daysLeft = UsernameRules.cooldownDaysRemaining(serverUser.usernameChangedAt)
+                                            saveErrorMessage = "You can change your username again in $daysLeft days."
+                                            profileSaveState = ProfileSaveState.Failed(saveErrorMessage.orEmpty())
+                                            return@EPrimaryButton
+                                        }
                                         val draftUser = serverUser.copy(
-                                            name = name.trim().ifBlank { serverUser.name },
-                                            handle = "@" + handle.trim().removePrefix("@").ifBlank { serverUser.handle.removePrefix("@") },
-                                            bio = bio.trim(),
+                                            name = name.trim().take(ProfileFieldLimits.MAX_DISPLAY_NAME).ifBlank { serverUser.name },
+                                            handle = "@" + nextUsername.ifBlank { prevUsername.ifBlank { "echotalker" } },
+                                            bio = bio.trim().take(ProfileFieldLimits.MAX_BIO),
                                             gender = gender,
                                             age = if (didChangeAge) selectedAge else serverUser.age,
                                             ageDeclared = serverUser.ageDeclared || didChangeAge,
@@ -895,7 +915,12 @@ fun EditProfileDialog(
                                             photos = if (photos.isNotEmpty()) photos.toList() else listOf(serverUser.avatarUrl).filter { it.isNotBlank() },
                                             avatarUrl = photos.firstOrNull() ?: serverUser.avatarUrl,
                                             bannerUrl = bannerUrl,
-                                            audioPreviewTitle = audioPreviewTitle
+                                            audioPreviewTitle = audioPreviewTitle,
+                                            usernameChangedAt = if (didChangeUsername) {
+                                                java.time.Instant.now().toString()
+                                            } else {
+                                                serverUser.usernameChangedAt
+                                            }
                                         )
 
                                         val canSaveCloud = SupabaseConfig.isConfigured &&
@@ -904,16 +929,19 @@ fun EditProfileDialog(
                                         if (!canSaveCloud) {
                                             if (didChangeAge && selectedAge !in 18..120) {
                                                 saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveErrorMessage("Age must be between 18 and 120")
+                                                profileSaveState = ProfileSaveState.Failed(saveErrorMessage.orEmpty())
                                                 return@EPrimaryButton
                                             }
                                             if (didChangeCountry && countryNameForCode(selectedCountryCode) == null) {
                                                 saveErrorMessage = SupabaseSocialRepository.mapIdentitySaveErrorMessage("Country code must be two letters")
+                                                profileSaveState = ProfileSaveState.Failed(saveErrorMessage.orEmpty())
                                                 return@EPrimaryButton
                                             }
                                             repository.setAuthoritativeCurrentUser(draftUser)
                                             serverUser = draftUser
                                             ageChanged = false
                                             countryChanged = false
+                                            profileSaveState = ProfileSaveState.Saved
                                             if (didChangeCountry) {
                                                 postCountryChangeNotice = "Verification starts again for your new country."
                                             } else {
@@ -924,7 +952,19 @@ fun EditProfileDialog(
                                         }
 
                                         isSaving = true
+                                        profileSaveState = ProfileSaveState.Saving
                                         scope.launch {
+                                            if (didChangeUsername) {
+                                                val usernameResult = changeMyUsernameRpc(nextUsername)
+                                                if (usernameResult.isFailure) {
+                                                    val msg = usernameResult.exceptionOrNull()?.message
+                                                        ?: "Could not update username."
+                                                    isSaving = false
+                                                    saveErrorMessage = msg
+                                                    profileSaveState = ProfileSaveState.Failed(msg)
+                                                    return@launch
+                                                }
+                                            }
                                             val result = supabaseRepo.saveProfileEdits(
                                                 user = draftUser,
                                                 settings = settings,
@@ -934,7 +974,8 @@ fun EditProfileDialog(
                                             result.onSuccess { savedFromServer ->
                                                 val resolvedUser = (savedFromServer ?: draftUser).copy(
                                                     photos = savedFromServer?.photos?.ifEmpty { draftUser.photos } ?: draftUser.photos,
-                                                    avatarUrl = savedFromServer?.avatarUrl?.ifBlank { draftUser.avatarUrl } ?: draftUser.avatarUrl
+                                                    avatarUrl = savedFromServer?.avatarUrl?.ifBlank { draftUser.avatarUrl } ?: draftUser.avatarUrl,
+                                                    usernameChangedAt = savedFromServer?.usernameChangedAt ?: draftUser.usernameChangedAt
                                                 )
                                                 repository.setAuthoritativeCurrentUser(resolvedUser)
                                                 serverUser = resolvedUser
@@ -945,6 +986,7 @@ fun EditProfileDialog(
                                                     limitsReadSucceeded = updatedLimits != null
                                                 }
                                                 isSaving = false
+                                                profileSaveState = ProfileSaveState.Saved
                                                 if (didChangeCountry) {
                                                     postCountryChangeNotice = "Verification starts again for your new country."
                                                 } else {
@@ -953,8 +995,10 @@ fun EditProfileDialog(
                                                 }
                                             }.onFailure { err ->
                                                 isSaving = false
-                                                saveErrorMessage = IdentityChangeRules.errorMessage(err.message)
+                                                val msg = IdentityChangeRules.errorMessage(err.message)
                                                     ?: SupabaseSocialRepository.mapIdentitySaveError(err)
+                                                saveErrorMessage = msg
+                                                profileSaveState = ProfileSaveState.Failed(msg)
                                             }
                                         }
                                     }

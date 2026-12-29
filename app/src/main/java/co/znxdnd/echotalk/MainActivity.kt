@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,6 +119,7 @@ class MainActivity : ComponentActivity() {
     private var pendingNotificationPartnerId by mutableStateOf<String?>(null)
     private var pendingNotificationRoomId by mutableStateOf<String?>(null)
     private var pendingNotificationProfileId by mutableStateOf<String?>(null)
+    private var pendingNotificationProfileUsername by mutableStateOf<String?>(null)
     private var pendingOpenFriendRequests by mutableStateOf(false)
     private var pendingOpenNotificationCenter by mutableStateOf(false)
 
@@ -600,6 +602,11 @@ class MainActivity : ComponentActivity() {
                 if (currentUser.id.isNotBlank()) {
                     onboardingManager.evaluateOnboarding(currentUser.id)
                     expSettingsRepo.load()
+                    mainScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            co.znxdnd.echotalk.ui.screens.profile.prefetchOwnProfile(currentUser)
+                        }
+                    }
                     val opened = expFeaturesRepo.openDueTimeCapsulesOncePerSession().getOrDefault(0)
                     if (opened > 0) {
                         openedTimeCapsuleCount = opened
@@ -616,6 +623,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else {
+                    co.znxdnd.echotalk.ui.screens.profile.ProfileSnapshotCache.shared.clear()
                     onboardingManager.evaluateOnboarding(null)
                     openedTimeCapsuleCount = 0
                     pendingQuietInvite = null
@@ -733,6 +741,34 @@ class MainActivity : ComponentActivity() {
                     selectedProfileUser = users.firstOrNull { it.id == profileId }
                         ?: User(id = profileId, name = "Member")
                     pendingNotificationProfileId = null
+                }
+            }
+
+            LaunchedEffect(pendingNotificationProfileUsername, onboardingState) {
+                val handle = pendingNotificationProfileUsername
+                if (!handle.isNullOrBlank() && onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
+                    val localMatch = users.firstOrNull {
+                        co.znxdnd.echotalk.ui.screens.profile.UsernameRules.normalize(it.handle) == handle
+                    }
+                    if (localMatch != null) {
+                        selectedProfileUser = localMatch
+                    } else {
+                        val found = co.znxdnd.echotalk.ui.components.defaultFindPeopleRpc(handle, 5)
+                            .getOrNull()
+                            ?.firstOrNull {
+                                co.znxdnd.echotalk.ui.screens.profile.UsernameRules.normalize(it.username.orEmpty()) == handle
+                            }
+                        if (found != null) {
+                            selectedProfileUser = User(
+                                id = found.id,
+                                name = found.displayName,
+                                handle = found.username.orEmpty(),
+                                avatarUrl = found.avatarUrl,
+                                isVerified = found.isVerified
+                            )
+                        }
+                    }
+                    pendingNotificationProfileUsername = null
                 }
             }
 
@@ -1064,6 +1100,45 @@ class MainActivity : ComponentActivity() {
                             // Default floating pill bar is 62.dp + 12.dp vertical padding = 74.dp, plus 10.dp breathing space
                             84.dp
                         }
+                        val navBarScreenMemory = remember {
+                            co.znxdnd.echotalk.ui.components.NavBarScreenMemory()
+                        }
+                        val navBarKeyboardController = remember {
+                            co.znxdnd.echotalk.ui.components.KeyboardNavBarController()
+                        }
+                        val navBarDoubleTapDetector = remember {
+                            co.znxdnd.echotalk.ui.components.DoubleTapScrollDetector()
+                        }
+                        val navBarView = androidx.compose.ui.platform.LocalView.current
+                        val navBarHapticsEnabled = remember(navBarView) {
+                            co.znxdnd.echotalk.utils.EchoHapticManager.getInstance(navBarView.context).isVibrationEnabled
+                        }
+                        val navBarVisibility = remember {
+                            co.znxdnd.echotalk.ui.components.NavBarVisibility(
+                                onVisibilityChanged = { visible ->
+                                    navBarScreenMemory.record(currentTab.id, visible)
+                                    co.znxdnd.echotalk.ui.components.performNavToggleHaptic(
+                                        view = navBarView,
+                                        hapticsEnabled = navBarHapticsEnabled
+                                    )
+                                }
+                            )
+                        }
+                        LaunchedEffect(currentTab.id) {
+                            navBarScreenMemory.switchScreen(currentTab.id, navBarVisibility)
+                        }
+                        LaunchedEffect(isKeyboardOpen, currentTab) {
+                            navBarKeyboardController.onKeyboardChanged(
+                                isKeyboardOpen = isKeyboardOpen,
+                                inChat = currentTab == NavTab.DMS,
+                                visibility = navBarVisibility
+                            )
+                        }
+                        val animatedBottomClearance = co.znxdnd.echotalk.ui.components.animatedNavBarBottomPadding(
+                            isBarVisible = navBarVisibility.isVisible,
+                            barHeight = navBarClearanceHeight,
+                            navBarInset = navBarBottomInset
+                        )
                         val floatingBarClearance = if (
                             isImmersive ||
                             isKeyboardOpen ||
@@ -1071,7 +1146,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             0.dp
                         } else {
-                            navBarClearanceHeight + navBarBottomInset
+                            animatedBottomClearance
                         }
 
                         CompositionLocalProvider(LocalFloatingBottomBarClearance provides floatingBarClearance) {
@@ -1107,7 +1182,9 @@ class MainActivity : ComponentActivity() {
                                     }
                             ) {
                                 Scaffold(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .nestedScroll(navBarVisibility.nestedScrollConnection),
                                     containerColor = echoScaffoldContainerColor(),
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     topBar = {
@@ -1350,7 +1427,13 @@ class MainActivity : ComponentActivity() {
                                                         onOpenVerification = { showBlueTickVerification = true },
                                                         onOpenSetupPreferences = {
                                                             onboardingManager.openProfilePreferencesSetup(currentUser.id)
-                                                        }
+                                                        },
+                                                        onOpenPremium = {
+                                                            settingsInitialCategory = "premium"
+                                                            showSettingsDialog = true
+                                                        },
+                                                        onOpenSavedMessages = { showCollectionsOverlay = true },
+                                                        onViewScannedProfile = { scanned -> selectedProfileUser = scanned }
                                                     )
                                                 }
                                                 NavTab.SETTINGS -> {
@@ -1394,7 +1477,7 @@ class MainActivity : ComponentActivity() {
                                     null
                                 }
                                 AnimatedVisibility(
-                                    visible = showFloatingBottomBar,
+                                    visible = showFloatingBottomBar && navBarVisibility.isVisible,
                                     enter = slideInVertically(
                                         initialOffsetY = { fullHeight -> fullHeight + 24 },
                                         animationSpec = androidx.compose.animation.core.spring(
@@ -1435,7 +1518,26 @@ class MainActivity : ComponentActivity() {
                                         tourFocusTab = activeTourTargetTab,
                                         onTabBoundsChanged = { tab, rect ->
                                             tourTabBounds[tab] = rect
+                                        },
+                                        onHideBar = {
+                                            navBarVisibility.hide()
+                                        },
+                                        onDoubleTapActiveTab = { tab ->
+                                            if (navBarDoubleTapDetector.registerTap(tab.id, isAlreadyActive = true)) {
+                                                repository.triggerScrollToTop(tab.id)
+                                            }
                                         }
+                                    )
+                                }
+                                if (showFloatingBottomBar && !navBarVisibility.isVisible) {
+                                    val showHiddenUnreadDot = co.znxdnd.echotalk.ui.components.hasHiddenTabUnread(
+                                        activeTabId = currentTab.id,
+                                        unreadByTabId = mapOf(NavTab.DMS.id to notificationUnreadTotal)
+                                    )
+                                    co.znxdnd.echotalk.ui.components.NavBarRevealHandle(
+                                        onShowBar = { navBarVisibility.show() },
+                                        showUnreadDot = showHiddenUnreadDot,
+                                        modifier = Modifier.align(Alignment.BottomCenter)
                                     )
                                 }
 
@@ -2165,6 +2267,90 @@ class MainActivity : ComponentActivity() {
                         onFinishCelebration = { onboardingManager.skipOrDismissTour() }
                     )
                 }
+
+                val emailLinkManager = remember {
+                    co.znxdnd.echotalk.auth.EmailLinkAuthManager.getInstance(this@MainActivity)
+                }
+                val emailLinkPrompt by emailLinkManager.promptState.collectAsState()
+                val emailLinkBusy by emailLinkManager.isBusy.collectAsState()
+                var emailLinkError by remember { mutableStateOf<String?>(null) }
+
+                if (emailLinkPrompt !is co.znxdnd.echotalk.auth.EmailLinkPromptState.Idle) {
+                    EmailLinkCompleteDialog(
+                        promptState = emailLinkPrompt,
+                        isBusy = emailLinkBusy,
+                        errorMessage = emailLinkError,
+                        onConfirm = { email, link, mode ->
+                            emailLinkError = null
+                            coroutineScope.launch {
+                                val res = emailLinkManager.completeEmailLinkAction(
+                                    rawEmail = email,
+                                    emailLink = link,
+                                    mode = mode
+                                )
+                                res.onSuccess { snapshot ->
+                                    when (mode) {
+                                        co.znxdnd.echotalk.auth.EmailLinkMode.SIGN_IN -> {
+                                            repository.activateAuthenticatedSession(
+                                                canonicalUid = snapshot.uid,
+                                                initialUser = User(
+                                                    id = snapshot.uid,
+                                                    name = snapshot.email?.substringBefore("@")
+                                                        ?.takeIf { it.isNotBlank() } ?: "EchoTalker",
+                                                    role = "member"
+                                                ),
+                                                firebaseUid = snapshot.uid
+                                            )
+                                            coroutineScope.launch {
+                                                co.znxdnd.echotalk.auth.FirebaseProviderSync
+                                                    .getInstance(this@MainActivity)
+                                                    .syncAuthenticatedProvider(
+                                                        firebaseUid = snapshot.uid,
+                                                        provider = "email_link",
+                                                        displayHint = co.znxdnd.echotalk.auth.AuthDiagnostics.maskEmail(snapshot.email)
+                                                    )
+                                            }
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                "Signed in with email link.",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        co.znxdnd.echotalk.auth.EmailLinkMode.LINK_ACCOUNT -> {
+                                            coroutineScope.launch {
+                                                co.znxdnd.echotalk.auth.FirebaseProviderSync
+                                                    .getInstance(this@MainActivity)
+                                                    .syncAuthenticatedProvider(
+                                                        firebaseUid = snapshot.uid,
+                                                        provider = "email_link",
+                                                        displayHint = co.znxdnd.echotalk.auth.AuthDiagnostics.maskEmail(snapshot.email)
+                                                    )
+                                            }
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                "Email linked to your account.",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        co.znxdnd.echotalk.auth.EmailLinkMode.REAUTHENTICATE -> {
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                "Account verified with email link.",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }.onFailure { err ->
+                                    emailLinkError = err.message ?: "Could not verify email link."
+                                }
+                            }
+                        },
+                        onDismiss = {
+                            emailLinkError = null
+                            emailLinkManager.dismissPrompt()
+                        }
+                    )
+                }
                         }
                     }
                 }
@@ -2181,6 +2367,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLaunchIntentExtras(launchIntent: Intent?) {
+        runCatching {
+            co.znxdnd.echotalk.auth.EmailLinkAuthManager.getInstance(this)
+                .captureIncomingIntent(launchIntent)
+        }
         val destinations = co.znxdnd.echotalk.core.navigation.NotificationDeepLinkRouter.parseIntent(
             intent = launchIntent,
             clearConsumedExtras = true
@@ -2220,6 +2410,9 @@ class MainActivity : ComponentActivity() {
                 }
                 is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.UserProfile -> {
                     pendingNotificationProfileId = dest.userId
+                }
+                is co.znxdnd.echotalk.core.navigation.DeepLinkDestination.UsernameProfile -> {
+                    pendingNotificationProfileUsername = dest.username
                 }
                 co.znxdnd.echotalk.core.navigation.DeepLinkDestination.NotificationCenter -> {
                     pendingOpenNotificationCenter = true
@@ -2316,6 +2509,13 @@ class MainActivity : ComponentActivity() {
                 draftText = draft
             )
         )
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            co.znxdnd.echotalk.media.MusicPlaybackNotificationController.clearCachedLargeIcon()
+        }
     }
 
     override fun onDestroy() {

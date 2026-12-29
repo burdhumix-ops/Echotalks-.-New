@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +62,33 @@ import co.znxdnd.echotalk.ui.components.profile.ProfileStoriesShelf
 import co.znxdnd.echotalk.ui.components.profile.QuestionCardsSection
 import co.znxdnd.echotalk.ui.components.profile.SavedStoryViewer
 import co.znxdnd.echotalk.ui.screens.albums.AlbumDetailScreen
+import co.znxdnd.echotalk.ui.screens.profile.AvatarFullScreenViewer
+import co.znxdnd.echotalk.ui.screens.profile.FriendFactsBar
+import co.znxdnd.echotalk.ui.screens.profile.PrivateNoteSheet
+import co.znxdnd.echotalk.ui.screens.profile.ProfileAccentGate
+import co.znxdnd.echotalk.ui.screens.profile.ProfileBioBlock
+import co.znxdnd.echotalk.ui.screens.profile.ProfileCompactCollapsingBar
+import co.znxdnd.echotalk.ui.screens.profile.ProfileLinkHelper
+import co.znxdnd.echotalk.ui.screens.profile.ProfileMuteSheet
+import co.znxdnd.echotalk.ui.screens.profile.ProfilePlaylistBar
+import co.znxdnd.echotalk.ui.screens.profile.ProfileShareSheet
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabKind
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabRules
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabSettings
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabSpecs
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabsView
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTrack
+import co.znxdnd.echotalk.ui.screens.profile.SharedMediaItem
+import co.znxdnd.echotalk.ui.screens.profile.TabContentState
+import co.znxdnd.echotalk.ui.screens.profile.TabPageCache
+import co.znxdnd.echotalk.ui.screens.profile.computeBannerParallaxOffsetPx
+import co.znxdnd.echotalk.ui.screens.profile.fetchMutualFriendCountRpc
+import co.znxdnd.echotalk.ui.screens.profile.fetchProfileTracks
+import co.znxdnd.echotalk.ui.screens.profile.formatProfileFactLine
+import co.znxdnd.echotalk.ui.screens.profile.profileLayerBlur
+import co.znxdnd.echotalk.ui.screens.profile.saveFriendPrivateNote
+import co.znxdnd.echotalk.ui.screens.profile.setChatMuteRpc
+import co.znxdnd.echotalk.ui.screens.profile.sharedMediaWithRpc
 import co.znxdnd.echotalk.ui.screens.vault.VaultReasonCodes
 import co.znxdnd.echotalk.ui.components.design.EPrimaryButton
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
@@ -154,14 +182,104 @@ fun FullBleedProfileDialog(
     var showMoodBoard by remember { mutableStateOf(false) }
     var showSharedPlaylist by remember { mutableStateOf(false) }
     var showQuietInviteSheet by remember { mutableStateOf(false) }
+    var showTimeCapsule by remember { mutableStateOf(false) }
     var activeQuietSession by remember { mutableStateOf<co.znxdnd.echotalk.data.experience.QuietRoomSession?>(null) }
+    var translatedBioText by remember(liveUser.id, liveUser.bio) { mutableStateOf<String?>(null) }
+    var bioTranslationStatus by remember(liveUser.id, liveUser.bio) { mutableStateOf<String?>(null) }
+    var isStaleOffline by remember(liveUser.id) { mutableStateOf(false) }
+    val pinnedPartnerIds by repository.pinnedPartnerIds.collectAsState()
+    val archivedPartnerIds by repository.archivedPartnerIds.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val profileScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    val showCompactHeader by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 280 }
+    }
+    var showAvatarViewer by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var showPrivateNoteSheet by remember { mutableStateOf(false) }
+    var showMuteSheet by remember { mutableStateOf(false) }
+    var privateNoteDraft by remember(liveUser.id) { mutableStateOf("") }
+    var mutualFriendsCount by remember(liveUser.id) { mutableIntStateOf(0) }
+    var profileTracks by remember(liveUser.id) { mutableStateOf<List<ProfileTrack>>(emptyList()) }
+    val tabCache = remember(liveUser.id) { TabPageCache<SharedMediaItem>() }
+    val tabStates = remember(liveUser.id) { mutableStateMapOf<ProfileTabKind, TabContentState>() }
+    val tabCounts = remember(liveUser.id) { mutableStateMapOf<ProfileTabKind, Int>() }
+    val playbackState by co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().playbackState.collectAsState()
+    val resolvedAccent = ProfileAccentGate.effectiveAccent(
+        isPremium = !liveUser.profileAccentId.isNullOrBlank(),
+        selectedAccentId = liveUser.profileAccentId,
+        themePrimary = MaterialTheme.colorScheme.primary
+    )
 
     LaunchedEffect(user.id) {
+        val snapshotCache = co.znxdnd.echotalk.ui.screens.profile.ProfileSnapshotCache.shared
+        val validSnap = snapshotCache.getValid(user.id)
+        if (validSnap != null && profileTracks.isEmpty()) {
+            profileTracks = validSnap.tracks
+        }
         presenceState = PresenceRepository.getInstance().presenceFor(user.id).getOrNull()
         expSettingsRepo.load()
+        val tracksResult = fetchProfileTracks(user.id)
+        tracksResult.onSuccess { fetched ->
+            profileTracks = fetched
+            isStaleOffline = false
+            snapshotCache.put(
+                user.id,
+                co.znxdnd.echotalk.ui.screens.profile.ProfileCachedSnapshot(
+                    user = liveUser,
+                    tracks = fetched,
+                    tabSettings = liveUser.profileTabSettings ?: ProfileTabSettings()
+                )
+            )
+        }.onFailure {
+            val stale = snapshotCache.getStaleIfOffline(user.id)
+            if (stale != null) {
+                profileTracks = stale.tracks
+                isStaleOffline = true
+            }
+        }
+        if (user.id != viewerUser.id && (liveUser.friendStatus == "accepted" || liveUser.isFriend)) {
+            mutualFriendsCount = fetchMutualFriendCountRpc(user.id).getOrDefault(0)
+        }
+        val partnerTabs = listOf(
+            ProfileTabKind.PHOTOS,
+            ProfileTabKind.MOMENTS,
+            ProfileTabKind.MUSIC,
+            ProfileTabKind.AUDIO,
+            ProfileTabKind.LINKS,
+            ProfileTabKind.GIFS
+        )
+        partnerTabs.forEach { tab ->
+            val cached = tabCache.getValid(tab)
+            if (cached != null) {
+                tabCounts[tab] = cached.size
+                tabStates[tab] = if (cached.isEmpty()) TabContentState.Empty else TabContentState.Loaded(cached)
+            } else {
+                sharedMediaWithRpc(user.id, tab, ProfileTabSpecs.PAGE_SIZE).onSuccess { items ->
+                    tabCache.put(tab, items)
+                    tabCounts[tab] = items.size
+                    tabStates[tab] = if (items.isEmpty()) TabContentState.Empty else TabContentState.Loaded(items)
+                }
+            }
+        }
     }
+
+    co.znxdnd.echotalk.ui.screens.profile.AidenVisitorGlanceEffect(
+        isFriend = (user.id != viewerUser.id) && (liveUser.friendStatus == "accepted" || liveUser.isFriend),
+        isOwnProfile = user.id == viewerUser.id,
+        onGlance = {
+            profileScope.launch {
+                snackbarHostState.showSnackbar("Aiden noticed ${liveUser.name}'s profile.")
+            }
+        }
+    )
+    co.znxdnd.echotalk.ui.screens.profile.ProfileAutoplayEffect(
+        profileUserId = liveUser.id,
+        tracks = profileTracks,
+        isOwnProfile = liveUser.id == viewerUser.id
+    )
 
     val milestonesRepo = remember(context) {
         co.znxdnd.echotalk.data.milestones.MilestonesRepository.getInstance(context)
@@ -221,11 +339,15 @@ fun FullBleedProfileDialog(
                 color = if (isAuroraPulse) Color.Transparent else MaterialTheme.colorScheme.background
             ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 36.dp)
             ) {
-                // Top Slidable Photo Carousel Container with status bar breathing room and 28.dp rounded corners
+                // Top Slidable Photo Carousel Container with half-speed parallax
                 item {
+                    val bannerParallaxPx = computeBannerParallaxOffsetPx(
+                        if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 0f
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -234,10 +356,21 @@ fun FullBleedProfileDialog(
                             .height(390.dp)
                             .clip(RoundedCornerShape(28.dp))
                     ) {
+                        val scrollOffsetDp = with(androidx.compose.ui.platform.LocalDensity.current) {
+                            (if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset else 240).toDp().value
+                        }
+                        val bannerBlurDp = co.znxdnd.echotalk.ui.screens.profile.ProfileBlurSpecs.bannerBlurDp(
+                            scrollOffsetDp = scrollOffsetDp,
+                            isFastFling = listState.isScrollInProgress
+                        )
+                        val bannerLegacyScrim = co.znxdnd.echotalk.ui.screens.profile.ProfileBlurSpecs.bannerLegacyScrimAlpha(scrollOffsetDp)
                         // Horizontal Photo Pager
                         HorizontalPager(
                             state = pagerState,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { translationY = bannerParallaxPx }
+                                .profileLayerBlur(bannerBlurDp.dp)
                         ) { page ->
                             val currentPhoto = photoList.getOrElse(page) { "" }
                             if (currentPhoto.isNotBlank()) {
@@ -251,7 +384,13 @@ fun FullBleedProfileDialog(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .clickable { viewerStartIndex = page }
+                                        .clickable {
+                                            if (page == 0 && liveUser.avatarUrl.isNotBlank()) {
+                                                showAvatarViewer = true
+                                            } else {
+                                                viewerStartIndex = page
+                                            }
+                                        }
                                 )
                             } else {
                                 Box(
@@ -292,6 +431,13 @@ fun FullBleedProfileDialog(
                                     )
                                 )
                         )
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S && bannerLegacyScrim > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = bannerLegacyScrim))
+                            )
+                        }
 
                         // Top Navigation / Close Row (inside photo container, no duplicate statusBarsPadding)
                         Row(
@@ -417,75 +563,6 @@ fun FullBleedProfileDialog(
                             leadingIcon = Icons.AutoMirrored.Filled.Send
                         )
 
-                        // Secondary: Like
-                        Surface(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable {
-                                    heartPop = true
-                                    EchoHapticManager.getInstance(context).performPixelClick(view)
-                                    repository.toggleLikeUser(user.id)
-                                }
-                                .testTag("profile_like_button"),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (user.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "Like",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .scale(heartScale)
-                                )
-                                Text(
-                                    text = "${user.likesCount}",
-                                    fontSize = EchoTypeScale.minFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        // Secondary: Gift
-                        Surface(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .widthIn(min = 76.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable {
-                                    EchoHapticManager.getInstance(context).performPixelClick(view)
-                                    showGiftSheet = true
-                                }
-                                .testTag("profile_gift_button"),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                            ) {
-                                Text(text = "\uD83C\uDF81", fontSize = 14.sp, maxLines = 1, softWrap = false)
-                                Text(
-                                    text = "Gift",
-                                    fontSize = EchoTypeScale.minFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
                         // Secondary: Friend Request
                         Surface(
                             modifier = Modifier
@@ -556,7 +633,7 @@ fun FullBleedProfileDialog(
                             }
                         }
 
-                        // More Menu (Voice Call, Video Call, Write a letter, Report, Block)
+                        // More Menu (Voice Call, Video Call, Gift, Write a letter, Private note, Share, Copy link, Mute, Report, Block)
                         Box {
                             IconButton(
                                 onClick = {
@@ -601,6 +678,16 @@ fun FullBleedProfileDialog(
                                     },
                                     modifier = Modifier.testTag("profile_video_call_menu_item")
                                 )
+                                DropdownMenuItem(
+                                    text = { Text("Gift") },
+                                    leadingIcon = { Icon(Icons.Default.CardGiftcard, contentDescription = null) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                                        showGiftSheet = true
+                                    },
+                                    modifier = Modifier.testTag("profile_gift_button")
+                                )
                                 if (isAccepted && user.id != viewerUser.id) {
                                     DropdownMenuItem(
                                         text = { Text("Write a letter") },
@@ -611,8 +698,113 @@ fun FullBleedProfileDialog(
                                         },
                                         modifier = Modifier.testTag("profile_write_letter_button")
                                     )
+                                    DropdownMenuItem(
+                                        text = { Text("Private note") },
+                                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showPrivateNoteSheet = true
+                                        },
+                                        modifier = Modifier.testTag("profile_private_note_menu_item")
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Share") },
+                                    leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        showShareSheet = true
+                                    },
+                                    modifier = Modifier.testTag("profile_share_menu_item")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Copy link") },
+                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        val link = ProfileLinkHelper.buildProfileLink(liveUser.handle)
+                                        clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(link))
+                                        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.testTag("profile_copy_link_menu_item")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Send contact card") },
+                                    leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        val cardText = co.znxdnd.echotalk.ui.screens.profile.ProfileContactCardHelper
+                                            .buildContactCardText(liveUser.name, liveUser.handle, liveUser.bio)
+                                        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_TEXT, cardText)
+                                        }
+                                        context.startActivity(android.content.Intent.createChooser(sendIntent, "Send contact card"))
+                                    },
+                                    modifier = Modifier.testTag("profile_contact_card_menu_item")
+                                )
+                                if (isAccepted && user.id != viewerUser.id) {
+                                    DropdownMenuItem(
+                                        text = { Text("Invite to a quiet room") },
+                                        leadingIcon = { Icon(Icons.Default.SelfImprovement, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showQuietInviteSheet = true
+                                        },
+                                        modifier = Modifier.testTag("profile_quiet_room_menu_item")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Send a time capsule") },
+                                        leadingIcon = { Icon(Icons.Default.HourglassTop, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showTimeCapsule = true
+                                        },
+                                        modifier = Modifier.testTag("profile_time_capsule_menu_item")
+                                    )
+                                    val isPinned = pinnedPartnerIds.contains(liveUser.id)
+                                    DropdownMenuItem(
+                                        text = { Text(if (isPinned) "Unpin chat" else "Pin chat") },
+                                        leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            val ok = repository.togglePinConversation(liveUser.id)
+                                            val msg = when {
+                                                !isPinned && !ok -> "Pin limit reached."
+                                                isPinned -> "Chat unpinned"
+                                                else -> "Chat pinned"
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        },
+                                        modifier = Modifier.testTag("profile_pin_chat_menu_item")
+                                    )
+                                    val isArchived = archivedPartnerIds.contains(liveUser.id)
+                                    DropdownMenuItem(
+                                        text = { Text(if (isArchived) "Unarchive chat" else "Archive chat") },
+                                        leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            if (isArchived) {
+                                                repository.unarchiveConversation(liveUser.id)
+                                                Toast.makeText(context, "Chat unarchived", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                repository.archiveConversation(liveUser.id)
+                                                Toast.makeText(context, "Chat archived", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("profile_archive_chat_menu_item")
+                                    )
                                 }
                                 if (user.id != viewerUser.id) {
+                                    DropdownMenuItem(
+                                        text = { Text("Mute") },
+                                        leadingIcon = { Icon(Icons.Default.NotificationsOff, contentDescription = null) },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            showMuteSheet = true
+                                        },
+                                        modifier = Modifier.testTag("profile_mute_menu_item")
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("Report") },
                                         leadingIcon = {
@@ -671,6 +863,50 @@ fun FullBleedProfileDialog(
                     }
                 }
 
+                // Profile V2: Friend Facts ("Friends since" + number-only mutual friends) & Playlist Bar
+                if (liveUser.id != viewerUser.id) {
+                    item {
+                        FriendFactsBar(
+                            isFriend = isFriendAccepted,
+                            acceptedAtIso = liveUser.acceptedAtIso,
+                            mutualCount = mutualFriendsCount,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                }
+                item {
+                    ProfilePlaylistBar(
+                        tracks = profileTracks,
+                        visibility = liveUser.profileTabSettings?.musicVisibility ?: "everyone",
+                        isOwner = liveUser.id == viewerUser.id,
+                        isFriend = isFriendAccepted,
+                        playingTrackId = playbackState.takeIf { it.isPlaying }?.activeMessageId,
+                        backgroundPlaybackEnabled = viewerSettings.keepMusicPlayingInBackground,
+                        onPlayTrack = { track ->
+                            val platform = if (track.source.equals("upload", ignoreCase = true)) "Uploaded" else "Licensed"
+                            val playable = co.znxdnd.echotalk.data.model.MusicTrack(
+                                videoId = track.trackRef.ifBlank { track.id },
+                                title = track.title,
+                                artist = track.artist,
+                                thumbnailUrl = track.artwork,
+                                durationSeconds = (track.durationMs / 1000L).toInt().coerceAtLeast(1),
+                                previewAudioUrl = track.trackRef.takeIf { it.startsWith("https://") },
+                                sourcePlatform = platform
+                            )
+                            co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                                track = playable,
+                                messageId = track.id,
+                                conversationId = null,
+                                isPreviewMode = false
+                            )
+                        },
+                        onPausePlayback = {
+                            co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().pause()
+                        },
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
+
                 // Friendship Milestone Card under profile header
                 val activeMilestone = milestoneSummary
                 if (isFriendAccepted && milestonePrefs.showMilestoneCards && activeMilestone != null) {
@@ -719,6 +955,27 @@ fun FullBleedProfileDialog(
                             co.znxdnd.echotalk.ui.components.experience.FriendshipWeatherCard(
                                 friendId = user.id
                             )
+                            val milestoneLabels = remember(activeMilestone) {
+                                buildList {
+                                    activeMilestone?.progress?.currentMilestoneLabel?.let { add(it) }
+                                    activeMilestone?.progress?.daysTogether?.takeIf { it > 0 }?.let { add("$it days together") }
+                                    activeMilestone?.progress?.nextMilestoneLabel?.let { add("Next: $it") }
+                                }
+                            }
+                            co.znxdnd.echotalk.ui.screens.profile.MilestoneChipsRow(
+                                isFriend = isFriendAccepted,
+                                milestones = milestoneLabels
+                            )
+                            if (isFriendAccepted && activeMilestone != null && activeMilestone.memories.isNotEmpty()) {
+                                co.znxdnd.echotalk.ui.screens.profile.FriendMemoriesRow(
+                                    friendName = liveUser.name,
+                                    onClick = {
+                                        profileScope.launch {
+                                            snackbarHostState.showSnackbar("${activeMilestone.memories.size} memories saved with ${liveUser.name}")
+                                        }
+                                    }
+                                )
+                            }
                             if (isFriendAccepted && (moodBoardsOn || quietRoomsOn || playlistsOn)) {
                                 Row(
                                     modifier = Modifier
@@ -727,15 +984,10 @@ fun FullBleedProfileDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (moodBoardsOn) {
-                                        OutlinedButton(
-                                            onClick = { showMoodBoard = true },
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("profile_our_board_button")
-                                        ) {
-                                            Text("Our board")
-                                        }
+                                        co.znxdnd.echotalk.ui.screens.profile.SharedMoodBoardButton(
+                                            hasMoodBoard = true,
+                                            onClick = { showMoodBoard = true }
+                                        )
                                     }
                                     if (quietRoomsOn) {
                                         OutlinedButton(
@@ -749,15 +1001,10 @@ fun FullBleedProfileDialog(
                                         }
                                     }
                                     if (playlistsOn) {
-                                        OutlinedButton(
-                                            onClick = { showSharedPlaylist = true },
-                                            shape = RoundedCornerShape(16.dp),
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("profile_our_playlist_button")
-                                        ) {
-                                            Text("Our playlist")
-                                        }
+                                        co.znxdnd.echotalk.ui.screens.profile.ListeningTogetherChip(
+                                            hasSharedQueue = true,
+                                            onClick = { showSharedPlaylist = true }
+                                        )
                                     }
                                 }
                             }
@@ -854,20 +1101,56 @@ fun FullBleedProfileDialog(
                                     BlueTickBadge(size = 18.dp)
                                 }
                             }
+                            val factLine = formatProfileFactLine(liveUser.handle, liveUser.createdAt)
                             val declaredCountry = visibleCountryName(user)
                             val declaredFlag = visibleCountryFlag(user)
-                            val handleSubtitle = if (declaredCountry != null) {
-                                val countryPart = listOf(declaredFlag, declaredCountry)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" ")
-                                "${user.handle} • $countryPart"
-                            } else {
-                                user.handle
+                            val handleSubtitle = buildString {
+                                append(factLine.ifBlank { user.handle })
+                                if (declaredCountry != null) {
+                                    val countryPart = listOf(declaredFlag, declaredCountry)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" ")
+                                    append(" • ")
+                                    append(countryPart)
+                                }
                             }
                             Text(
                                 text = handleSubtitle,
                                 fontSize = EchoTypeScale.minFontSize,
-                                color = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("profile_fact_line")
+                            )
+                            val lastSeenLabel = co.znxdnd.echotalk.ui.screens.profile.formatLastSeenLine(
+                                online = liveUser.online,
+                                lastSeenAtMillis = liveUser.lastSeenAtMillis,
+                                showLastSeen = true
+                            )
+                            if (lastSeenLabel != null) {
+                                Text(
+                                    text = lastSeenLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("profile_last_seen_line")
+                                )
+                            }
+                            if (isStaleOffline) {
+                                Text(
+                                    text = "Offline · Showing saved profile",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("profile_offline_badge")
+                                )
+                            }
+                            co.znxdnd.echotalk.ui.screens.profile.ProfileBadgesRow(
+                                isVerified = liveUser.isVerified,
+                                showPremiumBadge = !liveUser.profileAccentId.isNullOrBlank(),
+                                createdAtMillis = liveUser.createdAt
+                            )
+                            co.znxdnd.echotalk.ui.screens.profile.InterestsAndLanguagesChips(
+                                countryFlag = visibleCountryFlag(user).takeIf { it.isNotBlank() },
+                                countryLabel = visibleCountryName(user),
+                                languageCodes = emptyList(),
+                                interests = emptyList()
                             )
                         }
 
@@ -1032,6 +1315,20 @@ fun FullBleedProfileDialog(
                                             )
                                         }
                                     }
+                                    co.znxdnd.echotalk.ui.screens.profile.TranslateBioRow(
+                                        visible = user.bio.isNotBlank() && user.id != viewerUser.id,
+                                        translatedText = translatedBioText,
+                                        quotaMessage = bioTranslationStatus,
+                                        onTranslate = {
+                                            profileScope.launch {
+                                                bioTranslationStatus = "Translating..."
+                                                val outcome = co.znxdnd.echotalk.ui.screens.profile.ProfileBioTranslationHelper
+                                                    .translateBio(context, user.bio)
+                                                translatedBioText = outcome.translatedText
+                                                bioTranslationStatus = outcome.statusMessage
+                                            }
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -1079,6 +1376,182 @@ fun FullBleedProfileDialog(
                         )
                     }
                 }
+
+                val partnerTabs = ProfileTabRules.visibleTabs(
+                    isOwnProfile = false,
+                    countsByTab = tabCounts.toMap()
+                )
+                val initialPartnerTab = ProfileTabRules.initialTab(
+                    preferredMainTab = ProfileTabKind.fromKey(liveUser.profileTabSettings?.mainTab),
+                    availableTabs = partnerTabs,
+                    countsByTab = tabCounts.toMap()
+                )
+                if (partnerTabs.isNotEmpty()) {
+                    item {
+                        ProfileTabsView(
+                            tabs = partnerTabs,
+                            initialTab = initialPartnerTab,
+                            isOwnProfile = false,
+                            statesByTab = tabStates.toMap(),
+                            onTabOpened = { tab ->
+                                if (tabStates[tab] == null) {
+                                    tabStates[tab] = TabContentState.Loading
+                                    profileScope.launch {
+                                        sharedMediaWithRpc(liveUser.id, tab, ProfileTabSpecs.PAGE_SIZE).fold(
+                                            onSuccess = { items ->
+                                                tabCache.put(tab, items)
+                                                tabCounts[tab] = items.size
+                                                tabStates[tab] = if (items.isEmpty()) TabContentState.Empty else TabContentState.Loaded(items)
+                                            },
+                                            onFailure = { err ->
+                                                tabStates[tab] = TabContentState.Error(err.message ?: "Could not load ${tab.label}.")
+                                            }
+                                        )
+                                    }
+                                }
+                            },
+                            onRetryTab = { tab ->
+                                tabStates[tab] = TabContentState.Loading
+                                profileScope.launch {
+                                    sharedMediaWithRpc(liveUser.id, tab, ProfileTabSpecs.PAGE_SIZE).fold(
+                                        onSuccess = { items ->
+                                            tabCache.put(tab, items)
+                                            tabCounts[tab] = items.size
+                                            tabStates[tab] = if (items.isEmpty()) TabContentState.Empty else TabContentState.Loaded(items)
+                                        },
+                                        onFailure = { err ->
+                                            tabStates[tab] = TabContentState.Error(err.message ?: "Could not load ${tab.label}.")
+                                        }
+                                    )
+                                }
+                            },
+                            onOpenPhoto = { item ->
+                                if (item.url.isNotBlank()) {
+                                    viewerStartIndex = 0
+                                }
+                            },
+                            onOpenLink = { item ->
+                                runCatching {
+                                    val openIntent = android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(item.url)
+                                    )
+                                    context.startActivity(openIntent)
+                                }
+                            },
+                            onPlayAudio = { item ->
+                                val playable = co.znxdnd.echotalk.data.model.MusicTrack(
+                                    videoId = item.id,
+                                    title = item.title.ifBlank { "Shared audio" },
+                                    artist = liveUser.name,
+                                    thumbnailUrl = "",
+                                    durationSeconds = 30,
+                                    previewAudioUrl = item.url.takeIf { it.startsWith("https://") },
+                                    sourcePlatform = "Uploaded"
+                                )
+                                co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                                    track = playable,
+                                    messageId = item.id,
+                                    conversationId = null,
+                                    isPreviewMode = false
+                                )
+                            },
+                            onJumpToDate = { tab, beforeIso ->
+                                tabStates[tab] = TabContentState.Loading
+                                profileScope.launch {
+                                    sharedMediaWithRpc(liveUser.id, tab, ProfileTabSpecs.PAGE_SIZE, beforeIso = beforeIso).fold(
+                                        onSuccess = { items ->
+                                            tabStates[tab] = if (items.isEmpty()) TabContentState.Empty else TabContentState.Loaded(items)
+                                        },
+                                        onFailure = { err ->
+                                            tabStates[tab] = TabContentState.Error(err.message ?: "Could not load ${tab.label}.")
+                                        }
+                                    )
+                                }
+                            },
+                            onSaveItem = { item ->
+                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(item.url.ifBlank { item.title }))
+                                profileScope.launch { snackbarHostState.showSnackbar("Saved ${item.title.ifBlank { "item" }}") }
+                            },
+                            onForwardItem = { item ->
+                                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_TEXT, item.url.ifBlank { item.title })
+                                }
+                                context.startActivity(android.content.Intent.createChooser(sendIntent, "Forward"))
+                            },
+                            onOpenItemInChat = {
+                                onDismiss()
+                                onStartDM(user)
+                            },
+                            indicatorColor = resolvedAccent,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
+                    }
+                }
+            }
+
+            ProfileCompactCollapsingBar(
+                visible = showCompactHeader,
+                displayName = liveUser.name,
+                avatarUrl = liveUser.avatarUrl,
+                onShare = { showShareSheet = true },
+                onMore = { showMoreActionsMenu = true },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+            )
+
+            if (showAvatarViewer) {
+                AvatarFullScreenViewer(
+                    avatarUrl = liveUser.avatarUrl,
+                    displayName = liveUser.name,
+                    onDismiss = { showAvatarViewer = false }
+                )
+            }
+
+            if (showShareSheet) {
+                ProfileShareSheet(
+                    username = liveUser.handle,
+                    displayName = liveUser.name,
+                    onDismiss = { showShareSheet = false }
+                )
+            }
+
+            if (showPrivateNoteSheet) {
+                PrivateNoteSheet(
+                    initialNote = privateNoteDraft,
+                    onSave = { savedNote ->
+                        privateNoteDraft = savedNote
+                        profileScope.launch {
+                            saveFriendPrivateNote(viewerUser.id, liveUser.id, savedNote)
+                                .onSuccess {
+                                    Toast.makeText(context, "Private note saved.", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Could not save note.", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    onDismiss = { showPrivateNoteSheet = false }
+                )
+            }
+
+            if (showMuteSheet) {
+                ProfileMuteSheet(
+                    onSelectOption = { option ->
+                        profileScope.launch {
+                            setChatMuteRpc(liveUser.id, option)
+                                .onSuccess {
+                                    Toast.makeText(context, "Notifications: ${option.label}", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Could not update mute setting.", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    onDismiss = { showMuteSheet = false }
+                )
             }
 
             // Virtual Gifting Bottom Sheet Modal
@@ -1467,6 +1940,18 @@ fun FullBleedProfileDialog(
                             activeQuietSession = null
                             showSharedPlaylist = true
                         }
+                    )
+                }
+            }
+
+            if (showTimeCapsule) {
+                Dialog(
+                    onDismissRequest = { showTimeCapsule = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+                ) {
+                    co.znxdnd.echotalk.ui.screens.experience.TimeCapsuleScreen(
+                        friends = listOf(liveUser),
+                        onBack = { showTimeCapsule = false }
                     )
                 }
             }

@@ -57,12 +57,14 @@ import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.ui.components.EditProfileDialog
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.NavTab
+import co.znxdnd.echotalk.ui.components.defaultFindPeopleRpc
 import co.znxdnd.echotalk.ui.components.design.EChip
 import co.znxdnd.echotalk.ui.components.discover.DiscoverProfileCard
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.components.visibleCountryFlag
 import co.znxdnd.echotalk.ui.components.visibleCountryName
 import co.znxdnd.echotalk.ui.layout.rememberAdaptiveLayoutState
+import co.znxdnd.echotalk.ui.screens.profile.QrScanSheet
 import co.znxdnd.echotalk.ui.theme.EchoMetrics
 import co.znxdnd.echotalk.ui.theme.EchoTypeScale
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
@@ -256,6 +258,11 @@ fun DiscoverScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    MaterialTheme.colorScheme.surface.copy(
+                        alpha = co.znxdnd.echotalk.ui.screens.profile.ProfileBlurSpecs.COMPACT_BAR_SURFACE_ALPHA
+                    )
+                )
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -321,7 +328,21 @@ fun DiscoverScreen(
                     )
                 }
 
+                var showQrScanner by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showQrScanner = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("discover_scan_qr_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = "Scan profile QR",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     IconButton(
                         onClick = { showDeckInfoDialog = true },
                         modifier = Modifier
@@ -348,6 +369,37 @@ fun DiscoverScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    if (showQrScanner) {
+                        QrScanSheet(
+                            onProfileScanned = { scannedUsername ->
+                                discoverScope.launch {
+                                    val found = users.firstOrNull {
+                                        it.handle.removePrefix("@").equals(scannedUsername, ignoreCase = true)
+                                    } ?: defaultFindPeopleRpc(scannedUsername, 5).getOrDefault(emptyList())
+                                        .firstOrNull { (it.username ?: "").equals(scannedUsername, ignoreCase = true) }
+                                        ?.let { person ->
+                                            User(
+                                                id = person.id,
+                                                name = person.displayName,
+                                                handle = "@${person.username ?: scannedUsername}",
+                                                avatarUrl = person.avatarUrl,
+                                                isVerified = person.isVerified
+                                            )
+                                        }
+                                    if (found != null) {
+                                        onViewProfile(found)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "No profile found for @$scannedUsername",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                            onDismiss = { showQrScanner = false }
+                        )
+                    }
                     if (selectedGender != "All" || selectedCountry != "All" || minAge > 18f || maxAge < 35f || searchQuery.isNotBlank()) {
                         TextButton(
                             onClick = {
@@ -365,6 +417,21 @@ fun DiscoverScreen(
                     }
                 }
             }
+
+            co.znxdnd.echotalk.ui.components.PeopleSearchBar(
+                onSelectPerson = { person ->
+                    val resolved = users.firstOrNull { it.id == person.id }
+                        ?: User(
+                            id = person.id,
+                            name = person.displayName,
+                            handle = person.username.orEmpty(),
+                            avatarUrl = person.avatarUrl,
+                            isVerified = person.isVerified
+                        )
+                    onViewProfile(resolved)
+                },
+                testTagPrefix = "discover_people_search"
+            )
 
             // Slim Borderless Tonal Search Bar
             Surface(

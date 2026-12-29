@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,7 @@ import co.znxdnd.echotalk.ui.screens.settings.*
 import co.znxdnd.echotalk.ui.screens.storage.ManageStorageScreen
 import co.znxdnd.echotalk.ui.theme.*
 import co.znxdnd.echotalk.companion.identity.CompanionIdentity
+import co.znxdnd.echotalk.companion.ruby.RubyCompanionSettingsPage
 import co.znxdnd.echotalk.navigation.custom.CustomizationStateHolder
 import co.znxdnd.echotalk.navigation.custom.DiscardNavChangesDialog
 import co.znxdnd.echotalk.navigation.custom.NavEditorContent
@@ -98,8 +101,22 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val mainListState = rememberLazyListState()
+    var mainSearchQuery by remember { mutableStateOf("") }
+    val dividerThresholdPx = remember(density) { with(density) { EchoGlassHeaderSpecs.DIVIDER_SCROLL_THRESHOLD.roundToPx() } }
+    val isMainHeaderCollapsed by remember {
+        derivedStateOf {
+            mainListState.firstVisibleItemIndex > 0 || mainListState.firstVisibleItemScrollOffset > 24
+        }
+    }
+    val showMainHeaderDivider by remember(dividerThresholdPx) {
+        derivedStateOf {
+            mainListState.firstVisibleItemIndex > 0 || mainListState.firstVisibleItemScrollOffset >= dividerThresholdPx
+        }
+    }
 
     val currentUser by repository.currentUser.collectAsState()
     val activeTheme by repository.theme.collectAsState()
@@ -186,6 +203,7 @@ fun SettingsScreen(
                 }
             }
             "aiden_character", "app_icon", "personalization" -> selectedCategory = "customization"
+            "ruby_companion" -> selectedCategory = null
             "customization", "premium" -> selectedCategory = null
             null -> onDismiss()
             else -> selectedCategory = null
@@ -196,6 +214,29 @@ fun SettingsScreen(
 
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showChangeEmailDialog by remember { mutableStateOf(false) }
+    var showEmailLinkDialog by remember { mutableStateOf(false) }
+    var emailLinkStatus by remember { mutableStateOf<String?>(null) }
+    var emailLinkError by remember { mutableStateOf<String?>(null) }
+    val emailLinkManager = remember(context) {
+        co.znxdnd.echotalk.auth.EmailLinkAuthManager.getInstance(context)
+    }
+    val isSendingEmailLink by emailLinkManager.isBusy.collectAsState()
+    val linkedAccountsManager = remember(context) {
+        co.znxdnd.echotalk.auth.LinkedAccountsManager.getInstance(context)
+    }
+    var linkedProviders by remember(currentUser.id) {
+        mutableStateOf(linkedAccountsManager.loadLinkedProviders())
+    }
+    var showGoogleAuthDialog by remember { mutableStateOf(false) }
+    val googleAuthManager = remember(context) {
+        co.znxdnd.echotalk.auth.GoogleAuthManager.getInstance(context)
+    }
+    val googleAuthState by googleAuthManager.state.collectAsState()
+    var showPhoneAuthDialog by remember { mutableStateOf(false) }
+    val phoneAuthManager = remember(context) {
+        co.znxdnd.echotalk.auth.PhoneAuthManager.getInstance(context)
+    }
+    val phoneAuthState by phoneAuthManager.state.collectAsState()
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var isLoggingOut by remember { mutableStateOf(false) }
     var showDeactivateConfirmDialog by remember { mutableStateOf(false) }
@@ -287,6 +328,9 @@ fun SettingsScreen(
         if (isAuroraPulse) {
             AuroraPulseLivingBackground(modifier = Modifier.matchParentSize())
         }
+        LiveThemePalettes.forTheme(activeTheme)?.let { livePalette ->
+            LiveThemeBackground(palette = livePalette, modifier = Modifier.matchParentSize())
+        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -298,52 +342,49 @@ fun SettingsScreen(
                 )
             },
             topBar = {
-                val barInk = activeSpecialTextPrimary()
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            text = when (selectedCategory) {
-                                null -> "Settings"
-                                "account" -> "Account & Profile"
-                                "appearance" -> "Appearance & Themes"
-                                "privacy" -> "Privacy & Safety"
-                                "notifications" -> "Notifications & Haptics"
-                                "chats" -> "Chats & Messages"
-                                "rooms" -> "Rooms & Voice Calls"
-                                "storage" -> "Local Storage & Cache"
-                                "manage_storage" -> "Storage"
-                                "performance" -> "Performance & Sync"
-                                "chess" -> "Chess & Arcade"
-                                "help" -> "Help & About"
-                                "owner" -> "Owner Command Center"
-                                "premium" -> "Premium"
-                                "customization" -> "Customization"
-                                "nav_editor" -> "Navigation Bar"
-                                "weather_effects" -> "Weather Effects"
-                                "aiden_character" -> CompanionIdentity.DISPLAY_NAME
-                                "app_icon" -> "App Icon"
-                                "personalization" -> "Personalization"
-                                else -> "Settings"
-                            },
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = barInk
-                        )
+                val topBarTitle = when (selectedCategory) {
+                    null -> "Settings"
+                    "account" -> "Account & Profile"
+                    "appearance" -> "Appearance & Themes"
+                    "privacy" -> "Privacy & Safety"
+                    "notifications" -> "Notifications & Haptics"
+                    "chats" -> "Chats & Messages"
+                    "rooms" -> "Rooms & Voice Calls"
+                    "storage" -> "Local Storage & Cache"
+                    "manage_storage" -> "Storage"
+                    "performance" -> "Performance & Sync"
+                    "chess" -> "Chess & Arcade"
+                    "help" -> "Help & About"
+                    "owner" -> "Owner Command Center"
+                    "premium" -> "Premium"
+                    "customization" -> "Customization"
+                    "nav_editor" -> "Navigation Bar"
+                    "weather_effects" -> "Weather Effects"
+                    "aiden_character" -> CompanionIdentity.DISPLAY_NAME
+                    "ruby_companion" -> "Ruby (Companion)"
+                    "app_icon" -> "App Icon"
+                    "personalization" -> "Personalization"
+                    else -> "Settings"
+                }
+                val isCollapsed = if (selectedCategory == null) isMainHeaderCollapsed else true
+                val showDivider = if (selectedCategory == null) showMainHeaderDivider else true
+                EchoGlassTopBar(
+                    title = topBarTitle,
+                    collapsed = isCollapsed,
+                    showDivider = showDivider,
+                    onBack = {
+                        EchoHapticManager.getInstance(context).performPixelClick(view)
+                        navigateBack()
                     },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = {
-                                EchoHapticManager.getInstance(context).performPixelClick(view)
-                                navigateBack()
+                    backIcon = if (selectedCategory != null) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                    backContentDescription = if (selectedCategory != null) "Back to Settings" else "Close Settings",
+                    onCollapsedSearchClick = if (selectedCategory == null) {
+                        {
+                            coroutineScope.launch {
+                                mainListState.animateScrollToItem(0)
                             }
-                        ) {
-                            Icon(
-                                imageVector = if (selectedCategory != null) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                                contentDescription = if (selectedCategory != null) "Back to Settings" else "Close Settings",
-                                tint = barInk
-                            )
                         }
-                    },
+                    } else null,
                     actions = {
                         if (selectedCategory == null && canOpenOwnerCenter) {
                             Surface(
@@ -368,14 +409,7 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = if (isAuroraPulse) {
-                            auroraGlassColor(AuroraGlassTint.CYAN)
-                        } else {
-                            echoScaffoldContainerColor()
-                        }
-                    )
+                    }
                 )
             }
         ) { innerPadding ->
@@ -449,6 +483,23 @@ fun SettingsScreen(
                                 onDeleteAccount = {
                                     selectedCategory = "account"
                                     showDeleteAccountDialog = true
+                                },
+                                listState = mainListState,
+                                searchQuery = mainSearchQuery,
+                                onSearchQueryChange = { mainSearchQuery = it },
+                                onSelectRegistryEntry = { entry ->
+                                    EchoHapticManager.getInstance(context).performPixelClick(view)
+                                    when (entry.route) {
+                                        "action:status" -> showPresencePicker = true
+                                        "action:saved" -> onOpenCollections()
+                                        "action:drafts" -> onOpenDrafts()
+                                        "action:verification" -> onOpenBlueTickVerification()
+                                        "action:safety_center" -> onOpenSafetyCenter()
+                                        "action:privacy_data" -> onOpenPrivacyData()
+                                        "action:languages" -> onOpenLanguages()
+                                        "admin:discover" -> Unit
+                                        else -> selectedCategory = entry.route
+                                    }
                                 }
                             )
                         }
@@ -469,6 +520,40 @@ fun SettingsScreen(
                                 onOpenDevices = { showDevicesSheet = true },
                                 onChangeEmail = { showChangeEmailDialog = true },
                                 onChangePassword = { showChangePasswordDialog = true },
+                                onOpenGoogleAuth = {
+                                    googleAuthManager.reset()
+                                    showGoogleAuthDialog = true
+                                },
+                                onOpenEmailLink = {
+                                    emailLinkStatus = null
+                                    emailLinkError = null
+                                    showEmailLinkDialog = true
+                                },
+                                onOpenPhoneAuth = {
+                                    phoneAuthManager.reset()
+                                    showPhoneAuthDialog = true
+                                },
+                                linkedProviders = linkedProviders,
+                                onUnlinkProvider = { providerId ->
+                                    coroutineScope.launch {
+                                        linkedAccountsManager.unlinkProvider(providerId)
+                                            .onSuccess { updated ->
+                                                linkedProviders = updated
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "Sign-in method unlinked.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                            .onFailure { err ->
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    err.message ?: "Could not unlink provider.",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                    }
+                                },
                                 onSignOut = { showLogoutConfirmDialog = true },
                                 onDeactivateAccount = { showDeactivateConfirmDialog = true },
                                 onDeleteAccount = { showDeleteAccountDialog = true },
@@ -638,6 +723,9 @@ fun SettingsScreen(
                                 }
                             )
                         }
+                        "ruby_companion" -> {
+                            RubyCompanionSettingsPage()
+                        }
                         "app_icon" -> {
                             AppIconPickerPage(
                                 entitlements = entitlements,
@@ -750,7 +838,7 @@ fun SettingsScreen(
                                 onShareApp = {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, "Check out EchoTalks - the expressive Telegram & chat companion app!")
+                                        putExtra(Intent.EXTRA_TEXT, "Check out EchoTalks - an expressive chat and voice companion app!")
                                     }
                                     context.startActivity(Intent.createChooser(shareIntent, "Share EchoTalks"))
                                 },
@@ -966,6 +1054,140 @@ fun SettingsScreen(
                 selectedCategory = "customization"
             },
             onKeepEditing = { showDiscardWeatherDialog = false }
+        )
+    }
+
+    if (showGoogleAuthDialog) {
+        LaunchedEffect(googleAuthState) {
+            val authOk = googleAuthState as? co.znxdnd.echotalk.auth.GoogleAuthState.Authenticated ?: return@LaunchedEffect
+            showGoogleAuthDialog = false
+            linkedProviders = linkedAccountsManager.loadLinkedProviders()
+            if (authOk.mode == co.znxdnd.echotalk.auth.GoogleAuthMode.LINK_ACCOUNT ||
+                authOk.mode == co.znxdnd.echotalk.auth.GoogleAuthMode.SIGN_IN
+            ) {
+                coroutineScope.launch {
+                    co.znxdnd.echotalk.auth.FirebaseProviderSync
+                        .getInstance(context)
+                        .syncAuthenticatedProvider(
+                            firebaseUid = authOk.user.uid,
+                            provider = "google",
+                            displayHint = co.znxdnd.echotalk.auth.AuthDiagnostics.maskEmail(authOk.user.email)
+                        )
+                }
+            }
+            val toastText = when (authOk.mode) {
+                co.znxdnd.echotalk.auth.GoogleAuthMode.LINK_ACCOUNT -> "Google account linked to your profile."
+                co.znxdnd.echotalk.auth.GoogleAuthMode.REAUTHENTICATE -> "Account verified with Google."
+                co.znxdnd.echotalk.auth.GoogleAuthMode.SIGN_IN -> "Signed in with Google."
+            }
+            android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_SHORT).show()
+            googleAuthManager.reset()
+        }
+
+        co.znxdnd.echotalk.ui.components.GoogleAuthDialog(
+            state = googleAuthState,
+            isSignedInForLinkOrReauth = true,
+            initialMode = co.znxdnd.echotalk.auth.GoogleAuthMode.LINK_ACCOUNT,
+            onContinueWithGoogle = { mode ->
+                coroutineScope.launch {
+                    googleAuthManager.authenticate(context, mode)
+                }
+            },
+            onDismiss = {
+                showGoogleAuthDialog = false
+                googleAuthManager.reset()
+            }
+        )
+    }
+
+    if (showEmailLinkDialog) {
+        co.znxdnd.echotalk.ui.components.EmailLinkSendDialog(
+            initialEmail = googleEmail.orEmpty(),
+            isSending = isSendingEmailLink,
+            statusMessage = emailLinkStatus,
+            errorMessage = emailLinkError,
+            onSendLink = { targetEmail ->
+                emailLinkStatus = null
+                emailLinkError = null
+                coroutineScope.launch {
+                    val res = emailLinkManager.sendSignInLink(targetEmail)
+                    res.onSuccess {
+                        emailLinkStatus = "Check your inbox and tap the link to complete verification."
+                    }.onFailure { err ->
+                        emailLinkError = err.message ?: "Could not send email link."
+                    }
+                }
+            },
+            onDismiss = {
+                showEmailLinkDialog = false
+                emailLinkStatus = null
+                emailLinkError = null
+            }
+        )
+    }
+
+    if (showPhoneAuthDialog) {
+        LaunchedEffect(phoneAuthState) {
+            val verified = phoneAuthState as? co.znxdnd.echotalk.auth.PhoneAuthState.Verified ?: return@LaunchedEffect
+            showPhoneAuthDialog = false
+            linkedProviders = linkedAccountsManager.loadLinkedProviders()
+            if (verified.mode == co.znxdnd.echotalk.auth.PhoneAuthMode.LINK_ACCOUNT ||
+                verified.mode == co.znxdnd.echotalk.auth.PhoneAuthMode.SIGN_IN
+            ) {
+                coroutineScope.launch {
+                    co.znxdnd.echotalk.auth.FirebaseProviderSync
+                        .getInstance(context)
+                        .syncAuthenticatedProvider(
+                            firebaseUid = verified.user.uid,
+                            provider = "phone",
+                            displayHint = co.znxdnd.echotalk.auth.AuthDiagnostics.maskPhone(verified.user.phoneNumber)
+                        )
+                }
+            }
+            val toastText = when (verified.mode) {
+                co.znxdnd.echotalk.auth.PhoneAuthMode.LINK_ACCOUNT -> "Phone number linked to your account."
+                co.znxdnd.echotalk.auth.PhoneAuthMode.REAUTHENTICATE -> "Account verified with phone number."
+                co.znxdnd.echotalk.auth.PhoneAuthMode.SIGN_IN -> "Signed in with phone number."
+            }
+            android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_SHORT).show()
+            phoneAuthManager.reset()
+        }
+
+        co.znxdnd.echotalk.ui.components.PhoneAuthDialog(
+            state = phoneAuthState,
+            isSignedInForLinkOrReauth = true,
+            initialMode = co.znxdnd.echotalk.auth.PhoneAuthMode.LINK_ACCOUNT,
+            onSendCode = { number, mode, isResend ->
+                val activity = context.settingsFindActivity()
+                if (activity == null) {
+                    android.widget.Toast.makeText(
+                        context,
+                        "Unable to open phone verification from this context.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    phoneAuthManager.sendVerificationCode(
+                        rawPhoneNumber = number,
+                        activity = activity,
+                        mode = mode,
+                        isResend = isResend
+                    )
+                }
+            },
+            onVerifyCode = { code, verificationId, mode ->
+                coroutineScope.launch {
+                    phoneAuthManager.verifyCode(
+                        rawSmsCode = code,
+                        verificationIdOverride = verificationId,
+                        modeOverride = mode
+                    )
+                }
+            },
+            onChangeNumber = { phoneAuthManager.changePhoneNumber() },
+            onDismiss = {
+                showPhoneAuthDialog = false
+                phoneAuthManager.reset()
+            }
         )
     }
 }

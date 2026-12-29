@@ -60,10 +60,13 @@ import co.znxdnd.echotalk.data.albums.ProfileAlbum
 import co.znxdnd.echotalk.data.presence.PresenceRepository
 import co.znxdnd.echotalk.data.stories.SavedStoryRow
 import co.znxdnd.echotalk.data.theme.ThemeScheduleStore
+import co.znxdnd.echotalk.premium.DataStorePremiumCache
 import co.znxdnd.echotalk.premium.LazyPremiumBadge
+import co.znxdnd.echotalk.premium.PremiumRepository
 import co.znxdnd.echotalk.ui.components.BlueTickBadge
 import co.znxdnd.echotalk.ui.components.EditProfileDialog
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
+import co.znxdnd.echotalk.ui.components.defaultFindPeopleRpc
 import co.znxdnd.echotalk.ui.components.media.MediaViewer
 import co.znxdnd.echotalk.ui.components.media.MediaViewerItem
 import co.znxdnd.echotalk.ui.components.presence.PresenceChip
@@ -74,6 +77,27 @@ import co.znxdnd.echotalk.ui.components.profile.QuestionCardsSection
 import co.znxdnd.echotalk.ui.components.profile.SavedStoryViewer
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.screens.albums.AlbumDetailScreen
+import co.znxdnd.echotalk.ui.screens.profile.AvatarFullScreenViewer
+import co.znxdnd.echotalk.ui.screens.profile.PreviewAsOthersBar
+import co.znxdnd.echotalk.ui.screens.profile.ProfileAccentGate
+import co.znxdnd.echotalk.ui.screens.profile.ProfileAccentPicker
+import co.znxdnd.echotalk.ui.screens.profile.ProfilePlaylistBar
+import co.znxdnd.echotalk.ui.screens.profile.ProfilePlaylistRules
+import co.znxdnd.echotalk.ui.screens.profile.ProfileShareSheet
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabKind
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabRules
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabSettings
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabVisibilityRules
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTabsView
+import co.znxdnd.echotalk.ui.screens.profile.ProfileTrack
+import co.znxdnd.echotalk.ui.screens.profile.ProfileVisibilitySheet
+import co.znxdnd.echotalk.ui.screens.profile.QrScanSheet
+import co.znxdnd.echotalk.ui.screens.profile.SharedMediaItem
+import co.znxdnd.echotalk.ui.screens.profile.TabContentState
+import co.znxdnd.echotalk.ui.screens.profile.fetchProfileTracks
+import co.znxdnd.echotalk.ui.screens.profile.formatProfileFactLine
+import co.znxdnd.echotalk.ui.screens.profile.removeProfileTrack
+import co.znxdnd.echotalk.ui.screens.profile.saveProfileTrackOrder
 import co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout
 import androidx.compose.ui.graphics.Brush
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
@@ -84,6 +108,7 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseMagenta
 import co.znxdnd.echotalk.ui.theme.AuroraPulseRoyalBlue
 import co.znxdnd.echotalk.ui.theme.AuroraPulseTurquoise
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
+import co.znxdnd.echotalk.ui.theme.LiveThemePalettes
 import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.auroraGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
@@ -100,7 +125,10 @@ fun ProfileScreen(
     onOpenSoundscapes: () -> Unit,
     onTriggerBackdoor: () -> Unit,
     onOpenVerification: () -> Unit = {},
-    onOpenSetupPreferences: () -> Unit = {}
+    onOpenSetupPreferences: () -> Unit = {},
+    onOpenPremium: () -> Unit = {},
+    onOpenSavedMessages: () -> Unit = {},
+    onViewScannedProfile: (User) -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -108,6 +136,7 @@ fun ProfileScreen(
     val currentUser by repository.currentUser.collectAsState()
     val activeTheme by repository.theme.collectAsState()
     val users by repository.users.collectAsState()
+    val appSettings by repository.settings.collectAsState()
 
     var isEditingBio by remember { mutableStateOf(false) }
     var editedBio by remember(currentUser.bio) { mutableStateOf(currentUser.bio) }
@@ -118,6 +147,22 @@ fun ProfileScreen(
     var showPresencePicker by remember { mutableStateOf(false) }
     var selectedAlbum by remember { mutableStateOf<ProfileAlbum?>(null) }
     var albumRefreshKey by remember { mutableIntStateOf(0) }
+    var showAvatarViewer by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var showVisibilitySheet by remember { mutableStateOf(false) }
+    var showQrScanner by remember { mutableStateOf(false) }
+    var previewAsOthers by remember { mutableStateOf(false) }
+    var isEditingPlaylist by remember { mutableStateOf(false) }
+    var profileTracks by remember(currentUser.id) { mutableStateOf<List<ProfileTrack>>(emptyList()) }
+    var selectedAccentId by remember(currentUser.profileAccentId) { mutableStateOf(currentUser.profileAccentId) }
+    var tabSettings by remember(currentUser.profileTabSettings) {
+        mutableStateOf(currentUser.profileTabSettings ?: ProfileTabSettings())
+    }
+    val premiumRepo: PremiumRepository = remember(context) {
+        PremiumRepository.getOrInit(DataStorePremiumCache.getInstance(context))
+    }
+    val entitlements: co.znxdnd.echotalk.premium.Entitlements by premiumRepo.state.collectAsState()
+    val playbackState by co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().playbackState.collectAsState()
     var mediaViewerItems by remember { mutableStateOf<List<MediaViewerItem>?>(null) }
     var showTimeCapsulesScreen by remember { mutableStateOf(false) }
     val expSettingsRepo = remember(context) {
@@ -131,9 +176,29 @@ fun ProfileScreen(
     LaunchedEffect(Unit) { expSettingsRepo.load() }
     val presenceRepo = remember { PresenceRepository.getInstance() }
     val myPresence by presenceRepo.myPresence.collectAsState()
+    val undoTrackRemoval = remember {
+        co.znxdnd.echotalk.ui.screens.profile.UndoRemovalController<ProfileTrack>(durationMs = 5_000L)
+    }
+    var pendingUndoJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val profileSnackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(currentUser.id) {
         if (currentUser.id.isNotBlank()) {
+            val cache = co.znxdnd.echotalk.ui.screens.profile.ProfileSnapshotCache.shared
+            cache.getValid(currentUser.id)?.let { snap ->
+                if (profileTracks.isEmpty()) profileTracks = snap.tracks
+            }
             presenceRepo.presenceFor(currentUser.id)
+            fetchProfileTracks(currentUser.id).onSuccess { tracks ->
+                profileTracks = tracks
+                cache.put(
+                    currentUser.id,
+                    co.znxdnd.echotalk.ui.screens.profile.ProfileCachedSnapshot(
+                        user = currentUser,
+                        tracks = tracks,
+                        tabSettings = tabSettings
+                    )
+                )
+            }
         }
     }
     val companionController = remember(context) { LivingCompanionController.getInstance(context) }
@@ -152,6 +217,89 @@ fun ProfileScreen(
     }
     val savedMoments by expCoordinator.personalMomentsManager.savedMoments.collectAsState()
 
+    val effectiveAccent = ProfileAccentGate.effectiveAccent(
+        isPremium = entitlements.isPremium,
+        selectedAccentId = selectedAccentId,
+        themePrimary = MaterialTheme.colorScheme.primary
+    )
+    val visibleOwnMusic = ProfileTabVisibilityRules.canViewerSee(
+        visibilityKey = tabSettings.musicVisibility,
+        isOwner = true,
+        isFriend = false,
+        previewAsOthers = previewAsOthers
+    )
+    val visibleOwnPhotos = ProfileTabVisibilityRules.canViewerSee(
+        visibilityKey = tabSettings.photosVisibility,
+        isOwner = true,
+        isFriend = false,
+        previewAsOthers = previewAsOthers
+    )
+    val visibleOwnMoments = ProfileTabVisibilityRules.canViewerSee(
+        visibilityKey = tabSettings.momentsVisibility,
+        isOwner = true,
+        isFriend = false,
+        previewAsOthers = previewAsOthers
+    )
+    val ownTabStates = remember(currentUser.photos, savedMoments, profileTracks, visibleOwnPhotos, visibleOwnMoments, visibleOwnMusic) {
+        mapOf(
+            ProfileTabKind.PHOTOS to if (!visibleOwnPhotos || currentUser.photos.isEmpty()) {
+                TabContentState.Empty
+            } else {
+                TabContentState.Loaded(
+                    currentUser.photos.mapIndexed { idx, url ->
+                        SharedMediaItem(id = "photo_$idx", kind = "photos", url = url, title = "Photo ${idx + 1}")
+                    }
+                )
+            },
+            ProfileTabKind.MOMENTS to if (!visibleOwnMoments || savedMoments.isEmpty()) {
+                TabContentState.Empty
+            } else {
+                TabContentState.Loaded(
+                    savedMoments.map { moment ->
+                        SharedMediaItem(id = moment.id, kind = "moments", url = "", title = moment.snippet.ifBlank { moment.title })
+                    }
+                )
+            },
+            ProfileTabKind.MUSIC to if (!visibleOwnMusic || profileTracks.isEmpty()) {
+                TabContentState.Empty
+            } else {
+                TabContentState.Loaded(
+                    profileTracks.map { t ->
+                        SharedMediaItem(id = t.id, kind = "music", url = t.artwork, title = "${t.title} — ${t.artist}")
+                    }
+                )
+            }
+        )
+    }
+    val ownTabCounts = remember(ownTabStates) {
+        ownTabStates.mapValues { (_, st) -> (st as? TabContentState.Loaded)?.items?.size ?: 0 }
+    }
+    val ownTabs = remember(ownTabCounts) {
+        ProfileTabRules.visibleTabs(isOwnProfile = true, countsByTab = ownTabCounts)
+    }
+    val dmsMap by repository.dms.collectAsState()
+    val checklistDismissedState = remember {
+        mutableStateOf(co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences.isChecklistDismissed(context))
+    }
+    val bioSuggestionDismissedState = remember {
+        mutableStateOf(co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences.isBioSuggestionDismissed(context))
+    }
+    val checklistItems = remember(currentUser, profileTracks.size, tabSettings.mainTab) {
+        co.znxdnd.echotalk.ui.screens.profile.ProfileCompletionRules.items(
+            hasPhoto = currentUser.avatarUrl.isNotBlank() || currentUser.photos.isNotEmpty(),
+            hasBanner = currentUser.bannerUrl.isNotBlank(),
+            hasBio = currentUser.bio.isNotBlank(),
+            hasSong = profileTracks.isNotEmpty(),
+            hasMainTab = tabSettings.mainTab.isNotBlank(),
+            hasLanguageOrInterest = currentUser.countryDeclared
+        )
+    }
+    val giftMsgs = remember(currentUser.name, dmsMap) {
+        dmsMap.values.flatten()
+            .filter { it.sender != currentUser.name && it.text.contains("virtual gift", ignoreCase = true) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -171,35 +319,73 @@ fun ProfileScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                            clipboardManager.setText(AnnotatedString(currentUser.handle))
-                            Toast.makeText(context, "Copied ${currentUser.handle}", Toast.LENGTH_SHORT).show()
-                        }
-                        .testTag("profile_copy_handle_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    IconButton(
+                        onClick = { showQrScanner = true },
+                        modifier = Modifier.size(48.dp).testTag("profile_scan_qr_button")
                     ) {
-                        Text(
-                            text = currentUser.handle,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                         Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = stringResource(R.string.profile_copy_handle),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(12.dp)
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = "Scan profile QR",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+                    IconButton(
+                        onClick = { showVisibilitySheet = true },
+                        modifier = Modifier.size(48.dp).testTag("profile_visibility_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Profile tab privacy",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { showShareSheet = true },
+                        modifier = Modifier.size(48.dp).testTag("profile_share_sheet_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = "Share profile QR",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                                clipboardManager.setText(AnnotatedString(currentUser.handle))
+                                Toast.makeText(context, "Copied ${currentUser.handle}", Toast.LENGTH_SHORT).show()
+                            }
+                            .testTag("profile_copy_handle_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = currentUser.handle,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.profile_copy_handle),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -256,17 +442,10 @@ fun ProfileScreen(
                                 .size(if (isShort) 48.dp else 64.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
-                                .clickable(enabled = profilePhotoUrls.isNotEmpty()) {
-                                    mediaViewerItems = profilePhotoUrls.mapIndexed { idx, url ->
-                                        MediaViewerItem(
-                                            id = "profile_photo_${currentUser.id}_$idx",
-                                            imageUrl = url,
-                                            caption = currentUser.name,
-                                            collectionKind = "profile",
-                                            collectionRefId = currentUser.id
-                                        )
-                                    }
-                                },
+                                .clickable {
+                                    showAvatarViewer = true
+                                }
+                                .testTag("profile_avatar_tap_target"),
                             contentAlignment = Alignment.Center
                         ) {
                             if (currentUser.avatarUrl.isNotBlank()) {
@@ -326,9 +505,10 @@ fun ProfileScreen(
                             }
 
                             Text(
-                                text = "Age: ${currentUser.age} years",
+                                text = formatProfileFactLine(currentUser.handle, currentUser.createdAt).ifBlank { "Age: ${currentUser.age} years" },
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("own_profile_fact_line")
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
@@ -506,6 +686,272 @@ fun ProfileScreen(
                     }
                 }
                 }
+            }
+        }
+
+        // 1A-V2. Preview-as-others, Playlist Bar, Profile Tabs & Premium Accent
+        item(key = "profile_v2_preview_toggle") {
+            PreviewAsOthersBar(
+                enabled = previewAsOthers,
+                onToggle = { previewAsOthers = it }
+            )
+        }
+        if (profileTracks.isNotEmpty() && visibleOwnMusic) {
+            item(key = "profile_v2_playlist") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!previewAsOthers) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Profile music (${profileTracks.size}/20)",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = { isEditingPlaylist = !isEditingPlaylist },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("profile_playlist_edit_toggle")
+                            ) {
+                                Text(if (isEditingPlaylist) "Done" else "Reorder / remove")
+                            }
+                        }
+                    }
+                    ProfilePlaylistBar(
+                        tracks = profileTracks,
+                        visibility = tabSettings.musicVisibility,
+                        isOwner = true,
+                        isFriend = false,
+                        isEditMode = isEditingPlaylist && !previewAsOthers,
+                        playingTrackId = playbackState.takeIf { it.isPlaying }?.activeMessageId,
+                        backgroundPlaybackEnabled = appSettings.keepMusicPlayingInBackground,
+                        onPlayTrack = { track ->
+                            val platform = if (track.source.equals("upload", ignoreCase = true)) "Uploaded" else "Licensed"
+                            val playable = co.znxdnd.echotalk.data.model.MusicTrack(
+                                videoId = track.trackRef.ifBlank { track.id },
+                                title = track.title,
+                                artist = track.artist,
+                                thumbnailUrl = track.artwork,
+                                durationSeconds = (track.durationMs / 1000L).toInt().coerceAtLeast(1),
+                                previewAudioUrl = track.trackRef.takeIf { it.startsWith("https://") },
+                                sourcePlatform = platform
+                            )
+                            co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                                track = playable,
+                                messageId = track.id,
+                                conversationId = null,
+                                isPreviewMode = false
+                            )
+                        },
+                        onPausePlayback = {
+                            co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().pause()
+                        },
+                        onRemoveTrack = { track ->
+                            profileTracks = profileTracks.filterNot { it.id == track.id }
+                            pendingUndoJob?.cancel()
+                            undoTrackRemoval.stage(track) { doomed ->
+                                removeProfileTrack(doomed.id).onFailure { err ->
+                                    profileTracks = profileTracks + doomed
+                                    Toast.makeText(context, err.message ?: "Could not remove track.", Toast.LENGTH_SHORT).show()
+                                }.onSuccess {
+                                    co.znxdnd.echotalk.ui.screens.profile.ProfileSnapshotCache.shared.invalidate(currentUser.id)
+                                }
+                            }
+                            pendingUndoJob = profileScope.launch {
+                                val res = profileSnackbarHostState.showSnackbar(
+                                    message = "Removed ${track.title}",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    undoTrackRemoval.undo()?.let { restored ->
+                                        profileTracks = (profileTracks + restored).sortedBy { it.position }
+                                    }
+                                } else {
+                                    undoTrackRemoval.commitIfPending()
+                                }
+                            }
+                        },
+                        onMoveTrack = { fromIdx, toIdx ->
+                            val reordered = ProfilePlaylistRules.reorder(profileTracks, fromIdx, toIdx)
+                            profileTracks = reordered
+                            profileScope.launch {
+                                saveProfileTrackOrder(reordered)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        item(key = "profile_v2_tabs") {
+            ProfileTabsView(
+                tabs = ownTabs,
+                initialTab = ProfileTabRules.initialTab(
+                    preferredMainTab = ProfileTabKind.fromKey(tabSettings.mainTab),
+                    availableTabs = ownTabs,
+                    countsByTab = ownTabCounts
+                ),
+                isOwnProfile = !previewAsOthers,
+                statesByTab = ownTabStates,
+                onTabOpened = {},
+                onRetryTab = {},
+                onOpenPhoto = { item ->
+                    if (item.url.isNotBlank()) {
+                        mediaViewerItems = listOf(
+                            MediaViewerItem(
+                                id = item.id,
+                                imageUrl = item.url,
+                                caption = currentUser.name,
+                                collectionKind = "profile",
+                                collectionRefId = currentUser.id
+                            )
+                        )
+                    }
+                },
+                onOpenLink = {},
+                onPlayAudio = { item ->
+                    val matchingTrack = profileTracks.firstOrNull { it.id == item.id }
+                    if (matchingTrack != null) {
+                        val platform = if (matchingTrack.source.equals("upload", ignoreCase = true)) "Uploaded" else "Licensed"
+                        co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                            track = co.znxdnd.echotalk.data.model.MusicTrack(
+                                videoId = matchingTrack.trackRef.ifBlank { matchingTrack.id },
+                                title = matchingTrack.title,
+                                artist = matchingTrack.artist,
+                                thumbnailUrl = matchingTrack.artwork,
+                                durationSeconds = (matchingTrack.durationMs / 1000L).toInt().coerceAtLeast(1),
+                                previewAudioUrl = matchingTrack.trackRef.takeIf { it.startsWith("https://") },
+                                sourcePlatform = platform
+                            ),
+                            messageId = matchingTrack.id,
+                            conversationId = null,
+                            isPreviewMode = false
+                        )
+                    }
+                },
+                onOpenSavedMessages = onOpenSavedMessages,
+                onSaveItem = { item ->
+                    profileScope.launch {
+                        profileSnackbarHostState.showSnackbar("Saved ${item.title.ifBlank { "item" }}")
+                    }
+                },
+                onForwardItem = { item ->
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, item.url.ifBlank { item.title })
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Forward"))
+                },
+                onSetAsMainPhoto = { item ->
+                    if (item.url.isNotBlank()) {
+                        val reordered = listOf(item.url) + currentUser.photos.filterNot { it == item.url }
+                        profileScope.launch {
+                            repository.updateCurrentUserProfile(
+                                name = currentUser.name,
+                                handle = currentUser.handle,
+                                bio = currentUser.bio,
+                                gender = currentUser.gender,
+                                age = currentUser.age,
+                                country = currentUser.country,
+                                countryCode = currentUser.countryCode,
+                                photos = reordered,
+                                bannerUrl = currentUser.bannerUrl,
+                                audioPreviewTitle = currentUser.audioPreviewTitle
+                            )
+                            profileSnackbarHostState.showSnackbar("Updated main photo")
+                        }
+                    }
+                },
+                onDeleteItem = { item ->
+                    if (item.url.isNotBlank()) {
+                        val nextPhotos = currentUser.photos.filterNot { it == item.url }
+                        profileScope.launch {
+                            repository.updateCurrentUserProfile(
+                                name = currentUser.name,
+                                handle = currentUser.handle,
+                                bio = currentUser.bio,
+                                gender = currentUser.gender,
+                                age = currentUser.age,
+                                country = currentUser.country,
+                                countryCode = currentUser.countryCode,
+                                photos = nextPhotos,
+                                bannerUrl = currentUser.bannerUrl,
+                                audioPreviewTitle = currentUser.audioPreviewTitle
+                            )
+                            profileSnackbarHostState.showSnackbar("Photo removed")
+                        }
+                    }
+                },
+                indicatorColor = effectiveAccent
+            )
+        }
+        if (!previewAsOthers) {
+            item(key = "profile_v2_owner_stats") {
+                co.znxdnd.echotalk.ui.screens.profile.OwnerMediaStatsLine(
+                    photoCount = currentUser.photos.size,
+                    songCount = profileTracks.size,
+                    momentCount = savedMoments.size
+                )
+            }
+            if (co.znxdnd.echotalk.ui.screens.profile.ProfileCompletionRules.shouldShowCard(checklistItems, checklistDismissedState.value)) {
+                item(key = "profile_v2_completion_card") {
+                    co.znxdnd.echotalk.ui.screens.profile.ProfileCompletionChecklistCard(
+                        items = checklistItems,
+                        showBioSuggestion = co.znxdnd.echotalk.ui.screens.profile.ProfileCompletionRules.shouldShowBioSuggestion(
+                            hasBio = currentUser.bio.isNotBlank(),
+                            createdAtMillis = currentUser.createdAt,
+                            dismissed = bioSuggestionDismissedState.value
+                        ),
+                        onItemClick = { item ->
+                            when (item.id) {
+                                "main_tab" -> showVisibilitySheet = true
+                                else -> showEditProfileDialog = true
+                            }
+                        },
+                        onDismiss = {
+                            checklistDismissedState.value = true
+                            co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences.setChecklistDismissed(context, true)
+                        },
+                        onDismissBioSuggestion = {
+                            bioSuggestionDismissedState.value = true
+                            co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences.setBioSuggestionDismissed(context, true)
+                        }
+                    )
+                }
+            }
+            item(key = "profile_v2_at_a_glance") {
+                co.znxdnd.echotalk.ui.screens.profile.ProfileAtAGlanceCard(
+                    friendsCount = users.count { it.isFriend },
+                    songsCount = profileTracks.size,
+                    momentsCount = savedMoments.size,
+                    photosCount = currentUser.photos.size
+                )
+            }
+            item(key = "profile_v2_find_on_echotalk") {
+                co.znxdnd.echotalk.ui.screens.profile.FindOnEchoTalkButton(
+                    onClick = { onViewScannedProfile(currentUser) }
+                )
+            }
+            if (giftMsgs.isNotEmpty()) {
+                item(key = "profile_v2_private_gifts") {
+                    co.znxdnd.echotalk.ui.screens.profile.PrivateReceivedGiftsCard(
+                        isOwner = true,
+                        giftMessages = giftMsgs
+                    )
+                }
+            }
+            item(key = "profile_v2_accent_picker") {
+                ProfileAccentPicker(
+                    isPremium = entitlements.isPremium,
+                    selectedAccentId = selectedAccentId,
+                    onSelectAccent = { picked ->
+                        selectedAccentId = picked
+                        repository.setAuthoritativeCurrentUser(currentUser.copy(profileAccentId = picked))
+                    },
+                    onSeePremium = onOpenPremium
+                )
             }
         }
 
@@ -892,6 +1338,12 @@ fun ProfileScreen(
                                 label = "ThemeSelectionBorder"
                             )
                             val swatchColors = when (t) {
+                                AppTheme.BLACK -> listOf(Color(0xFF000000), Color(0xFF141418), Color(0xFFFFFFFF))
+                                AppTheme.EMBER_SMOKE -> listOf(LiveThemePalettes.EmberSmoke.base, LiveThemePalettes.EmberSmoke.smoke2, LiveThemePalettes.EmberSmoke.smoke3)
+                                AppTheme.OCEAN_HAZE -> listOf(LiveThemePalettes.OceanHaze.base, LiveThemePalettes.OceanHaze.smoke2, LiveThemePalettes.OceanHaze.smoke3)
+                                AppTheme.VIOLET_DUSK -> listOf(LiveThemePalettes.VioletDusk.base, LiveThemePalettes.VioletDusk.smoke2, LiveThemePalettes.VioletDusk.smoke3)
+                                AppTheme.FOREST_MIST -> listOf(LiveThemePalettes.ForestMist.base, LiveThemePalettes.ForestMist.smoke2, LiveThemePalettes.ForestMist.smoke3)
+                                AppTheme.ROSE_CLOUD -> listOf(LiveThemePalettes.RoseCloud.base, LiveThemePalettes.RoseCloud.smoke2, LiveThemePalettes.RoseCloud.smoke3)
                                 AppTheme.AURORA_PULSE -> listOf(AuroraPulseTurquoise, AuroraPulseCyan, AuroraPulseElectricBlue, AuroraPulseViolet, AuroraPulseMagenta)
                                 AppTheme.AURORA_BLOOM -> listOf(Color(0xFF7BE4D5), Color(0xFF7FA3FF), Color(0xFFF39CC3))
                                 AppTheme.MINT_GLOW -> listOf(co.znxdnd.echotalk.ui.theme.MintGlowPrimary, co.znxdnd.echotalk.ui.theme.MintGlowBg, co.znxdnd.echotalk.ui.theme.MintGlowCard)
@@ -1093,6 +1545,14 @@ fun ProfileScreen(
         }
 
     }
+    SnackbarHost(
+        hostState = profileSnackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = floatingBottomClearance + 12.dp, start = 16.dp, end = 16.dp)
+            .testTag("profile_snackbar_host")
+    )
+    }
 
     selectedSavedStory?.let { storyRow ->
         SavedStoryViewer(
@@ -1163,5 +1623,62 @@ fun ProfileScreen(
                 onBack = { showTimeCapsulesScreen = false }
             )
         }
+    }
+
+    if (showAvatarViewer) {
+        AvatarFullScreenViewer(
+            avatarUrl = currentUser.avatarUrl,
+            displayName = currentUser.name,
+            onDismiss = { showAvatarViewer = false }
+        )
+    }
+
+    if (showShareSheet) {
+        ProfileShareSheet(
+            username = currentUser.handle,
+            displayName = currentUser.name,
+            onDismiss = { showShareSheet = false },
+            onOpenSavedMessages = onOpenSavedMessages
+        )
+    }
+
+    if (showVisibilitySheet) {
+        ProfileVisibilitySheet(
+            initialSettings = tabSettings,
+            onSaved = { saved ->
+                tabSettings = saved
+                repository.setAuthoritativeCurrentUser(currentUser.copy(profileTabSettings = saved))
+                Toast.makeText(context, "Profile tab settings saved.", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showVisibilitySheet = false }
+        )
+    }
+
+    if (showQrScanner) {
+        QrScanSheet(
+            onProfileScanned = { scannedUsername ->
+                profileScope.launch {
+                    val found = users.firstOrNull {
+                        it.handle.removePrefix("@").equals(scannedUsername, ignoreCase = true)
+                    } ?: defaultFindPeopleRpc(scannedUsername, 5).getOrDefault(emptyList())
+                        .firstOrNull { (it.username ?: "").equals(scannedUsername, ignoreCase = true) }
+                        ?.let { person ->
+                            User(
+                                id = person.id,
+                                name = person.displayName,
+                                handle = "@${person.username ?: scannedUsername}",
+                                avatarUrl = person.avatarUrl,
+                                isVerified = person.isVerified
+                            )
+                        }
+                    if (found != null) {
+                        onViewScannedProfile(found)
+                    } else {
+                        Toast.makeText(context, "No profile found for @$scannedUsername", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDismiss = { showQrScanner = false }
+        )
     }
 }

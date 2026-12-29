@@ -33,5 +33,9 @@ data class User(
     val onboardingCompleted: Boolean = true,
     val profileCompleted: Boolean = true,
     val lastSeenAtMillis: Long? = null,
-    val accountState: String = "active"
+    val accountState: String = "active",
+    val usernameChangedAt: String? = null,
+    val acceptedAtIso: String? = null,
+    val profileTabSettings: co.znxdnd.echotalk.ui.screens.profile.ProfileTabSettings? = null,
+    val profileAccentId: String? = null
 )

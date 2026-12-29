@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,9 +27,11 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Drafts
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PauseCircleOutline
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Verified
@@ -40,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +79,11 @@ internal fun SettingsAccountPage(
     onOpenDevices: () -> Unit = {},
     onChangeEmail: () -> Unit = {},
     onChangePassword: () -> Unit,
+    onOpenGoogleAuth: () -> Unit = {},
+    onOpenEmailLink: () -> Unit = {},
+    onOpenPhoneAuth: () -> Unit = {},
+    linkedProviders: List<co.znxdnd.echotalk.auth.LinkedProviderInfo> = emptyList(),
+    onUnlinkProvider: (String) -> Unit = {},
     onSignOut: () -> Unit,
     onDeactivateAccount: () -> Unit,
     onDeleteAccount: () -> Unit,
@@ -281,6 +290,81 @@ internal fun SettingsAccountPage(
                         rowTestTag = "settings_change_password_button",
                         onClick = onChangePassword
                     )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.AccountCircle,
+                        title = "Google account",
+                        subtitle = "Link or re-authenticate your Google account",
+                        trailingValue = "Manage",
+                        rowTestTag = "settings_google_auth_button",
+                        onClick = onOpenGoogleAuth
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Link,
+                        title = "Email link sign-in",
+                        subtitle = "Send a passwordless sign-in or verification link",
+                        trailingValue = "Send link",
+                        rowTestTag = "settings_email_link_button",
+                        onClick = onOpenEmailLink
+                    )
+                    SettingsRowDivider()
+                    SettingsGroupedNavRow(
+                        icon = Icons.Default.Phone,
+                        title = "Phone verification",
+                        subtitle = "Link or re-authenticate your phone number with SMS",
+                        trailingValue = "Manage",
+                        rowTestTag = "settings_phone_auth_button",
+                        onClick = onOpenPhoneAuth
+                    )
+                    if (linkedProviders.isNotEmpty()) {
+                        SettingsRowDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Linked accounts",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            linkedProviders.forEach { provider ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = provider.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (!provider.maskedIdentifier.isNullOrBlank()) {
+                                            Text(
+                                                text = provider.maskedIdentifier,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (linkedProviders.size > 1) {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = { onUnlinkProvider(provider.providerId) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("unlink_provider_${provider.providerId}")
+                                        ) {
+                                            Text("Unlink")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -27,6 +27,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -207,7 +208,7 @@ class OfflineQueueManager private constructor(
     )
     val activeOwnerId: StateFlow<String?> = _activeOwnerId.asStateFlow()
 
-    private val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+    private val lastReconnectFlushMs = AtomicLong(0L)
 
     val pendingTasks: Flow<List<PendingQueueEntity>> = _activeOwnerId.flatMapLatest { ownerId ->
         val validOwner = ownerId?.takeIf { isValidAccountOwner(it) }
@@ -262,7 +263,12 @@ class OfflineQueueManager private constructor(
                     _isConnected.value = true
                     ResilienceGuardian.onNetworkRestored()
                     val ownerId = resolveActiveOwnerId()?.takeIf { isValidAccountOwner(it) }
-                    if (ownerId != null && SupabaseConfig.isConfigured) {
+                    val nowMs = nowProvider()
+                    val prevMs = lastReconnectFlushMs.get()
+                    if (ownerId != null && SupabaseConfig.isConfigured &&
+                        OfflineQueuePolicy.shouldTriggerReconnectFlush(nowMs, prevMs)
+                    ) {
+                        lastReconnectFlushMs.set(nowMs)
                         scope.launch {
                             dao.clearRetryDelaysForOwner(ownerId)
                             flushQueue()
@@ -521,7 +527,7 @@ class OfflineQueueManager private constructor(
             id = task.idempotencyKey.ifBlank { task.id },
             sender = task.senderName,
             text = task.text,
-            timestamp = timeFormat.format(Date(task.timestamp)),
+            timestamp = OfflineQueuePolicy.formatTimestamp(task.timestamp),
             status = if (isTestHarness && testDispatcher == null) "delivered" else "sent",
             isViewOnce = task.isViewOnce,
             isDoodle = task.isDoodle,

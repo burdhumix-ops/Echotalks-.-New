@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowMetricsCalculator
 
 enum class WindowWidthClass {
     COMPACT, // < 600dp (phones, flip cover if very narrow, portrait fold)
@@ -44,7 +44,7 @@ enum class WindowHeightClass {
 
 enum class FoldPostureState {
     FLAT,
-    HALF_OPENED, // Tabletop or Book posture
+    HALF_OPENED, // Tabletop, Flex, or Book posture
     UNKNOWN
 }
 
@@ -54,12 +54,34 @@ enum class HingeOrientation {
     VERTICAL
 }
 
+/**
+ * High-level physical device class for general layout sizing.
+ */
 enum class DeviceFormFactor {
     FLIP_COVER,         // Clamshell outer display (Z Flip 3/4/5/6, Razr, Find N Flip)
     NARROW_PHONE,       // Narrow outer screen (< 360dp wide, tall)
     STANDARD_PHONE,     // Standard phone (< 600dp wide, >= 480dp high)
     FOLD_UNFOLDED,      // Medium square-ish or wide inner display (600..839dp)
     TABLET_EXPANDED     // >= 840dp wide
+}
+
+/**
+ * Precise foldable/display classification distinguishing clamshell flip phones,
+ * book-style foldables (flat vs half-opened), tabletop/flex posture, dual-screen
+ * spanning devices, slabs, and tablets without conflating flat inner screens with
+ * half-opened postures.
+ */
+enum class FoldableKind {
+    STANDARD_PHONE,
+    NARROW_PHONE,
+    FLIP_COVER,
+    FLIP_UNFOLDED,
+    FLIP_FLEX_HALF_OPENED,
+    BOOK_UNFOLDED_FLAT,
+    BOOK_HALF_OPENED,
+    TABLETOP_HALF_OPENED,
+    DUAL_SCREEN_SPAN,
+    TABLET_EXPANDED
 }
 
 enum class AdaptiveNavigationMode {
@@ -76,7 +98,9 @@ data class HingeTelemetry(
     val hingeThicknessDp: Dp = 0.dp,
     val isSeparating: Boolean = false,
     val hingeStartDp: Dp = 0.dp,
-    val hingeEndDp: Dp = 0.dp
+    val hingeEndDp: Dp = 0.dp,
+    val featureState: FoldPostureState = FoldPostureState.UNKNOWN,
+    val isOccluded: Boolean = false
 )
 
 data class AdaptiveLayoutState(
@@ -103,8 +127,28 @@ data class AdaptiveLayoutState(
     val compactHeaderHeight: Dp = if (isShortAndNarrow) 38.dp else 56.dp,
     val compactMediaMaxHeight: Dp = if (isShortAndNarrow) 118.dp else 180.dp,
     val topPaneHeightDp: Dp = screenHeightDp * 0.5f,
-    val bottomPaneHeightDp: Dp = screenHeightDp * 0.5f
-)
+    val bottomPaneHeightDp: Dp = screenHeightDp * 0.5f,
+    val foldableKind: FoldableKind = FoldableKind.STANDARD_PHONE,
+    val leftPaneWidthDp: Dp = screenWidthDp * 0.5f,
+    val rightPaneWidthDp: Dp = screenWidthDp * 0.5f,
+    val isDualScreenSpan: Boolean = false
+) {
+    /**
+     * Plain-language label describing the detected device kind and posture.
+     */
+    fun humanReadableLabel(): String = when (foldableKind) {
+        FoldableKind.FLIP_COVER -> "Flip cover"
+        FoldableKind.FLIP_UNFOLDED -> "Flip unfolded"
+        FoldableKind.FLIP_FLEX_HALF_OPENED -> "Flip flex posture"
+        FoldableKind.BOOK_UNFOLDED_FLAT -> "Book foldable (flat)"
+        FoldableKind.BOOK_HALF_OPENED -> "Book posture"
+        FoldableKind.TABLETOP_HALF_OPENED -> "Tabletop posture"
+        FoldableKind.DUAL_SCREEN_SPAN -> "Dual screen"
+        FoldableKind.NARROW_PHONE -> "Narrow cover screen"
+        FoldableKind.TABLET_EXPANDED -> "Tablet"
+        FoldableKind.STANDARD_PHONE -> "Phone"
+    }
+}
 
 val LocalAdaptiveLayout = compositionLocalOf<AdaptiveLayoutState> {
     computeAdaptiveLayoutState(393.dp, 852.dp)
@@ -112,7 +156,7 @@ val LocalAdaptiveLayout = compositionLocalOf<AdaptiveLayoutState> {
 
 /**
  * Pure calculation helper enabling deterministic testing for all device targets,
- * fold postures, and font scale variations.
+ * foldable kinds, fold postures, and font scale variations.
  */
 fun computeAdaptiveLayoutState(
     widthDp: Dp,
@@ -135,6 +179,10 @@ fun computeAdaptiveLayoutState(
         else -> WindowHeightClass.EXPANDED
     }
 
+    val maxDim = maxOf(widthDp, heightDp)
+    val minDim = minOf(widthDp, heightDp).coerceAtLeast(1.dp)
+    val aspectRatio = maxDim.value / minDim.value
+
     // Flip cover detection:
     // Captures legacy outer screens (260x300, 300x340) and modern Flex windows
     // (Z Flip 5/6: ~360x374dp; Razr 40/50: ~384x388dp to 412x416dp)
@@ -143,24 +191,65 @@ fun computeAdaptiveLayoutState(
     val isFlipCover = (widthDp <= 320.dp && heightDp <= 420.dp) ||
         (widthDp <= 300.dp && heightDp <= 480.dp) ||
         (widthDp <= 340.dp && heightDp <= 340.dp) ||
-        (widthDp <= 430.dp && heightDp <= 480.dp && maxOf(widthDp, heightDp) <= 520.dp)
+        (widthDp <= 430.dp && heightDp <= 480.dp && maxDim <= 520.dp)
 
     val isShortAndNarrow = isFlipCover
-
     val isNarrowCover = widthDp < 360.dp && heightDp >= 480.dp
 
+    // Respect real FoldingFeature state whenever present:
+    // - FLAT inner displays stay FLAT (no longer falsely marked HALF_OPENED).
+    // - Only HALF_OPENED features enter tabletop/flex/book posture.
+    // - Separating physical hinges without explicit state indicate dual-screen / half-opened.
     val posture = forcePosture ?: when {
+        hinge.hasHinge && hinge.featureState == FoldPostureState.FLAT -> FoldPostureState.FLAT
+        hinge.hasHinge && hinge.featureState == FoldPostureState.HALF_OPENED -> FoldPostureState.HALF_OPENED
+        hinge.hasHinge && hinge.isSeparating -> FoldPostureState.HALF_OPENED
         hinge.hasHinge -> FoldPostureState.HALF_OPENED
-        // Heuristic tabletop for unfolded foldables in near-square portrait
-        widthDp in 580.dp..780.dp && heightDp in 650.dp..860.dp && !isLandscape -> FoldPostureState.HALF_OPENED
         else -> FoldPostureState.FLAT
     }
 
-    val isTabletop = posture == FoldPostureState.HALF_OPENED &&
-        (hinge.orientation == HingeOrientation.HORIZONTAL || (!isLandscape && heightDp >= 600.dp))
+    val isHorizontalHinge = hinge.hasHinge && hinge.orientation == HingeOrientation.HORIZONTAL
+    val isVerticalHinge = hinge.hasHinge && hinge.orientation == HingeOrientation.VERTICAL
 
-    val isBook = posture == FoldPostureState.HALF_OPENED &&
-        hinge.orientation == HingeOrientation.VERTICAL
+    // Strictly mutually exclusive: a VERTICAL hinge is Book posture, never Tabletop.
+    val isBook = posture == FoldPostureState.HALF_OPENED && isVerticalHinge
+    val isTabletop = posture == FoldPostureState.HALF_OPENED && isHorizontalHinge
+
+    // Dual-screen span: vertical hinge that physically separates or occludes two panels.
+    val isDualScreenSpan = isVerticalHinge && (hinge.isSeparating || hinge.isOccluded) && widthDp >= 540.dp
+
+    // Near-square inner display heuristic for book-style foldables when WindowInfoTracker
+    // reports a flat hinge OR no hinge at all in single-window mode.
+    val isBookRatioInnerDisplay = widthClass == WindowWidthClass.MEDIUM &&
+        aspectRatio in 0.9f..1.45f &&
+        !isFlipCover
+
+    // Tall narrow clamshell unfolded inner screen (e.g. Z Flip ~22:9, aspect ratio >= 2.05).
+    val isFlipUnfoldedCandidate = !isFlipCover &&
+        !isLandscape &&
+        widthDp in 350.dp..440.dp &&
+        heightDp >= 820.dp &&
+        aspectRatio >= 2.05f
+
+    val foldableKind = when {
+        isFlipCover -> FoldableKind.FLIP_COVER
+        isTabletop && (widthClass == WindowWidthClass.COMPACT || isFlipUnfoldedCandidate) ->
+            FoldableKind.FLIP_FLEX_HALF_OPENED
+        isTabletop -> FoldableKind.TABLETOP_HALF_OPENED
+        isDualScreenSpan && posture != FoldPostureState.HALF_OPENED -> FoldableKind.DUAL_SCREEN_SPAN
+        isBook -> FoldableKind.BOOK_HALF_OPENED
+        isDualScreenSpan -> FoldableKind.DUAL_SCREEN_SPAN
+        hinge.hasHinge && isHorizontalHinge && posture == FoldPostureState.FLAT ->
+            FoldableKind.FLIP_UNFOLDED
+        hinge.hasHinge && isVerticalHinge && posture == FoldPostureState.FLAT ->
+            FoldableKind.BOOK_UNFOLDED_FLAT
+        isBookRatioInnerDisplay -> FoldableKind.BOOK_UNFOLDED_FLAT
+        isFlipUnfoldedCandidate -> FoldableKind.FLIP_UNFOLDED
+        isNarrowCover -> FoldableKind.NARROW_PHONE
+        widthClass == WindowWidthClass.EXPANDED -> FoldableKind.TABLET_EXPANDED
+        widthClass == WindowWidthClass.MEDIUM && isLandscape -> FoldableKind.STANDARD_PHONE
+        else -> FoldableKind.STANDARD_PHONE
+    }
 
     val formFactor = when {
         isFlipCover -> DeviceFormFactor.FLIP_COVER
@@ -187,15 +276,17 @@ fun computeAdaptiveLayoutState(
     val columns = when {
         isShortAndNarrow || isNarrowCover -> 1
         widthClass == WindowWidthClass.COMPACT -> 2
-        widthClass == WindowWidthClass.MEDIUM -> 3
+        widthClass == WindowWidthClass.MEDIUM -> if (foldableKind == FoldableKind.BOOK_HALF_OPENED) 2 else 3
         else -> 4
     }
 
     // Pane width for chat bubble measurement
-    val conversationPaneWidth = if (widthClass != WindowWidthClass.COMPACT && !isShortAndNarrow) {
-        (widthDp - railWidth) * 0.62f
-    } else {
-        widthDp - railWidth
+    val conversationPaneWidth = when {
+        (isBook || isDualScreenSpan) && hinge.hasHinge && hinge.hingePositionDp > 0.dp ->
+            (widthDp - hinge.hingePositionDp - (hinge.hingeThicknessDp * 0.5f)).coerceAtLeast(180.dp)
+        widthClass != WindowWidthClass.COMPACT && !isShortAndNarrow ->
+            (widthDp - railWidth) * 0.62f
+        else -> widthDp - railWidth
     }
     val maxBubble = maxBubbleWidthForPane(conversationPaneWidth)
 
@@ -205,7 +296,7 @@ fun computeAdaptiveLayoutState(
         WindowWidthClass.EXPANDED -> 32.dp
     }
 
-    val twoPane = widthClass != WindowWidthClass.COMPACT && !isShortAndNarrow
+    val twoPane = (widthClass != WindowWidthClass.COMPACT && !isShortAndNarrow) || isDualScreenSpan
 
     val topPaneHeight = if (isTabletop && hinge.hasHinge && hinge.hingePositionDp > 0.dp) {
         (hinge.hingePositionDp - (hinge.hingeThicknessDp * 0.5f)).coerceAtLeast(0.dp)
@@ -217,6 +308,18 @@ fun computeAdaptiveLayoutState(
         (heightDp - (hinge.hingePositionDp + (hinge.hingeThicknessDp * 0.5f))).coerceAtLeast(0.dp)
     } else {
         heightDp * 0.5f
+    }
+
+    val leftPaneWidth = if ((isBook || isDualScreenSpan) && hinge.hasHinge && hinge.hingePositionDp > 0.dp) {
+        (hinge.hingePositionDp - (hinge.hingeThicknessDp * 0.5f)).coerceAtLeast(0.dp)
+    } else {
+        widthDp * 0.5f
+    }
+
+    val rightPaneWidth = if ((isBook || isDualScreenSpan) && hinge.hasHinge && hinge.hingePositionDp > 0.dp) {
+        (widthDp - (hinge.hingePositionDp + (hinge.hingeThicknessDp * 0.5f))).coerceAtLeast(0.dp)
+    } else {
+        widthDp * 0.5f
     }
 
     val compactHeader = if (isShortAndNarrow) 38.dp else 56.dp
@@ -246,7 +349,11 @@ fun computeAdaptiveLayoutState(
         compactHeaderHeight = compactHeader,
         compactMediaMaxHeight = compactMediaMax,
         topPaneHeightDp = topPaneHeight,
-        bottomPaneHeightDp = bottomPaneHeight
+        bottomPaneHeightDp = bottomPaneHeight,
+        foldableKind = foldableKind,
+        leftPaneWidthDp = leftPaneWidth,
+        rightPaneWidthDp = rightPaneWidth,
+        isDualScreenSpan = isDualScreenSpan
     )
 }
 
@@ -270,14 +377,28 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
-    val widthDp = configuration.screenWidthDp.dp
-    val heightDp = configuration.screenHeightDp.dp
-    val fontScale = density.fontScale
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
     val activity = remember(context) { context.findActivityOrNull() }
+
+    // Prefer WindowMetricsCalculator for exact multi-window / foldable transition bounds.
+    val metricsSize = remember(activity, configuration, density) {
+        activity?.let { act ->
+            runCatching {
+                val bounds = WindowMetricsCalculator.getOrCreate()
+                    .computeCurrentWindowMetrics(act)
+                    .bounds
+                with(density) { bounds.width().toDp() to bounds.height().toDp() }
+            }.getOrNull()
+        }
+    }
+    val widthDp = metricsSize?.first?.takeIf { it > 0.dp } ?: configuration.screenWidthDp.dp
+    val heightDp = metricsSize?.second?.takeIf { it > 0.dp } ?: configuration.screenHeightDp.dp
+    val fontScale = density.fontScale
+    val isLandscape = widthDp > heightDp || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     val windowSizeClass = activity?.let {
-        androidx.compose.material3.windowsizeclass.calculateWindowSizeClass(it)
+        runCatching {
+            androidx.compose.material3.windowsizeclass.calculateWindowSizeClass(it)
+        }.getOrNull()
     }
     val derivedWidthClass = when (windowSizeClass?.widthSizeClass) {
         androidx.compose.material3.windowsizeclass.WindowWidthSizeClass.Compact -> WindowWidthClass.COMPACT
@@ -296,7 +417,7 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
                     val fold = layoutInfo.displayFeatures
                         .filterIsInstance<FoldingFeature>()
                         .firstOrNull()
-                    hingeTelemetry = if (fold != null && (fold.state == FoldingFeature.State.HALF_OPENED || fold.isSeparating)) {
+                    hingeTelemetry = if (fold != null) {
                         val orient = if (fold.orientation == FoldingFeature.Orientation.HORIZONTAL) {
                             HingeOrientation.HORIZONTAL
                         } else {
@@ -322,6 +443,12 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
                         val endDp = with(density) {
                             if (orient == HingeOrientation.HORIZONTAL) fold.bounds.bottom.toDp() else fold.bounds.right.toDp()
                         }
+                        val featureState = when (fold.state) {
+                            FoldingFeature.State.FLAT -> FoldPostureState.FLAT
+                            FoldingFeature.State.HALF_OPENED -> FoldPostureState.HALF_OPENED
+                            else -> FoldPostureState.UNKNOWN
+                        }
+                        val isOccluded = fold.occlusionType == FoldingFeature.OcclusionType.FULL
                         HingeTelemetry(
                             hasHinge = true,
                             orientation = orient,
@@ -329,7 +456,9 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
                             hingeThicknessDp = thicknessDp,
                             isSeparating = fold.isSeparating,
                             hingeStartDp = startDp,
-                            hingeEndDp = endDp
+                            hingeEndDp = endDp,
+                            featureState = featureState,
+                            isOccluded = isOccluded
                         )
                     } else {
                         HingeTelemetry()
@@ -352,7 +481,7 @@ fun rememberAdaptiveLayoutState(): AdaptiveLayoutState {
 
 /**
  * PostureSplitLayout splits content across a horizontal fold in Tabletop/Flex posture
- * or across a vertical fold in Book posture, avoiding the hinge zone entirely.
+ * or across a vertical fold in Book / Dual-Screen posture, avoiding the hinge zone completely.
  */
 @Composable
 fun PostureSplitLayout(
@@ -381,12 +510,12 @@ fun PostureSplitLayout(
                 secondaryContent()
             }
         }
-    } else if (adaptiveLayout.isBook && adaptiveLayout.hinge.hasHinge) {
+    } else if ((adaptiveLayout.isBook || adaptiveLayout.isDualScreenSpan) && adaptiveLayout.hinge.hasHinge) {
         Row(modifier = modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .weight(1f)
+                    .width(adaptiveLayout.leftPaneWidthDp)
             ) {
                 primaryContent()
             }

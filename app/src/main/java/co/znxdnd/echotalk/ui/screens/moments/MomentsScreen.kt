@@ -125,7 +125,12 @@ fun MomentsScreen(
     suspend fun loadMoments(isPullRefresh: Boolean = false) {
         if (isPullRefresh) refreshing = true else loading = true
         errorText = null
-        val res = repo.feed(limit = 60, before = null)
+        val res = co.znxdnd.echotalk.ui.screens.profile.retryWithBackoff(
+            attempts = 2,
+            initialDelayMs = 200L
+        ) {
+            repo.feed(limit = 60, before = null)
+        }
         loading = false
         refreshing = false
         res.onSuccess { allMoments = it }
@@ -153,13 +158,11 @@ fun MomentsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Moments") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+            co.znxdnd.echotalk.ui.components.EchoGlassTopBar(
+                title = "Moments",
+                collapsed = true,
+                onBack = onBack,
+                backButtonTestTag = "moments_back_btn"
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },

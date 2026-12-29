@@ -1498,7 +1498,7 @@ class ExampleRobolectricTest {
     assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.AURORA_PULSE))
     assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.MINT_GLOW))
     assertTrue(allThemes.contains(co.znxdnd.echotalk.data.repository.AppTheme.MINT_GLOW_LIVE))
-    assertEquals(14, allThemes.size)
+    assertEquals(20, allThemes.size)
 
     // Verify Aurora Bloom is configured as a bright light theme
     assertFalse(ThemeManager.isDark(co.znxdnd.echotalk.data.repository.AppTheme.AURORA_BLOOM))

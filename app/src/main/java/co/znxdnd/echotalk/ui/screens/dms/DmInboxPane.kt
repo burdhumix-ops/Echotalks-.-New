@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -170,7 +171,9 @@ internal fun DmInboxPane(
     onFolderLimitReached: ((Int, Int) -> Unit)? = null,
     customFolders: List<DmFolder> = emptyList(),
     onOpenCreateFolder: (() -> Unit)? = null,
-    onEditFolder: ((DmFolder) -> Unit)? = null
+    onEditFolder: ((DmFolder) -> Unit)? = null,
+    onViewPartnerProfile: (User) -> Unit = {},
+    onOpenRubyChat: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -193,7 +196,13 @@ internal fun DmInboxPane(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                    .background(
+                        MaterialTheme.colorScheme.surface.copy(
+                            alpha = co.znxdnd.echotalk.ui.screens.profile.ProfileBlurSpecs.COMPACT_BAR_SURFACE_ALPHA
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
+                    .testTag("inbox_glass_header"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -214,10 +223,22 @@ internal fun DmInboxPane(
                     )
                 }
 
+                var showInboxQrScanner by remember { mutableStateOf(false) }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = { showInboxQrScanner = true },
+                        modifier = Modifier.size(48.dp).testTag("inbox_scan_qr_btn")
+                    ) {
+                        Icon(
+                            Icons.Default.QrCodeScanner,
+                            contentDescription = "Scan profile QR",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     IconButton(
                         onClick = onOpenBackgroundDialog,
                         modifier = Modifier.size(48.dp)
@@ -258,7 +279,43 @@ internal fun DmInboxPane(
                         )
                     }
                 }
+                if (showInboxQrScanner) {
+                    co.znxdnd.echotalk.ui.screens.profile.QrScanSheet(
+                        onProfileScanned = { scannedUsername ->
+                            coroutineScope.launch {
+                                val matchedUser = users.firstOrNull {
+                                    it.handle.removePrefix("@").equals(scannedUsername, ignoreCase = true)
+                                } ?: co.znxdnd.echotalk.ui.components.defaultFindPeopleRpc(scannedUsername, 5)
+                                    .getOrDefault(emptyList())
+                                    .firstOrNull { (it.username ?: "").equals(scannedUsername, ignoreCase = true) }
+                                    ?.let { person ->
+                                        User(
+                                            id = person.id,
+                                            name = person.displayName,
+                                            handle = "@${person.username ?: scannedUsername}",
+                                            avatarUrl = person.avatarUrl,
+                                            isVerified = person.isVerified
+                                        )
+                                    }
+                                if (matchedUser != null) {
+                                    onViewPartnerProfile(matchedUser)
+                                } else {
+                                    snackbarHostState.showSnackbar("No profile found for @$scannedUsername")
+                                }
+                            }
+                        },
+                        onDismiss = { showInboxQrScanner = false }
+                    )
+                }
             }
+
+            co.znxdnd.echotalk.ui.components.PeopleSearchBar(
+                onSelectPerson = { person ->
+                    repository.setActivePartner(person.id)
+                },
+                testTagPrefix = "chats_people_search",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
 
             val folderTabs = remember {
                 listOf(
@@ -273,7 +330,7 @@ internal fun DmInboxPane(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(folderTabs, key = { it.first }, contentType = { "dm_folder_tab" }) { (id, title) ->
@@ -447,7 +504,7 @@ internal fun DmInboxPane(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
             ) {
                 TextField(
                     value = searchQuery,
@@ -548,13 +605,13 @@ internal fun DmInboxPane(
                         storiesRepository.refreshStories(users, currentUser)
                     }
                 },
-                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                modifier = Modifier.padding(top = 2.dp, bottom = 0.dp)
             )
 
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
                 thickness = 0.5.dp,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
 
             if (selectedFolderTab == "requests") {
@@ -655,25 +712,27 @@ internal fun DmInboxPane(
                             )
                         }
                     }
-                    item(key = "dms_letters_entry", contentType = "dms_letters_entry") {
-                        Surface(
-                            onClick = onOpenLettersInbox,
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    item(key = "dms_letters_and_ruby_entry", contentType = "dms_letters_and_ruby_entry") {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .heightIn(min = 48.dp)
-                                .testTag("dms_letters_button")
+                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
+                            Surface(
+                                onClick = onOpenLettersInbox,
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("dms_letters_button")
                             ) {
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -683,19 +742,27 @@ internal fun DmInboxPane(
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = "Letters",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Column {
+                                        Text(
+                                            text = "Letters",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = "Slow mail with friends",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = "Slow mail with friends",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
+                            co.znxdnd.echotalk.companion.ruby.RubyFriendsListRow(
+                                onOpenRubyChat = onOpenRubyChat,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
