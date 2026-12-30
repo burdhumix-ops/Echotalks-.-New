@@ -178,9 +178,12 @@ class OnboardingManager private constructor(private val context: Context) {
         val degradedUid = if (authManager.isDegradedReconnecting.value) {
             authManager.resolveActiveUserId()
         } else null
-        val explicitNonPlaceholderUid = userId?.takeIf { it.isNotBlank() && it != "u-zavier" }
+        val explicitNonPlaceholderUid = userId?.takeIf {
+            !authManager.isSyntheticOrPlaceholderUid(it)
+        }
         val syncTargetUid = explicitNonPlaceholderUid
             ?: SupabaseAuthService.getInstance(context).getCurrentUserIdOrNull()
+                ?.takeIf { !authManager.isSyntheticOrPlaceholderUid(it) }
             ?: degradedUid
 
         val isRobolectric = "robolectric".equals(android.os.Build.FINGERPRINT, ignoreCase = true) && SupabaseClientProvider.httpEngineFactoryForTesting == null

@@ -134,7 +134,9 @@ fun FloatingLivingCompanionOverlay(
     isImmersiveScreen: Boolean,
     isPaused: Boolean,
     onOpenStudio: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeScreenId: String = "discover",
+    characterSlot: (@Composable (Modifier) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -162,8 +164,8 @@ fun FloatingLivingCompanionOverlay(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(24f)
-            .testTag("living_companion_overlay_container")
+            .zIndex(if (controller.companionId == "ruby") 23f else 24f)
+            .testTag(if (controller.companionId == "ruby") "ruby_floating_companion_overlay" else "living_companion_overlay_container")
     ) {
         val containerW = constraints.maxWidth.toFloat()
         val containerH = constraints.maxHeight.toFloat()
@@ -277,6 +279,7 @@ fun FloatingLivingCompanionOverlay(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.padding(bottom = 4.dp)
                 ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -355,6 +358,33 @@ fun FloatingLivingCompanionOverlay(
                                 modifier = Modifier.size(17.dp)
                             )
                         }
+                    }
+                    // Long-press spot picker: 3 nearest spots on the active screen.
+                    val screenSpots = remember(activeScreenId, containerW, containerH) {
+                        co.znxdnd.echotalk.companion.interaction.ScreenSpotRegistry.spotsForScreen(
+                            screenId = activeScreenId,
+                            viewportW = containerW,
+                            viewportH = containerH
+                        )
+                    }
+                    val nearestThree = remember(screenSpots, currentX, currentY, companionPx) {
+                        co.znxdnd.echotalk.companion.interaction.ScreenSpotRegistry.nearestSpots(
+                            fromPosition = androidx.compose.ui.geometry.Offset(
+                                currentX + companionPx * 0.5f,
+                                currentY + companionPx * 0.5f
+                            ),
+                            spots = screenSpots,
+                            limit = 3
+                        )
+                    }
+                    co.znxdnd.echotalk.companion.interaction.CompanionSpotPickerRow(
+                        spots = nearestThree,
+                        onPickSpot = { chosenSpot ->
+                            showQuickActions = false
+                            haptic.performPixelClick(view)
+                            controller.sendToSpot(chosenSpot)
+                        }
+                    )
                     }
                 }
             }
@@ -447,11 +477,16 @@ fun FloatingLivingCompanionOverlay(
                             }
                         }
                 ) {
-                    LivingCharacterCanvas(
-                        controller = controller,
-                        isPaused = isPaused,
-                        showSpeechCues = true
-                    )
+                    if (characterSlot != null) {
+                        characterSlot(Modifier.fillMaxSize())
+                    } else {
+                        LivingCharacterCanvas(
+                            controller = controller,
+                            isPaused = isPaused,
+                            showSpeechCues = true,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         }

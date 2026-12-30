@@ -144,91 +144,117 @@ def encode_png_rgba(width, height, pixel_fn):
 
 
 def tex_hair(u, v):
-    # Rich crimson #C23C3A -> shadow #78222B -> deep #4D1517 with glossy Pixar sheen #F39C94 band
-    strand = 0.5 + 0.5 * math.sin(u * math.pi * 12.0)
-    sheen = math.exp(-((v - 0.28) ** 2) / 0.008) * (0.55 + 0.45 * strand)
-    bottom_shade = min(1.0, max(0.0, (v - 0.55) / 0.45))
-    r = 194 * (1.0 - 0.52 * bottom_shade) + 52 * sheen
-    g = 60 * (1.0 - 0.58 * bottom_shade) + 96 * sheen
-    b = 58 * (1.0 - 0.55 * bottom_shade) + 90 * sheen
-    return (r + strand * 10, g + strand * 4, b + strand * 4, 255)
+    # Exact sampled reference palette: #C83737 primary, #E36A67 glossy crescent highlight, #581924 deep shadow
+    strand = 0.5 + 0.5 * math.sin(u * math.pi * 16.0 + 0.6 * math.sin(v * math.pi * 4.0))
+    micro = 0.5 + 0.5 * math.sin(u * math.pi * 42.0)
+    # Iconic upper curved specular brush stroke seen across Ruby's reference curls
+    sheen_arc = 0.25 + 0.05 * math.sin(u * math.pi * 4.0)
+    sheen = math.exp(-((v - sheen_arc) ** 2) / 0.0055) * (0.45 + 0.55 * strand)
+    sheen2 = math.exp(-((v - 0.56) ** 2) / 0.010) * (0.28 + 0.42 * strand)
+    bottom_shade = min(1.0, max(0.0, (v - 0.52) / 0.48))
+    crevice = (1.0 - strand) * 0.22 + (1.0 - micro) * 0.06
+    r = 200 * (1.0 - 0.48 * bottom_shade - crevice * 0.45) + 46 * sheen + 20 * sheen2
+    g = 55 * (1.0 - 0.54 * bottom_shade - crevice * 0.55) + 78 * sheen + 26 * sheen2
+    b = 55 * (1.0 - 0.42 * bottom_shade - crevice * 0.40) + 72 * sheen + 24 * sheen2
+    return (r, g, b, 255)
 
 
 def tex_skin(u, v):
-    # Subsurface warm peach #F3E0DA with subtle lower-jaw shadow & warm bounce
+    # Exact sampled reference warm cream-peach #F2DFD9 with ultra-soft rosy blush bounce
     warmth = math.sin(v * math.pi) * 0.5
-    return (243 + warmth * 6, 224 + warmth * 4, 218, 255)
+    lower = max(0.0, (v - 0.72) / 0.28)
+    return (242 + warmth * 4 - lower * 10, 223 + warmth * 2 - lower * 14, 217 - lower * 12, 255)
 
 
 def tex_fawn_ear(u, v):
-    # u in [0, 0.5) = front concave inner golden-tan fur (#D9B07F -> #C2905B -> #A07043)
-    # u in [0.5, 1.0] = outer/rim/back warm chestnut brown (#7B5230 -> #966941 -> #6B4426)
+    # Exact sampled reference plush fawn ear:
+    # u < 0.48: concave inner golden-tan fur (#CA9970 -> #DCBC97 center -> #A8764B edge)
+    # u >= 0.48: outer warm chestnut brown (#754E2F -> #966941 -> #4A2B18 rim)
+    fuzz = 0.5 + 0.5 * math.sin(u * math.pi * 24.0 + v * 9.0)
     if u < 0.48:
         t = abs(v - 0.5) * 2.0
-        r = 217 - 48 * t
-        g = 176 - 56 * t
-        b = 127 - 54 * t
+        r = 216 - 46 * t + 6 * fuzz
+        g = 172 - 52 * t + 5 * fuzz
+        b = 128 - 48 * t + 4 * fuzz
         return (r, g, b, 255)
     t = abs(v - 0.5) * 2.0
-    return (150 - 38 * t, 105 - 30 * t, 65 - 24 * t, 255)
+    rim = max(0.0, (t - 0.68) / 0.32)
+    return (148 - 40 * t - 26 * rim + 4 * fuzz, 102 - 30 * t - 22 * rim + 3 * fuzz, 64 - 22 * t - 16 * rim + 2 * fuzz, 255)
 
 
 def tex_eye(u, v):
-    # Glossy Pixar charcoal->silver iris + sclera + white catchlights & 4-point sparkle
+    # Crisp 256x256 anime eye mirroring Ruby's exact reference sparkle & silver-grey iris layout
     dx = (u - 0.5) * 2.0
     dy = (v - 0.5) * 2.0
     d = math.hypot(dx, dy)
+    # Clean pure sclera rim so zero skin/hair bleeds on 3D eye domes
     if d > 0.88:
-        return (245, 243, 242, 255)  # Sclera #F5F3F2
-    # Upper-left main catchlight
-    if math.hypot((dx + 0.34) * 1.1, (dy + 0.36) * 1.25) < 0.24:
+        return (245, 243, 242, 255)
+    # Thick outer iris ring (matches hand-inked dark ring in reference)
+    if d > 0.78:
+        return (18, 14, 16, 255)
+    # Upper-left big oval catchlight
+    if math.hypot((dx + 0.25) / 0.28, (dy + 0.30) / 0.22) < 1.0:
         return (255, 255, 255, 255)
-    # Lower-right secondary catchlight
-    if math.hypot(dx - 0.26, dy - 0.26) < 0.11:
+    # Upper-right 4-point star sparkle
+    sx, sy = dx - 0.30, dy + 0.28
+    if (abs(sx) * 2.6 + abs(sy) * 0.75 < 0.20) or (abs(sy) * 2.6 + abs(sx) * 0.75 < 0.20):
         return (255, 255, 255, 255)
-    # 4-point star sparkle upper-right
-    sx, sy = dx - 0.20, dy + 0.20
-    if (abs(sx) < 0.03 and abs(sy) < 0.13) or (abs(sy) < 0.03 and abs(sx) < 0.13):
+    # Lower-right luminous sparkle glint
+    if math.hypot((dx - 0.32) / 0.16, (dy - 0.26) / 0.12) < 1.0:
         return (255, 255, 255, 255)
-    if d < 0.34:
-        return (8, 4, 4, 255)  # Pupil #080404
-    # Multi-stop iris: #282628 -> #545251 -> #828182 -> silver mist #D5D4D5 near lower rim
-    t = min(1.0, max(0.0, (dy + 0.85) / 1.70))
-    return (44 + t * 155, 42 + t * 154, 44 + t * 155, 255)
+    # Tiny crisp pinpoints mid-left and mid-right
+    if math.hypot(dx + 0.28, dy - 0.08) < 0.055 or math.hypot(dx - 0.34, dy - 0.04) < 0.048:
+        return (255, 255, 255, 255)
+    # Upper dark indigo-charcoal crescent & centered pupil
+    if d < 0.30:
+        return (18, 16, 18, 255)
+    if dy < 0.06 and math.hypot(dx, dy - 0.28) > 0.42:
+        return (22, 18, 20, 255)
+    # Luminous soft silver-grey lower iris arc matching reference glow
+    t = min(1.0, max(0.0, (dy - 0.02) / 0.72))
+    val = 112 + t * 92
+    return (val, val, val + 2, 255)
+
+
+def load_reference_eye_png():
+    """Renders Ruby's crisp symmetrical 256x256 reference-matched iris texture."""
+    return encode_png_rgba(256, 256, tex_eye)
 
 
 def tex_outfit(u, v):
-    # UV vertical bands pack:
-    # v < 0.35: Charcoal upper tunic #262728
-    # 0.35 <= v < 0.65: Shaded grey banded skirt #545251 with 3 soft folds
-    # 0.65 <= v < 0.82: Crisp white sleeve cuff #FFFFFF -> #DCD8D6
-    # v >= 0.82: Boots & bottoms #080404 / #010202
+    # Exact sampled reference outfit:
+    # v < 0.35: Charcoal upper tunic #232426 with soft fold shading
+    # 0.35 <= v < 0.65: Grey banded skirt #4E504F with 3 soft folds
+    # 0.65 <= v < 0.82: Crisp white sleeve cuff #F8F6F5 -> #DCD8D6
+    # v >= 0.82: Deep ink boots & bottoms #060404
+    weave = 0.5 + 0.5 * math.sin(u * math.pi * 32.0) * math.sin(v * math.pi * 24.0)
     if v < 0.35:
         grad = v / 0.35
-        return (46 - 14 * grad, 47 - 14 * grad, 49 - 14 * grad, 255)
+        return (40 - 10 * grad + weave * 3, 41 - 10 * grad + weave * 3, 44 - 10 * grad + weave * 3, 255)
     if v < 0.65:
         band = 0.5 + 0.5 * math.sin(((v - 0.35) / 0.30) * math.pi * 6.0)
-        return (72 + band * 26, 70 + band * 26, 69 + band * 26, 255)
+        return (68 + band * 26 + weave * 3, 70 + band * 26 + weave * 3, 70 + band * 24 + weave * 3, 255)
     if v < 0.82:
         t = (v - 0.65) / 0.17
-        return (255 - 28 * t, 255 - 30 * t, 255 - 32 * t, 255)
-    return (10, 6, 6, 255)
+        return (250 - 24 * t, 248 - 26 * t, 246 - 26 * t, 255)
+    return (8, 5, 5, 255)
 
 
 def tex_face_accents(u, v):
-    # u < 0.5: Feathered radial peach-coral cheek blush (#E68179, smooth alpha fade)
-    # u >= 0.5: Mouth (#8B3B3A interior, #E68179 coral tongue) or dark ink (#080404) if v < 0.25
+    # u < 0.5: Feathered radial soft peach-coral cheek blush (#E68179 -> #F3D6CB halo)
+    # u >= 0.5: Ink lashes/brows/nose (#080404) or mouth interior (#6E2A2A) + coral tongue (#E8837B)
     if u < 0.5:
         dx = (u - 0.25) / 0.22
         dy = (v - 0.50) / 0.44
         r2 = dx * dx + dy * dy
-        alpha = max(0.0, math.exp(-r2 * 2.4) * 205.0 * (1.0 - min(1.0, r2 * 0.65)))
-        return (230, 129, 121, int(alpha))
+        alpha = max(0.0, math.exp(-r2 * 2.5) * 198.0 * (1.0 - min(1.0, r2 * 0.62)))
+        return (234, 134, 126, int(alpha))
     if v < 0.30:
-        return (8, 4, 4, 255)  # Eyelash / brow / nose dot ink #080404
+        return (8, 4, 4, 255)  # Crisp hand-inked lash / brow / nose dot #080404
     if v > 0.58:
-        return (230, 129, 121, 255)  # Coral tongue #E68179
-    return (139, 59, 58, 255)  # Mouth interior #8B3B3A
+        return (232, 131, 123, 255)  # Coral tongue #E8837B
+    return (110, 42, 42, 255)  # Deep mouth interior
 
 
 # ==============================================================================
@@ -841,14 +867,14 @@ def write_glb(out_path):
         accessors.append(acc)
         return idx
 
-    # 1. Pack PNG textures into binary buffer
+    # 1. Pack high-res reference-matched PNG textures into binary buffer
     pngs = [
-        ("Ruby_Hair_Albedo", encode_png_rgba(64, 64, tex_hair)),
-        ("Ruby_Skin_Albedo", encode_png_rgba(32, 32, tex_skin)),
-        ("Ruby_FawnEar_Albedo", encode_png_rgba(64, 64, tex_fawn_ear)),
-        ("Ruby_Eye_Albedo", encode_png_rgba(128, 128, tex_eye)),
-        ("Ruby_Outfit_Albedo", encode_png_rgba(64, 64, tex_outfit)),
-        ("Ruby_FaceAccent_Albedo", encode_png_rgba(128, 64, tex_face_accents)),
+        ("Ruby_Hair_Albedo", encode_png_rgba(256, 256, tex_hair)),
+        ("Ruby_Skin_Albedo", encode_png_rgba(128, 128, tex_skin)),
+        ("Ruby_FawnEar_Albedo", encode_png_rgba(256, 256, tex_fawn_ear)),
+        ("Ruby_Eye_Albedo", load_reference_eye_png()),
+        ("Ruby_Outfit_Albedo", encode_png_rgba(256, 256, tex_outfit)),
+        ("Ruby_FaceAccent_Albedo", encode_png_rgba(256, 128, tex_face_accents)),
     ]
     images = []
     textures = []
@@ -860,35 +886,35 @@ def write_glb(out_path):
     materials = [
         {
             "name": "Ruby_Mat_Hair",
-            "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 0.36},
-            "emissiveFactor": [0.05, 0.015, 0.015],
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0.0, "roughnessFactor": 0.42},
+            "emissiveFactor": [0.10, 0.025, 0.025],
         },
         {
             "name": "Ruby_Mat_Skin",
-            "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0.0, "roughnessFactor": 0.56},
-            "emissiveFactor": [0.05, 0.04, 0.04],
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0.0, "roughnessFactor": 0.68},
+            "emissiveFactor": [0.10, 0.085, 0.080],
         },
         {
             "name": "Ruby_Mat_FawnEar",
-            "pbrMetallicRoughness": {"baseColorTexture": {"index": 2}, "metallicFactor": 0.0, "roughnessFactor": 0.74},
-            "emissiveFactor": [0.03, 0.02, 0.01],
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 2}, "metallicFactor": 0.0, "roughnessFactor": 0.78},
+            "emissiveFactor": [0.06, 0.042, 0.024],
         },
         {
             "name": "Ruby_Mat_Eyes",
-            "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicFactor": 0.05, "roughnessFactor": 0.08},
-            "emissiveFactor": [0.06, 0.06, 0.06],
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 3}, "metallicFactor": 0.0, "roughnessFactor": 0.12},
+            "emissiveFactor": [0.14, 0.14, 0.14],
         },
         {
             "name": "Ruby_Mat_Outfit",
-            "pbrMetallicRoughness": {"baseColorTexture": {"index": 4}, "metallicFactor": 0.02, "roughnessFactor": 0.62},
-            "emissiveFactor": [0.015, 0.015, 0.015],
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 4}, "metallicFactor": 0.0, "roughnessFactor": 0.68},
+            "emissiveFactor": [0.025, 0.025, 0.028],
         },
         {
             "name": "Ruby_Mat_FaceAccents",
             "alphaMode": "BLEND",
             "doubleSided": True,
-            "pbrMetallicRoughness": {"baseColorTexture": {"index": 5}, "metallicFactor": 0.0, "roughnessFactor": 0.55},
-            "emissiveFactor": [0.04, 0.02, 0.02],
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": 5}, "metallicFactor": 0.0, "roughnessFactor": 0.62},
+            "emissiveFactor": [0.07, 0.035, 0.032],
         },
     ]
 

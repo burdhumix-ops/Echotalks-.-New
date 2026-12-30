@@ -158,9 +158,9 @@ fun MainTabsScaffold(
     val customNavLayout by CustomizationStateHolder.navLayout.collectAsState()
     val hasCustomNavLayout by CustomizationStateHolder.hasCustomNavLayout.collectAsState()
     val navBarClearanceHeight = if (hasCustomNavLayout && customNavLayout.items.isNotEmpty()) {
-        customNavLayout.navSize().barHeight + 12.dp
+        customNavLayout.navSize().barHeight
     } else {
-        84.dp
+        co.znxdnd.echotalk.ui.components.BottomBarStateSpecs.FIXED_HEIGHT_DP.dp
     }
     val navBarScreenMemory = remember { NavBarScreenMemory() }
     val navBarKeyboardController = remember { KeyboardNavBarController() }
@@ -530,22 +530,17 @@ fun MainTabsScaffold(
             } else {
                 null
             }
+            val riseOffsetPx = with(density) { co.znxdnd.echotalk.ui.components.BottomBarStateSpecs.HIDE_RISE_OFFSET_DP.dp.roundToPx() }
             AnimatedVisibility(
                 visible = showFloatingBottomBar && navBarVisibility.isVisible,
                 enter = slideInVertically(
-                    initialOffsetY = { fullHeight -> fullHeight + 24 },
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-                ) + scaleIn(
-                    initialScale = 0.90f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-                ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+                    initialOffsetY = { riseOffsetPx },
+                    animationSpec = tween(durationMillis = 180)
+                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
                 exit = slideOutVertically(
                     targetOffsetY = { fullHeight -> fullHeight + 24 },
                     animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
-                ) + scaleOut(
-                    targetScale = 0.92f,
-                    animationSpec = tween(durationMillis = 150)
-                ) + fadeOut(animationSpec = tween(durationMillis = 130)),
+                ) + fadeOut(animationSpec = tween(durationMillis = 150)),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 BottomNavBar(
@@ -568,18 +563,29 @@ fun MainTabsScaffold(
                     }
                 )
             }
-            if (showFloatingBottomBar && !navBarVisibility.isVisible) {
+            AnimatedVisibility(
+                visible = showFloatingBottomBar && !navBarVisibility.isVisible,
+                enter = slideInVertically(
+                    initialOffsetY = { fullHeight -> fullHeight },
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 380f)
+                ) + fadeIn(animationSpec = tween(durationMillis = 140)),
+                exit = fadeOut(animationSpec = tween(durationMillis = 100)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
                 val showHiddenUnreadDot = hasHiddenTabUnread(
                     activeTabId = shellState.currentTab.id,
                     unreadByTabId = mapOf(NavTab.DMS.id to notificationUnreadTotal)
                 )
                 NavBarRevealHandle(
                     onShowBar = { navBarVisibility.show() },
-                    showUnreadDot = showHiddenUnreadDot,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    showUnreadDot = showHiddenUnreadDot
                 )
             }
 
+            val rubyController = remember(context) {
+                co.znxdnd.echotalk.companion.controller.LivingCompanionController.getRubyInstance(context)
+            }
+            val rubyOverlayUiState by rubyController.uiState.collectAsState()
             if (companionUiState.isCompanionEnabled &&
                 !callUiState.isIncomingVisible &&
                 !callUiState.isModalVisible &&
@@ -589,7 +595,32 @@ fun MainTabsScaffold(
                     controller = companionController,
                     isImmersiveScreen = isImmersive,
                     isPaused = hasBlockingOverlay || !companionUiState.isVisible || !companionUiState.isForegrounded,
-                    onOpenStudio = { shellState.showCompanionStudio = true }
+                    onOpenStudio = { shellState.showCompanionStudio = true },
+                    activeScreenId = shellState.currentTab.id
+                )
+            } else if (rubyOverlayUiState.isCompanionEnabled &&
+                !callUiState.isIncomingVisible &&
+                !callUiState.isModalVisible &&
+                !adaptiveLayout.isShortAndNarrow
+            ) {
+                FloatingLivingCompanionOverlay(
+                    controller = rubyController,
+                    isImmersiveScreen = isImmersive,
+                    isPaused = hasBlockingOverlay || !rubyOverlayUiState.isVisible || !rubyOverlayUiState.isForegrounded,
+                    onOpenStudio = { shellState.showCompanionStudio = true },
+                    activeScreenId = shellState.currentTab.id,
+                    characterSlot = { slotMod ->
+                        val rubyMusicState by MusicPlaybackManager.getInstance().playbackState.collectAsState()
+                        co.znxdnd.echotalk.companion.ruby.Ruby3DView(
+                            bodyAction = "Idle",
+                            companionEvent = co.znxdnd.echotalk.companion.ruby.RubyCompanionEvent.CURIOUS_LOOK,
+                            eventToken = shellState.currentTab.ordinal.toLong() + 1L,
+                            isMusicPlaying = rubyMusicState.isPlaying,
+                            isVisible = !hasBlockingOverlay && rubyOverlayUiState.isVisible,
+                            enableHairTouchPhysics = false,
+                            modifier = slotMod
+                        )
+                    }
                 )
             }
 

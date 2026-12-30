@@ -130,14 +130,6 @@ internal class DefaultAuthBackendBridge(context: Context) : AuthBackendBridge {
             if (FirebaseApp.getApps(ctx).isEmpty()) {
                 runCatching { FirebaseApp.initializeApp(ctx) }
             }
-            if (FirebaseApp.getApps(ctx).isEmpty()) {
-                val placeholder = FirebaseOptions.Builder()
-                    .setApplicationId("1:000000000000:android:echotalk_fallback")
-                    .setApiKey("AIzaPlaceholderFallbackKeyForOfflineAuth")
-                    .setProjectId("echotalk-fallback")
-                    .build()
-                runCatching { FirebaseApp.initializeApp(ctx, placeholder) }
-            }
             if (FirebaseApp.getApps(ctx).isNotEmpty()) {
                 FirebaseAuth.getInstance()
             } else {

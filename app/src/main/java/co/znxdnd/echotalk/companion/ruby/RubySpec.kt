@@ -35,25 +35,35 @@ object RubySpec {
     const val POSE_ROTATION_DEG: Float = 0f
 
     // Silhouette & vertical bounds (normalized to H=450 / W=490)
-    const val HAIR_TOP_Y: Float = 0.10f
-    const val BACK_HAIR_BOTTOM_Y: Float = 0.91f
+    const val HAIR_TOP_Y: Float = 0.013f
+    const val BACK_HAIR_BOTTOM_Y: Float = 0.984f
+    const val FEET_BOTTOM_Y: Float = 0.984f
     const val HEAD_WIDTH_W_RATIO: Float = 0.56f
     const val BODY_WIDTH_W_RATIO: Float = 0.34f
-    const val TOTAL_HEIGHT_H_RATIO: Float = 0.88f
+    const val TOTAL_HEIGHT_H_RATIO: Float = 0.971f
 
-    // Eye centres & radius (normalized to W=490, H=450)
-    const val LEFT_EYE_X: Float = 0.415f
-    const val RIGHT_EYE_X: Float = 0.585f
-    const val EYE_Y: Float = 0.470f
-    const val EYE_RADIUS_W_RATIO: Float = 0.068f
+    // Eye centres & size (normalized to W=490, H=450)
+    const val LEFT_EYE_X: Float = 0.280f
+    const val RIGHT_EYE_X: Float = 0.504f
+    const val EYE_Y: Float = 0.424f
+    const val EYE_WIDTH_W_RATIO: Float = 0.092f
+    const val EYE_RADIUS_W_RATIO: Float = 0.046f
     const val EYE_HIGHLIGHT_COUNT: Int = 2
 
-    // Facial feature positions
-    const val NOSE_X: Float = 0.500f
-    const val NOSE_Y: Float = 0.525f
-    const val MOUTH_X: Float = 0.500f
-    const val MOUTH_Y: Float = 0.585f
+    // Facial feature positions (normalized to W=490, H=450)
+    const val NOSE_X: Float = 0.371f
+    const val NOSE_Y: Float = 0.493f
+    const val MOUTH_X: Float = 0.371f
+    const val MOUTH_Y: Float = 0.524f
+    const val LEFT_BLUSH_X: Float = 0.235f
+    const val RIGHT_BLUSH_X: Float = 0.561f
+    const val BLUSH_Y: Float = 0.511f
     const val BLUSH_ALPHA: Float = 0.55f
+
+    // Ear tip anchors (normalized to W=490, H=450)
+    const val LEFT_EAR_TIP_X: Float = 0.045f
+    const val RIGHT_EAR_TIP_X: Float = 0.974f
+    const val EAR_TIP_Y: Float = 0.280f
 
     // Exact Section 1 Hex Palette
     object Palette {

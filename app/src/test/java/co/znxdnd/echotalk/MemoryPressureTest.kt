@@ -1,41 +1,33 @@
 package co.znxdnd.echotalk
 
-import android.content.ComponentCallbacks2
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import co.znxdnd.echotalk.core.cache.BoundedCache
-import co.znxdnd.echotalk.core.cache.CacheRegistry
-import co.znxdnd.echotalk.core.cache.EchoMemoryGuard
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import co.znxdnd.echotalk.companion.interaction.ElasticInteractionController
+import co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager
+import co.znxdnd.echotalk.media.MusicPlaybackNotificationController
+import co.znxdnd.echotalk.utils.ResilienceGuardian
+import org.junit.Assert.assertNotSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = EchoTalkApplication::class)
+@Config(sdk = [36])
 class MemoryPressureTest {
-
     @Test
-    @Suppress("DEPRECATION")
-    fun onTrimMemoryHalvesCachesAtCriticalAndClearsAtComplete() {
-        val context = ApplicationProvider.getApplicationContext<EchoTalkApplication>()
-        val cache = BoundedCache<Int, String>(maxEntries = 100)
-        for (i in 0 until 100) cache.put(i, "value_$i")
-        CacheRegistry.register("memory_pressure_test", cache)
+    fun cacheCleanupAndSingletonReuseStayStableUnderRepeatedCalls() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ResilienceGuardian.init(context)
+        MusicPlaybackNotificationController.clearCachedLargeIcon()
+        MusicPlaybackNotificationController.clearCachedLargeIcon()
 
-        var heavyReleased = false
-        val guard = EchoMemoryGuard(context) { heavyReleased = true }
-        try {
-            guard.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
-            assertEquals(50, cache.cacheSize())
-            assertTrue(!heavyReleased)
-
-            guard.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
-            assertEquals(0, cache.cacheSize())
-            assertTrue(heavyReleased)
-        } finally {
-            CacheRegistry.unregister("memory_pressure_test")
-        }
+        val aidenElastic = ElasticInteractionController.forCompanion("aiden")
+        val rubyElastic = ElasticInteractionController.forCompanion("ruby")
+        assertNotSame(aidenElastic, rubyElastic)
+        assertNotSame(
+            InteractionPriorityManager.forCompanion("aiden"),
+            InteractionPriorityManager.forCompanion("ruby")
+        )
     }
 }

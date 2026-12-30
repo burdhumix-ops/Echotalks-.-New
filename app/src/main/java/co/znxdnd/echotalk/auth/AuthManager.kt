@@ -326,13 +326,23 @@ class AuthManager private constructor(private val context: Context) {
         Log.w(TAG, "$base provider=$provider code=$cleanCode")
     }
 
+    internal fun isSyntheticOrPlaceholderUid(uid: String?): Boolean {
+        val clean = uid?.trim().orEmpty()
+        return clean.isBlank() ||
+            clean.startsWith("fb_") ||
+            clean == "u-zavier" ||
+            clean.equals("placeholder", ignoreCase = true)
+    }
+
     private suspend fun activateSessionWithIsolation(
         canonicalUid: String,
         initialUser: User,
         firebaseUid: String?
     ) {
-        runCatching {
-            SessionIsolationCoordinator.prepareForAccountSession(context, canonicalUid)
+        if (!isSyntheticOrPlaceholderUid(canonicalUid)) {
+            runCatching {
+                SessionIsolationCoordinator.prepareForAccountSession(context, canonicalUid)
+            }
         }
         EchoTalkRepository.getInstance().activateAuthenticatedSessionSuspend(
             canonicalUid = canonicalUid,
@@ -543,10 +553,17 @@ class AuthManager private constructor(private val context: Context) {
         }
 
         if (fbUser != null && fbUser.uid.isNotBlank()) {
-            // Firebase Google sign-in succeeded even though Supabase failed: let user in cleanly
+            // Firebase Google sign-in succeeded even though Supabase is temporarily unreachable:
+            // prefer the previously stored authoritative Supabase owner ID if it matches this email.
             val resolvedEmail = (fbUser.email ?: email).takeIf { it.isNotBlank() }?.let(::normalizeEmail)
             val resolvedName = fbUser.displayName ?: displayName
-            val degradedUid = "fb_${fbUser.uid}"
+            val lastSavedEmail = LastSignedInEmailStore.get(context)
+            val storedOwner = SessionOwnerStore(context).getActiveOwnerUid()
+            val degradedUid = if (!isSyntheticOrPlaceholderUid(storedOwner) && resolvedEmail != null && lastSavedEmail == resolvedEmail) {
+                storedOwner!!
+            } else {
+                "fb_${fbUser.uid}"
+            }
             _supabaseUserId.value = degradedUid
             _isSignedIn.value = true
             _userEmail.value = resolvedEmail
@@ -992,8 +1009,8 @@ class AuthManager private constructor(private val context: Context) {
     ): Result<String> {
         val lastSavedEmail = LastSignedInEmailStore.get(context)
         val storedOwner = SessionOwnerStore(context).getActiveOwnerUid()
-        val canonicalUid = if (!storedOwner.isNullOrBlank() && lastSavedEmail == cleanEmail) {
-            storedOwner
+        val canonicalUid = if (!isSyntheticOrPlaceholderUid(storedOwner) && lastSavedEmail == cleanEmail) {
+            storedOwner!!
         } else {
             "fb_${fbUser.uid}"
         }

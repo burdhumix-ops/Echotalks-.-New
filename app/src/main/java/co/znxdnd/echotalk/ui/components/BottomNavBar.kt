@@ -10,7 +10,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +34,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
@@ -125,7 +130,7 @@ internal object BottomBarLayoutMath {
     const val MAX_EXPANDED_BAR_WIDTH_DP = 384f
     const val MAX_COMPACT_BAR_WIDTH_DP = 336f
     const val COMPACT_BAR_HEIGHT_DP = 56f
-    const val EXPANDED_BAR_HEIGHT_DP = 64f
+    const val EXPANDED_BAR_HEIGHT_DP = 56f
 
     fun computeDimensions(
         maxWidthDp: Float,
@@ -408,7 +413,9 @@ fun BottomNavBar(
     tourFocusTab: NavTab? = null,
     onTabBoundsChanged: (NavTab, Rect) -> Unit = { _, _ -> },
     onHideBar: (() -> Unit)? = null,
-    onDoubleTapActiveTab: ((NavTab) -> Unit)? = null
+    onDoubleTapActiveTab: ((NavTab) -> Unit)? = null,
+    widthState: BottomBarWidthState = remember { BottomBarWidthState() },
+    reducedMotionOverride: Boolean? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -455,10 +462,12 @@ fun BottomNavBar(
     val themeColors = ThemeManager.colors
     val isAuroraPulse = themeColors.isAuroraPulse
     val isMintGlowLive = themeColors.isMintGlowLive
+    val barTabs = BottomBarStateSpecs.ORDERED_BAR_TABS
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = swipeTabTargetStartIndex(
-            selectedIndex = NavTab.allTabs.indexOf(tourFocusTab ?: activeTab),
-            itemCount = NavTab.allTabs.size
+            selectedIndex = barTabs.indexOf(tourFocusTab ?: activeTab).coerceAtLeast(0),
+            itemCount = barTabs.size,
+            visibleSlots = BottomBarStateSpecs.DEFAULT_VISIBLE_COUNT
         )
     )
 
@@ -540,55 +549,76 @@ fun BottomNavBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         val elasticController = ElasticInteractionController.instance
         val priorityManager = InteractionPriorityManager.instance
-        val reducedMotion = EchoAnimations.isMotionReduced()
-        // Keep as State objects and read .value strictly inside layout/graphicsLayer so motion never triggers recomposition.
-        val barPullState = elasticController.barPullProgress.collectAsState()
+        val reducedMotion = reducedMotionOverride ?: EchoAnimations.isMotionReduced()
         val barDisplacementState = elasticController.barDisplacementPx.collectAsState()
+        val screenWidthDp = maxWidth.value + 8f
 
-        // Smooth scroll-hold so the pill glides open during horizontal scroll and settles gently without jitter.
-        var scrollExpanded by remember { mutableStateOf(false) }
+        // Auto-close 2.5 s after the last touch while open and not touched/dragged.
+        LaunchedEffect(
+            widthState.isExpanded,
+            widthState.isFingerDown,
+            widthState.isDragging,
+            widthState.lastTouchTimeMs
+        ) {
+            if (widthState.isExpanded && !widthState.isFingerDown && !widthState.isDragging) {
+                val remaining = widthState.remainingAutoCloseMs()
+                if (remaining > 0L) delay(remaining)
+                if (widthState.shouldAutoClose()) {
+                    widthState.close()
+                }
+            }
+        }
+
+        // Keep bar open briefly when horizontally scrolling tabs inside the bar.
         LaunchedEffect(listState.isScrollInProgress) {
             if (listState.isScrollInProgress) {
                 priorityManager.notifyUserTouchedElement(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
                 elasticController.cancelImmediate(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
-                scrollExpanded = true
-            } else if (scrollExpanded) {
-                delay(380L)
-                scrollExpanded = false
+                widthState.recordInteraction()
+                if (!widthState.isExpanded) widthState.open()
             }
         }
 
-        val scrollExpandProgressState = animateFloatAsState(
-            targetValue = if (scrollExpanded) 1f else 0f,
-            animationSpec = if (reducedMotion) {
-                tween(durationMillis = 100)
-            } else {
-                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        val targetExpandProgress = if (widthState.isDragging) {
+            widthState.dragProgress
+        } else if (widthState.isExpanded) {
+            1f
+        } else {
+            0f
+        }
+        val expandProgressState = animateFloatAsState(
+            targetValue = targetExpandProgress,
+            animationSpec = when {
+                widthState.isDragging -> tween(durationMillis = 0)
+                reducedMotion -> tween(durationMillis = BottomBarStateSpecs.REDUCED_MOTION_WIDTH_MS)
+                widthState.isExpanded -> BottomBarStateSpecs.openWidthSpring()
+                else -> BottomBarStateSpecs.closeWidthSpring()
             },
-            label = "bottomBarScrollExpand"
+            label = "bottomBarExpandProgress"
+        )
+        val chevronRotation by animateFloatAsState(
+            targetValue = if (widthState.isExpanded) 180f else 0f,
+            animationSpec = when {
+                reducedMotion -> tween(durationMillis = BottomBarStateSpecs.REDUCED_MOTION_WIDTH_MS)
+                widthState.isExpanded -> BottomBarStateSpecs.openWidthSpring()
+                else -> BottomBarStateSpecs.closeWidthSpring()
+            },
+            label = "bottomBarChevronRotation"
         )
         val animatedElevation by animateDpAsState(
-            targetValue = if (scrollExpanded) 12.dp else 6.dp,
-            animationSpec = if (reducedMotion) {
-                tween(durationMillis = 100)
-            } else {
-                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-            },
+            targetValue = if (widthState.isExpanded) 10.dp else 6.dp,
+            animationSpec = tween(durationMillis = if (reducedMotion) 100 else 180),
             label = "bottomBarGlassElevation"
         )
 
-        val barAnchors = remember {
-            listOf(
-                InteractionAnchor("nav_pull_right", AnchorRole.PULL_HANDLE, normalizedX = 0.94f, normalizedY = 0.3f),
-                InteractionAnchor("nav_pull_left", AnchorRole.PULL_HANDLE, normalizedX = 0.06f, normalizedY = 0.3f),
-                InteractionAnchor("nav_sit_center", AnchorRole.SIT_SPOT, normalizedX = 0.50f, normalizedY = 0.0f),
-                InteractionAnchor("nav_peek_corner", AnchorRole.PEEK_CORNER, normalizedX = 0.86f, normalizedY = 0.0f)
-            )
+        val currentWidthDp = BottomBarStateSpecs.widthForProgress(expandProgressState.value, screenWidthDp)
+        val barAnchors = remember(currentWidthDp.roundToInt()) {
+            BottomBarStateSpecs.anchorsForWidth(currentWidthDp, chevronVisible = true)
         }
         val barPhysicsProfile = remember {
             InteractionPhysicsProfile(
@@ -600,28 +630,35 @@ fun BottomNavBar(
             )
         }
 
-        val barWidth = minOf(maxWidth, BottomBarLayoutMath.MAX_EXPANDED_BAR_WIDTH_DP.dp)
-        val compactBarWidth = minOf(barWidth, BottomBarLayoutMath.MAX_COMPACT_BAR_WIDTH_DP.dp)
-        val compactWidthPx = with(density) { compactBarWidth.roundToPx() }
-        val expandedWidthPx = with(density) { barWidth.roundToPx() }
-        val compactHeightPx = with(density) { BottomBarLayoutMath.COMPACT_BAR_HEIGHT_DP.dp.roundToPx() }
-        val expandedHeightPx = with(density) { BottomBarLayoutMath.EXPANDED_BAR_HEIGHT_DP.dp.roundToPx() }
+        val fixedHeightPx = with(density) { BottomBarStateSpecs.FIXED_HEIGHT_DP.dp.roundToPx() }
+        val slotWidthDp = BottomBarStateSpecs.SLOT_WIDTH_DP.dp
+        val maxExpandedWidthPx = with(density) { BottomBarStateSpecs.maxExpandedWidthDp(screenWidthDp).dp.roundToPx() }
+        val defaultWidthPx = with(density) { BottomBarStateSpecs.defaultWidthDp(screenWidthDp).dp.roundToPx() }
+
+        // Ensure newly selected hidden tab scrolls cleanly into view when expanded.
+        LaunchedEffect(activeTab, tourFocusTab) {
+            val focusIdx = barTabs.indexOf(tourFocusTab ?: activeTab)
+            if (focusIdx >= BottomBarStateSpecs.DEFAULT_VISIBLE_COUNT) {
+                widthState.open()
+                listState.animateScrollToItem(
+                    (focusIdx - (BottomBarStateSpecs.EXPANDED_VISIBLE_COUNT - 1)).coerceAtLeast(0)
+                )
+            }
+        }
 
         Surface(
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(28.dp),
             color = Color.Transparent,
             border = specialBarBorder(specularBorder),
             shadowElevation = animatedElevation,
             tonalElevation = 0.dp,
             modifier = Modifier
                 .layout { measurable, constraints ->
-                    val pull = maxOf(barPullState.value, scrollExpandProgressState.value).coerceIn(0f, 1f)
-                    val targetWidth = (compactWidthPx + (expandedWidthPx - compactWidthPx) * pull)
+                    val progress = expandProgressState.value.coerceIn(0f, 1f)
+                    val targetWidth = (defaultWidthPx + (maxExpandedWidthPx - defaultWidthPx) * progress)
                         .roundToInt()
                         .coerceIn(constraints.minWidth, constraints.maxWidth)
-                    val targetHeight = (compactHeightPx + (expandedHeightPx - compactHeightPx) * pull)
-                        .roundToInt()
-                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val targetHeight = fixedHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)
                     val placeable = measurable.measure(
                         constraints.copy(
                             minWidth = targetWidth,
@@ -634,26 +671,55 @@ fun BottomNavBar(
                         placeable.placeRelative(0, 0)
                     }
                 }
-                .heightIn(min = BottomBarLayoutMath.COMPACT_BAR_HEIGHT_DP.dp)
+                .height(BottomBarStateSpecs.FIXED_HEIGHT_DP.dp)
                 .graphicsLayer {
-                    val pull = maxOf(barPullState.value, scrollExpandProgressState.value).coerceIn(0f, 1f)
+                    // Fixed height & bottom edge; never scale Y.
                     val disp = barDisplacementState.value
-                    scaleX = 1f + (pull * 0.025f)
-                    scaleY = 1f + (pull * 0.018f)
                     translationX = (disp * 0.14f).coerceIn(-16f, 16f)
                 }
-                .pointerInput(elasticController, priorityManager) {
+                .pointerInput(elasticController, priorityManager, widthState) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.changes.any { it.pressed }) {
+                            val anyPressed = event.changes.any { it.pressed }
+                            if (anyPressed) {
+                                if (!widthState.isFingerDown) {
+                                    widthState.recordTouchDown()
+                                } else {
+                                    widthState.recordInteraction()
+                                }
                                 priorityManager.notifyUserTouchedElement(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
                                 elasticController.cancelImmediate(ElasticInteractionController.BOTTOM_NAV_BAR_ELEMENT_ID)
+                            } else if (widthState.isFingerDown) {
+                                widthState.recordTouchUp()
                             }
                         }
                     }
                 }
-                .clip(RoundedCornerShape(30.dp))
+                .pointerInput(widthState, screenWidthDp) {
+                    val tracker = VelocityTracker()
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            tracker.resetTracking()
+                            widthState.recordTouchDown()
+                        },
+                        onHorizontalDrag = { change, dragAmountPx ->
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val dragDp = with(density) { dragAmountPx.toDp().value }
+                            widthState.onDragDelta(dragDp, screenWidthDp)
+                        },
+                        onDragEnd = {
+                            val velocityDpPerSec = with(density) { tracker.calculateVelocity().x.toDp().value }
+                            widthState.finishDragOrFling(velocityDpPerSec)
+                            widthState.recordTouchUp()
+                        },
+                        onDragCancel = {
+                            widthState.finishDragOrFling(0f)
+                            widthState.recordTouchUp()
+                        }
+                    )
+                }
+                .clip(RoundedCornerShape(28.dp))
                 .registerPhysicsSurface(
                     surfaceId = "bottom_nav_bar_surface",
                     material = SurfaceMaterial.WALKABLE_BAR,
@@ -669,13 +735,13 @@ fun BottomNavBar(
                     anchors = barAnchors,
                     responseType = InteractiveResponseType.EXPAND_BAR,
                     physicsProfile = barPhysicsProfile,
-                    expansionProgress = if (scrollExpanded) 1f else 0f,
+                    expansionProgress = expandProgressState.value,
                     isSafeForAutonomousPlay = true
                 )
                 .testTag("floating_bottom_nav_bar")
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Dedicated frosted glass backdrop layer so RenderEffect blur softens only the glass, never icons or labels.
+                // Frosted glass backdrop layer so blur softens only the glass, never icons or labels.
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -688,7 +754,6 @@ fun BottomNavBar(
                         }
                         .background(frostSurfaceBrush)
                 )
-                // Top specular glass sheen
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -702,7 +767,6 @@ fun BottomNavBar(
                             )
                         )
                 )
-                // Delicate bottom inner rim reflection for dimensional glass depth
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -718,49 +782,103 @@ fun BottomNavBar(
                         )
                 )
 
-                SwipeTabBar(
-                    tabs = NavTab.allTabs,
-                    selected = activeTab,
-                    scrollTargetTab = tourFocusTab ?: activeTab,
-                    listState = listState,
-                    onSelect = { tab ->
-                        EchoHapticManager.getInstance(context).performPixelClick(view)
-                        PoliteSoundSynthesizer.playPopSound()
-                        if (activeTab != tab) {
-                            onTabSelected(tab)
-                        } else if (onDoubleTapActiveTab != null) {
-                            onDoubleTapActiveTab(tab)
-                        } else {
-                            co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
-                        }
-                    },
+                LazyRow(
+                    state = listState,
+                    contentPadding = PaddingValues(start = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(vertical = 2.dp)
-                ) { tab, slotWidth, isSelected, onClick ->
-                    NavTabItem(
-                        tab = tab,
-                        tabWidth = slotWidth,
-                        isSelected = isSelected,
-                        currentUser = currentUser,
-                        dmBadgeCount = dmBadgeCount,
-                        activePillBg = activePillBg,
-                        activeColor = activeColor,
-                        inactiveIconColor = inactiveIconColor,
-                        inactiveTextColor = inactiveTextColor,
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            onTabBoundsChanged(tab, coords.boundsInRoot())
-                        },
-                        onClick = onClick
-                    )
+                        .padding(end = 48.dp)
+                        .testTag("bottom_bar_tab_row")
+                ) {
+                    itemsIndexed(
+                        items = barTabs,
+                        key = { _, tab -> tab.id }
+                    ) { index, tab ->
+                        val isExtraSlot = index >= BottomBarStateSpecs.DEFAULT_VISIBLE_COUNT
+                        val revealDelayMs = if (!isExtraSlot || reducedMotion) {
+                            0
+                        } else {
+                            (index - BottomBarStateSpecs.DEFAULT_VISIBLE_COUNT) *
+                                BottomBarStateSpecs.REVEAL_ICON_STAGGER_MS
+                        }
+                        val slotAlpha by animateFloatAsState(
+                            targetValue = if (!isExtraSlot || widthState.isExpanded || widthState.dragProgress > 0.15f) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = if (!isExtraSlot) 0 else BottomBarStateSpecs.REVEAL_ICON_FADE_MS,
+                                delayMillis = revealDelayMs
+                            ),
+                            label = "barSlotAlpha_${tab.id}"
+                        )
+                        NavTabItem(
+                            tab = tab,
+                            tabWidth = slotWidthDp,
+                            isSelected = activeTab == tab,
+                            currentUser = currentUser,
+                            dmBadgeCount = dmBadgeCount,
+                            activePillBg = activePillBg,
+                            activeColor = activeColor,
+                            inactiveIconColor = inactiveIconColor,
+                            inactiveTextColor = inactiveTextColor,
+                            modifier = Modifier
+                                .graphicsLayer { alpha = slotAlpha }
+                                .onGloballyPositioned { coords ->
+                                    onTabBoundsChanged(tab, coords.boundsInRoot())
+                                },
+                            onClick = {
+                                widthState.recordInteraction()
+                                EchoHapticManager.getInstance(context).performPixelClick(view)
+                                PoliteSoundSynthesizer.playPopSound()
+                                if (activeTab != tab) {
+                                    onTabSelected(tab)
+                                } else if (onDoubleTapActiveTab != null) {
+                                    onDoubleTapActiveTab(tab)
+                                } else {
+                                    co.znxdnd.echotalk.data.repository.EchoTalkRepository.getInstance().triggerScrollToTop(tab.id)
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // 28 dp visual chevron toggle at the right end inside a 48 dp touch target.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .minimumInteractiveComponentSize()
+                        .size(width = 48.dp, height = 48.dp)
+                        .clickable {
+                            EchoHapticManager.getInstance(context).performPixelClick(view)
+                            widthState.toggle()
+                        }
+                        .testTag("bottom_bar_expand_chevron"),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 2.dp)
+                            .size(BottomBarStateSpecs.CHEVRON_VISUAL_DP.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = if (widthState.isExpanded) "Collapse navigation bar" else "Expand navigation bar",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = chevronRotation }
+                        )
+                    }
                 }
 
                 if (onHideBar != null) {
                     NavBarHideButton(
                         onHideBar = onHideBar,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 2.dp, y = (-6).dp)
+                            .align(Alignment.TopStart)
+                            .offset(x = (-2).dp, y = (-6).dp)
                     )
                 }
             }

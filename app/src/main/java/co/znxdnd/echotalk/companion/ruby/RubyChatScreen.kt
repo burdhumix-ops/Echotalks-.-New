@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.ui.motion.isBatterySaverOn
 import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
 import kotlinx.coroutines.delay
+import co.znxdnd.echotalk.media.MusicPlaybackManager
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -92,6 +94,7 @@ fun RubyChatScreen(
     var memoryCardMessage by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
+    val musicState by MusicPlaybackManager.getInstance().playbackState.collectAsState()
     val effectiveReduceMotion = state.settings.reduceMotionFollowsSystem && systemReduceMotion
     val currentMood = remember(currentHour, state.energy) {
         RubyLogic.effectiveMood(currentHour, state.energy)
@@ -130,7 +133,10 @@ fun RubyChatScreen(
         isTyping = true
         scope.launch {
             delay(1_200L)
-            val reply = RubyChatEngine.reply(clean, state, currentMood)
+            val isTrackPlaying = runCatching {
+                co.znxdnd.echotalk.media.MusicPlaybackManager.getInstance().playbackState.value.isPlaying
+            }.getOrDefault(false)
+            val reply = RubyChatEngine.reply(clean, state, currentMood, isMusicPlaying = isTrackPlaying)
             val nextSceneId = if (reply.pointEvent == RubyPointEvent.SCENE_COMPLETE) {
                 RubyStory.nextUnreadScene(state.points, state.completedScenes)?.id.orEmpty()
             } else ""
@@ -225,11 +231,20 @@ fun RubyChatScreen(
                     reducedMotion = effectiveReduceMotion,
                     batterySaver = batterySaver,
                     surface = RubyRenderSurface.CHAT,
+                    isTalking = isTyping,
+                    isMusicPlaying = musicState.isPlaying,
                     onTapWave = {
                         activeBodyAction = "Wave"
                         activeEarAction = "EarPerk"
                         smileOpen = true
                         activeCompanionEvent = RubyCompanionEvent.TAP_WAVE
+                        companionEventToken += 1L
+                    },
+                    onHeadPat = {
+                        activeBodyAction = "Hop"
+                        activeEarAction = "EarFlutter"
+                        smileOpen = true
+                        activeCompanionEvent = RubyCompanionEvent.HAPPY_REACTION
                         companionEventToken += 1L
                     },
                     modifier = Modifier.fillMaxSize()

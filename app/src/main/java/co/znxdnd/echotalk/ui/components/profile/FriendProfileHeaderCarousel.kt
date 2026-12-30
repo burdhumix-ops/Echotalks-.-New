@@ -128,7 +128,9 @@ fun FriendProfileHeaderCarousel(
                         text = user.name.take(2).uppercase(),
                         fontSize = 48.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

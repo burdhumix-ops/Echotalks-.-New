@@ -3,9 +3,11 @@ package co.znxdnd.echotalk
 import android.content.Context
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -316,8 +318,9 @@ class AppUpgradeRegressionTest {
     fun bottomNavBar_rendersCompactGlassPillWithAllMainTabs() {
         val barHeight = co.znxdnd.echotalk.ui.components.BottomBarLayoutMath.COMPACT_BAR_HEIGHT_DP
         val expandedHeight = co.znxdnd.echotalk.ui.components.BottomBarLayoutMath.EXPANDED_BAR_HEIGHT_DP
-        assertTrue("Compact bar height must remain >= 48dp for touch targets", barHeight >= 48f)
-        assertTrue("Expanded bar height must exceed compact resting height", expandedHeight > barHeight)
+        assertTrue("Bar height must remain >= 48dp for touch targets", barHeight >= 48f)
+        assertEquals("Expanded bar height must stay fixed at 56dp with no upward growth", barHeight, expandedHeight, 0.001f)
+        assertEquals(56f, barHeight, 0.001f)
 
         var selected = co.znxdnd.echotalk.ui.components.NavTab.DMS
         composeRule.setContent {
@@ -338,8 +341,11 @@ class AppUpgradeRegressionTest {
         composeRule.onNodeWithTag("nav_tab_profile").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_dms").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_tab_discover").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_settings").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_tab_settings").performClick()
+        composeRule.onNodeWithTag("bottom_bar_expand_chevron").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bottom_bar_tab_row")
+            .performScrollToNode(hasTestTag("nav_tab_settings"))
+        composeRule.onNodeWithTag("nav_tab_settings").assertIsDisplayed().performClick()
         assertEquals(co.znxdnd.echotalk.ui.components.NavTab.SETTINGS, selected)
     }
 

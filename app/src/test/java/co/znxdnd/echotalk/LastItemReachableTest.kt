@@ -23,6 +23,7 @@ class LastItemReachableTest {
     @Test
     fun lastItemGetsFullBarHeightInsetPlus16dpWhenVisible() {
         var measured: Dp = 0.dp
+        composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             measured = animatedNavBarBottomPadding(
                 isBarVisible = true,
@@ -30,7 +31,7 @@ class LastItemReachableTest {
                 navBarInset = 24.dp
             )
         }
-        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(500L)
         assertEquals(84.dp + 24.dp + NavBarVisibilitySpecs.BOTTOM_EXTRA_GAP, measured)
     }
 

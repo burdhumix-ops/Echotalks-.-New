@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.collectAsState
+import co.znxdnd.echotalk.media.MusicPlaybackManager
 import co.znxdnd.echotalk.ui.motion.isBatterySaverOn
 import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
 
@@ -77,15 +79,16 @@ fun RubyFriendsListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val musicState by MusicPlaybackManager.getInstance().playbackState.collectAsState()
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
+                    .size(width = 44.dp, height = 40.dp)
             ) {
                 Ruby3DView(
                     surface = RubyRenderSurface.FRIENDS_LIST,
                     batterySaver = batterySaver,
                     reducedMotion = state.settings.reduceMotionFollowsSystem && systemReduceMotion,
+                    isMusicPlaying = musicState.isPlaying,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -140,6 +143,7 @@ fun RubyVisitSafeAreaWidget(
     val systemReduceMotion = rememberReduceMotion()
     val state = remember { RubyPrefsStore.load(context) }
 
+    val musicState by MusicPlaybackManager.getInstance().playbackState.collectAsState()
     Surface(
         onClick = onOpenRubyChat,
         shape = CircleShape,
@@ -155,7 +159,8 @@ fun RubyVisitSafeAreaWidget(
             surface = RubyRenderSurface.FRIENDS_LIST,
             batterySaver = batterySaver,
             reducedMotion = state.settings.reduceMotionFollowsSystem && systemReduceMotion,
-            modifier = Modifier.fillMaxSize().padding(4.dp)
+            isMusicPlaying = musicState.isPlaying,
+            modifier = Modifier.fillMaxSize().padding(6.dp)
         )
     }
 }

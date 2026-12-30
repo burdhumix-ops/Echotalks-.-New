@@ -18,7 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import co.znxdnd.echotalk.media.MusicPlaybackManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +72,7 @@ fun RubyCrossTabCompanionCard(
     val chapter = remember(state.points) { RubyStory.currentChapter(state.points) }
     val batterySaver = isBatterySaverOn(context)
     val systemReduceMotion = rememberReduceMotion()
+    val musicState by MusicPlaybackManager.getInstance().playbackState.collectAsState()
     val cueText = remember(tabId, chapter.number, chapter.title) {
         RubyCrossTabRules.tabCue(tabId, chapter.number, chapter.title)
     }
@@ -91,13 +95,13 @@ fun RubyCrossTabCompanionCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
+                    .size(width = 52.dp, height = 48.dp)
             ) {
                 Ruby3DView(
                     surface = RubyRenderSurface.FRIENDS_LIST,
                     batterySaver = batterySaver,
                     reducedMotion = state.settings.reduceMotionFollowsSystem && systemReduceMotion,
+                    isMusicPlaying = musicState.isPlaying,
                     modifier = Modifier.fillMaxSize()
                 )
             }

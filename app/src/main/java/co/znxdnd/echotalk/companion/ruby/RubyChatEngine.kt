@@ -62,29 +62,42 @@ object RubyChatEngine {
 
     private val weatherEmojis = listOf("☀", "🌧", "🌦", "🌨", "⛈", "🌤", "☁", "🌈", "💨", "🌙")
 
+    private fun containsWholeWord(text: String, keyword: String): Boolean {
+        val pattern = Regex("""(?<![a-z0-9])${Regex.escape(keyword)}(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+        return pattern.containsMatchIn(text)
+    }
+
+    private fun anyWholeWord(text: String, keywords: List<String>): Boolean =
+        keywords.any { containsWholeWord(text, it) }
+
     fun classify(rawInput: String): RubyIntent {
         val text = rawInput.trim().lowercase()
         if (text.isEmpty()) return RubyIntent.UNKNOWN
-        if (crisisKeywords.any { text.contains(it) }) return RubyIntent.SAFETY_CRISIS
-        if (onlyFriendKeywords.any { text.contains(it) }) return RubyIntent.ONLY_FRIEND
-        if (adviceKeywords.any { text.contains(it) }) return RubyIntent.ADVICE_REQUEST
+        if (anyWholeWord(text, crisisKeywords)) return RubyIntent.SAFETY_CRISIS
+        if (anyWholeWord(text, onlyFriendKeywords)) return RubyIntent.ONLY_FRIEND
+        if (anyWholeWord(text, adviceKeywords)) return RubyIntent.ADVICE_REQUEST
         if (weatherEmojis.any { rawInput.contains(it) } ||
-            listOf("weather", "rain", "sunny", "snow", "cloudy", "storm").any { text.contains(it) }
+            anyWholeWord(text, listOf("weather", "rain", "sunny", "snow", "cloudy", "storm"))
         ) return RubyIntent.WEATHER
-        if (listOf("notebook", "journal", "chapter", "replay").any { text.contains(it) }) return RubyIntent.NOTEBOOK
-        if (listOf("story", "echo hill", "tale", "scene").any { text.contains(it) }) return RubyIntent.STORY
-        if (listOf("song", "music", "dance", "tune", "play").any { text.contains(it) }) return RubyIntent.MUSIC
-        if (listOf("how are you", "how r u", "how's it going", "mood").any { text.contains(it) }) return RubyIntent.HOW_ARE_YOU
-        if (listOf("thank", "thanks", "ty").any { text.contains(it) }) return RubyIntent.THANKS
-        if (listOf("bye", "goodbye", "goodnight", "good night", "see you", "later").any { text.contains(it) }) return RubyIntent.GOODBYE
-        if (listOf("help", "what can you do", "who are you").any { text.contains(it) }) return RubyIntent.HELP
-        if (listOf("hi", "hello", "hey", "say hi", "good morning", "yo").any { text == it || text.startsWith("$it ") || text.contains(it) }) {
+        if (anyWholeWord(text, listOf("notebook", "journal", "chapter", "replay"))) return RubyIntent.NOTEBOOK
+        if (anyWholeWord(text, listOf("story", "echo hill", "tale", "scene"))) return RubyIntent.STORY
+        if (anyWholeWord(text, listOf("song", "music", "dance", "tune", "play"))) return RubyIntent.MUSIC
+        if (anyWholeWord(text, listOf("how are you", "how r u", "how's it going", "mood"))) return RubyIntent.HOW_ARE_YOU
+        if (anyWholeWord(text, listOf("thank", "thanks", "ty"))) return RubyIntent.THANKS
+        if (anyWholeWord(text, listOf("bye", "goodbye", "goodnight", "good night", "see you", "later"))) return RubyIntent.GOODBYE
+        if (anyWholeWord(text, listOf("help", "what can you do", "who are you"))) return RubyIntent.HELP
+        if (anyWholeWord(text, listOf("hi", "hello", "hey", "say hi", "good morning", "yo"))) {
             return RubyIntent.GREETING
         }
         return RubyIntent.UNKNOWN
     }
 
-    fun reply(rawInput: String, state: RubyState, currentMood: RubyMood): RubyChatReply {
+    fun reply(
+        rawInput: String,
+        state: RubyState,
+        currentMood: RubyMood,
+        isMusicPlaying: Boolean = false
+    ): RubyChatReply {
         val intent = classify(rawInput)
         return when (intent) {
             RubyIntent.SAFETY_CRISIS -> RubyChatReply(
@@ -151,14 +164,25 @@ object RubyChatEngine {
                 smileOpen = true,
                 pointEvent = RubyPointEvent.WEATHER_EMOJI
             )
-            RubyIntent.MUSIC -> RubyChatReply(
-                intent = intent,
-                text = "Putting on a soft hilltop vinyl track! Doing a small porch step.",
-                bodyAction = if (state.settings.musicDances) "Dance" else "Idle",
-                earAction = if (state.settings.musicDances) "EarFlutter" else "EarPerk",
-                smileOpen = true,
-                pointEvent = RubyPointEvent.SONG
-            )
+            RubyIntent.MUSIC -> if (isMusicPlaying) {
+                RubyChatReply(
+                    intent = intent,
+                    text = "A track is playing right now! Doing a small porch step to the rhythm.",
+                    bodyAction = if (state.settings.musicDances) "Dance" else "Idle",
+                    earAction = if (state.settings.musicDances) "EarFlutter" else "EarPerk",
+                    smileOpen = true,
+                    pointEvent = RubyPointEvent.SONG
+                )
+            } else {
+                RubyChatReply(
+                    intent = intent,
+                    text = "Nothing is playing right now. Start a track in the player and I'll dance along!",
+                    bodyAction = "Idle",
+                    earAction = "EarPerk",
+                    smileOpen = false,
+                    pointEvent = null
+                )
+            }
             RubyIntent.NOTEBOOK -> RubyChatReply(
                 intent = intent,
                 text = "Opening your Echo Hill notebook. ${RubyStory.unlockedChapters(state.points).size} of 6 chapters unlocked.",
@@ -186,7 +210,7 @@ object RubyChatEngine {
             RubyIntent.HELP -> RubyChatReply(
                 intent = intent,
                 text = "I'm Ruby (24), your story Companion from Echo Hill. I can chat softly, share story chapters, " +
-                    "note weather emojis, play a calm song step, and save your notebook locally on this device.",
+                    "note weather emojis, dance when a track is playing, and save your notebook locally on this device.",
                 bodyAction = "Idle",
                 earAction = "EarPerk",
                 smileOpen = true

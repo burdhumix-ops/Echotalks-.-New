@@ -43,8 +43,10 @@ object NavBarVisibilitySpecs {
     const val SHOW_UP_THRESHOLD: Float = 12f
     val HANDLE_WIDTH: Dp = 40.dp
     val HANDLE_HEIGHT: Dp = 24.dp
-    val BOTTOM_EXTRA_GAP: Dp = 16.dp
+    val BOTTOM_EXTRA_GAP: Dp = 12.dp
     val HIDE_BUTTON_SIZE: Dp = 48.dp
+    val UNREAD_DOT_SIZE: Dp = 6.dp
+    const val AUTO_CLOSE_DELAY_MS: Long = 2_500L
 }
 
 /**
@@ -121,13 +123,20 @@ class NavBarVisibility(
         }
     }
 
+    /** Returns remaining milliseconds before an expanded bar should auto-close after idle touch. */
+    fun computeAutoCloseDelayMs(isExpanded: Boolean, isFingerDown: Boolean, lastTouchTimeMs: Long, nowMs: Long): Long? {
+        if (!isExpanded || isFingerDown) return null
+        val elapsed = (nowMs - lastTouchTimeMs).coerceAtLeast(0L)
+        return (NavBarVisibilitySpecs.AUTO_CLOSE_DELAY_MS - elapsed).coerceAtLeast(0L)
+    }
+
     private fun setVisibleInternal(visible: Boolean) {
         isVisible = visible
         onVisibilityChanged(visible)
     }
 }
 
-/** Animated bottom list clearance: bar height + system navigation bar inset + 16 dp. */
+/** Animated bottom list clearance: bar height + system navigation bar inset + 12 dp. */
 @Composable
 fun animatedNavBarBottomPadding(
     isBarVisible: Boolean,
@@ -190,7 +199,7 @@ fun NavBarRevealHandle(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-6).dp, y = 4.dp)
-                    .size(7.dp)
+                    .size(NavBarVisibilitySpecs.UNREAD_DOT_SIZE)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
                     .testTag("nav_bar_handle_unread_dot")

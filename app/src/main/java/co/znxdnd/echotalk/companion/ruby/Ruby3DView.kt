@@ -3,26 +3,33 @@ package co.znxdnd.echotalk.companion.ruby
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import java.util.Calendar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,6 +46,7 @@ import io.github.sceneview.rememberRenderer
 import io.github.sceneview.rememberScene
 import io.github.sceneview.rememberView
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 enum class RubyRenderSurface { CHAT, FRIENDS_LIST }
 
@@ -75,7 +83,11 @@ fun Ruby3DView(
     batterySaver: Boolean = false,
     surface: RubyRenderSurface = RubyRenderSurface.CHAT,
     isVisible: Boolean = true,
+    isTalking: Boolean = false,
+    isMusicPlaying: Boolean = false,
+    enableHairTouchPhysics: Boolean = surface == RubyRenderSurface.CHAT,
     onTapWave: (() -> Unit)? = null,
+    onHeadPat: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -84,7 +96,23 @@ fun Ruby3DView(
     var loadFailed by remember { mutableStateOf(false) }
 
     val director = remember { RubyAnimationDirector() }
+    val coilEngine = remember { RubyCoilHairEngine() }
     var frameSnapshot by remember { mutableStateOf(director.latestFrame) }
+    var spriteElapsedSec by remember { mutableStateOf(0f) }
+    var meshTick by remember { mutableLongStateOf(0L) }
+    var tapWhipSign by remember { mutableStateOf(1f) }
+    var prevAnimState by remember { mutableStateOf(RubyAnimState.IDLE) }
+    var gazeX by remember { mutableFloatStateOf(0f) }
+    var gazeY by remember { mutableFloatStateOf(0f) }
+    var gazeStrength by remember { mutableFloatStateOf(0f) }
+
+    val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val effectiveBodyAction = RubyLivingMoodRules.resolveAmbientBodyAction(
+        requestedAction = resolveRubyBodyAction(bodyAction, reducedMotion),
+        isMusicPlaying = isMusicPlaying && !reducedMotion,
+        isTalking = isTalking && !reducedMotion,
+        hourOfDay = currentHour
+    )
 
     val hasGlb = remember(context) { hasRubyAsset(context, RubySpec.GLB_ASSET_PATH) }
     val filamentAvailable = remember { canUseFilamentRuntime() }
@@ -93,6 +121,10 @@ fun Ruby3DView(
     val cutoutResId = remember(context) {
         context.resources.getIdentifier(RubySpec.CUTOUT_DRAWABLE_NAME, "drawable", context.packageName)
     }
+    // Always show the 100% pixel-identical canonical image in front view.
+    // Activate the 3D GLB/Filament scene only when explicitly rotated for side/back inspection.
+    val useExactReferenceView = cutoutResId != 0 && abs(yawAngleDeg) <= 12f
+    val useGlbScene = canRenderGlb && !useExactReferenceView
     val targetFps = remember(surface, batterySaver) { rubyTargetFps(surface, batterySaver) }
     val minFrameNanos = remember(targetFps) { 1_000_000_000L / targetFps.coerceAtLeast(1) }
 
@@ -110,59 +142,184 @@ fun Ruby3DView(
         director.setPaused(!isVisible || !isForeground)
     }
 
-    LaunchedEffect(bodyAction) {
-        director.requestActionClip(resolveRubyBodyAction(bodyAction, reducedMotion))
+    LaunchedEffect(effectiveBodyAction) {
+        director.requestActionClip(resolveRubyBodyAction(effectiveBodyAction, reducedMotion))
     }
 
-    LaunchedEffect(eventToken, companionEvent) {
-        if (eventToken > 0L || companionEvent != RubyCompanionEvent.IDLE) {
-            director.onCompanionEvent(companionEvent)
+    LaunchedEffect(eventToken, companionEvent, isMusicPlaying, isTalking) {
+        val resolvedEvent = if (eventToken > 0L || companionEvent != RubyCompanionEvent.IDLE) {
+            companionEvent
+        } else {
+            RubyLivingMoodRules.resolveAmbientEvent(
+                isMusicPlaying = isMusicPlaying && !reducedMotion,
+                isTalking = isTalking && !reducedMotion,
+                hourOfDay = currentHour
+            )
+        }
+        if (resolvedEvent != RubyCompanionEvent.IDLE) {
+            director.onCompanionEvent(resolvedEvent)
+            if (!reducedMotion) {
+                when (resolvedEvent) {
+                    RubyCompanionEvent.TAP_WAVE -> {
+                        coilEngine.applyWhipImpulse(0.32f * tapWhipSign, -0.22f, waveKick = 3.2f)
+                        tapWhipSign = -tapWhipSign
+                    }
+                    RubyCompanionEvent.PLAYFUL_INTERACTION,
+                    RubyCompanionEvent.HAPPY_REACTION,
+                    RubyCompanionEvent.POSITIVE_COMPANION_REACTION -> {
+                        coilEngine.applyWhipImpulse(0.24f * tapWhipSign, -0.28f, waveKick = 2.0f)
+                        tapWhipSign = -tapWhipSign
+                    }
+                    RubyCompanionEvent.SURPRISED_MOMENT -> {
+                        coilEngine.applyWhipImpulse(0f, -0.45f)
+                    }
+                    else -> Unit
+                }
+            }
         }
     }
 
-    // Drive director tick loop for fallback rig (SceneView drives onFrame when GLB is rendered).
-    LaunchedEffect(canRenderGlb, isVisible, isForeground, reducedMotion, targetFps) {
-        if (canRenderGlb) return@LaunchedEffect
+    // Drive director + coil-spring hair tick loop for exact-reference mesh rig (SceneView drives onFrame when GLB is active).
+    LaunchedEffect(useGlbScene, isVisible, isForeground, reducedMotion, targetFps, effectiveBodyAction) {
+        if (useGlbScene) return@LaunchedEffect
         val stepMs = (1000L / targetFps.coerceAtLeast(1)).coerceAtLeast(16L)
         while (isVisible && isForeground) {
-            frameSnapshot = director.step(stepMs / 1000f, reducedMotion)
+            val dtSec = stepMs / 1000f
+            val nextFrame = director.step(dtSec, reducedMotion)
+            if (nextFrame.state != prevAnimState && !reducedMotion) {
+                when (nextFrame.state) {
+                    RubyAnimState.JUMPING -> coilEngine.applyWhipImpulse(0.08f * tapWhipSign, -0.42f)
+                    RubyAnimState.LANDING -> coilEngine.applyWhipImpulse(0.10f * tapWhipSign, 0.56f)
+                    RubyAnimState.HAPPY -> coilEngine.applyWhipImpulse(0.18f * tapWhipSign, -0.18f)
+                    RubyAnimState.SURPRISED -> coilEngine.applyWhipImpulse(0f, -0.36f)
+                    else -> Unit
+                }
+                prevAnimState = nextFrame.state
+            }
+            coilEngine.step(dtSec, nextFrame, resolveRubyBodyAction(effectiveBodyAction, reducedMotion), reducedMotion)
+            frameSnapshot = nextFrame
+            if (reducedMotion) {
+                gazeStrength = 0f
+            } else {
+                if (gazeStrength > 0f) {
+                    gazeStrength = (gazeStrength - dtSec * 0.78f).coerceAtLeast(0f)
+                }
+                spriteElapsedSec += dtSec
+                meshTick += 1L
+            }
             delay(stepMs)
         }
     }
 
-    val clickModifier = if (onTapWave != null) {
-        Modifier.clickable(role = Role.Button, onClickLabel = "Tap Ruby to wave") {
-            director.onCompanionEvent(RubyCompanionEvent.TAP_WAVE)
-            onTapWave()
+    fun triggerTapWave() {
+        director.onCompanionEvent(RubyCompanionEvent.TAP_WAVE)
+        if (!reducedMotion) {
+            coilEngine.applyWhipImpulse(0.38f * tapWhipSign, -0.26f, waveKick = 3.8f)
+            tapWhipSign = -tapWhipSign
+        }
+        onTapWave?.invoke()
+    }
+
+    fun triggerHeadPat() {
+        director.onCompanionEvent(RubyCompanionEvent.HAPPY_REACTION)
+        if (!reducedMotion) {
+            coilEngine.applyWhipImpulse(0.22f * tapWhipSign, -0.34f, waveKick = 2.6f)
+            tapWhipSign = -tapWhipSign
+        }
+        (onHeadPat ?: onTapWave)?.invoke()
+    }
+
+    val interactiveActive = onTapWave != null || onHeadPat != null || enableHairTouchPhysics
+    val gestureModifier = if (interactiveActive) {
+        Modifier.pointerInput(enableHairTouchPhysics, reducedMotion, onTapWave, onHeadPat) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val w = size.width.coerceAtLeast(1).toFloat()
+                val h = size.height.coerceAtLeast(1).toFloat()
+                var dragged = false
+                if (enableHairTouchPhysics) {
+                    val slopChange = awaitTouchSlopOrCancellation(down.id) { change, over ->
+                        dragged = true
+                        change.consume()
+                        if (!reducedMotion) {
+                            coilEngine.applyWhipImpulse(
+                                (over.x / w * 2.2f).coerceIn(-1.2f, 1.2f),
+                                (over.y / h * 1.8f).coerceIn(-1.0f, 1.0f)
+                            )
+                            gazeX = ((change.position.x / w) - 0.40f) * 2.4f
+                            gazeY = ((change.position.y / h) - 0.42f) * 2.4f
+                            gazeStrength = 1f
+                        }
+                    }
+                    if (dragged && slopChange != null) {
+                        drag(slopChange.id) { dragChange ->
+                            val delta = dragChange.positionChange()
+                            dragChange.consume()
+                            if (!reducedMotion) {
+                                coilEngine.applyWhipImpulse(
+                                    (delta.x / w * 3.4f).coerceIn(-1.3f, 1.3f),
+                                    (delta.y / h * 2.6f).coerceIn(-1.1f, 1.1f)
+                                )
+                                gazeX = ((dragChange.position.x / w) - 0.40f) * 2.4f
+                                gazeY = ((dragChange.position.y / h) - 0.42f) * 2.4f
+                                gazeStrength = 1f
+                            }
+                        }
+                    }
+                }
+                if (!dragged) {
+                    val nx = (down.position.x / w).coerceIn(0f, 1f)
+                    val ny = (down.position.y / h).coerceIn(0f, 1f)
+                    if (!reducedMotion) {
+                        gazeX = (nx - 0.40f) * 2.4f
+                        gazeY = (ny - 0.42f) * 2.4f
+                        gazeStrength = 1f
+                    }
+                    if (RubyLivingMoodRules.isCrownPatZone(nx, ny)) {
+                        triggerHeadPat()
+                    } else {
+                        triggerTapWave()
+                    }
+                }
+            }
         }
     } else Modifier
 
     val rootModifier = modifier
-        .semantics { contentDescription = "${RubySpec.NAME}, ${RubySpec.LABEL}" }
-        .then(clickModifier)
+        .semantics {
+            contentDescription = "${RubySpec.NAME}, ${RubySpec.LABEL}"
+            if (interactiveActive) {
+                role = Role.Button
+                onClick(label = "Tap Ruby to wave") {
+                    triggerTapWave()
+                    true
+                }
+            }
+        }
+        .then(gestureModifier)
 
     if (!isVisible || !isForeground) {
         Box(modifier = rootModifier.testTag("ruby_3d_paused"))
         return
     }
 
-    if (!canRenderGlb) {
+    if (!useGlbScene) {
         Box(modifier = rootModifier.testTag("ruby_3d_fallback"), contentAlignment = Alignment.Center) {
-            if (cutoutResId != 0 && yawAngleDeg == 0f) {
-                Image(
-                    painter = painterResource(id = cutoutResId),
-                    contentDescription = "${RubySpec.NAME} ${RubySpec.LABEL}",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                RubyPixarCanvas(
-                    frame = frameSnapshot,
-                    yawAngleDeg = yawAngleDeg,
-                    smileOverride = smileOpen,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            RubySpriteView(
+                cutoutResId = cutoutResId,
+                frame = frameSnapshot,
+                elapsedTimeSec = spriteElapsedSec,
+                moodTiltDeg = if (smileOpen) 3f else 0f,
+                bodyAction = resolveRubyBodyAction(effectiveBodyAction, reducedMotion),
+                reducedMotion = reducedMotion,
+                coilEngine = coilEngine,
+                meshTick = meshTick,
+                gazeX = gazeX,
+                gazeY = gazeY,
+                gazeStrength = gazeStrength,
+                showContactShadow = surface == RubyRenderSurface.CHAT,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         return
     }

@@ -130,7 +130,9 @@ fun DiscoverProfileCard(
                     text = user.name.take(2).uppercase(),
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -175,7 +177,7 @@ fun DiscoverProfileCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (cardFlag.isNotBlank()) {
-                    Text(text = cardFlag, fontSize = 12.sp)
+                    Text(text = cardFlag, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
                 Box(
                     modifier = Modifier
@@ -250,6 +252,7 @@ fun DiscoverProfileCard(
                     fontWeight = FontWeight.Medium,
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("discover_card_reason_${user.id}")
                 )
@@ -295,7 +298,9 @@ fun DiscoverProfileCard(
                             text = "${user.likesCount}",
                             fontSize = EchoTypeScale.minFontSize,
                             fontWeight = FontWeight.Bold,
-                            color = if (user.isLiked) MaterialTheme.colorScheme.onErrorContainer else Color.White
+                            color = if (user.isLiked) MaterialTheme.colorScheme.onErrorContainer else Color.White,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -328,45 +333,45 @@ fun DiscoverProfileCard(
 
                     val isPending = user.friendStatus == "pending"
                     val isAccepted = user.friendStatus == "accepted" || user.isFriend
-                    Surface(
+                    val friendLabel = when {
+                        isFriendActionInFlight -> "Sending..."
+                        isAccepted -> "✓ Friends"
+                        isPending -> "Pending"
+                        isDeclined -> "Declined"
+                        else -> "Request"
+                    }
+                    val friendContainer = when {
+                        isAccepted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                        isPending -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f)
+                        isDeclined -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+                        else -> Color.White.copy(alpha = 0.24f)
+                    }
+                    val friendContent = when {
+                        isAccepted -> MaterialTheme.colorScheme.onPrimaryContainer
+                        isPending -> MaterialTheme.colorScheme.onTertiaryContainer
+                        isDeclined -> MaterialTheme.colorScheme.onErrorContainer
+                        else -> Color.White
+                    }
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(999.dp))
                             .clickable(enabled = !isFriendActionInFlight && !isAccepted) {
                                 hapticManager.performPixelConfirm(view)
                                 onAddFriendClick()
                             }
                             .testTag("discover_friend_button_${user.id}"),
-                        shape = RoundedCornerShape(12.dp),
-                        color = when {
-                            isAccepted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
-                            isPending -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.9f)
-                            isDeclined -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
-                            else -> Color.White.copy(alpha = 0.24f)
-                        }
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = when {
-                                    isFriendActionInFlight -> "Sending..."
-                                    isAccepted -> "✓ Friends"
-                                    isPending -> "Pending"
-                                    isDeclined -> "Declined"
-                                    else -> "Request"
-                                },
+                        co.znxdnd.echotalk.ui.components.EchoPill(
+                            label = friendLabel,
+                            containerColor = friendContainer,
+                            contentColor = friendContent,
+                            style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = EchoTypeScale.minFontSize,
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    isAccepted -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    isPending -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    isDeclined -> MaterialTheme.colorScheme.onErrorContainer
-                                    else -> Color.White
-                                }
+                                fontWeight = FontWeight.Bold
                             )
-                        }
+                        )
                     }
                 }
             }

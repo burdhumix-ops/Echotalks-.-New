@@ -46,6 +46,10 @@ object SupabaseClientProvider {
         private set
 
     @Volatile
+    var isUsingInMemorySessionFallback: Boolean = false
+        private set
+
+    @Volatile
     var httpEngineFactoryForTesting: (() -> HttpClientEngine)? = null
 
     @Volatile
@@ -77,8 +81,12 @@ object SupabaseClientProvider {
             }
             install(Auth) {
                 if (useInMemoryAuthStorage) {
+                    isUsingInMemorySessionFallback = true
+                    Log.w(TAG, "Auth session fell back to in-memory storage; session will not persist across restarts.")
                     sessionManager = MemorySessionManager()
                     codeVerifierCache = MemoryCodeVerifierCache()
+                } else {
+                    isUsingInMemorySessionFallback = false
                 }
             }
             install(Postgrest)
@@ -124,7 +132,7 @@ object SupabaseClientProvider {
                     cachedUrl = url
                     cachedKey = key
                     lastInitError = null
-                    Log.i(TAG, "SupabaseClient initialized for $url")
+                    Log.i(TAG, "SupabaseClient initialized successfully.")
                 }
             } catch (t: Throwable) {
                 lastInitError = "${t::class.java.simpleName}: ${t.message}"
@@ -145,6 +153,7 @@ object SupabaseClientProvider {
             cachedUrl = ""
             cachedKey = ""
             lastInitError = null
+            isUsingInMemorySessionFallback = false
             if (clearPersistedSession) {
                 httpEngineFactoryForTesting = null
             }

@@ -21,6 +21,8 @@ class RubyChatIntentTest {
         assertEquals(RubyIntent.THANKS, RubyChatEngine.classify("thanks!"))
         assertEquals(RubyIntent.GOODBYE, RubyChatEngine.classify("good night"))
         assertEquals(RubyIntent.HELP, RubyChatEngine.classify("who are you"))
+        assertEquals(RubyIntent.UNKNOWN, RubyChatEngine.classify("this"))
+        assertEquals(RubyIntent.UNKNOWN, RubyChatEngine.classify("think about that"))
         assertEquals(RubyIntent.UNKNOWN, RubyChatEngine.classify("xyzzy quantum toaster"))
 
         val unknownReply = RubyChatEngine.reply("xyzzy quantum toaster", RubyState(), RubyMood.CALM)

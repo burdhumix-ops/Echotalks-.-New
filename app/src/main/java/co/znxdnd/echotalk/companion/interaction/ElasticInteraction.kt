@@ -302,7 +302,14 @@ class ElasticInteractionController(
 
     companion object {
         const val BOTTOM_NAV_BAR_ELEMENT_ID = "bottom_nav_bar_surface"
-        val instance = ElasticInteractionController()
+        private val instances = java.util.concurrent.ConcurrentHashMap<String, ElasticInteractionController>()
+        val instance: ElasticInteractionController = forCompanion("aiden")
+
+        /** Returns an isolated controller instance keyed by [companionId] so companions never share pull state. */
+        fun forCompanion(companionId: String): ElasticInteractionController {
+            val key = companionId.trim().lowercase().ifBlank { "aiden" }
+            return instances.getOrPut(key) { ElasticInteractionController() }
+        }
     }
 }
 
@@ -395,7 +402,14 @@ class InteractionPriorityManager(
     }
 
     companion object {
-        val instance = InteractionPriorityManager()
+        private val instances = java.util.concurrent.ConcurrentHashMap<String, InteractionPriorityManager>()
+        val instance: InteractionPriorityManager = forCompanion("aiden")
+
+        /** Returns an isolated priority manager keyed by [companionId] so companions never block each other. */
+        fun forCompanion(companionId: String): InteractionPriorityManager {
+            val key = companionId.trim().lowercase().ifBlank { "aiden" }
+            return instances.getOrPut(key) { InteractionPriorityManager() }
+        }
     }
 }
 

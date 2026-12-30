@@ -43,6 +43,7 @@ import co.znxdnd.echotalk.companion.facial.FacialGeometry
 import co.znxdnd.echotalk.companion.facial.JawStyle
 import co.znxdnd.echotalk.companion.facial.ReactionStage
 import co.znxdnd.echotalk.companion.homeostasis.HomeostasisSystem
+import co.znxdnd.echotalk.companion.interaction.ElasticInteractionController
 import co.znxdnd.echotalk.companion.interaction.InteractionMotionState
 import co.znxdnd.echotalk.companion.interaction.InteractionPriorityManager
 import co.znxdnd.echotalk.companion.interaction.InteractiveElementRegistry
@@ -129,11 +130,15 @@ data class CompanionUiState(
  * facial expression controller, secondary spring physics, user interactions,
  * app lifecycle/events, and performance adaptation.
  */
-class LivingCompanionController private constructor(context: Context?) {
+class LivingCompanionController private constructor(
+    context: Context?,
+    val companionId: String = "aiden"
+) {
 
     companion object {
         private const val TAG = "LivingCompanionCtrl"
         private const val PREFS_NAME = "echotalk_companion_prefs"
+        private const val RUBY_PREFS_NAME = "echotalk_companion_ruby_prefs"
         private const val KEY_COMPANION_ENABLED = "companion_enabled"
         private const val KEY_DISPLAY_MODE = "companion_display_mode"
         private const val KEY_SOUND_ENABLED = "companion_sound_enabled"
@@ -145,17 +150,31 @@ class LivingCompanionController private constructor(context: Context?) {
         @Volatile
         private var instance: LivingCompanionController? = null
 
+        @Volatile
+        private var rubyInstance: LivingCompanionController? = null
+
         fun getInstance(context: Context? = null): LivingCompanionController {
             return instance ?: synchronized(this) {
-                instance ?: LivingCompanionController(context?.applicationContext).also { instance = it }
+                instance ?: LivingCompanionController(context?.applicationContext, companionId = "aiden").also { instance = it }
             }
         }
 
-        fun createForTesting(): LivingCompanionController = LivingCompanionController(null)
+        /** Returns an isolated controller instance for Ruby using her own prefs, mood, and interaction singletons. */
+        fun getRubyInstance(context: Context? = null): LivingCompanionController {
+            return rubyInstance ?: synchronized(this) {
+                rubyInstance ?: LivingCompanionController(context?.applicationContext, companionId = "ruby").also { rubyInstance = it }
+            }
+        }
+
+        fun createForTesting(companionId: String = "aiden"): LivingCompanionController =
+            LivingCompanionController(null, companionId = companionId)
     }
 
     private val appContext: Context? = context?.applicationContext
-    private val prefs: SharedPreferences? = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences? = appContext?.getSharedPreferences(
+        if (companionId == "ruby") RUBY_PREFS_NAME else PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
 
     var config: CompanionConfig = CompanionConfig()
         private set
@@ -175,7 +194,8 @@ class LivingCompanionController private constructor(context: Context?) {
     val behaviorHub = CompanionBehaviorHub(appContext)
     val personalityState: CharacterPersonalityState get() = behaviorHub.personalityState
     val playBehaviourController: PlayBehaviourController get() = behaviorHub.playController
-    val priorityManager: InteractionPriorityManager = InteractionPriorityManager.instance
+    val elasticController: ElasticInteractionController = ElasticInteractionController.forCompanion(companionId)
+    val priorityManager: InteractionPriorityManager = InteractionPriorityManager.forCompanion(companionId)
     val touchAwarenessController = TouchAwarenessController(priorityManager = priorityManager)
     val physicalObjectSystem = PhysicalObjectSystem()
     val livingWorldEngine = LivingWorldEngine()
@@ -2310,5 +2330,29 @@ class LivingCompanionController private constructor(context: Context?) {
         lastAppEventMs = 0L
         consecutiveTapCount = 0
         recoverToSafeIdle()
+    }
+
+    /** Stops the current autonomous action and routes this companion directly to [spot]. */
+    fun sendToSpot(spot: co.znxdnd.echotalk.companion.interaction.CompanionSpotTarget) {
+        uiInteractionController.releaseCurrentInteraction(cancelledByUser = true)
+        autonomousSitActive = false
+        val safeW = if (viewportW > 10f) viewportW else 420f
+        val safeH = if (viewportH > 10f) viewportH else 860f
+        val targetNormX = (spot.positionPx.x / safeW).coerceIn(0.08f, 0.92f)
+        val targetNormY = (spot.positionPx.y / safeH).coerceIn(0.12f, 0.88f)
+        stateMachine.transitionTo(CharacterState.WALKING, force = true)
+        _uiState.update {
+            it.copy(
+                anchorNormalizedX = targetNormX,
+                anchorNormalizedY = targetNormY,
+                currentState = CharacterState.WALKING,
+                statusCaption = "Heading to ${spot.label}"
+            )
+        }
+        prefs?.edit {
+            putFloat(KEY_ANCHOR_X, targetNormX)
+            putFloat(KEY_ANCHOR_Y, targetNormY)
+        }
+        priorityManager.notifyUserUiActivity(spot.positionPx)
     }
 }
