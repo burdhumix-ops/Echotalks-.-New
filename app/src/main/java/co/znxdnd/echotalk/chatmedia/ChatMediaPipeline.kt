@@ -144,10 +144,18 @@ object ChatMediaPipeline {
             }
 
             val path = buildUploadPath(uid, prepared.extension)
-            val bucket = client.storage.from(BUCKET_CHAT_MEDIA)
-            bucket.upload(path, prepared.bytes) { upsert = false }
+            val parsedType = runCatching { io.ktor.http.ContentType.parse(prepared.mime) }
+                .getOrDefault(io.ktor.http.ContentType.Image.JPEG)
+            val publicUrl = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.executeWithRetry("chatMediaPipelineUpload") {
+                val bucket = client.storage.from(BUCKET_CHAT_MEDIA)
+                bucket.upload(path, prepared.bytes) {
+                    upsert = false
+                    contentType = parsedType
+                }
+                bucket.publicUrl(path)
+            }.getOrThrow()
             SentMedia(
-                url = bucket.publicUrl(path),
+                url = publicUrl,
                 blurred = false,
                 blocked = false,
                 userMessage = null

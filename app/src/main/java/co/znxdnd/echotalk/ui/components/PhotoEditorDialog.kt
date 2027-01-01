@@ -112,46 +112,40 @@ private fun loadEditorBitmap(context: Context, uri: Uri?): Bitmap {
     if (uri != null) {
         try {
             val scheme = uri.scheme?.lowercase()
-            if (scheme == "http" || scheme == "https") {
-                val downloaded = URL(uri.toString()).openStream().use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
-                if (downloaded != null) {
-                    return if (downloaded.config == Bitmap.Config.ARGB_8888) downloaded
-                    else downloaded.copy(Bitmap.Config.ARGB_8888, false)
-                }
-            } else if (scheme == null || scheme == "file") {
-                val path = uri.path
-                if (!path.isNullOrBlank()) {
-                    val file = File(path)
-                    if (file.exists()) {
-                        val decoded = BitmapFactory.decodeFile(file.absolutePath)
-                        if (decoded != null) {
-                            return if (decoded.config == Bitmap.Config.ARGB_8888) decoded
-                            else decoded.copy(Bitmap.Config.ARGB_8888, false)
+            val decoded = when {
+                scheme == "http" || scheme == "https" -> {
+                    val req = okhttp3.Request.Builder().url(uri.toString()).build()
+                    co.znxdnd.echotalk.network.NetHttp.client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) null
+                        else resp.body?.byteStream()?.use { stream ->
+                            co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                                .readStreamBytesCapped(stream)
+                                .getOrNull()
+                        }?.let { bytes ->
+                            co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                                .decodeBytesLegacy(bytes, maxLongSide = 2048)
+                                .getOrNull()
                         }
                     }
                 }
-            } else {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, bounds)
+                scheme == null || scheme == "file" -> {
+                    val fileUri = uri.path?.takeIf { it.isNotBlank() }?.let { File(it) }
+                        ?.takeIf { it.exists() }?.let { Uri.fromFile(it) }
+                    fileUri?.let {
+                        co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                            .decodeOrientedBitmap(context, it, maxLongSide = 2048)
+                            .getOrNull()
+                    }
                 }
-                var sample = 1
-                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) {
-                    sample *= 2
+                else -> {
+                    co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                        .decodeOrientedBitmap(context, uri, maxLongSide = 2048)
+                        .getOrNull()
                 }
-                val opts = BitmapFactory.Options().apply {
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                val decoded = context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, opts)
-                }
-                if (decoded != null) {
-                    return if (decoded.config == Bitmap.Config.ARGB_8888) decoded
-                    else decoded.copy(Bitmap.Config.ARGB_8888, false)
-                }
+            }
+            if (decoded != null) {
+                return if (decoded.config == Bitmap.Config.ARGB_8888) decoded
+                else decoded.copy(Bitmap.Config.ARGB_8888, false).also { decoded.recycle() }
             }
         } catch (_: Throwable) {
         }
@@ -674,9 +668,10 @@ fun PhotoEditorDialog(
                             )
                         }
 
-                        if (showHistogram && histogram != null && activeTab != StudioEditorTab.CROP) {
+                        val currentHistogram = histogram
+                        if (showHistogram && currentHistogram != null && activeTab != StudioEditorTab.CROP) {
                             RgbHistogramHud(
-                                histogram = histogram!!,
+                                histogram = currentHistogram,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(EchoSpacing.sm)

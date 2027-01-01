@@ -33,7 +33,12 @@ class PersonalizationManager private constructor(context: Context) {
 
         fun getInstance(context: Context? = null): PersonalizationManager {
             return instance ?: synchronized(this) {
-                instance ?: PersonalizationManager(context!!.applicationContext).also { instance = it }
+                instance ?: run {
+                    val nonNullContext = requireNotNull(context) {
+                        "PersonalizationManager must be initialized with a Context before calling getInstance() without one."
+                    }
+                    PersonalizationManager(nonNullContext.applicationContext).also { instance = it }
+                }
             }
         }
 

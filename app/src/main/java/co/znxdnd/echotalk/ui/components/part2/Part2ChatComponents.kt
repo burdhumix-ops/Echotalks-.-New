@@ -42,7 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import co.znxdnd.echotalk.ui.components.UserAvatar
 import co.znxdnd.echotalk.ui.design.EChip
 import co.znxdnd.echotalk.ui.design.EPrimaryButton
 import co.znxdnd.echotalk.ui.design.Radius
@@ -73,12 +73,12 @@ fun ChatRow(
             .padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(
-            model = avatarUrl,
-            contentDescription = "$name avatar",
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
+        UserAvatar(
+            displayName = name,
+            avatarUrl = avatarUrl.orEmpty(),
+            userId = name,
+            size = 48.dp,
+            contentDescription = "$name avatar"
         )
         Spacer(Modifier.width(Spacing.m))
         Column(Modifier.weight(1f)) {

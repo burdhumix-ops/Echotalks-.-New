@@ -2,6 +2,7 @@ package co.znxdnd.echotalk.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
@@ -40,6 +41,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -479,31 +482,37 @@ class AuthManager private constructor(private val context: Context) {
             GoogleOnlyAccountStore.recordGoogleEmail(context, email)
             activateSessionWithIsolation(
                 canonicalUid = roboUid,
-                initialUser = User(id = roboUid, name = displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker", role = "member"),
+                initialUser = User(id = roboUid, name = displayName?.ifBlank { "Member" } ?: "Member", role = "member"),
                 firebaseUid = _currentUser.value?.uid
             )
             return Result.success(idToken)
         }
 
-        val supaResult = if (backend.isSupabaseConfigured()) {
-            withProviderTimeout("supabase") {
-                backend.supabaseSignInWithGoogleIdToken(
-                    idToken = idToken,
-                    fallbackEmail = email.ifBlank { null },
-                    fallbackName = displayName,
-                    rawNonce = rawNonce
-                )
+        val (supaResult, fbResult) = coroutineScope {
+            val supaDeferred = async {
+                if (backend.isSupabaseConfigured()) {
+                    withProviderTimeout("supabase") {
+                        backend.supabaseSignInWithGoogleIdToken(
+                            idToken = idToken,
+                            fallbackEmail = email.ifBlank { null },
+                            fallbackName = displayName,
+                            rawNonce = rawNonce
+                        )
+                    }
+                } else {
+                    ProviderResult.Failure(
+                        kind = ProviderFailureKind.UNREACHABLE,
+                        code = "supabase_not_configured",
+                        error = IllegalStateException("Supabase not configured")
+                    )
+                }
             }
-        } else {
-            ProviderResult.Failure(
-                kind = ProviderFailureKind.UNREACHABLE,
-                code = "supabase_not_configured",
-                error = IllegalStateException("Supabase not configured")
-            )
-        }
-
-        val fbResult = withProviderTimeout("firebase") {
-            backend.firebaseSignInWithGoogleIdToken(idToken)
+            val fbDeferred = async {
+                withProviderTimeout("firebase") {
+                    backend.firebaseSignInWithGoogleIdToken(idToken)
+                }
+            }
+            supaDeferred.await() to fbDeferred.await()
         }
 
         if (fbResult is ProviderResult.Failure) {
@@ -537,7 +546,7 @@ class AuthManager private constructor(private val context: Context) {
                 canonicalUid = supaUser.id,
                 initialUser = User(
                     id = supaUser.id,
-                    name = resolvedName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                    name = resolvedName?.ifBlank { "Member" } ?: "Member",
                     role = "member"
                 ),
                 firebaseUid = fbUser?.uid
@@ -552,17 +561,21 @@ class AuthManager private constructor(private val context: Context) {
             return Result.success(idToken)
         }
 
-        if (fbUser != null && fbUser.uid.isNotBlank()) {
-            // Firebase Google sign-in succeeded even though Supabase is temporarily unreachable:
+        val supaFailureForFallback = supaResult as? ProviderResult.Failure
+        val fallbackFbUser = fbUser
+        if (fallbackFbUser != null && fallbackFbUser.uid.isNotBlank() &&
+            supaFailureForFallback?.kind == ProviderFailureKind.UNREACHABLE
+        ) {
+            // Firebase Google sign-in succeeded while Supabase is temporarily unreachable:
             // prefer the previously stored authoritative Supabase owner ID if it matches this email.
-            val resolvedEmail = (fbUser.email ?: email).takeIf { it.isNotBlank() }?.let(::normalizeEmail)
-            val resolvedName = fbUser.displayName ?: displayName
+            val resolvedEmail = (fallbackFbUser.email ?: email).takeIf { it.isNotBlank() }?.let(::normalizeEmail)
+            val resolvedName = fallbackFbUser.displayName ?: displayName
             val lastSavedEmail = LastSignedInEmailStore.get(context)
             val storedOwner = SessionOwnerStore(context).getActiveOwnerUid()
-            val degradedUid = if (!isSyntheticOrPlaceholderUid(storedOwner) && resolvedEmail != null && lastSavedEmail == resolvedEmail) {
-                storedOwner!!
+            val degradedUid = if (!storedOwner.isNullOrBlank() && !isSyntheticOrPlaceholderUid(storedOwner) && resolvedEmail != null && lastSavedEmail == resolvedEmail) {
+                storedOwner
             } else {
-                "fb_${fbUser.uid}"
+                "fb_${fallbackFbUser.uid}"
             }
             _supabaseUserId.value = degradedUid
             _isSignedIn.value = true
@@ -579,10 +592,10 @@ class AuthManager private constructor(private val context: Context) {
                 canonicalUid = degradedUid,
                 initialUser = User(
                     id = degradedUid,
-                    name = resolvedName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                    name = resolvedName?.ifBlank { "Member" } ?: "Member",
                     role = "member"
                 ),
-                firebaseUid = fbUser.uid
+                firebaseUid = fallbackFbUser.uid
             )
             return Result.success(idToken)
         }
@@ -600,15 +613,30 @@ class AuthManager private constructor(private val context: Context) {
         )
     }
 
+    private tailrec fun Context.unwrapActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.unwrapActivity()
+        else -> null
+    }
+
     private suspend fun acquireGoogleCredential(
         activityContext: Context,
         serverClientId: String,
         noncePair: GoogleSignInNoncePair
     ): Result<GetCredentialResponse> {
-        val credMgr = credentialManager ?: return Result.failure(
-            IllegalStateException("Google Sign-In is unavailable on this device. Please sign in with username or email.")
-                .also { _authError.value = it.message }
-        )
+        val resolvedActivity = activityContext.unwrapActivity()
+        if (resolvedActivity == null && android.os.Build.FINGERPRINT != "robolectric") {
+            val msg = "Please tap Continue with Google from the sign-in screen to open your account picker."
+            _authError.value = msg
+            return Result.failure(IllegalStateException(msg))
+        }
+        val promptContext: Context = resolvedActivity ?: activityContext
+        val credMgr = runCatching { CredentialManager.create(promptContext) }.getOrNull()
+            ?: credentialManager
+            ?: return Result.failure(
+                IllegalStateException("Google Sign-In is unavailable on this device. Please sign in with username or email.")
+                    .also { _authError.value = it.message }
+            )
         return try {
             val googleOption = try {
                 GetSignInWithGoogleOption.Builder(serverClientId)
@@ -628,9 +656,11 @@ class AuthManager private constructor(private val context: Context) {
 
             val response = withContext(AppDispatchers.main) {
                 try {
-                    credMgr.getCredential(request = request, context = activityContext)
+                    credMgr.getCredential(request = request, context = promptContext)
                 } catch (primaryErr: GetCredentialException) {
-                    if (primaryErr is GetCredentialCancellationException) {
+                    if (primaryErr is GetCredentialCancellationException &&
+                        FirebaseAuthManager.isUserInitiatedGoogleCancel(primaryErr)
+                    ) {
                         throw primaryErr
                     }
                     Log.w(TAG, AuthLogCodes.GOOGLE_RETRY_ID_OPTION)
@@ -643,7 +673,7 @@ class AuthManager private constructor(private val context: Context) {
                     val fallbackRequest = GetCredentialRequest.Builder()
                         .addCredentialOption(fallbackOption)
                         .build()
-                    credMgr.getCredential(request = fallbackRequest, context = activityContext)
+                    credMgr.getCredential(request = fallbackRequest, context = promptContext)
                 }
             }
             Result.success(response)
@@ -803,7 +833,7 @@ class AuthManager private constructor(private val context: Context) {
             _supabaseUserId.value = testUid
             _isSignedIn.value = true
             _userEmail.value = cleanEmail
-            val resolvedName = _userDisplayName.value ?: "EchoTalker"
+            val resolvedName = _userDisplayName.value ?: "Member"
             _userDisplayName.value = resolvedName
             activateSessionWithIsolation(
                 canonicalUid = testUid,
@@ -987,7 +1017,7 @@ class AuthManager private constructor(private val context: Context) {
             canonicalUid = supaUser.id,
             initialUser = User(
                 id = supaUser.id,
-                name = supaUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                name = supaUser.displayName?.ifBlank { "Member" } ?: "Member",
                 role = "member"
             ),
             firebaseUid = firebaseUid ?: _currentUser.value?.uid
@@ -1009,8 +1039,8 @@ class AuthManager private constructor(private val context: Context) {
     ): Result<String> {
         val lastSavedEmail = LastSignedInEmailStore.get(context)
         val storedOwner = SessionOwnerStore(context).getActiveOwnerUid()
-        val canonicalUid = if (!isSyntheticOrPlaceholderUid(storedOwner) && lastSavedEmail == cleanEmail) {
-            storedOwner!!
+        val canonicalUid = if (!storedOwner.isNullOrBlank() && !isSyntheticOrPlaceholderUid(storedOwner) && lastSavedEmail == cleanEmail) {
+            storedOwner
         } else {
             "fb_${fbUser.uid}"
         }
@@ -1023,14 +1053,14 @@ class AuthManager private constructor(private val context: Context) {
         _supabaseUserId.value = canonicalUid
         _isSignedIn.value = true
         _userEmail.value = cleanEmail
-        _userDisplayName.value = fbUser.displayName ?: "EchoTalker"
+        _userDisplayName.value = fbUser.displayName ?: "Member"
         LastSignedInEmailStore.save(context, cleanEmail)
 
         activateSessionWithIsolation(
             canonicalUid = canonicalUid,
             initialUser = User(
                 id = canonicalUid,
-                name = fbUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                name = fbUser.displayName?.ifBlank { "Member" } ?: "Member",
                 role = "member"
             ),
             firebaseUid = fbUser.uid
@@ -1089,7 +1119,7 @@ class AuthManager private constructor(private val context: Context) {
                     canonicalUid = supaUser.id,
                     initialUser = User(
                         id = supaUser.id,
-                        name = supaUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                        name = supaUser.displayName?.ifBlank { "Member" } ?: "Member",
                         role = "member"
                     ),
                     firebaseUid = backend.currentFirebaseUser()?.uid
@@ -1170,10 +1200,10 @@ class AuthManager private constructor(private val context: Context) {
                     _supabaseUserId.value = testUid
                     _isSignedIn.value = true
                     _userEmail.value = cleanEmail
-                    _userDisplayName.value = "EchoTalker"
+                    _userDisplayName.value = "Member"
                     activateSessionWithIsolation(
                         canonicalUid = testUid,
-                        initialUser = User(id = testUid, name = "EchoTalker", role = "member"),
+                        initialUser = User(id = testUid, name = "Member", role = "member"),
                         firebaseUid = _currentUser.value?.uid
                     )
                     return@withContext Result.success(SignUpStep1Outcome(testUid, resolvedViaExistingSignIn = false))
@@ -1220,7 +1250,7 @@ class AuthManager private constructor(private val context: Context) {
                             return@withContext Result.failure(ProvidersUnreachableException(msg))
                         }
                         when (val supaRes = withProviderTimeout("supabase") {
-                            backend.supabaseSignUpWithEmail(cleanEmail, password, "EchoTalker")
+                            backend.supabaseSignUpWithEmail(cleanEmail, password, "Member")
                         }) {
                             is ProviderResult.Success -> {
                                 val supaUser = supaRes.value
@@ -1396,7 +1426,7 @@ class AuthManager private constructor(private val context: Context) {
                         canonicalUid = supaUser.id,
                         initialUser = User(
                             id = supaUser.id,
-                            name = supaUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                            name = supaUser.displayName?.ifBlank { "Member" } ?: "Member",
                             role = "member"
                         ),
                         firebaseUid = backend.currentFirebaseUser()?.uid
@@ -1475,7 +1505,7 @@ class AuthManager private constructor(private val context: Context) {
             val updatedUser = repo.currentUser.value.copy(
                 id = userId.ifBlank { resolveActiveUserId().orEmpty() },
                 handle = "@$cleanUsername",
-                name = repo.currentUser.value.name.takeIf { it.isNotBlank() && it != "EchoTalker" } ?: cleanUsername,
+                name = repo.currentUser.value.name.takeIf { it.isNotBlank() && it != "Member" } ?: cleanUsername,
                 avatarUrl = uploadedAvatarUrl,
                 profileCompleted = false,
                 onboardingCompleted = false
@@ -1957,6 +1987,33 @@ class AuthManager private constructor(private val context: Context) {
             }
         }
 
+        // Complete remote token unregister + sign-out sequentially under NonCancellable so a quick
+        // subsequent sign-in can never be raced and logged out by delayed background cleanup.
+        withContext(kotlinx.coroutines.NonCancellable) {
+            if (!isRobolectricDefaultOfflineMode()) {
+                if (backend.isSupabaseConfigured()) {
+                    if (customBackend == null) {
+                        runCatching {
+                            withTimeoutOrNull(2000L) {
+                                SupabaseSocialRepository.getInstance().unregisterDeviceToken(tokenSnapshot)
+                            }
+                        }
+                    }
+                    runCatching {
+                        withTimeoutOrNull(2500L) { backend.supabaseSignOut() }
+                    }
+                }
+                if (customBackend == null) {
+                    runCatching {
+                        withTimeoutOrNull(1500L) {
+                            credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+                        }
+                    }
+                }
+            }
+            runCatching { backend.firebaseSignOut() }
+        }
+
         runCatching { EchoTalkRepository.getInstance().clearSessionOnLogout() }
         SessionIsolationCoordinator.wipePreviousAccountStateSuspend(
             context = appContext,
@@ -1964,9 +2021,6 @@ class AuthManager private constructor(private val context: Context) {
             retainActiveOwnerUid = null,
             clearRoomData = clearUserLocalData
         )
-
-        // Sign out of BOTH Firebase and Supabase
-        runCatching { backend.firebaseSignOut() }
 
         _currentUser.value = null
         _supabaseUserId.value = null
@@ -1983,35 +2037,6 @@ class AuthManager private constructor(private val context: Context) {
             OnboardingManager.getInstance(appContext).resetToAuthenticationRequired()
         }
 
-        if (!isRobolectricDefaultOfflineMode()) {
-            if (customBackend != null) {
-                if (backend.isSupabaseConfigured()) {
-                    runCatching {
-                        withTimeoutOrNull(2500L) { backend.supabaseSignOut() }
-                    }
-                }
-            } else {
-                CoroutineScope(
-                    SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
-                ).launch {
-                    if (backend.isSupabaseConfigured()) {
-                        runCatching {
-                            withTimeoutOrNull(2000L) {
-                                SupabaseSocialRepository.getInstance().unregisterDeviceToken(tokenSnapshot)
-                            }
-                        }
-                        runCatching {
-                            withTimeoutOrNull(2500L) { backend.supabaseSignOut() }
-                        }
-                    }
-                    runCatching {
-                        withTimeoutOrNull(1500L) {
-                            credentialManager?.clearCredentialState(ClearCredentialStateRequest())
-                        }
-                    }
-                }
-            }
-        }
         Log.i(TAG, "Full guarded instant logout complete.")
         return Result.success(Unit)
     }
@@ -2174,6 +2199,8 @@ class AuthManager private constructor(private val context: Context) {
             } else {
                 Result.failure(IllegalStateException("Google verification did not return a valid credential."))
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: GetCredentialCancellationException) {
             Result.failure(IllegalStateException("Google verification cancelled. Account was not deleted.", e))
         } catch (e: Exception) {
@@ -2219,14 +2246,16 @@ class AuthManager private constructor(private val context: Context) {
         _pendingEmailVerification.value = null
 
         authScope.launch {
-            SessionIsolationCoordinator.wipePreviousAccountStateSuspend(
-                context = context,
-                previousUids = previousUids,
-                retainActiveOwnerUid = null,
-                clearRoomData = true
-            )
-            runCatching { backend.firebaseSignOut() }
-            runCatching { backend.supabaseSignOut() }
+            withContext(kotlinx.coroutines.NonCancellable) {
+                SessionIsolationCoordinator.wipePreviousAccountStateSuspend(
+                    context = context,
+                    previousUids = previousUids,
+                    retainActiveOwnerUid = null,
+                    clearRoomData = true
+                )
+                runCatching { backend.firebaseSignOut() }
+                runCatching { backend.supabaseSignOut() }
+            }
         }
         Log.i(TAG, "Signed out of both Firebase and Supabase.")
     }

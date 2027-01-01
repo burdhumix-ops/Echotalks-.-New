@@ -53,9 +53,8 @@ import co.znxdnd.echotalk.data.safety.BlockedAccountEntry
 import co.znxdnd.echotalk.data.safety.MyReportEntry
 import co.znxdnd.echotalk.data.safety.SafetyCenterRepository
 import co.znxdnd.echotalk.data.safety.SafetyCenterRules
+import co.znxdnd.echotalk.ui.components.UserAvatar
 import co.znxdnd.echotalk.ui.components.showUndoWithCommit
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,11 +149,12 @@ fun SafetyCenterScreen(
                 }
             }
             else -> {
-                val restrictionsList = activeRestriction?.let { listOf(it) } ?: emptyList()
+                val restriction = activeRestriction
+                val restrictionsList = restriction?.let { listOf(it) } ?: emptyList()
                 val standingText = SafetyCenterRules.accountStandingText(restrictionsList)
-                val hasRestriction = activeRestriction != null &&
-                    activeRestriction!!.accountState.isNotBlank() &&
-                    activeRestriction!!.accountState.lowercase() != "active"
+                val hasRestriction = restriction != null &&
+                    restriction.accountState.isNotBlank() &&
+                    restriction.accountState.lowercase() != "active"
 
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
@@ -204,9 +204,9 @@ fun SafetyCenterScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                if (hasRestriction && activeRestriction != null) {
+                                if (hasRestriction) {
                                     Button(
-                                        onClick = { onOpenAppeal(activeRestriction!!) },
+                                        onClick = { restriction?.let(onOpenAppeal) },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
@@ -332,29 +332,13 @@ fun SafetyCenterScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (!entry.avatarUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(entry.avatarUrl)
-                                                    .size(100)
-                                                    .build(),
-                                                contentDescription = entry.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(CircleShape)
-                                            )
-                                        } else {
-                                            Icon(Icons.Filled.Person, contentDescription = null)
-                                        }
-                                    }
+                                    UserAvatar(
+                                        displayName = entry.name.ifBlank { "Member" },
+                                        avatarUrl = entry.avatarUrl.orEmpty(),
+                                        userId = entry.userId,
+                                        size = 40.dp,
+                                        contentDescription = entry.name.ifBlank { "Member" }
+                                    )
                                     Text(
                                         text = entry.name.ifBlank { "Member" },
                                         style = MaterialTheme.typography.titleSmall,

@@ -390,8 +390,9 @@ class PhoneAuthManager private constructor(context: Context) {
                     code == "ERROR_MISSING_CLIENT_IDENTIFIER" ||
                     code == "ERROR_CAPTCHA_CHECK_FAILED" ->
                     "App verification failed. Confirm your SHA-1/SHA-256 fingerprints are registered in Firebase Console."
-                error is IllegalStateException && !error.message.isNullOrBlank() ->
-                    error.message!!
+                error is IllegalStateException ->
+                    error.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not complete phone verification. Please try again."
                 else ->
                     "Could not complete phone verification. Please try again."
             }

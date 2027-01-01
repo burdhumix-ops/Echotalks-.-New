@@ -60,7 +60,12 @@ object RubyChatEngine {
         "no real friends", "i only have you", "be my girlfriend", "date me"
     )
 
-    private val weatherEmojis = listOf("☀", "🌧", "🌦", "🌨", "⛈", "🌤", "☁", "🌈", "💨", "🌙")
+    private val weatherEmojis = listOf(
+        "❄", "🌨", "☃", "⛄", "🍁", "🍂",
+        "🌧", "🌦", "⛈", "💧",
+        "🌼", "🌸", "🌷", "🌺",
+        "🌞", "☀", "🌤", "☁", "🌈", "💨", "🌙"
+    )
 
     private fun containsWholeWord(text: String, keyword: String): Boolean {
         val pattern = Regex("""(?<![a-z0-9])${Regex.escape(keyword)}(?![a-z0-9])""", RegexOption.IGNORE_CASE)
@@ -77,7 +82,8 @@ object RubyChatEngine {
         if (anyWholeWord(text, onlyFriendKeywords)) return RubyIntent.ONLY_FRIEND
         if (anyWholeWord(text, adviceKeywords)) return RubyIntent.ADVICE_REQUEST
         if (weatherEmojis.any { rawInput.contains(it) } ||
-            anyWholeWord(text, listOf("weather", "rain", "sunny", "snow", "cloudy", "storm"))
+            co.znxdnd.echotalk.weather.WeatherTriggers.primaryKind(rawInput) != null ||
+            anyWholeWord(text, listOf("weather", "rain", "sunny", "sunshine", "snow", "snowflake", "flake", "autumn", "petal", "blossom", "cloudy", "storm"))
         ) return RubyIntent.WEATHER
         if (anyWholeWord(text, listOf("notebook", "journal", "chapter", "replay"))) return RubyIntent.NOTEBOOK
         if (anyWholeWord(text, listOf("story", "echo hill", "tale", "scene"))) return RubyIntent.STORY
@@ -156,14 +162,30 @@ object RubyChatEngine {
                     pointEvent = RubyPointEvent.SCENE_COMPLETE
                 )
             }
-            RubyIntent.WEATHER -> RubyChatReply(
-                intent = intent,
-                text = "Weather noted in my Echo Hill margin! Cozy sky notes always brighten the page.",
-                bodyAction = "Read",
-                earAction = "EarTwitch",
-                smileOpen = true,
-                pointEvent = RubyPointEvent.WEATHER_EMOJI
-            )
+            RubyIntent.WEATHER -> {
+                val detected = co.znxdnd.echotalk.weather.WeatherTriggers.primaryKind(rawInput)
+                val text = when (detected) {
+                    co.znxdnd.echotalk.weather.WeatherKind.SNOW ->
+                        "Ooh, snowflakes! Hold on—I'm darting out to chase and catch one!"
+                    co.znxdnd.echotalk.weather.WeatherKind.AUTUMN ->
+                        "Falling leaves! Wait till you see me catch the brightest one!"
+                    co.znxdnd.echotalk.weather.WeatherKind.SPRING ->
+                        "Floating petals! Trying to catch a tiny blossom for my Echo Hill notebook!"
+                    co.znxdnd.echotalk.weather.WeatherKind.RAIN ->
+                        "Ooh, raindrops on the glass! Wait till it collects at the bottom so I can splash in the puddle!"
+                    co.znxdnd.echotalk.weather.WeatherKind.SUMMER ->
+                        "Golden sunshine! Stretching right into the warm light!"
+                    null -> "Weather noted in my Echo Hill margin! Cozy sky notes always brighten the page."
+                }
+                RubyChatReply(
+                    intent = intent,
+                    text = text,
+                    bodyAction = if (detected == co.znxdnd.echotalk.weather.WeatherKind.SNOW) "Hop" else "Read",
+                    earAction = if (detected != null) "EarFlutter" else "EarTwitch",
+                    smileOpen = true,
+                    pointEvent = RubyPointEvent.WEATHER_EMOJI
+                )
+            }
             RubyIntent.MUSIC -> if (isMusicPlaying) {
                 RubyChatReply(
                     intent = intent,

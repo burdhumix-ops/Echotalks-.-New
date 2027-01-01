@@ -16,6 +16,7 @@ import co.znxdnd.echotalk.data.remote.SupabaseMappers.toDomain
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import io.github.jan.supabase.postgrest.postgrest
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.track.VideoTrack
@@ -32,6 +33,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 fun interface CallPermissionChecker {
     fun hasPermission(permission: String): Boolean
@@ -54,7 +56,9 @@ class CallController internal constructor(
     private val permissionChecker: CallPermissionChecker,
     private val appContextProvider: () -> Context?,
     private val repository: EchoTalkRepository = EchoTalkRepository.getInstance(),
-    private val mainScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainScope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+    )
 ) {
 
     companion object {
@@ -286,6 +290,7 @@ class CallController internal constructor(
 
                 startIncomingRingtoneIfAllowed()
                 observeCallUpdatesAndFallback(invite.callId)
+                startIncomingRingSafetyTimeout(invite)
             }
         }
     }
@@ -371,11 +376,26 @@ class CallController internal constructor(
                             permissionPermanentlyDenied = false
                         )
                     }
-                    activeMediaClient?.setCameraEnabled(true, _uiState.value.isFrontCamera)
-                    _uiState.update {
-                        it.copy(isCameraEnabled = true, hasLocalVideo = true)
+                    val camRes = activeMediaClient?.setCameraEnabled(true, _uiState.value.isFrontCamera)
+                        ?: Result.success(Unit)
+                    if (camRes.isSuccess) {
+                        _uiState.update {
+                            it.copy(
+                                isCameraEnabled = true,
+                                hasLocalVideo = true,
+                                callType = CallType.VIDEO
+                            )
+                        }
+                        updateForegroundServiceNotification()
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isCameraEnabled = false,
+                                hasLocalVideo = false,
+                                statusMessage = camRes.exceptionOrNull()?.message ?: "Unable to turn on camera"
+                            )
+                        }
                     }
-                    updateForegroundServiceNotification()
                 } else {
                     val permDenied = permanentlyDeniedMap[Manifest.permission.CAMERA] == true
                     _uiState.update {
@@ -774,13 +794,15 @@ class CallController internal constructor(
             }
         }
 
-        val connectRes = client.connect(
-            wsUrl = tokenPayload.wsUrl,
-            token = tokenPayload.token,
-            enableMic = !current.isMuted,
-            enableCamera = wantCamera,
-            preferredSpeakerOn = (callType == CallType.VIDEO)
-        )
+        val connectRes = withTimeoutOrNull(25_000L) {
+            client.connect(
+                wsUrl = tokenPayload.wsUrl,
+                token = tokenPayload.token,
+                enableMic = !current.isMuted,
+                enableCamera = wantCamera,
+                preferredSpeakerOn = (callType == CallType.VIDEO)
+            )
+        } ?: Result.failure(IllegalStateException("Call media connection timed out"))
 
         if (connectRes.isFailure) {
             val errMsg = connectRes.exceptionOrNull()?.message ?: "Failed to connect to LiveKit media server"
@@ -1117,6 +1139,30 @@ class CallController internal constructor(
         }
     }
 
+    private fun startIncomingRingSafetyTimeout(invite: IncomingCallInvite) {
+        ringTimeoutJob?.cancel()
+        ringTimeoutJob = mainScope.launch {
+            delay(SupabaseConfig.CALL_RINGING_TIMEOUT_MS + 5_000L)
+            val current = _uiState.value
+            if (current.callId == invite.callId && current.state == CallState.INCOMING_RINGING) {
+                stopRingtone()
+                cleanupMediaAndTimers()
+                signaling.updateCallSessionStatus(invite.callId, "missed", endReason = "ring_timeout")
+                appendLocalCallLogMessage(invite.callerId, "Missed ${invite.callType.label.lowercase()}")
+                _uiState.update {
+                    it.copy(
+                        state = CallState.MISSED,
+                        incomingInvite = null,
+                        statusMessage = "Missed Call",
+                        errorTitle = "Missed Call",
+                        errorDetail = "${invite.caller.name} call timed out."
+                    )
+                }
+                scheduleAutoDismiss(2200L)
+            }
+        }
+    }
+
     private fun startDurationTicker() {
         durationTickerJob?.cancel()
         durationTickerJob = mainScope.launch {
@@ -1238,7 +1284,7 @@ class CallController internal constructor(
             }.getOrNull()
             if (fetched != null) return fetched
         }
-        val name = fallbackName?.takeIf { it.isNotBlank() } ?: "EchoTalker"
+        val name = fallbackName?.takeIf { it.isNotBlank() } ?: "Member"
         return User(
             id = userId,
             name = name,
@@ -1253,14 +1299,18 @@ class CallController internal constructor(
     }
 
     private fun appendLocalCallLogMessage(partnerId: String, text: String) {
+        val now = System.currentTimeMillis()
         val myName = repository.currentUser.value.name
+        val formattedTime = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(now))
         repository.cacheIncomingMessage(
             partnerId,
             ChatMessage(
-                id = "call-log-${System.currentTimeMillis()}",
+                id = "call-log-$now",
                 sender = myName,
                 text = text,
-                timestamp = "Just now",
+                timestamp = formattedTime,
+                timestampMillis = now,
                 status = "delivered"
             )
         )

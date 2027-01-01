@@ -87,7 +87,7 @@ fun MainOnboardingGateContent(
                                     canonicalUid = sbUser.id,
                                     initialUser = User(
                                         id = sbUser.id,
-                                        name = sbUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                                        name = sbUser.displayName?.ifBlank { "Member" } ?: "Member",
                                         role = "member"
                                     ),
                                     firebaseUid = fbUser?.uid
@@ -99,7 +99,7 @@ fun MainOnboardingGateContent(
                                     canonicalUid = resolvedUid,
                                     initialUser = User(
                                         id = resolvedUid,
-                                        name = fbUser.displayName?.ifBlank { "EchoTalker" } ?: "EchoTalker",
+                                        name = fbUser.displayName?.ifBlank { "Member" } ?: "Member",
                                         role = "member"
                                     ),
                                     firebaseUid = fbUser.uid

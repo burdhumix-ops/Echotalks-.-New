@@ -152,21 +152,13 @@ fun ProfileCompactCollapsingBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier.size(ProfileUiTokens.CompactAvatarSize).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (avatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = avatarUrl,
-                                contentDescription = displayName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            )
-                        } else {
-                            Text(displayName.take(1).uppercase(), fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    co.znxdnd.echotalk.ui.components.UserAvatar(
+                        displayName = displayName,
+                        avatarUrl = avatarUrl,
+                        userId = displayName,
+                        size = ProfileUiTokens.CompactAvatarSize,
+                        contentDescription = displayName
+                    )
                     Text(
                         text = displayName,
                         fontSize = 16.sp,
@@ -235,6 +227,9 @@ fun AvatarFullScreenViewer(
                 }
                 .testTag("avatar_fullscreen_viewer")
         ) {
+            val ambientStyle = remember(displayName) {
+                co.znxdnd.echotalk.ui.components.AvatarIdentityGenerator.styleFor(userId = "", displayName = displayName)
+            }
             if (avatarUrl.isNotBlank()) {
                 AsyncImage(
                     model = avatarUrl,
@@ -245,38 +240,42 @@ fun AvatarFullScreenViewer(
                         .profileLayerBlur(ProfileBlurSpecs.AVATAR_BACKDROP_BLUR)
                         .graphicsLayer { alpha = 0.45f }
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                colors = listOf(
+                                    ambientStyle.midColor.copy(alpha = 0.42f),
+                                    Color.Black.copy(alpha = 0.88f)
+                                )
+                            )
+                        )
+                )
             }
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(48.dp)
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Close avatar viewer", tint = Color.White)
             }
-            Box(
+            co.znxdnd.echotalk.ui.components.UserAvatar(
+                displayName = displayName,
+                avatarUrl = avatarUrl,
+                userId = "",
+                size = 280.dp,
+                fontSize = 84.sp,
+                contentDescription = displayName,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(280.dp)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                         translationY = resistedDrag * 0.7f
                     }
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                    )
-                } else {
-                    Text(displayName.take(1).uppercase(), fontSize = 64.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            )
         }
     }
 }

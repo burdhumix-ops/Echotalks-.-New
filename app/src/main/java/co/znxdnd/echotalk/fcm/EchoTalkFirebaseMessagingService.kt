@@ -31,8 +31,8 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_CALLS_NAME = "EchoTalks Voice & Video Calls"
         const val CHANNEL_CALLS_DESCRIPTION = "Incoming and missed 1-to-1 voice and video call alerts"
         const val CHANNEL_ROOMS_ID = "echotalk_rooms_channel"
-        const val CHANNEL_ROOMS_NAME = "EchoTalks Live Audio Rooms"
-        const val CHANNEL_ROOMS_DESCRIPTION = "Real-time alerts and invites for Live Audio Rooms"
+        const val CHANNEL_ROOMS_NAME = "EchoTalks Chat Rooms"
+        const val CHANNEL_ROOMS_DESCRIPTION = "Real-time alerts and invites for Chat Rooms"
         const val GROUP_KEY_MESSAGES = "co.znxdnd.echotalk.GROUP_MESSAGES"
 
         fun stableNotificationId(key: String): Int =
@@ -209,7 +209,7 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
             message: String,
             roomId: String,
             senderId: String? = null,
-            roomTitle: String = "Live Audio Room",
+            roomTitle: String = "Chat Room",
             silent: Boolean = false
         ) {
             createNotificationChannel(context)
@@ -460,10 +460,10 @@ class EchoTalkFirebaseMessagingService : FirebaseMessagingService() {
             if (targetRoomId.isNotBlank()) {
                 val roomTitle = remoteMessage.data["room_title"]
                     ?: remoteMessage.data["room_name"]
-                    ?: "Live Audio Room"
+                    ?: "Chat Room"
                 showRoomInviteNotification(
                     context = applicationContext,
-                    title = title.ifBlank { "Live Audio Room Invite" },
+                    title = title.ifBlank { "Room Invite" },
                     message = body,
                     roomId = targetRoomId,
                     senderId = senderId.takeIf { it != "u-unknown" },

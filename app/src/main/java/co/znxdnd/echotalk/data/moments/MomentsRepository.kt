@@ -106,27 +106,42 @@ class MomentsRepository private constructor() {
 
         var uploadedPath: String? = null
         if (photoUri != null) {
-            val mime = context.contentResolver.getType(photoUri)?.lowercase()
-            if (mime != null && mime !in MomentRules.ALLOWED_MIME_TYPES && !mime.startsWith("image/")) {
-                return@withContext Result.failure(IllegalArgumentException("Please choose a JPEG, PNG, or WebP image."))
+            val mime = runCatching { context.contentResolver.getType(photoUri)?.lowercase() }.getOrNull()
+            if (mime != null && !co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.isSupportedMimeOrNull(mime) && !mime.startsWith("image/")) {
+                return@withContext Result.failure(IllegalArgumentException("Please choose a JPEG, PNG, WebP, or HEIC image."))
             }
-            val bytes = encodeWebp(context, photoUri).getOrElse { err ->
+            val encoded = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.encodeUriToLimit(
+                context = context,
+                uri = photoUri,
+                maxLongSide = MomentRules.MAX_IMAGE_LONGEST_SIDE,
+                targetMaxBytes = 2 * 1024 * 1024,
+                hardMaxBytes = 3 * 1024 * 1024,
+                preferredCodec = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.OutputCodec.WEBP,
+                startQuality = 85,
+                minQuality = 40
+            ).getOrElse { err ->
                 return@withContext Result.failure(err)
             }
-            if (!MomentRules.isValidPhotoSize(bytes.size.toLong())) {
+            if (!MomentRules.isValidPhotoSize(encoded.bytes.size.toLong())) {
                 return@withContext Result.failure(IllegalArgumentException("Photo must be 3 MB or smaller."))
             }
-            val path = "$uid/${UUID.randomUUID()}.webp"
-            val uploadResult = ResilienceGuardian.executeSupabaseCall("momentUpload", maxTransientRetries = 0) {
-                client.storage.from(BUCKET_MOMENT_MEDIA).upload(path, bytes) {
+            val path = "$uid/${UUID.randomUUID()}.${encoded.extension}"
+            val parsedType = runCatching { ContentType.parse(encoded.mimeType) }.getOrDefault(CONTENT_TYPE_WEBP)
+            val uploadResult = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.executeWithRetry("momentUpload") {
+                client.storage.from(BUCKET_MOMENT_MEDIA).upload(path, encoded.bytes) {
                     upsert = false
-                    contentType = CONTENT_TYPE_WEBP
+                    contentType = parsedType
                 }
                 Unit
             }
             if (uploadResult.isFailure) {
                 return@withContext Result.failure(
-                    uploadResult.exceptionOrNull() ?: IllegalStateException("Could not upload photo.")
+                    IllegalStateException(
+                        co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.mapFriendlyError(
+                            uploadResult.exceptionOrNull(),
+                            "Could not upload photo. Please try again."
+                        )
+                    )
                 )
             }
             uploadedPath = path
@@ -238,6 +253,21 @@ class MomentsRepository private constructor() {
         res
     }
 
+    private fun pruneSignedUrlCacheIfNeeded(nowMs: Long) {
+        if (signedUrlCache.size < 250) return
+        signedUrlCache.entries
+            .filter { nowMs >= it.value.expiresAtMs - 60_000L }
+            .map { it.key }
+            .forEach { signedUrlCache.remove(it) }
+        val overflow = signedUrlCache.size - 249
+        if (overflow > 0) {
+            signedUrlCache.entries
+                .sortedBy { it.value.expiresAtMs }
+                .take(overflow)
+                .forEach { signedUrlCache.remove(it.key) }
+        }
+    }
+
     suspend fun signedUrl(mediaPath: String): Result<String> = withContext(Dispatchers.IO) {
         if (mediaPath.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Missing photo path."))
@@ -246,6 +276,8 @@ class MomentsRepository private constructor() {
         signedUrlCache[mediaPath]?.let { cached ->
             if (now < cached.expiresAtMs - 60_000L) {
                 return@withContext Result.success(cached.url)
+            } else {
+                signedUrlCache.remove(mediaPath)
             }
         }
         val client = SupabaseClientProvider.getClientOrNull()
@@ -254,86 +286,9 @@ class MomentsRepository private constructor() {
         ResilienceGuardian.executeSupabaseCall("momentSignedUrl", maxTransientRetries = 0) {
             val url = client.storage.from(BUCKET_MOMENT_MEDIA)
                 .createSignedUrl(path = mediaPath, expiresIn = 3600.seconds)
+            pruneSignedUrlCacheIfNeeded(now)
             signedUrlCache[mediaPath] = CachedSignedUrl(url, now + 3_600_000L)
             url
         }
-    }
-
-    private fun encodeWebp(context: Context, uri: Uri): Result<ByteArray> {
-        var decoded: Bitmap? = null
-        var oriented: Bitmap? = null
-        var scaled: Bitmap? = null
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return Result.failure(IllegalArgumentException("Could not read this image."))
-            }
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= MomentRules.MAX_IMAGE_LONGEST_SIDE ||
-                bounds.outHeight / (sample * 2) >= MomentRules.MAX_IMAGE_LONGEST_SIDE
-            ) {
-                sample *= 2
-            }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
-            decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-                ?: return Result.failure(IllegalStateException("Could not load this image."))
-
-            val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
-                runCatching { ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-            } ?: ExifInterface.ORIENTATION_NORMAL
-
-            oriented = rotateBitmapIfNeeded(decoded, orientation)
-            val maxDim = maxOf(oriented.width, oriented.height)
-            scaled = if (maxDim > MomentRules.MAX_IMAGE_LONGEST_SIDE) {
-                val ratio = MomentRules.MAX_IMAGE_LONGEST_SIDE.toFloat() / maxDim.toFloat()
-                Bitmap.createScaledBitmap(
-                    oriented,
-                    (oriented.width * ratio).toInt().coerceAtLeast(1),
-                    (oriented.height * ratio).toInt().coerceAtLeast(1),
-                    true
-                )
-            } else {
-                oriented
-            }
-
-            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSY
-            } else {
-                @Suppress("DEPRECATION")
-                Bitmap.CompressFormat.WEBP
-            }
-            var quality = 85
-            while (quality >= 40) {
-                val out = ByteArrayOutputStream()
-                if (scaled.compress(format, quality, out)) {
-                    val bytes = out.toByteArray()
-                    if (MomentRules.isValidPhotoSize(bytes.size.toLong())) {
-                        return Result.success(bytes)
-                    }
-                }
-                quality -= 10
-            }
-            Result.failure(IllegalArgumentException("Photo is too large to upload."))
-        } catch (t: Throwable) {
-            Result.failure(IllegalStateException("Could not prepare this photo."))
-        } finally {
-            if (scaled != null && scaled !== oriented && scaled !== decoded) scaled.recycle()
-            if (oriented != null && oriented !== decoded) oriented.recycle()
-            decoded?.recycle()
-        }
-    }
-
-    private fun rotateBitmapIfNeeded(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
-            else -> return bitmap
-        }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 }

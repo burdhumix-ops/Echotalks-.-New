@@ -43,64 +43,28 @@ object StoryMediaProcessor {
     suspend fun prepareImageFromUri(context: Context, uri: Uri): Result<PreparedStoryMedia> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val resolver = context.contentResolver
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                resolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, bounds)
-                } ?: throw IllegalStateException("Unable to read selected image.")
+                val encoded = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.encodeUriToLimit(
+                    context = context,
+                    uri = uri,
+                    maxLongSide = MAX_IMAGE_DIMENSION_PX,
+                    targetMaxBytes = 2_000_000,
+                    hardMaxBytes = 4_000_000,
+                    preferredCodec = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.OutputCodec.JPEG,
+                    startQuality = IMAGE_JPEG_QUALITY,
+                    minQuality = 35
+                ).getOrThrow()
 
-                val srcW = bounds.outWidth
-                val srcH = bounds.outHeight
-                if (srcW <= 0 || srcH <= 0) {
-                    throw IllegalStateException("Selected file is not a valid image.")
-                }
-
-                var sampleSize = 1
-                while ((srcW / sampleSize) > MAX_IMAGE_DIMENSION_PX * 2 ||
-                    (srcH / sampleSize) > MAX_IMAGE_DIMENSION_PX * 2
-                ) {
-                    sampleSize *= 2
-                }
-
-                val decodeOpts = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                val decoded = resolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, decodeOpts)
-                } ?: throw IllegalStateException("Failed to decode selected image.")
-
-                val orientation = resolver.openInputStream(uri)?.use { stream ->
-                    runCatching {
-                        ExifInterface(stream).getAttributeInt(
-                            ExifInterface.TAG_ORIENTATION,
-                            ExifInterface.ORIENTATION_NORMAL
-                        )
-                    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-                } ?: ExifInterface.ORIENTATION_NORMAL
-
-                val oriented = applyExifOrientation(decoded, orientation)
-                if (oriented !== decoded) decoded.recycle()
-
-                val finalBmp = scaleToMaxDimension(oriented, MAX_IMAGE_DIMENSION_PX)
-                if (finalBmp !== oriented) oriented.recycle()
-
-                val outFile = File(uploadDir(context), "story_${UUID.randomUUID()}.jpg")
+                val outFile = File(uploadDir(context), "story_${UUID.randomUUID()}.${encoded.extension}")
                 FileOutputStream(outFile).use { fos ->
-                    if (!finalBmp.compress(Bitmap.CompressFormat.JPEG, IMAGE_JPEG_QUALITY, fos)) {
-                        throw IllegalStateException("Failed to encode Story JPEG.")
-                    }
+                    fos.write(encoded.bytes)
                 }
-                val w = finalBmp.width
-                val h = finalBmp.height
-                finalBmp.recycle()
 
                 PreparedStoryMedia(
                     file = outFile,
                     isVideo = false,
-                    mimeType = "image/jpeg",
-                    width = w,
-                    height = h,
+                    mimeType = encoded.mimeType,
+                    width = encoded.width,
+                    height = encoded.height,
                     durationMs = 5_000
                 )
             }
@@ -188,8 +152,9 @@ object StoryMediaProcessor {
     }
 
     private fun queryUriSizeBytes(context: Context, uri: Uri): Long {
-        if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-            return File(uri.path!!).length()
+        val filePath = uri.path?.takeIf { it.isNotBlank() }
+        if (uri.scheme == "file" && filePath != null) {
+            return File(filePath).length()
         }
         runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -202,35 +167,5 @@ object StoryMediaProcessor {
         return runCatching {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         }.getOrDefault(-1L)
-    }
-
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(90f)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(270f)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return bitmap
-        }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    }
-
-    private fun scaleToMaxDimension(bitmap: Bitmap, maxDim: Int): Bitmap {
-        val longest = max(bitmap.width, bitmap.height)
-        if (longest <= maxDim) return bitmap
-        val ratio = maxDim.toFloat() / longest.toFloat()
-        val targetW = (bitmap.width * ratio).roundToInt().coerceAtLeast(1)
-        val targetH = (bitmap.height * ratio).roundToInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
     }
 }

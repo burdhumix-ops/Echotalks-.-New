@@ -11,7 +11,7 @@ class ChatRowLayoutTest {
             .takeIf { it.exists() } ?: File("app/src/main/java/co/znxdnd/echotalk/ui/components/part2/Part2ChatComponents.kt")
         val src = file.readText()
         assertTrue(src.contains("heightIn(min = 72.dp)"))
-        assertTrue(src.contains(".size(48.dp)"))
+        assertTrue(src.contains(".size(48.dp)") || src.contains("size = 48.dp"))
         assertTrue(src.contains("if (isRequest) \"Request\" else preview"))
         assertTrue(src.contains("TextOverflow.Ellipsis"))
         assertTrue(src.contains("Badge"))

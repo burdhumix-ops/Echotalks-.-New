@@ -48,6 +48,8 @@ sealed interface CompanionCue {
     data object Hop : CompanionCue
     data object StraightenUp : CompanionCue
     data object Glance : CompanionCue
+    data class CatchPop(val targetNormalized: Offset) : CompanionCue
+    data class PuddleSplash(val normalizedX: Float) : CompanionCue
     data object Settle : CompanionCue
 }
 
@@ -63,64 +65,99 @@ interface CompanionCueSink {
     fun cancelReactions()
 }
 
-fun snowPlan(target: Offset?): List<CueStep> = buildList {
-    add(CueStep(CompanionCue.LookUp, 400L))
-    add(CueStep(CompanionCue.FollowWithEyes, 500L))
-    add(CueStep(CompanionCue.TiltHead, 300L))
-    add(CueStep(CompanionCue.HandsOpen, 300L))
-    add(CueStep(CompanionCue.RiseOnToes, 250L, anticipationMs = 100L))
-    add(CueStep(CompanionCue.SmallJump, 350L, anticipationMs = 150L))
-    add(CueStep(CompanionCue.SoftLand, 250L))
+fun snowPlan(
+    target: Offset?,
+    catchNormalized: Offset = Offset(0.5f, 0.62f)
+): List<CueStep> = buildList {
+    add(CueStep(CompanionCue.LookUp, 320L))
+    add(CueStep(CompanionCue.WidenEyes, 240L))
+    add(CueStep(CompanionCue.FollowWithEyes, 360L))
+    add(CueStep(CompanionCue.TiltHead, 220L))
+    add(CueStep(CompanionCue.HandsOpen, 220L))
+    add(CueStep(CompanionCue.Chase, 380L, anticipationMs = 100L))
+    add(CueStep(CompanionCue.RiseOnToes, 200L, anticipationMs = 80L))
+    add(CueStep(CompanionCue.SmallJump, 320L, anticipationMs = 110L))
+    add(CueStep(CompanionCue.SoftLand, 200L))
     if (target != null) {
-        add(CueStep(CompanionCue.ReachFor(target), 500L))
-        add(CueStep(CompanionCue.Frown, 300L))
-        add(CueStep(CompanionCue.ReachFor(target), 500L))
+        add(CueStep(CompanionCue.ReachFor(target), 360L))
+        add(CueStep(CompanionCue.Frown, 240L))
+        add(CueStep(CompanionCue.Chase, 340L, anticipationMs = 90L))
+        add(CueStep(CompanionCue.SmallJump, 280L, anticipationMs = 80L))
+        add(CueStep(CompanionCue.CatchPop(catchNormalized), 280L))
     } else {
-        add(CueStep(CompanionCue.ReachUpInPlace, 600L))
+        add(CueStep(CompanionCue.ReachUpInPlace, 420L))
+        add(CueStep(CompanionCue.CatchPop(catchNormalized), 280L))
     }
-    add(CueStep(CompanionCue.WidenEyes, 300L))
-    add(CueStep(CompanionCue.InspectCatch, 600L))
-    add(CueStep(CompanionCue.ProudBounce, 300L))
-    add(CueStep(CompanionCue.Settle, 400L))
+    add(CueStep(CompanionCue.WidenEyes, 240L))
+    add(CueStep(CompanionCue.InspectCatch, 500L))
+    add(CueStep(CompanionCue.ProudBounce, 340L))
+    add(CueStep(CompanionCue.Settle, 360L))
 }
 
-fun autumnPlan(target: Offset?): List<CueStep> = buildList {
-    add(CueStep(CompanionCue.SlowTurnHead, 300L))
-    add(CueStep(CompanionCue.ShiftWeight, 300L))
-    add(CueStep(CompanionCue.FollowWithEyes, 400L))
-    add(CueStep(CompanionCue.Chase, 350L, anticipationMs = 120L))
-    add(CueStep(CompanionCue.Pause, 300L))
-    add(CueStep(CompanionCue.Chase, 350L, anticipationMs = 120L))
-    add(CueStep(CompanionCue.BatAtLeaf, 400L))
-    add(CueStep(CompanionCue.FollowWithEyes, 500L))
-    add(CueStep(CompanionCue.Settle, 400L))
+fun autumnPlan(
+    target: Offset?,
+    catchNormalized: Offset = Offset(0.5f, 0.64f)
+): List<CueStep> = buildList {
+    add(CueStep(CompanionCue.SlowTurnHead, 280L))
+    add(CueStep(CompanionCue.ShiftWeight, 240L))
+    add(CueStep(CompanionCue.FollowWithEyes, 340L))
+    add(CueStep(CompanionCue.Chase, 360L, anticipationMs = 100L))
+    add(CueStep(CompanionCue.Pause, 240L))
+    add(CueStep(CompanionCue.Chase, 360L, anticipationMs = 100L))
+    add(CueStep(CompanionCue.BatAtLeaf, 360L))
+    add(CueStep(CompanionCue.CatchPop(catchNormalized), 260L))
+    add(CueStep(CompanionCue.ProudBounce, 280L))
+    add(CueStep(CompanionCue.FollowWithEyes, 360L))
+    add(CueStep(CompanionCue.Settle, 360L))
 }
 
-fun rainPlan(): List<CueStep> = listOf(
-    CueStep(CompanionCue.LookAtRain, 350L),
-    CueStep(CompanionCue.Blink, 150L),
-    CueStep(CompanionCue.LeanAway, 400L, anticipationMs = 100L),
-    CueStep(CompanionCue.ShelterHands, 500L),
-    CueStep(CompanionCue.Peek, 400L),
-    CueStep(CompanionCue.Shuffle, 350L, anticipationMs = 100L),
-    CueStep(CompanionCue.Steady, 250L),
-    CueStep(CompanionCue.LookUp, 350L),
-    CueStep(CompanionCue.Shake, 350L),
-    CueStep(CompanionCue.Settle, 400L)
+fun rainPlan(puddleX: Float = 0.5f): List<CueStep> = listOf(
+    CueStep(CompanionCue.LookAtRain, 320L),
+    CueStep(CompanionCue.Blink, 140L),
+    CueStep(CompanionCue.LeanAway, 340L, anticipationMs = 90L),
+    CueStep(CompanionCue.ShelterHands, 420L),
+    CueStep(CompanionCue.Peek, 340L),
+    CueStep(CompanionCue.Shuffle, 300L, anticipationMs = 80L),
+    CueStep(CompanionCue.Shake, 320L),
+    CueStep(CompanionCue.WidenEyes, 240L),
+    CueStep(CompanionCue.Chase, 340L, anticipationMs = 80L),
+    CueStep(CompanionCue.SmallJump, 280L, anticipationMs = 90L),
+    CueStep(CompanionCue.PuddleSplash(puddleX), 260L),
+    CueStep(CompanionCue.ProudBounce, 280L),
+    CueStep(CompanionCue.Settle, 340L)
 )
 
-fun springPlan(target: Offset?): List<CueStep> = buildList {
-    add(CueStep(CompanionCue.FollowWithEyes, 500L))
-    add(CueStep(CompanionCue.SlowTurnHead, 350L))
+fun rainPuddleAftermathPlan(puddleX: Float = 0.5f): List<CueStep> {
+    val altX = if (puddleX > 0.5f) (puddleX - 0.18f).coerceAtLeast(0.22f) else (puddleX + 0.18f).coerceAtMost(0.78f)
+    return listOf(
+        CueStep(CompanionCue.WidenEyes, 240L),
+        CueStep(CompanionCue.Chase, 340L, anticipationMs = 80L),
+        CueStep(CompanionCue.Hop, 280L, anticipationMs = 90L),
+        CueStep(CompanionCue.PuddleSplash(puddleX), 280L),
+        CueStep(CompanionCue.ProudBounce, 280L),
+        CueStep(CompanionCue.Chase, 340L, anticipationMs = 80L),
+        CueStep(CompanionCue.SmallJump, 280L, anticipationMs = 90L),
+        CueStep(CompanionCue.PuddleSplash(altX), 280L),
+        CueStep(CompanionCue.Settle, 360L)
+    )
+}
+
+fun springPlan(
+    target: Offset?,
+    catchNormalized: Offset = Offset(0.5f, 0.64f)
+): List<CueStep> = buildList {
+    add(CueStep(CompanionCue.FollowWithEyes, 420L))
+    add(CueStep(CompanionCue.SlowTurnHead, 300L))
+    add(CueStep(CompanionCue.Chase, 320L, anticipationMs = 80L))
     if (target != null) {
-        add(CueStep(CompanionCue.ReachFor(target), 500L))
-        add(CueStep(CompanionCue.Swat, 350L, anticipationMs = 120L))
+        add(CueStep(CompanionCue.ReachFor(target), 420L))
+        add(CueStep(CompanionCue.Swat, 300L, anticipationMs = 100L))
     }
-    add(CueStep(CompanionCue.FollowWithEyes, 400L))
-    add(CueStep(CompanionCue.BodyTurn, 350L))
-    add(CueStep(CompanionCue.HoldFlower, 400L))
-    add(CueStep(CompanionCue.Admire, 500L))
-    add(CueStep(CompanionCue.Settle, 400L))
+    add(CueStep(CompanionCue.CatchPop(catchNormalized), 260L))
+    add(CueStep(CompanionCue.BodyTurn, 300L))
+    add(CueStep(CompanionCue.HoldFlower, 360L))
+    add(CueStep(CompanionCue.Admire, 420L))
+    add(CueStep(CompanionCue.Settle, 360L))
 }
 
 fun summerPlan(): List<CueStep> = listOf(
@@ -136,11 +173,15 @@ fun summerPlan(): List<CueStep> = listOf(
     CueStep(CompanionCue.Settle, 400L)
 )
 
-fun reactionPlan(kind: WeatherKind, target: Offset?): List<CueStep> = when (kind) {
-    WeatherKind.SNOW -> snowPlan(target)
-    WeatherKind.AUTUMN -> autumnPlan(target)
+fun reactionPlan(
+    kind: WeatherKind,
+    target: Offset?,
+    catchNormalized: Offset = Offset(0.5f, 0.62f)
+): List<CueStep> = when (kind) {
+    WeatherKind.SNOW -> snowPlan(target, catchNormalized)
+    WeatherKind.AUTUMN -> autumnPlan(target, catchNormalized)
     WeatherKind.RAIN -> rainPlan()
-    WeatherKind.SPRING -> springPlan(target)
+    WeatherKind.SPRING -> springPlan(target, catchNormalized)
     WeatherKind.SUMMER -> summerPlan()
 }
 

@@ -683,13 +683,14 @@ class ExampleRobolectricTest {
 
     repository.setTheme(co.znxdnd.echotalk.data.repository.AppTheme.IOS_GLASS)
 
+    val futureIso = java.time.Instant.now().plusSeconds(3600).toString()
     val driveBackup = DriveBackupPayload(
       backupVersion = 1,
       timestamp = System.currentTimeMillis(),
-      lastUpdatedIso = "2026-12-31T23:59:59.000Z",
+      lastUpdatedIso = futureIso,
       userPreferences = UserPreferencesBackup(
         themeId = "velvet_rose_gold",
-        lastUpdatedIso = "2026-12-31T23:59:59.000Z"
+        lastUpdatedIso = futureIso
       ),
       chatHistory = mapOf("u-lucas" to listOf(remoteUpdatedMsg, remoteNewMsg)),
       driveFileId = "drive-backup-cuj-test"

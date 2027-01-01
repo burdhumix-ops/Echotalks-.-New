@@ -94,8 +94,8 @@ class HiddenListStateManager(initial: List<DiscoverHiddenPerson> = emptyList()) 
     }
 
     fun undo(): Boolean {
-        if (!isWindowOpen || pendingUnhidden == null) return false
-        val person = pendingUnhidden!!
+        val person = pendingUnhidden ?: return false
+        if (!isWindowOpen) return false
         _items.add(0, person)
         pendingUnhidden = null
         isWindowOpen = false

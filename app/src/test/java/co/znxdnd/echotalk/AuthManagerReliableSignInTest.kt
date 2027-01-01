@@ -87,7 +87,7 @@ class AuthManagerReliableSignInTest {
         }
 
         var onSupabaseSignUp: suspend (String, String, String) -> ProviderResult<SupabaseAuthUser> = { email, _, _ ->
-            ProviderResult.Success(SupabaseAuthUser(id = "supa-$email", email = email, displayName = "EchoTalker", needsEmailVerification = true))
+            ProviderResult.Success(SupabaseAuthUser(id = "supa-$email", email = email, displayName = "Member", needsEmailVerification = true))
         }
         var onSupabaseSignIn: suspend (String, String) -> ProviderResult<SupabaseAuthUser> = { _, _ ->
             ProviderResult.Failure(ProviderFailureKind.INVALID_CREDENTIALS, "invalid_credentials", IllegalArgumentException("Bad creds"))
@@ -183,7 +183,7 @@ class AuthManagerReliableSignInTest {
 
         override suspend fun supabaseVerifyEmailCode(email: String, code: String): ProviderResult<SupabaseAuthUser> =
             ProviderResult.Success(
-                SupabaseAuthUser(id = "supa-$email", email = email, displayName = "EchoTalker").also { supabaseUser = it }
+                SupabaseAuthUser(id = "supa-$email", email = email, displayName = "Member").also { supabaseUser = it }
             )
 
         override suspend fun supabaseResendEmailCode(email: String): ProviderResult<Unit> = ProviderResult.Success(Unit)

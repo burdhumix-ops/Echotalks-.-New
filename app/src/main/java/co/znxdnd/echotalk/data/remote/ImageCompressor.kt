@@ -2,13 +2,10 @@ package co.znxdnd.echotalk.data.remote
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
+import co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * Compresses and downscales user-selected images on Dispatchers.IO before uploading to
@@ -21,7 +18,14 @@ object ImageCompressor {
     const val TARGET_MAX_BYTES = 300 * 1024 // 300 KB
     const val HARD_MAX_BYTES = 1024 * 1024 - 1024 // < 1 MB bucket cap
 
-    private val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/jpg", "image/png", "image/webp")
+    private val ALLOWED_MIME_TYPES = setOf(
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp",
+        "image/heic",
+        "image/heif"
+    )
 
     data class CompressedImage(
         val bytes: ByteArray,
@@ -33,109 +37,36 @@ object ImageCompressor {
 
     fun isSupportedMimeType(mimeType: String?): Boolean {
         if (mimeType.isNullOrBlank()) return true // Some URIs omit MIME until decoded
-        return ALLOWED_MIME_TYPES.contains(mimeType.lowercase())
+        return ALLOWED_MIME_TYPES.contains(mimeType.lowercase().substringBefore(';').trim())
     }
 
-    fun calculateTargetDimensions(width: Int, height: Int, maxDim: Int = MAX_DIMENSION_PX): Pair<Int, Int> {
-        if (width <= 0 || height <= 0) return maxDim to maxDim
-        val longest = max(width, height)
-        if (longest <= maxDim) return width to height
-        val scale = maxDim.toFloat() / longest.toFloat()
-        val newW = (width * scale).roundToInt().coerceAtLeast(1)
-        val newH = (height * scale).roundToInt().coerceAtLeast(1)
-        return newW to newH
-    }
+    fun calculateTargetDimensions(width: Int, height: Int, maxDim: Int = MAX_DIMENSION_PX): Pair<Int, Int> =
+        ReliableImageUploadEngine.calculateTargetDimensions(width, height, maxDim)
 
     suspend fun compressUri(context: Context, uri: Uri): Result<CompressedImage> = withContext(Dispatchers.IO) {
-        try {
-            val resolver = context.contentResolver
-            val detectedMime = resolver.getType(uri)
-            if (!isSupportedMimeType(detectedMime)) {
-                return@withContext Result.failure(
-                    IllegalArgumentException("Unsupported image format ($detectedMime). Please choose a JPEG, PNG, or WebP image.")
-                )
-            }
-
-            // Pass 1: Read bounds only
-            val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOptions)
-            } ?: return@withContext Result.failure(IllegalStateException("Unable to open selected image."))
-
-            val srcW = boundsOptions.outWidth
-            val srcH = boundsOptions.outHeight
-            if (srcW <= 0 || srcH <= 0) {
-                return@withContext Result.failure(IllegalArgumentException("Selected file is not a valid image."))
-            }
-
-            var inSampleSize = 1
-            while ((srcW / inSampleSize) > MAX_DIMENSION_PX * 2 || (srcH / inSampleSize) > MAX_DIMENSION_PX * 2) {
-                inSampleSize *= 2
-            }
-
-            val decodeOptions = BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-                this.inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-
-            val exifRotation = runCatching {
-                resolver.openInputStream(uri)?.use { stream ->
-                    when (androidx.exifinterface.media.ExifInterface(stream).getAttributeInt(
-                        androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
-                        androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
-                    )) {
-                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                        else -> 0f
-                    }
-                } ?: 0f
-            }.getOrDefault(0f)
-
-            val decoded = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOptions)
-            } ?: return@withContext Result.failure(IllegalStateException("Failed to decode image."))
-
-            val oriented = if (exifRotation != 0f) {
-                val matrix = android.graphics.Matrix().apply { postRotate(exifRotation) }
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
-            }
-
-            val (targetW, targetH) = calculateTargetDimensions(oriented.width, oriented.height, MAX_DIMENSION_PX)
-            val scaled = if (oriented.width != targetW || oriented.height != targetH) {
-                Bitmap.createScaledBitmap(oriented, targetW, targetH, true).also {
-                    if (it !== oriented) oriented.recycle()
-                }
-            } else {
-                oriented
-            }
-
-            val outputBytes = compressBitmapToLimit(scaled)
-            val finalW = scaled.width
-            val finalH = scaled.height
-            scaled.recycle()
-
-            if (outputBytes.size > HARD_MAX_BYTES) {
-                return@withContext Result.failure(
-                    IllegalStateException("Compressed image still exceeds 1 MB limit.")
-                )
-            }
-
-            Result.success(
-                CompressedImage(
-                    bytes = outputBytes,
-                    mimeType = "image/jpeg",
-                    extension = "jpg",
-                    width = finalW,
-                    height = finalH
-                )
+        val detectedMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        if (!isSupportedMimeType(detectedMime)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Unsupported image format ($detectedMime). Please choose a JPEG, PNG, WebP, or HEIC image.")
             )
-        } catch (e: Exception) {
-            Result.failure(e)
+        }
+        ReliableImageUploadEngine.encodeUriToLimit(
+            context = context,
+            uri = uri,
+            maxLongSide = MAX_DIMENSION_PX,
+            targetMaxBytes = TARGET_MAX_BYTES,
+            hardMaxBytes = HARD_MAX_BYTES,
+            preferredCodec = ReliableImageUploadEngine.OutputCodec.JPEG,
+            startQuality = 86,
+            minQuality = 30
+        ).map { encoded ->
+            CompressedImage(
+                bytes = encoded.bytes,
+                mimeType = encoded.mimeType,
+                extension = encoded.extension,
+                width = encoded.width,
+                height = encoded.height
+            )
         }
     }
 
@@ -143,13 +74,22 @@ object ImageCompressor {
         bitmap: Bitmap,
         targetMaxBytes: Int = TARGET_MAX_BYTES
     ): ByteArray {
-        val baos = ByteArrayOutputStream()
-        var quality = 86
-        do {
-            baos.reset()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, baos)
-            quality -= 8
-        } while (baos.size() > targetMaxBytes && quality >= 30)
-        return baos.toByteArray()
+        return ReliableImageUploadEngine.encodeBitmapAdaptively(
+            source = bitmap,
+            targetMaxBytes = targetMaxBytes,
+            hardMaxBytes = HARD_MAX_BYTES,
+            preferredCodec = ReliableImageUploadEngine.OutputCodec.JPEG,
+            startQuality = 86,
+            minQuality = 30
+        ).map { it.bytes }.getOrElse {
+            ReliableImageUploadEngine.compressWithQualityLadder(
+                bitmap = bitmap,
+                format = Bitmap.CompressFormat.JPEG,
+                targetMaxBytes = targetMaxBytes,
+                startQuality = 86,
+                minQuality = 30,
+                step = 8
+            )
+        }
     }
 }

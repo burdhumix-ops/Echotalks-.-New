@@ -652,6 +652,21 @@ class YouTubeMusicService(
 
     private val streamCache = ConcurrentHashMap<String, ResolvedAudioStream>()
 
+    private fun pruneStreamCacheIfNeeded(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L) {
+        if (streamCache.size < 100) return
+        val expiredKeys = streamCache.entries
+            .filter { it.value.isExpired(nowEpochSeconds) }
+            .map { it.key }
+        expiredKeys.forEach { streamCache.remove(it) }
+        val overflow = streamCache.size - 99
+        if (overflow > 0) {
+            streamCache.entries
+                .sortedBy { it.value.expiresAtEpochSeconds }
+                .take(overflow)
+                .forEach { streamCache.remove(it.key) }
+        }
+    }
+
     fun clearCachedStream(videoId: String) {
         streamCache.remove(videoId.trim())
     }
@@ -675,6 +690,7 @@ class YouTubeMusicService(
         for (profile in playerClients) {
             val resolved = runCatching { fetchPlayerStream(cleanId, profile) }.getOrNull()
             if (resolved != null) {
+                pruneStreamCacheIfNeeded()
                 streamCache[cleanId] = resolved
                 return@withContext resolved
             }

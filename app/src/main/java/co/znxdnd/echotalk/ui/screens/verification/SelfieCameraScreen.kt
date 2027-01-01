@@ -105,9 +105,14 @@ fun SelfieCameraScreen(
         }
     }
 
-    val previewBitmap = remember(preparedFile) {
-        preparedFile?.takeIf { it.exists() }?.let { file ->
-            runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
+    val previewBitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = preparedFile) {
+        value = preparedFile?.takeIf { it.exists() }?.let { file ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                    .decodeOrientedBitmap(context, android.net.Uri.fromFile(file), maxLongSide = 1280)
+                    .getOrNull()
+                    ?.asImageBitmap()
+            }
         }
     }
 

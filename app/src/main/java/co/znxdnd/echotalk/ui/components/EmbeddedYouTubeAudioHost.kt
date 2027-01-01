@@ -276,11 +276,16 @@ fun EmbeddedYouTubeAudioHost(
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         settings.apply {
                             javaScriptEnabled = true
+                            allowFileAccess = false
+                            allowContentAccess = false
                             userAgentString = CHROME_MOBILE_USER_AGENT
                             domStorageEnabled = true
                             mediaPlaybackRequiresUserGesture = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             cacheMode = WebSettings.LOAD_DEFAULT
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                safeBrowsingEnabled = true
+                            }
                         }
                         webChromeClient = WebChromeClient()
                         webViewClient = object : WebViewClient() {
@@ -304,8 +309,10 @@ fun EmbeddedYouTubeAudioHost(
                                 view: WebView?,
                                 request: WebResourceRequest?
                             ): Boolean {
-                                // Block external browser navigation on main frame only; allow player subframes
-                                return request?.isForMainFrame == true
+                                // Block external browser navigation on main frame and block unsafe schemes in subframes
+                                if (request?.isForMainFrame == true) return true
+                                val scheme = request?.url?.scheme?.lowercase()
+                                return scheme != "https" && scheme != "about"
                             }
                         }
                         addJavascriptInterface(YouTubeBridge(playbackManager), "EchoMusicBridge")

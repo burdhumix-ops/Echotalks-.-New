@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import co.znxdnd.echotalk.data.local.SettingsDataStore
 import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Handles Play/Pause, Next, Background toggle, and Stop taps from the music playback notification.
@@ -26,10 +28,14 @@ class MusicPlaybackActionReceiver : BroadcastReceiver() {
                 manager.setKeepPlayingInBackground(next)
                 val appCtx = context.applicationContext
                 val pendingResult = goAsync()
-                CoroutineScope(SupervisorJob() + AppDispatchers.io).launch {
+                CoroutineScope(
+                    SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("MusicPlaybackAction")
+                ).launch {
                     try {
-                        runCatching {
-                            SettingsDataStore.getInstance(appCtx).updateKeepMusicPlayingInBackground(next)
+                        withTimeoutOrNull(8_500L) {
+                            runCatching {
+                                SettingsDataStore.getInstance(appCtx).updateKeepMusicPlayingInBackground(next)
+                            }
                         }
                     } finally {
                         runCatching { pendingResult.finish() }

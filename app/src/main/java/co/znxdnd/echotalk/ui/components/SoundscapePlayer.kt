@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
 import co.znxdnd.echotalk.core.cache.BackgroundAudioReleaser
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.*
 import kotlin.math.sin
 
@@ -18,7 +19,9 @@ enum class SoundscapeMode(val id: String, val title: String, val icon: String, v
 class SoundscapePlayer : java.io.Closeable {
     private var audioTrack: AudioTrack? = null
     private var playbackJob: Job? = null
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val scope = CoroutineScope(
+        Dispatchers.Default + SupervisorJob() + ResilienceGuardian.safeScopeExceptionHandler("SoundscapePlayer")
+    )
     private var coordinatorToken: Pair<co.znxdnd.echotalk.media.SingleAudioCoordinator.AudioOwner, co.znxdnd.echotalk.media.SingleAudioCoordinator.PauseCallback>? = null
     private val backgroundRef = BackgroundAudioReleaser.register { stop() }
 

@@ -4,9 +4,11 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -144,6 +146,7 @@ fun TelegramStatusTicks(
  * lower-right embedded timestamps, cyan status checkmarks,
  * and borderless sticker/GIF presentations.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TelegramChatBubble(
     message: ChatMessage,
@@ -170,6 +173,14 @@ fun TelegramChatBubble(
     isPinned: Boolean = false,
     isBookmarked: Boolean = false,
     moodTag: co.znxdnd.echotalk.data.experience.MessageMoodTag? = null,
+    onDoubleTapQuickReact: (() -> Unit)? = null,
+    onReactionLongPress: ((String) -> Unit)? = null,
+    onStickerTap: ((String?) -> Unit)? = null,
+    isOneToOneDm: Boolean = false,
+    currentUserId: String = "",
+    currentUserName: String = "",
+    reactorAvatarResolver: ((String) -> String?)? = null,
+    quickReactionEmoji: String = "❤️",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -218,17 +229,37 @@ fun TelegramChatBubble(
         else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
     }
 
+    var burstVisible by remember(message.id) { mutableStateOf(false) }
+    val reduceMotion = EchoAnimations.isMotionReduced()
+    LaunchedEffect(burstVisible) {
+        if (burstVisible) {
+            kotlinx.coroutines.delay(if (reduceMotion) 120L else 520L)
+            burstVisible = false
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .pointerInput(message.id) {
+            .pointerInput(message.id, onDoubleTapQuickReact, message.isSticker, message.stickerPackId) {
                 detectTapGestures(
+                    onDoubleTap = {
+                        if (onDoubleTapQuickReact != null) {
+                            EchoHapticManager.getInstance(context).performMessengerEmojiSelect(view, quickReactionEmoji)
+                            burstVisible = true
+                            onDoubleTapQuickReact()
+                        }
+                    },
                     onLongPress = {
                         EchoHapticManager.getInstance(context).performTelegramDmContextMenu(view)
                         onLongPress()
                     },
                     onTap = {
-                        onTap()
+                        if (message.isSticker && onStickerTap != null) {
+                            onStickerTap(message.stickerPackId)
+                        } else {
+                            onTap()
+                        }
                     }
                 )
             },
@@ -249,8 +280,9 @@ fun TelegramChatBubble(
                     ),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    MusicChatCard(
-                        track = message.musicTrack!!,
+                    message.musicTrack?.let { musicTrack ->
+                        MusicChatCard(
+                            track = musicTrack,
                         messageId = message.id,
                         conversationId = musicConversationId,
                         partnerId = musicPartnerId,
@@ -259,6 +291,7 @@ fun TelegramChatBubble(
                         onListenTogetherToggle = onListenTogetherToggle,
                         onLongPress = onLongPress
                     )
+                    }
                     if (showMetadata) {
                         Row(
                             modifier = Modifier
@@ -710,9 +743,12 @@ fun TelegramChatBubble(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    val doodleUrl = message.mediaUrl
-                                    val hasRealDoodle = !doodleUrl.isNullOrBlank() &&
-                                        (doodleUrl.startsWith("/") || doodleUrl.startsWith("http") || doodleUrl.startsWith("content://") || doodleUrl.startsWith("file://"))
+                                    val safeDoodleUrl = message.mediaUrl?.takeIf {
+                                        it.isNotBlank() &&
+                                            (it.startsWith("/") || it.startsWith("http") || it.startsWith("content://") || it.startsWith("file://"))
+                                    }
+                                    var recipientRevealedDoodle by remember(message.id) { mutableStateOf(false) }
+                                    val shouldBlurDoodle = message.safetyBlurred && !isMe && !recipientRevealedDoodle
                                     Box(
                                         modifier = Modifier
                                             .size(width = 210.dp, height = 140.dp)
@@ -720,8 +756,8 @@ fun TelegramChatBubble(
                                             .background(Color.Black.copy(alpha = 0.25f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (hasRealDoodle && !shouldBlurDoodle) {
-                                            val doodleModel = if (doodleUrl!!.startsWith("/")) java.io.File(doodleUrl) else doodleUrl
+                                        if (safeDoodleUrl != null && !shouldBlurDoodle) {
+                                            val doodleModel = if (safeDoodleUrl.startsWith("/")) java.io.File(safeDoodleUrl) else safeDoodleUrl
                                             AsyncImage(
                                                 model = rememberBoundedImageRequest(
                                                     data = doodleModel,
@@ -802,9 +838,10 @@ fun TelegramChatBubble(
                                     }
                                 }
 
-                                if (!challengeError.isNullOrBlank()) {
+                                val activeChallengeError = challengeError
+                                if (!activeChallengeError.isNullOrBlank()) {
                                     Text(
-                                        text = challengeError!!,
+                                        text = activeChallengeError,
                                         fontSize = 10.sp,
                                         color = Color(0xFFFCA5A5)
                                     )
@@ -1010,10 +1047,11 @@ fun TelegramChatBubble(
                                         .testTag("bubble_safety_removed_text")
                                 )
                             } else {
-                                val photoUrl = message.mediaUrl
-                                val hasRealPhoto = !photoUrl.isNullOrBlank() &&
-                                    (photoUrl.startsWith("/") || photoUrl.startsWith("http") || photoUrl.startsWith("content://") || photoUrl.startsWith("file://"))
-                                if (hasRealPhoto) {
+                                val safePhotoUrl = message.mediaUrl?.takeIf {
+                                    it.isNotBlank() &&
+                                        (it.startsWith("/") || it.startsWith("http") || it.startsWith("content://") || it.startsWith("file://"))
+                                }
+                                if (safePhotoUrl != null) {
                                     var recipientRevealedPhoto by remember(message.id) { mutableStateOf(false) }
                                     val shouldBlurPhoto = message.safetyBlurred && !isMe && !recipientRevealedPhoto
                                     val adaptiveLayout = co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout.current
@@ -1027,16 +1065,16 @@ fun TelegramChatBubble(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (!shouldBlurPhoto) {
-                                            val isVideoAttachment = remember(photoUrl) {
-                                                co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(photoUrl)
+                                            val isVideoAttachment = remember(safePhotoUrl) {
+                                                co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(safePhotoUrl)
                                             }
                                             if (isVideoAttachment) {
                                                 co.znxdnd.echotalk.ui.components.media.ChatVideoThumbnailCard(
-                                                    mediaUrl = photoUrl!!,
+                                                    mediaUrl = safePhotoUrl,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
-                                                val chatPhotoModel = if (photoUrl!!.startsWith("/")) java.io.File(photoUrl) else photoUrl
+                                                val chatPhotoModel = if (safePhotoUrl.startsWith("/")) java.io.File(safePhotoUrl) else safePhotoUrl
                                                 SubcomposeAsyncImage(
                                                     model = rememberBoundedImageRequest(
                                                         data = chatPhotoModel,
@@ -1203,26 +1241,65 @@ fun TelegramChatBubble(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     positiveReactions.forEach { (emoji, count) ->
+                        val reactors = message.userReactions[emoji].orEmpty()
+                        val isMine = co.znxdnd.echotalk.data.chat.MessageReactionRules.isMine(
+                            reactors = reactors,
+                            currentUserId = currentUserId,
+                            currentUserName = currentUserName
+                        )
+                        val pillBg = if (isMine) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                        val pillBorder = if (isMine) {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+                        } else {
+                            null
+                        }
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(14.dp),
+                            color = pillBg,
+                            border = pillBorder,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onReactionClick(emoji) }
+                                .clip(RoundedCornerShape(14.dp))
+                                .combinedClickable(
+                                    onClick = { onReactionClick(emoji) },
+                                    onLongClick = {
+                                        if (onReactionLongPress != null) onReactionLongPress(emoji)
+                                    }
+                                )
+                                .testTag("reaction_pill_${message.id}_$emoji")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Text(text = emoji, fontSize = 12.sp)
-                                if (count > 1) {
+                                Text(text = emoji, fontSize = 13.sp)
+                                if (isOneToOneDm && reactors.isNotEmpty() && reactorAvatarResolver != null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
+                                        reactors.take(2).forEach { reactorKey ->
+                                            UserAvatar(
+                                                displayName = reactorKey,
+                                                avatarUrl = reactorAvatarResolver(reactorKey).orEmpty(),
+                                                userId = reactorKey,
+                                                size = 16.dp,
+                                                contentDescription = "$reactorKey reacted $emoji"
+                                            )
+                                        }
+                                    }
+                                } else if (count > 1) {
                                     Text(
                                         text = "$count",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isMine) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
                                 }
                             }
@@ -1230,6 +1307,19 @@ fun TelegramChatBubble(
                     }
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = burstVisible,
+            enter = scaleIn(initialScale = 0.35f) + fadeIn(),
+            exit = scaleOut(targetScale = 1.6f) + fadeOut(),
+            modifier = Modifier.align(if (isMe) Alignment.CenterEnd else Alignment.CenterStart)
+        ) {
+            Text(
+                text = quickReactionEmoji,
+                fontSize = 42.sp,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
         }
     }
 }

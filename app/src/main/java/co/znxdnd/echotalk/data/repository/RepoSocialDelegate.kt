@@ -69,7 +69,7 @@ internal class RepoSocialDelegate(private val core: RepoCore) {
         val current = core._currentUser.value
         val validDmPerms = setOf("everyone", "approved connections", "friends_only", "friends", "nobody")
         var repaired = false
-        val cleanName = current.name.ifBlank { repaired = true; "EchoTalker" }
+        val cleanName = current.name.ifBlank { repaired = true; "Member" }
         val cleanAge = current.age.coerceIn(18, 120).also { if (it != current.age) repaired = true }
         val cleanRole = current.role.lowercase().let { r ->
             if (r in setOf("member", "admin", "owner")) r else { repaired = true; "member" }

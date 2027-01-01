@@ -85,6 +85,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -295,22 +296,25 @@ fun StoryViewerDialog(
         val story = currentStory ?: return
         isDeleting = true
         deleteError = null
-        val res = storiesRepository.cleanupStory(
-            storyId = story.id,
-            driveFileId = story.driveFileId,
-            expiresAtMillis = story.expiresAtMillis
-        )
-        isDeleting = false
-        res.onSuccess {
-            showDeleteConfirm = false
-            val remainingInGroup = (currentGroup?.stories?.size ?: 1) - 1
-            if (remainingInGroup <= 0 && groups.size <= 1) {
-                closeViewer()
-            } else {
-                advanceStory()
+        try {
+            val res = storiesRepository.cleanupStory(
+                storyId = story.id,
+                driveFileId = story.driveFileId,
+                expiresAtMillis = story.expiresAtMillis
+            )
+            res.onSuccess {
+                showDeleteConfirm = false
+                val remainingInGroup = (currentGroup?.stories?.size ?: 1) - 1
+                if (remainingInGroup <= 0 && groups.size <= 1) {
+                    closeViewer()
+                } else {
+                    advanceStory()
+                }
+            }.onFailure { err ->
+                deleteError = err.message ?: "Failed to delete story."
             }
-        }.onFailure { err ->
-            deleteError = err.message ?: "Failed to delete story."
+        } finally {
+            isDeleting = false
         }
     }
 
@@ -560,33 +564,13 @@ fun StoryViewerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        if (currentGroup.owner.avatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = rememberBoundedImageRequest(
-                                    data = currentGroup.owner.avatarUrl,
-                                    width = 36.dp
-                                ),
-                                contentDescription = currentGroup.owner.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = currentGroup.owner.name.take(1).uppercase(),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
+                        UserAvatar(
+                            displayName = currentGroup.owner.name,
+                            avatarUrl = currentGroup.owner.avatarUrl,
+                            userId = currentGroup.owner.id,
+                            size = 36.dp,
+                            contentDescription = currentGroup.owner.name
+                        )
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -730,9 +714,12 @@ fun StoryViewerDialog(
                                 showViewersSheet = true
                                 isLoadingViewers = true
                                 scope.launch {
-                                    viewersList = storiesRepository.fetchViewers(currentStory.id)
-                                        .getOrDefault(emptyList())
-                                    isLoadingViewers = false
+                                    try {
+                                        viewersList = storiesRepository.fetchViewers(currentStory.id)
+                                            .getOrDefault(emptyList())
+                                    } finally {
+                                        isLoadingViewers = false
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(20.dp),
@@ -828,9 +815,10 @@ fun StoryViewerDialog(
                     }
                 } else {
                     val canReply = canReplyToOwner(currentGroup.owner)
-                    if (replyFeedback != null) {
+                    val activeFeedback = replyFeedback
+                    if (activeFeedback != null) {
                         Text(
-                            text = replyFeedback!!,
+                            text = activeFeedback,
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 6.dp)
@@ -875,13 +863,16 @@ fun StoryViewerDialog(
                                     if (draft.isEmpty()) return@IconButton
                                     isSendingReply = true
                                     scope.launch {
-                                        val (ok, err) = onSendReply(currentStory, currentGroup.owner, draft)
-                                        isSendingReply = false
-                                        if (ok) {
-                                            replyText = ""
-                                            replyFeedback = "Reply sent"
-                                        } else {
-                                            replyFeedback = err ?: "Could not send reply"
+                                        try {
+                                            val (ok, err) = onSendReply(currentStory, currentGroup.owner, draft)
+                                            if (ok) {
+                                                replyText = ""
+                                                replyFeedback = "Reply sent"
+                                            } else {
+                                                replyFeedback = err ?: "Could not send reply"
+                                            }
+                                        } finally {
+                                            isSendingReply = false
                                         }
                                     }
                                 },
@@ -972,17 +963,20 @@ fun StoryViewerDialog(
                         val act = context as? Activity ?: return@Button
                         isSavingToProfile = true
                         scope.launch {
-                            val res = SavedStoriesRepository.save(act, currentStory, chosenSaveVisibility)
-                            isSavingToProfile = false
-                            showSaveDialog = false
-                            when (res) {
-                                is SavedStoryResult.Success -> {
-                                    savedDriveFileIds = savedDriveFileIds + currentStory.driveFileId
-                                    saveFeedbackMessage = "Saved to your profile."
+                            try {
+                                val res = SavedStoriesRepository.save(act, currentStory, chosenSaveVisibility)
+                                showSaveDialog = false
+                                when (res) {
+                                    is SavedStoryResult.Success -> {
+                                        savedDriveFileIds = savedDriveFileIds + currentStory.driveFileId
+                                        saveFeedbackMessage = "Saved to your profile."
+                                    }
+                                    is SavedStoryResult.Failure -> {
+                                        saveFeedbackMessage = res.message
+                                    }
                                 }
-                                is SavedStoryResult.Failure -> {
-                                    saveFeedbackMessage = res.message
-                                }
+                            } finally {
+                                isSavingToProfile = false
                             }
                         }
                     },
@@ -1055,19 +1049,22 @@ fun StoryViewerDialog(
                     onClick = {
                         isSubmittingReport = true
                         scope.launch {
-                            val kind = if (currentStory.mediaType == StoryMediaType.VIDEO) "video" else "image"
-                            val res = SavedStoriesRepository.submitStoryReport(
-                                subjectUserId = currentGroup.owner.id,
-                                reasonCode = selectedReasonCode,
-                                mediaType = kind,
-                                driveFileId = currentStory.driveFileId,
-                                caption = currentStory.caption
-                            )
-                            isSubmittingReport = false
-                            showReportDialog = false
-                            reportFeedbackMessage = when (res) {
-                                is SavedStoryResult.Success -> "Thank you. Our team will review it."
-                                is SavedStoryResult.Failure -> res.message
+                            try {
+                                val kind = if (currentStory.mediaType == StoryMediaType.VIDEO) "video" else "image"
+                                val res = SavedStoriesRepository.submitStoryReport(
+                                    subjectUserId = currentGroup.owner.id,
+                                    reasonCode = selectedReasonCode,
+                                    mediaType = kind,
+                                    driveFileId = currentStory.driveFileId,
+                                    caption = currentStory.caption
+                                )
+                                showReportDialog = false
+                                reportFeedbackMessage = when (res) {
+                                    is SavedStoryResult.Success -> "Thank you. Our team will review it."
+                                    is SavedStoryResult.Failure -> res.message
+                                }
+                            } finally {
+                                isSubmittingReport = false
                             }
                         }
                     },
@@ -1121,8 +1118,9 @@ fun StoryViewerDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("This removes your story from EchoTalks and deletes its file from your Google Drive.")
-                    if (deleteError != null) {
-                        Text(deleteError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    val activeDeleteError = deleteError
+                    if (activeDeleteError != null) {
+                        Text(activeDeleteError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                     }
                 }
             },
@@ -1206,29 +1204,13 @@ fun StoryViewerDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                if (viewer.avatarUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = rememberBoundedImageRequest(
-                                            data = viewer.avatarUrl,
-                                            width = 40.dp
-                                        ),
-                                        contentDescription = viewer.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(viewer.name.take(1).uppercase(), fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                                UserAvatar(
+                                    displayName = viewer.name,
+                                    avatarUrl = viewer.avatarUrl,
+                                    userId = viewer.viewerId,
+                                    size = 40.dp,
+                                    contentDescription = viewer.name
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(viewer.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     Text(viewer.handle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -1262,6 +1244,10 @@ private fun StoryStreamingVideoPlayer(
     val context = LocalContext.current
     var mediaPlayer by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var isPrepared by remember(url) { mutableStateOf(false) }
+    val currentIsPaused by rememberUpdatedState(isPaused)
+    val currentOnProgress by rememberUpdatedState(onProgress)
+    val currentOnCompleted by rememberUpdatedState(onCompleted)
+    val currentOnError by rememberUpdatedState(onError)
 
     LaunchedEffect(isPaused, isPrepared) {
         val player = mediaPlayer ?: return@LaunchedEffect
@@ -1275,26 +1261,37 @@ private fun StoryStreamingVideoPlayer(
         }
     }
 
-    LaunchedEffect(url, isPrepared, isPaused) {
-        if (!isPrepared) return@LaunchedEffect
+    LaunchedEffect(url, isPrepared) {
+        if (!isPrepared) {
+            delay(15_000L)
+            if (!isPrepared) {
+                currentOnError()
+            }
+            return@LaunchedEffect
+        }
         while (true) {
             delay(80)
             val player = mediaPlayer ?: break
             val duration = runCatching { player.duration }.getOrDefault(0)
             val position = runCatching { player.currentPosition }.getOrDefault(0)
             if (duration > 0) {
-                onProgress((position.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
+                currentOnProgress((position.toFloat() / duration.toFloat()).coerceIn(0f, 1f))
             }
         }
     }
 
     DisposableEffect(url) {
         onDispose {
-            runCatching {
-                mediaPlayer?.stop()
-                mediaPlayer?.release()
-            }
+            val player = mediaPlayer
             mediaPlayer = null
+            if (player != null) {
+                runCatching { player.setOnPreparedListener(null) }
+                runCatching { player.setOnCompletionListener(null) }
+                runCatching { player.setOnErrorListener(null) }
+                runCatching { player.stop() }
+                runCatching { player.reset() }
+                runCatching { player.release() }
+            }
         }
     }
 
@@ -1320,15 +1317,15 @@ private fun StoryStreamingVideoPlayer(
                                     setDataSource(context, Uri.parse(url), headers)
                                     setOnPreparedListener {
                                         isPrepared = true
-                                        if (!isPaused) it.start()
+                                        if (!currentIsPaused) it.start()
                                     }
-                                    setOnCompletionListener { onCompleted() }
+                                    setOnCompletionListener { currentOnCompleted() }
                                     setOnErrorListener { _, _, _ ->
-                                        onError()
+                                        currentOnError()
                                         true
                                     }
                                     prepareAsync()
-                                }.onFailure { onError() }
+                                }.onFailure { currentOnError() }
                             }
                             mediaPlayer = player
                         }
@@ -1340,11 +1337,16 @@ private fun StoryStreamingVideoPlayer(
                         ) = Unit
 
                         override fun onSurfaceTextureDestroyed(surface: android.graphics.SurfaceTexture): Boolean {
-                            runCatching {
-                                mediaPlayer?.stop()
-                                mediaPlayer?.release()
-                            }
+                            val player = mediaPlayer
                             mediaPlayer = null
+                            if (player != null) {
+                                runCatching { player.setOnPreparedListener(null) }
+                                runCatching { player.setOnCompletionListener(null) }
+                                runCatching { player.setOnErrorListener(null) }
+                                runCatching { player.stop() }
+                                runCatching { player.reset() }
+                                runCatching { player.release() }
+                            }
                             return true
                         }
 

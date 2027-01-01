@@ -239,7 +239,8 @@ fun NotificationCenterScreen(
                             .size(48.dp)
                             .testTag("notification_center_focus_button")
                     ) {
-                        val isFocusActive = muteUntilMillis != null && muteUntilMillis!! > System.currentTimeMillis()
+                        val muteUntil = muteUntilMillis
+                        val isFocusActive = muteUntil != null && muteUntil > System.currentTimeMillis()
                         Icon(
                             imageVector = Icons.Default.Bedtime,
                             contentDescription = "Focus mode",

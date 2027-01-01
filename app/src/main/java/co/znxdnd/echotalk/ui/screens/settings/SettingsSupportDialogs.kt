@@ -109,9 +109,10 @@ internal fun SettingsReportUserDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3
                 )
-                if (!reportError.isNullOrBlank()) {
+                val activeReportError = reportError
+                if (!activeReportError.isNullOrBlank()) {
                     Text(
-                        text = reportError!!,
+                        text = activeReportError,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -185,8 +186,8 @@ internal fun SettingsHelpFaqDialog(
             ) {
                 item {
                     SettingsFaqItem(
-                        q = "How does Spatial Audio in Voice Rooms work?",
-                        a = "EchoTalk utilizes binaural multi-channel DSP to place speakers around your soundstage for natural, low-latency live stage audio."
+                        q = "How do voice notes and calls work?",
+                        a = "Send quick voice notes in any chat, or place 1-to-1 voice and video calls with accepted friends using low-latency encrypted audio."
                     )
                 }
                 item {

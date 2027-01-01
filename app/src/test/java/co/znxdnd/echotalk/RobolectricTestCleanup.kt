@@ -138,9 +138,10 @@ object RobolectricTestCleanup {
         resetCoilSingleton()
         FirebaseAuthManager.resetForTesting()
         co.znxdnd.echotalk.auth.OnboardingManager.resetForTesting()
+        co.znxdnd.echotalk.auth.AuthManager.resetForTesting()
         SupabaseAuthService.resetForTesting()
-        SupabaseClientProvider.resetForTesting()
         EchoTalkRepository.getInstance().resetForTesting()
+        SupabaseClientProvider.resetForTesting()
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)

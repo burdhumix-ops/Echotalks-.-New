@@ -6,6 +6,7 @@ import co.znxdnd.echotalk.auth.OnboardingManager
 import co.znxdnd.echotalk.calling.CallController
 import co.znxdnd.echotalk.companion.controller.CompanionAudioBridge
 import co.znxdnd.echotalk.data.local.AppRoomDatabase
+import co.znxdnd.echotalk.data.local.ChatSettingsStore
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.User
@@ -19,6 +20,7 @@ import co.znxdnd.echotalk.utils.PerformanceManager
 import co.znxdnd.echotalk.utils.PoliteSoundSynthesizer
 import co.znxdnd.echotalk.utils.RateLimiter
 import co.znxdnd.echotalk.utils.ResilienceGuardian
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
@@ -61,6 +63,8 @@ internal class RepoSessionDelegate(
                     }.filterValues { it.isNotEmpty() }
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w("EchoTalkRepository", "Error hydrating Room message cache for $ownerId: ${e.message}")
         }
@@ -76,6 +80,8 @@ internal class RepoSessionDelegate(
                 if (!ownerId.isNullOrBlank() && core._sessionMode.value == SessionMode.AUTHENTICATED) {
                     hydrateRoomCacheForOwnerSuspend(ownerId, db)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.w("EchoTalkRepository", "Error initializing Room message cache: ${e.message}")
             }
@@ -116,6 +122,8 @@ internal class RepoSessionDelegate(
                 core.offlineQueueManager?.let { qm ->
                     try {
                         qm.flushQueue()
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         Log.w("EchoTalkRepository", "Queue flush prior to crew fetch warning: ${e.message}")
                     }
@@ -224,6 +232,8 @@ internal class RepoSessionDelegate(
                     runCatching { db.chatMessageDao().pruneExpiredMessages(System.currentTimeMillis()) }
                 }
                 core.pruneExpiredLocalDmsInMemory()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.w("EchoTalkRepository", "Supabase hydration warning: ${e.message}")
             } finally {
@@ -243,6 +253,8 @@ internal class RepoSessionDelegate(
                 core.ioScope.launch {
                     try {
                         db.chatMessageDao().clearAllMessagesForOwner(ownerId)
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         Log.w("EchoTalkRepository", "Error clearing local chat cache: ${e.message}")
                     }
@@ -266,8 +278,9 @@ internal class RepoSessionDelegate(
         core._firebaseAccountUid.value = firebaseUid?.takeIf { it.isNotBlank() }
         core._isRoleGatewayUnlocked.value = false
         val normalizedRole = initialUser?.role?.lowercase()?.takeIf { it in setOf("member", "admin", "owner") } ?: "member"
-        core._currentUser.value = (initialUser ?: User(id = cleanUid, name = "EchoTalker", role = "member")).copy(id = cleanUid, role = normalizedRole)
+        core._currentUser.value = (initialUser ?: User(id = cleanUid, name = "", handle = "", role = "member")).copy(id = cleanUid, role = normalizedRole)
         core.offlineQueueManager?.setActiveOwner(cleanUid)
+        core.hydrateChatSettingsForOwner(cleanUid)
         hydrateRoomCacheForOwnerSuspend(cleanUid)
     }
 
@@ -285,8 +298,9 @@ internal class RepoSessionDelegate(
         core._firebaseAccountUid.value = firebaseUid?.takeIf { it.isNotBlank() }
         core._isRoleGatewayUnlocked.value = false
         val normalizedRole = initialUser?.role?.lowercase()?.takeIf { it in setOf("member", "admin", "owner") } ?: "member"
-        core._currentUser.value = (initialUser ?: User(id = cleanUid, name = "EchoTalker", role = "member")).copy(id = cleanUid, role = normalizedRole)
+        core._currentUser.value = (initialUser ?: User(id = cleanUid, name = "", handle = "", role = "member")).copy(id = cleanUid, role = normalizedRole)
         core.offlineQueueManager?.setActiveOwner(cleanUid)
+        core.hydrateChatSettingsForOwner(cleanUid)
         core.sessionIoScope.launch { hydrateRoomCacheForOwnerSuspend(cleanUid) }
     }
 
@@ -379,6 +393,14 @@ internal class RepoSessionDelegate(
         core._activePartnerId.value = null
         core._pinnedPartnerIds.value = emptySet()
         core._mutedPartnerIds.value = emptySet()
+        core._mutedUntilMillis.value = emptyMap()
+        core._restrictedPartnerIds.value = emptySet()
+        core._dmNicknames.value = emptyMap()
+        core._dmChatThemes.value = emptyMap()
+        core._dmChatWallpapers.value = emptyMap()
+        core._dmDisappearingSeconds.value = emptyMap()
+        core._unseenReactionPartners.value = emptySet()
+        core._lastReactionNotice.value = null
         core._pinnedMessageIds.value = emptyMap()
         core._bookmarkedMessageIds.value = emptyMap()
         core._archivedPartnerIds.value = emptySet()
@@ -435,13 +457,14 @@ internal class RepoSessionDelegate(
         core._ownerPreviewSession.value = null
         core._previewReadOnlyNotice.value = null
         core._sessionMode.value = SessionMode.SIGNED_OUT
-        core._currentUser.value = User(id = "", name = "EchoTalker", role = "member")
+        core._currentUser.value = User(id = "", name = "", handle = "", role = "member")
     }
 
     fun resetForTesting() {
         core.settingsObserverJob?.cancel()
         core.settingsObserverJob = null
         core.settingsDataStore = null
+        core.chatSettingsStore = null
         core.resetSessionScope()
         core.ioScope.coroutineContext[Job]?.cancelChildren()
         clearSessionOnLogout()
@@ -455,6 +478,7 @@ internal class RepoSessionDelegate(
         SupabaseSocialRepository.getInstance().resetForTesting()
         OnboardingManager.resetForTesting()
         OfflineQueueManager.resetForTesting()
+        ChatSettingsStore.resetForTesting()
         PerformanceManager.resetForTesting()
         ResilienceGuardian.resetForTesting()
         CompanionAudioBridge.resetForTesting()
@@ -539,6 +563,7 @@ internal class RepoSessionDelegate(
         withContext(AppDispatchers.io) {
             runCatching { core.roomDatabase?.chatMessageDao()?.clearAllMessagesForOwner(cleanOwner) }
             runCatching { core.roomDatabase?.pendingQueueDao()?.clearAllForOwner(cleanOwner) }
+            runCatching { core.chatSettingsStore?.clearOwner(cleanOwner) }
         }
     }
 
@@ -555,6 +580,7 @@ internal class RepoSessionDelegate(
         withContext(AppDispatchers.io) {
             runCatching { core.roomDatabase?.clearAllTables() }
                 .onFailure { runCatching { core.roomDatabase?.pendingQueueDao()?.clearAll() } }
+            runCatching { core.chatSettingsStore?.clearAll() }
         }
     }
 

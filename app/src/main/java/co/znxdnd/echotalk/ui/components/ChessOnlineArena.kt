@@ -54,6 +54,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -457,8 +458,9 @@ fun ChessOnlineArenaView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(statusBanner!!, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { statusBanner = null }, modifier = Modifier.size(24.dp)) {
+                            val bannerText = statusBanner ?: ""
+                            Text(bannerText, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { statusBanner = null }) {
                                 Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(14.dp))
                             }
                         }
@@ -510,7 +512,7 @@ fun ChessOnlineArenaView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Your Online Ratings", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            IconButton(onClick = { refreshLobby() }, modifier = Modifier.size(26.dp)) {
+                            IconButton(onClick = { refreshLobby() }, modifier = Modifier.minimumInteractiveComponentSize()) {
                                 Icon(Icons.Default.Refresh, contentDescription = "Refresh ratings", modifier = Modifier.size(16.dp))
                             }
                         }
@@ -1026,8 +1028,9 @@ fun ChessOnlineArenaView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(statusBanner!!, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { statusBanner = null }, modifier = Modifier.size(22.dp)) {
+                            val activeBanner = statusBanner ?: ""
+                            Text(activeBanner, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { statusBanner = null }) {
                                 Icon(Icons.Default.Close, contentDescription = "Close", modifier = Modifier.size(14.dp))
                             }
                         }
@@ -1099,18 +1102,18 @@ fun ChessOnlineArenaView(
 
                         if (!isMyTurn) {
                             if (!premovesEnabled) return@TournamentChessBoard
-                            if (selectedSquare == null) {
+                            val activeSel = selectedSquare
+                            if (activeSel == null) {
                                 if (isMyPiece) {
                                     selectedSquare = r to c
                                     premoveFrom = null
                                     premoveTo = null
                                 }
                             } else {
-                                val sr = selectedSquare!!
-                                if (sr == (r to c)) {
+                                if (activeSel == (r to c)) {
                                     selectedSquare = null
                                 } else {
-                                    premoveFrom = sr
+                                    premoveFrom = activeSel
                                     premoveTo = r to c
                                     selectedSquare = null
                                 }
@@ -1118,14 +1121,15 @@ fun ChessOnlineArenaView(
                             return@TournamentChessBoard
                         }
 
-                        if (selectedSquare == null) {
+                        val activeSel = selectedSquare
+                        if (activeSel == null) {
                             if (isMyPiece) {
                                 selectedSquare = r to c
                                 soundMgr.playEventSound(ChessSoundManager.SoundEvent.SELECT)
                                 chessHaptics.play(ChessHaptics.Event.SELECT, liteMode = liteMode)
                             }
                         } else {
-                            val (sr, sc) = selectedSquare!!
+                            val (sr, sc) = activeSel
                             if (sr == r && sc == c) {
                                 selectedSquare = null
                             } else if (isMyPiece) {
@@ -1323,8 +1327,8 @@ fun ChessOnlineArenaView(
                 }
             }
 
-            if (pendingPromo != null) {
-                val promo = pendingPromo!!
+            val promo = pendingPromo
+            if (promo != null) {
                 PawnPromotionDialog(
                     isWhite = promo.isWhite,
                     onSelectPiece = { code ->

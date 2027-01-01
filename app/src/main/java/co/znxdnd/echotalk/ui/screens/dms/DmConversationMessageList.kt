@@ -22,8 +22,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,11 +55,23 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import co.znxdnd.echotalk.ai.GeminiChatService
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
+import co.znxdnd.echotalk.companion.physics.SurfaceRegistry
 import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
 import co.znxdnd.echotalk.companion.weather.ReactionPlayer
 import co.znxdnd.echotalk.companion.weather.pickReachTarget
+import co.znxdnd.echotalk.companion.weather.rainPuddleAftermathPlan
 import co.znxdnd.echotalk.companion.weather.reactionPlan
 import co.znxdnd.echotalk.companion.weather.varyPlan
+import co.znxdnd.echotalk.weather.FrameGovernor
+import co.znxdnd.echotalk.weather.RainUiSurfaceSnapshot
+import co.znxdnd.echotalk.weather.RainVariant
+import co.znxdnd.echotalk.weather.WeatherEffectController
+import co.znxdnd.echotalk.weather.WeatherKind
+import co.znxdnd.echotalk.weather.WeatherOverlay
+import co.znxdnd.echotalk.weather.deviceTier
+import co.znxdnd.echotalk.weather.extractNormalizedRainSurfaces
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import co.znxdnd.echotalk.data.chat.ChatAppearanceConfig
 import co.znxdnd.echotalk.data.experience.ExperiencePart4Store
 import co.znxdnd.echotalk.data.experience.MessageMoodTag
@@ -86,11 +102,6 @@ import co.znxdnd.echotalk.ui.motion.isBatterySaverOn
 import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.MessageGroupingItem
-import co.znxdnd.echotalk.weather.FrameGovernor
-import co.znxdnd.echotalk.weather.WeatherEffectController
-import co.znxdnd.echotalk.weather.WeatherKind
-import co.znxdnd.echotalk.weather.WeatherOverlay
-import co.znxdnd.echotalk.weather.deviceTier
 import co.znxdnd.echotalk.audio.SoundEffectManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
@@ -143,18 +154,47 @@ fun DmConversationMessageList(
     onLaunchGameChallenge: (String, String) -> Unit,
     onReactionLimitReached: (Int, Int) -> Unit,
     onSendError: (String?) -> Unit,
-    onJumpToMessage: (String) -> Unit
+    onJumpToMessage: (String) -> Unit,
+    onStickerPackTap: ((String) -> Unit)? = null
 ) {
     val weatherPrefs by CustomizationStateHolder.weatherPrefs.collectAsStateWithLifecycle()
     val reduceMotionWeather = rememberReduceMotion()
     val batterySaverOn = remember(context) { isBatterySaverOn(context) }
     val weatherTier = remember(context) { deviceTier(context) }
+    var catchBurstSeq by remember { mutableLongStateOf(0L) }
+    var catchBurstEvent by remember(activePartnerRef.id) { mutableStateOf<Pair<Long, Offset>?>(null) }
+    var puddleSplashSeq by remember { mutableLongStateOf(0L) }
+    val puddleSplashEvents = remember(activePartnerRef.id) { mutableStateListOf<Pair<Long, Float>>() }
+    var rainTriggerCount by remember(activePartnerRef.id) { mutableIntStateOf(0) }
+    var rainSessionId by remember(activePartnerRef.id) { mutableLongStateOf(0L) }
+    var activeRainVariant by remember(activePartnerRef.id) { mutableStateOf(RainVariant.CAR_WINDSHIELD) }
+    var puddleOnlyAftermath by remember(activePartnerRef.id) { mutableStateOf(false) }
+    var puddleAftermathJob by remember(activePartnerRef.id) { mutableStateOf<Job?>(null) }
+    var lastWeatherMsgText by remember(activePartnerRef.id) { mutableStateOf("") }
+
     val companionController = remember(context) { LivingCompanionController.getInstance(context) }
-    val companionCueAdapter = remember(companionController) { LivingCompanionCueAdapter(companionController) }
+    val companionCueAdapter = remember(companionController, activePartnerRef.id) {
+        LivingCompanionCueAdapter(
+            controller = companionController,
+            onCatchSparkle = { normPos ->
+                catchBurstSeq += 1L
+                catchBurstEvent = catchBurstSeq to normPos
+            },
+            onPuddleSplash = { normX ->
+                puddleSplashSeq += 1L
+                if (puddleSplashEvents.size > 12) puddleSplashEvents.removeAt(0)
+                puddleSplashEvents.add(puddleSplashSeq to normX)
+            }
+        )
+    }
     companionCueAdapter.batterySaver = batterySaverOn
     val reactionPlayer = remember(coroutineScope, companionCueAdapter) {
         ReactionPlayer(scope = coroutineScope, sink = companionCueAdapter)
     }
+    val drawerPrefs = remember(context) { co.znxdnd.echotalk.data.local.EmojiDrawerPreferences.getInstance(context) }
+    val repoSettings by repository.settings.collectAsState()
+    val quickEmoji = repoSettings.quickReactionEmoji
+    var whoReactedState by remember(activePartnerRef.id) { mutableStateOf<Pair<ChatMessage, String>?>(null) }
     var messageAreaSize by remember { mutableStateOf(Size.Zero) }
     var messageAreaOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     val messageBubbleBounds = remember(activePartnerRef.id) { mutableStateMapOf<String, Rect>() }
@@ -166,12 +206,31 @@ fun DmConversationMessageList(
         WeatherEffectController(
             scope = coroutineScope,
             onPlay = { kind ->
+                puddleAftermathJob?.cancel()
+                puddleAftermathJob = null
+                puddleOnlyAftermath = false
+                if (kind == WeatherKind.RAIN) {
+                    activeRainVariant = RainVariant.pickForTrigger(lastWeatherMsgText, rainTriggerCount)
+                    rainTriggerCount += 1
+                    rainSessionId += 1L
+                    puddleSplashEvents.clear()
+                }
                 activeWeatherKind = kind
+                catchBurstEvent = null
                 if (weatherPrefs.companionReacts) {
                     val target = if (messageAreaSize.width > 0f && messageAreaSize.height > 0f) {
                         pickReachTarget(messageAreaSize, messageBubbleBounds.values.toList())
                     } else null
-                    val plan = varyPlan(reactionPlan(kind, target), lastWeatherMsgId)
+                    val normTarget = if (target != null && messageAreaSize.width > 0f && messageAreaSize.height > 0f) {
+                        Offset(
+                            (target.x / messageAreaSize.width).coerceIn(0.14f, 0.86f),
+                            (target.y / messageAreaSize.height).coerceIn(0.24f, 0.78f)
+                        )
+                    } else {
+                        Offset(0.5f, 0.62f)
+                    }
+                    companionCueAdapter.lastTargetNormalized = normTarget
+                    val plan = varyPlan(reactionPlan(kind, target, normTarget), lastWeatherMsgId)
                     reactionPlayer.play(
                         plan = plan,
                         reduceMotion = reduceMotionWeather,
@@ -180,8 +239,31 @@ fun DmConversationMessageList(
                 }
             },
             onStop = {
-                activeWeatherKind = null
-                reactionPlayer.cancel()
+                val stoppedKind = activeWeatherKind
+                if (stoppedKind == WeatherKind.RAIN && !reduceMotionWeather && !(batterySaverOn && weatherPrefs.pauseInBatterySaver)) {
+                    puddleAftermathJob?.cancel()
+                    puddleOnlyAftermath = true
+                    puddleAftermathJob = coroutineScope.launch {
+                        if (weatherPrefs.companionReacts) {
+                            val puddleX = companionController.uiState.value.anchorNormalizedX.coerceIn(0.22f, 0.78f)
+                            reactionPlayer.play(
+                                plan = varyPlan(rainPuddleAftermathPlan(puddleX), "${lastWeatherMsgId}_puddle"),
+                                reduceMotion = reduceMotionWeather,
+                                batterySaver = batterySaverOn
+                            )
+                        }
+                        delay(5_400L)
+                        puddleOnlyAftermath = false
+                        activeWeatherKind = null
+                        puddleSplashEvents.clear()
+                        reactionPlayer.cancel()
+                    }
+                } else {
+                    puddleOnlyAftermath = false
+                    activeWeatherKind = null
+                    puddleSplashEvents.clear()
+                    reactionPlayer.cancel()
+                }
             }
         )
     }
@@ -202,10 +284,11 @@ fun DmConversationMessageList(
                 }
             }
     ) {
-        if (chatBackground.gradientColors != null) {
+        val gradientColors = chatBackground.gradientColors?.takeIf { it.size >= 2 }
+        if (gradientColors != null) {
             Box(
                 modifier = Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(colors = chatBackground.gradientColors!!.map { Color(it) })
+                    Brush.verticalGradient(colors = gradientColors.map { Color(it) })
                 )
             )
         } else if (chatBackground.imageUrl != null) {
@@ -219,7 +302,7 @@ fun DmConversationMessageList(
             Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E1621)))
         }
 
-        if (chatBackground.scrimAlpha > 0f && (!isAuroraPulse || chatBackground.gradientColors != null || chatBackground.imageUrl != null)) {
+        if (chatBackground.scrimAlpha > 0f && (!isAuroraPulse || gradientColors != null || chatBackground.imageUrl != null)) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = chatBackground.scrimAlpha)))
         }
 
@@ -234,6 +317,7 @@ fun DmConversationMessageList(
             if (newest.id !in knownMessageIds) {
                 knownMessageIds = knownMessageIds + newest.id
                 lastWeatherMsgId = newest.id
+                lastWeatherMsgText = newest.text
                 val shouldPauseForBattery = batterySaverOn && weatherPrefs.pauseInBatterySaver
                 if (!shouldPauseForBattery) {
                     weatherController.onNewMessage(
@@ -284,10 +368,25 @@ fun DmConversationMessageList(
                 try {
                     awaitCancellation()
                 } finally {
+                    puddleAftermathJob?.cancel()
+                    puddleAftermathJob = null
+                    puddleOnlyAftermath = false
+                    activeWeatherKind = null
                     weatherController.cancel()
                     reactionPlayer.cancel()
                 }
             }
+        }
+        val dmRainSnapshot = if (activeWeatherKind == WeatherKind.RAIN) {
+            val rawSurfaces = SurfaceRegistry.instance.getAllSurfaces().map { it.id to it.bounds }
+            extractNormalizedRainSurfaces(
+                rawSurfaceBounds = rawSurfaces,
+                overlayOriginInRoot = messageAreaOriginInRoot,
+                overlaySize = messageAreaSize,
+                bottomBarSurfaceId = null
+            )
+        } else {
+            RainUiSurfaceSnapshot(emptyList(), null)
         }
         val showWeatherLayer = activeWeatherKind != null && !(batterySaverOn && weatherPrefs.pauseInBatterySaver)
         if (showWeatherLayer) {
@@ -298,6 +397,23 @@ fun DmConversationMessageList(
                 batterySaver = batterySaverOn,
                 tier = weatherTier,
                 budgetScale = weatherBudgetScale,
+                catchBurstEvent = catchBurstEvent,
+                rainVariant = activeRainVariant,
+                rainSessionId = rainSessionId,
+                puddleOnlyAftermath = puddleOnlyAftermath,
+                uiObstaclesNormalized = dmRainSnapshot.obstacles,
+                bottomBarRectNormalized = Rect(0.03f, 0.995f, 0.97f, 1.0f),
+                surfaceSnapshotProvider = {
+                    val rawSurfaces = SurfaceRegistry.instance.getAllSurfaces().map { it.id to it.bounds }
+                    val snap = extractNormalizedRainSurfaces(
+                        rawSurfaceBounds = rawSurfaces,
+                        overlayOriginInRoot = messageAreaOriginInRoot,
+                        overlaySize = messageAreaSize,
+                        bottomBarSurfaceId = null
+                    )
+                    snap.copy(bottomBarRect = Rect(0.03f, 0.995f, 0.97f, 1.0f))
+                },
+                puddleSplashEvents = puddleSplashEvents.toList(),
                 onFrameDtMs = { weatherGovernor.onFrame(it) },
                 modifier = Modifier.fillMaxSize()
             )
@@ -408,11 +524,35 @@ fun DmConversationMessageList(
                             onViewOnceClick = { onOpenViewOnce(msg) },
                             onLaunchGame = onLaunchGameChallenge,
                             onReactionClick = { emoji ->
-                                if (!repository.canAddReactionEmoji(msg, emoji)) {
-                                    onReactionLimitReached(repository.currentReactionLimit(), repository.premiumReactionLimit())
-                                } else {
-                                    val added = repository.toggleReactionOnDM(activePartnerRef.id, msg.id, emoji)
-                                    confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
+                                val added = repository.toggleReactionOnDM(activePartnerRef.id, msg.id, emoji)
+                                if (added) drawerPrefs.recordReactionUsed(emoji)
+                                confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
+                            },
+                            onDoubleTapQuickReact = {
+                                val added = repository.toggleReactionOnDM(activePartnerRef.id, msg.id, quickEmoji)
+                                if (added) drawerPrefs.recordReactionUsed(quickEmoji)
+                            },
+                            onReactionLongPress = { emoji ->
+                                whoReactedState = msg to emoji
+                            },
+                            isOneToOneDm = true,
+                            currentUserId = currentUser.id,
+                            currentUserName = currentUser.name,
+                            quickReactionEmoji = quickEmoji,
+                            reactorAvatarResolver = { reactorKey ->
+                                when {
+                                    reactorKey == currentUser.id || reactorKey.equals(currentUser.name, ignoreCase = true) -> currentUser.avatarUrl
+                                    reactorKey == activePartnerRef.id || reactorKey.equals(activePartnerRef.name, ignoreCase = true) -> activePartnerRef.avatarUrl
+                                    else -> null
+                                }
+                            },
+                            onStickerTap = { packId ->
+                                if (!packId.isNullOrBlank()) {
+                                    if (onStickerPackTap != null) {
+                                        onStickerPackTap(packId)
+                                    } else {
+                                        confirmationController.show("Sticker pack: $packId")
+                                    }
                                 }
                             },
                             messageTextSizeSp = chatAppearance.resolvedTextSize.sp.coerceAtLeast(12f),
@@ -477,5 +617,20 @@ fun DmConversationMessageList(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 10.dp)
         )
+
+        whoReactedState?.let { (targetMsg, targetEmoji) ->
+            co.znxdnd.echotalk.ui.components.WhoReactedSheet(
+                message = targetMsg,
+                selectedEmoji = targetEmoji,
+                usersByKey = mapOf(
+                    currentUser.id to currentUser,
+                    currentUser.name to currentUser,
+                    activePartnerRef.id to activePartnerRef,
+                    activePartnerRef.name to activePartnerRef
+                ),
+                currentUser = currentUser,
+                onDismiss = { whoReactedState = null }
+            )
+        }
     }
 }

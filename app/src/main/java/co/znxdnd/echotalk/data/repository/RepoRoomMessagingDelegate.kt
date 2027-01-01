@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.data.repository
 import android.content.Context
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.model.CompanionAppEvent
+import co.znxdnd.echotalk.core.cache.MessageWindow
 import co.znxdnd.echotalk.data.media.MediaImportFormatting
 import co.znxdnd.echotalk.data.model.ChatMessage
 import co.znxdnd.echotalk.data.model.MusicTrack
@@ -39,6 +40,22 @@ internal class RepoRoomMessagingDelegate(
                 core._rooms.update { rooms ->
                     rooms.map { r ->
                         if (r.id == roomId) r.copy(messages = r.messages.filter { it.id != deletedId }) else r
+                    }
+                }
+            },
+            onReconnected = {
+                if (core.resolveCanonicalAccountId() != expectedOwner) return@observeRoomRealtime
+                core.sessionIoScope.launch {
+                    core.supabaseRepo.fetchRoomMessages(roomId).onSuccess { remoteMsgs ->
+                        if (core.resolveCanonicalAccountId() != expectedOwner) return@launch
+                        core._rooms.update { rooms ->
+                            rooms.map { r ->
+                                if (r.id == roomId) {
+                                    val merged = RepoCore.mergeRemoteAndLocalMessages(remoteMsgs, r.messages)
+                                    r.copy(messages = MessageWindow.capLatest(merged).visibleMessages)
+                                } else r
+                            }
+                        }
                     }
                 }
             }
@@ -92,7 +109,12 @@ internal class RepoRoomMessagingDelegate(
             clientMsgId = if (cloudActive) clientMsgId else null
         )
         core._rooms.update { rooms ->
-            rooms.map { if (it.id == roomId) it.copy(messages = it.messages + msg) else it }
+            rooms.map {
+                if (it.id == roomId) {
+                    val capped = MessageWindow.capLatest(RepoCore.sortMessagesChronologically(it.messages + msg)).visibleMessages
+                    it.copy(messages = capped)
+                } else it
+            }
         }
 
         if (core._isOffline.value && cloudActive && !ownerSnapshot.isNullOrBlank()) {
@@ -162,36 +184,99 @@ internal class RepoRoomMessagingDelegate(
         if (!core.guardWritable("Reacting to messages")) return false
         var syncedReactions: Map<String, Int>? = null
         var syncedUserReactions: Map<String, List<String>>? = null
+        var previousMsg: ChatMessage? = null
         var found = false
-        var blockedByLimit = false
+        var rejectedReason: String? = null
+        var added = false
+        val effectiveLimit = maxOf(
+            co.znxdnd.echotalk.data.chat.MessageReactionRules.MAX_REACTIONS_PER_USER_PER_MESSAGE,
+            limit
+        )
 
         core._rooms.update { rooms ->
             rooms.map { r ->
                 if (r.id != roomId) return@map r
                 val msg = r.messages.find { it.id == messageId } ?: return@map r
                 found = true
-                val currentUsersForEmoji = msg.userReactions[emoji] ?: emptyList()
-                val hasReacted = currentUsersForEmoji.contains(userName)
-                if (!hasReacted && !msg.reactions.containsKey(emoji) && msg.reactions.size >= limit) {
-                    blockedByLimit = true
+                previousMsg = msg
+                val outcome = co.znxdnd.echotalk.data.chat.MessageReactionRules.toggleReaction(
+                    message = msg,
+                    userId = userName,
+                    emoji = emoji,
+                    nowMillis = System.currentTimeMillis(),
+                    maxPerUser = effectiveLimit,
+                    reactionsEnabled = r.reactionsEnabled,
+                    allowedEmojis = r.allowedReactionEmojis
+                )
+                if (outcome.rejectedReason != null) {
+                    rejectedReason = outcome.rejectedReason
                     return@map r
                 }
-                val updatedUserList = if (hasReacted) currentUsersForEmoji - userName else currentUsersForEmoji + userName
-                val updatedUserReactions = if (updatedUserList.isEmpty()) msg.userReactions - emoji else msg.userReactions + (emoji to updatedUserList)
-                val updatedReactions = updatedUserReactions.mapValues { it.value.size }
-                syncedReactions = updatedReactions
-                syncedUserReactions = updatedUserReactions
-                val updatedMsg = msg.copy(reactions = updatedReactions, userReactions = updatedUserReactions)
-                r.copy(messages = r.messages.map { m -> if (m.id == messageId) updatedMsg else m })
+                added = outcome.added
+                syncedReactions = outcome.updatedMessage.reactions
+                syncedUserReactions = outcome.updatedMessage.userReactions
+                r.copy(messages = r.messages.map { m -> if (m.id == messageId) outcome.updatedMessage else m })
             }
         }
-        if (!found || blockedByLimit) return false
+        if (rejectedReason != null) {
+            core._lastReactionNotice.value = rejectedReason
+            return false
+        }
+        if (!found) return false
         val reactionsToSync = syncedReactions
         val userReactionsToSync = syncedUserReactions
+        val snapshotToRevert = previousMsg
         if (core.isCloudSyncActive() && reactionsToSync != null && userReactionsToSync != null) {
-            core.ioScope.launch { core.supabaseRepo.updateRoomMessageReactions(messageId, reactionsToSync, userReactionsToSync) }
+            val expectedOwner = core.resolveCanonicalAccountId()
+            core.sessionIoScope.launch {
+                val res = core.supabaseRepo.updateRoomMessageReactions(messageId, reactionsToSync, userReactionsToSync)
+                if (res.isFailure) {
+                    val err = res.exceptionOrNull()
+                    if (err is kotlinx.coroutines.CancellationException) throw err
+                    if (expectedOwner == core.resolveCanonicalAccountId()) {
+                        if (snapshotToRevert != null) {
+                            core._rooms.update { rooms ->
+                                rooms.map { r ->
+                                    if (r.id != roomId) r
+                                    else r.copy(messages = r.messages.map { m ->
+                                        if (m.id == messageId) {
+                                            m.copy(
+                                                reactions = snapshotToRevert.reactions,
+                                                userReactions = snapshotToRevert.userReactions,
+                                                reactionTimestamps = snapshotToRevert.reactionTimestamps
+                                            )
+                                        } else m
+                                    })
+                                }
+                            }
+                        }
+                        core._lastReactionNotice.value = "Reaction couldn't be sent. Removed."
+                    }
+                }
+            }
         }
-        return true
+        return added || (reactionsToSync != null)
+    }
+
+    fun updateRoomReactionPolicy(
+        roomId: String,
+        reactionsEnabled: Boolean,
+        allowedEmojis: List<String>?
+    ): Boolean {
+        if (!core.guardWritable("Updating group reaction settings")) return false
+        var updated = false
+        core._rooms.update { rooms ->
+            rooms.map { r ->
+                if (r.id == roomId) {
+                    updated = true
+                    r.copy(
+                        reactionsEnabled = reactionsEnabled,
+                        allowedReactionEmojis = allowedEmojis?.distinct()?.takeIf { it.isNotEmpty() }
+                    )
+                } else r
+            }
+        }
+        return updated
     }
 
     fun deleteRoomMessage(roomId: String, messageId: String): Boolean {
@@ -313,7 +398,12 @@ internal class RepoRoomMessagingDelegate(
             replyToText = replyToText
         )
         core._rooms.update { rooms ->
-            rooms.map { if (it.id == roomId) it.copy(messages = it.messages + failedMsg) else it }
+            rooms.map {
+                if (it.id == roomId) {
+                    val capped = MessageWindow.capLatest(RepoCore.sortMessagesChronologically(it.messages + failedMsg)).visibleMessages
+                    it.copy(messages = capped)
+                } else it
+            }
         }
         return failedMsg
     }
@@ -331,13 +421,22 @@ internal class RepoRoomMessagingDelegate(
             isDoodle = target.isDoodle,
             mediaUrl = target.mediaUrl,
             isViewOnce = target.isViewOnce,
+            safetyCaseId = target.safetyCaseId,
+            safetyBlurred = target.safetyBlurred,
             replyToId = target.replyToId,
             replyToSender = target.replyToSender,
-            replyToText = target.replyToText
+            replyToText = target.replyToText,
+            isMusic = target.isMusic,
+            musicTrack = target.musicTrack
         )
         if (!ok) {
             core._rooms.update { rooms ->
-                rooms.map { if (it.id == roomId) it.copy(messages = it.messages + target.copy(status = "failed")) else it }
+                rooms.map {
+                    if (it.id == roomId) {
+                        val restored = it.messages.filterNot { m -> m.id == target.id } + target.copy(status = "failed")
+                        it.copy(messages = MessageWindow.capLatest(RepoCore.sortMessagesChronologically(restored)).visibleMessages)
+                    } else it
+                }
             }
         }
         return ok
@@ -356,31 +455,35 @@ internal class RepoRoomMessagingDelegate(
             !rawUrl.startsWith("http://", ignoreCase = true) &&
             !rawUrl.startsWith("https://", ignoreCase = true) &&
             !target.isSticker && !target.isGif
-        if (!needsUpload) {
+        val safeRawUrl = rawUrl?.takeIf { it.isNotBlank() }
+        if (!needsUpload || safeRawUrl == null) {
             val ok = retryFailedRoomMessage(roomId, failedMsgId)
             return Pair(ok, if (ok) null else "Something went wrong. Try again.")
         }
         core._chatUploadProgress.update { it + (failedMsgId to 0.25f) }
-        var resolvedUrl: String? = rawUrl
+        var resolvedUrl: String? = safeRawUrl
         var resolvedCaseId = target.safetyCaseId
         var resolvedBlurred = target.safetyBlurred
-        val uploadResult: Result<Unit> = when {
-            target.isAudio -> safety.uploadChatAudioFile(rawUrl!!).map { url -> resolvedUrl = url }
-            MediaImportFormatting.isVideoReference(rawUrl) -> safety.uploadChatVideoFile(rawUrl!!).map { url -> resolvedUrl = url }
-            else -> safety.uploadChatImageWithSafetyIntake(
-                context = context,
-                localPathOrUri = rawUrl!!,
-                sourceKind = "room",
-                roomId = roomId,
-                isDoodle = target.isDoodle
-            ).mapCatching { intake ->
-                if (intake.blocked) throw IllegalStateException(intake.message ?: "Delivery blocked due to safety policy.")
-                resolvedUrl = intake.mediaUrl ?: rawUrl
-                resolvedCaseId = intake.caseId
-                resolvedBlurred = intake.blurred
+        val uploadResult: Result<Unit> = try {
+            when {
+                target.isAudio -> safety.uploadChatAudioFile(safeRawUrl).map { url -> resolvedUrl = url }
+                MediaImportFormatting.isVideoReference(safeRawUrl) -> safety.uploadChatVideoFile(safeRawUrl).map { url -> resolvedUrl = url }
+                else -> safety.uploadChatImageWithSafetyIntake(
+                    context = context,
+                    localPathOrUri = safeRawUrl,
+                    sourceKind = "room",
+                    roomId = roomId,
+                    isDoodle = target.isDoodle
+                ).mapCatching { intake ->
+                    if (intake.blocked) throw IllegalStateException(intake.message ?: "Delivery blocked due to safety policy.")
+                    resolvedUrl = intake.mediaUrl ?: safeRawUrl
+                    resolvedCaseId = intake.caseId
+                    resolvedBlurred = intake.blurred
+                }
             }
+        } finally {
+            core._chatUploadProgress.update { it - failedMsgId }
         }
-        core._chatUploadProgress.update { it - failedMsgId }
         val uploadErr = uploadResult.exceptionOrNull()
         if (uploadErr != null) {
             return Pair(false, uploadErr.message ?: "Upload failed. Tap Retry to try again.")
@@ -398,11 +501,18 @@ internal class RepoRoomMessagingDelegate(
             safetyBlurred = resolvedBlurred,
             replyToId = target.replyToId,
             replyToSender = target.replyToSender,
-            replyToText = target.replyToText
+            replyToText = target.replyToText,
+            isMusic = target.isMusic,
+            musicTrack = target.musicTrack
         )
         if (!ok) {
             core._rooms.update { rooms ->
-                rooms.map { if (it.id == roomId) it.copy(messages = it.messages + target.copy(status = "failed")) else it }
+                rooms.map {
+                    if (it.id == roomId) {
+                        val restored = it.messages.filterNot { m -> m.id == target.id } + target.copy(status = "failed")
+                        it.copy(messages = MessageWindow.capLatest(RepoCore.sortMessagesChronologically(restored)).visibleMessages)
+                    } else it
+                }
             }
             return Pair(false, "Could not send message.")
         }
@@ -416,7 +526,7 @@ internal class RepoRoomMessagingDelegate(
                 if (room.id == roomId && room.messages.none { it.id == msg.id }) {
                     val mutable = room.messages.toMutableList()
                     mutable.add(index.coerceIn(0, mutable.size), msg)
-                    room.copy(messages = mutable)
+                    room.copy(messages = MessageWindow.capLatest(mutable).visibleMessages)
                 } else room
             }
         }

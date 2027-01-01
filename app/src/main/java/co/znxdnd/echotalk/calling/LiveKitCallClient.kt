@@ -1,9 +1,12 @@
 package co.znxdnd.echotalk.calling
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import com.twilio.audioswitch.AudioDevice
 import io.livekit.android.AudioOptions
 import io.livekit.android.ConnectOptions
@@ -82,7 +85,9 @@ class LiveKitRoomCallClient(
         private const val TAG = "LiveKitRoomCallClient"
     }
 
-    private val clientScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val clientScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+    )
 
     private val _events = MutableSharedFlow<CallMediaEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<CallMediaEvent> = _events.asSharedFlow()
@@ -105,6 +110,7 @@ class LiveKitRoomCallClient(
     private var audioHandler: AudioSwitchHandler? = null
     private var eventJob: Job? = null
     private var isFront: Boolean = true
+    private var callAudioFocusRequest: AudioFocusRequest? = null
 
     override suspend fun connect(
         wsUrl: String,
@@ -116,6 +122,7 @@ class LiveKitRoomCallClient(
         disconnectAndRelease()
 
         return try {
+            requestVoiceCommunicationAudioFocus()
             val handler = AudioSwitchHandler(appContext).apply {
                 preferredDeviceList = if (preferredSpeakerOn) {
                     listOf(
@@ -352,12 +359,51 @@ class LiveKitRoomCallClient(
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         runCatching {
             if (am != null) {
+                abandonVoiceCommunicationAudioFocus(am)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     am.clearCommunicationDevice()
                 }
                 @Suppress("DEPRECATION")
                 am.isSpeakerphoneOn = false
                 am.mode = AudioManager.MODE_NORMAL
+            }
+        }
+    }
+
+    private fun requestVoiceCommunicationAudioFocus() {
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAcceptsDelayedFocusGain(true)
+                    .setWillPauseWhenDucked(false)
+                    .build()
+                callAudioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "AudioFocus request warning: ${err.message}")
+        }
+    }
+
+    private fun abandonVoiceCommunicationAudioFocus(am: AudioManager) {
+        val req = callAudioFocusRequest
+        callAudioFocusRequest = null
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (req != null) am.abandonAudioFocusRequest(req)
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
             }
         }
     }

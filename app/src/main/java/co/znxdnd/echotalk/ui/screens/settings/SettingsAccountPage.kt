@@ -89,7 +89,7 @@ internal fun SettingsAccountPage(
     onDeleteAccount: () -> Unit,
     currentEmail: String = ""
 ) {
-    val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "echotalker" }
+    val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "member" }
     val statusLabel = remember(myPresence) {
         val statusText = PresenceRules.statusLabel(myPresence.status, myPresence.online)
         val note = myPresence.text.trim()

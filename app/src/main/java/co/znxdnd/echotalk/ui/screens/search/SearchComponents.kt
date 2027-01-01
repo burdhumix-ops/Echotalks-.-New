@@ -46,7 +46,7 @@ val SEARCH_CATEGORIES = listOf(
     SearchCategory("person", "People"),
     SearchCategory("topic", "Discussions"),
     SearchCategory("community", "Communities"),
-    SearchCategory("room", "Voice Rooms"),
+    SearchCategory("room", "Rooms"),
     SearchCategory("moment", "Moments"),
     SearchCategory("game", "Arcade Games")
 )

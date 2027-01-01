@@ -3,6 +3,7 @@ package co.znxdnd.echotalk.ui.screens
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -224,15 +225,15 @@ class AuthViewModel(
     // Sign-In Submission + Cooldown + Shake
     // -------------------------------------------------------------------------
 
-    fun retrySignIn(onAuthSuccess: (String) -> Unit) {
-        submitSignIn(onAuthSuccess)
+    fun retrySignIn(onAuthSuccess: (String) -> Unit, activityContext: Context? = null) {
+        submitSignIn(onAuthSuccess, activityContext)
     }
 
-    fun submitSignIn(onAuthSuccess: (String) -> Unit) {
+    fun submitSignIn(onAuthSuccess: (String) -> Unit, activityContext: Context? = null) {
         val current = _uiState.value
         if (current.isLoading || current.cooldownRemainingSeconds > 0) return
         if (current.isGoogleOnlyAccount) {
-            signInWithGoogle(context = null, onAuthSuccess = onAuthSuccess)
+            signInWithGoogle(context = activityContext, onAuthSuccess = onAuthSuccess)
             return
         }
 
@@ -373,10 +374,25 @@ class AuthViewModel(
         }
     }
 
+    private tailrec fun Context.unwrapActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.unwrapActivity()
+        else -> null
+    }
+
     fun signInWithGoogle(context: Context?, onAuthSuccess: (String) -> Unit) {
         val current = _uiState.value
         if (current.isLoading) return
-        val targetContext = context ?: getApplication<Application>()
+        val resolvedActivity = context?.unwrapActivity()
+        if (resolvedActivity == null && !isRobolectricEnvironment()) {
+            val msg = "Tap Continue with Google to open the Google account picker."
+            _uiState.value = current.copy(
+                bannerError = msg,
+                googleErrorMessage = msg
+            )
+            return
+        }
+        val targetContext: Context = resolvedActivity ?: context ?: getApplication<Application>()
         if (!isNetworkConnected() && !isRobolectricEnvironment() && SupabaseConfig.isConfigured) {
             _uiState.value = current.copy(
                 bannerError = AuthConstants.OFFLINE_ERROR_MESSAGE,

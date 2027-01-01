@@ -112,33 +112,13 @@ fun WhatOthersSeeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(avatarUrl)
-                                .size(128)
-                                .build(),
-                            contentDescription = displayName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Person,
-                            contentDescription = null,
-                            tint = secondaryInk
-                        )
-                    }
-                }
+                co.znxdnd.echotalk.ui.components.UserAvatar(
+                    displayName = displayName.ifBlank { "Member" },
+                    avatarUrl = avatarUrl,
+                    userId = displayName,
+                    size = 48.dp,
+                    contentDescription = displayName
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = displayName.ifBlank { "Member" },

@@ -68,8 +68,9 @@ object MediaImportEngine {
             }
             val cachedFile = File(dir, "src_${UUID.randomUUID()}.$ext")
 
-            if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-                val existing = File(uri.path!!)
+            val filePath = uri.path?.takeIf { it.isNotBlank() }
+            if (uri.scheme == "file" && filePath != null) {
+                val existing = File(filePath)
                 if (existing.exists()) {
                     existing.copyTo(cachedFile, overwrite = true)
                 }

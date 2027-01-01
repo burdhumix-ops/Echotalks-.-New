@@ -180,10 +180,11 @@ class SupabaseAuthService private constructor(private val context: Context) {
                     session.user ?: client.auth.currentUserOrNull()
                 } else if (isInvalidOrExpiredSessionError(err)) {
                     Log.w(TAG, "Stored session invalid or expired; clearing local session.")
-                    runCatching { client.auth.signOut() }
+                    runCatching { client.auth.signOut(SignOutScope.LOCAL) }
                     _currentUser.value = null
                     return@withContext null
                 } else {
+                    if (err is kotlinx.coroutines.CancellationException) throw err
                     session.user ?: client.auth.currentUserOrNull()
                 }
             }
@@ -197,6 +198,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
             }
             _currentUser.value = mapped
             mapped
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (_: Exception) {
             Log.w(TAG, AuthLogCodes.SESSION_RESTORE_WARNING)
             null
@@ -218,6 +221,9 @@ class SupabaseAuthService private constructor(private val context: Context) {
     }
 
     fun getCurrentUserIdOrNull(): String? {
+        if (!SupabaseClientProvider.isInitialized) {
+            return _currentUser.value?.id
+        }
         val client = SupabaseClientProvider.getClientOrNull() ?: return _currentUser.value?.id
         return try {
             client.auth.currentUserOrNull()?.id ?: _currentUser.value?.id
@@ -246,6 +252,8 @@ class SupabaseAuthService private constructor(private val context: Context) {
                     false
                 }
             }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
         } catch (_: Exception) {
             Log.w(TAG, AuthLogCodes.SESSION_REFRESH_SKIPPED)
             false
@@ -359,7 +367,7 @@ class SupabaseAuthService private constructor(private val context: Context) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Backend is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Secrets."))
         try {
-            val cleanName = displayName.trim().ifBlank { "EchoTalker" }
+            val cleanName = displayName.trim().ifBlank { "Member" }
             client.auth.signUpWith(Email) {
                 this.email = email.trim()
                 this.password = password
@@ -699,9 +707,9 @@ class SupabaseAuthService private constructor(private val context: Context) {
         }
     }
 
-    suspend fun signOut() = withContext(AppDispatchers.io) {
+    suspend fun signOut() = withContext(AppDispatchers.io + kotlinx.coroutines.NonCancellable) {
         try {
-            SupabaseClientProvider.getClientOrNull()?.auth?.signOut()
+            SupabaseClientProvider.getClientOrNull()?.auth?.signOut(SignOutScope.LOCAL)
         } catch (_: Exception) {
             Log.w(TAG, AuthLogCodes.SIGNOUT_WARNING)
         } finally {

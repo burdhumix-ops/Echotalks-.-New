@@ -217,7 +217,7 @@ class ExperienceIntelligenceTest {
 
         val topics = RoomTopicManager.extractTopics(voiceLively)
         assertTrue(topics.contains("Music"))
-        assertTrue(topics.contains("Voice"))
+        assertTrue(topics.contains("Lounge"))
 
         val repo = RoomRecommendationRepository()
         val config = PersonalizationConfig(

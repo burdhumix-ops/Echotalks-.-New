@@ -257,6 +257,8 @@ class OnboardingManager private constructor(private val context: Context) {
                             return@launch
                         }
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w(TAG, "Supabase onboarding fetch warning: ${e.message}")
                 }

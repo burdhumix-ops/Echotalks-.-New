@@ -48,10 +48,7 @@ class EditDraftStore(private val storageDir: File) {
         }
         val tmp = File(storageDir, "editor_draft_store.json.tmp")
         tmp.writeText(json.encodeToString(snapshot))
-        if (!tmp.renameTo(storeFile)) {
-            storeFile.writeText(tmp.readText())
-            tmp.delete()
-        }
+        co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.safeMoveFile(tmp, storeFile)
     }
 
     @Synchronized

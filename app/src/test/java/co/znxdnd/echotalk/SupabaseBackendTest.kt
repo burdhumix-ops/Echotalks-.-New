@@ -708,7 +708,7 @@ class SupabaseBackendTest {
             snapshot.copy(name = "", age = 12, role = "superuser_invalid")
         )
         assertTrue(repo.sanitizeCurrentUserInvariants())
-        assertEquals("EchoTalker", repo.currentUser.value.name)
+        assertEquals("Member", repo.currentUser.value.name)
         assertEquals(18, repo.currentUser.value.age)
         assertEquals("member", repo.currentUser.value.role)
 

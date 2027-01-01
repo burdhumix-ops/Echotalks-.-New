@@ -190,7 +190,7 @@ fun DMsScreen(
     val confirmationController = rememberEchoConfirmationController(snackbarHostState)
 
     var messageText by remember(activePartnerId) {
-        mutableStateOf(if (activePartnerId != null) personalizationManager.getDmDraft(activePartnerId!!) else "")
+        mutableStateOf(activePartnerId?.let { personalizationManager.getDmDraft(it) } ?: "")
     }
     var isSendViewOnce by remember { mutableStateOf(false) }
     var replyingToMessage by remember(activePartnerId) { mutableStateOf<ChatMessage?>(null) }
@@ -400,7 +400,8 @@ fun DMsScreen(
         }
     }
     LaunchedEffect(activePartnerId) {
-        if (activePartnerId != null && personalizationManager.getDmDraft(activePartnerId!!).isNotBlank()) {
+        val partnerIdSnapshot = activePartnerId
+        if (partnerIdSnapshot != null && personalizationManager.getDmDraft(partnerIdSnapshot).isNotBlank()) {
             confirmationController.show("Draft restored.")
         }
     }

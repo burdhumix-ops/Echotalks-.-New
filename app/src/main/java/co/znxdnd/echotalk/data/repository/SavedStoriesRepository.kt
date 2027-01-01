@@ -15,6 +15,7 @@ import co.znxdnd.echotalk.data.stories.VisibilityStep
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ import java.util.UUID
 
 object SavedStoriesRepository {
 
+    @Volatile
     private var activeUserColumn: String = "user_id"
     private val _changeVersion = MutableStateFlow(0)
     val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
@@ -43,6 +45,8 @@ object SavedStoriesRepository {
                 }
                 .decodeList<SavedStoryRow>()
             SavedStoryResult.Success(list)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             val msg = e.message.orEmpty()
             if (msg.contains("column", ignoreCase = true) && msg.contains(activeUserColumn, ignoreCase = true)) {
@@ -56,6 +60,8 @@ object SavedStoriesRepository {
                         }
                         .decodeList<SavedStoryRow>()
                     SavedStoryResult.Success(list)
+                } catch (ce2: CancellationException) {
+                    throw ce2
                 } catch (e2: Exception) {
                     SavedStoryResult.Failure(e2.message ?: "Failed to load saved stories.")
                 }
@@ -198,7 +204,9 @@ object SavedStoriesRepository {
         for (step in steps) {
             when (step) {
                 is VisibilityStep.EnableLink -> {
-                    val res = DriveService.setLinkSharing(token!!, row.driveFileId, true)
+                    val accessToken = token
+                        ?: return@withContext SavedStoryResult.Failure("Connect Google Drive to update story visibility.")
+                    val res = DriveService.setLinkSharing(accessToken, row.driveFileId, true)
                     if (res is DriveResult.Err) {
                         return@withContext SavedStoryResult.Failure("Could not update Google Drive link sharing.")
                     }
@@ -215,7 +223,9 @@ object SavedStoriesRepository {
                     }
                 }
                 is VisibilityStep.DisableLink -> {
-                    val res = DriveService.setLinkSharing(token!!, row.driveFileId, false)
+                    val accessToken = token
+                        ?: return@withContext SavedStoryResult.Failure("Connect Google Drive to update story visibility.")
+                    val res = DriveService.setLinkSharing(accessToken, row.driveFileId, false)
                     if (res is DriveResult.Err) {
                         return@withContext SavedStoryResult.Failure("Could not remove Google Drive link sharing.")
                     }

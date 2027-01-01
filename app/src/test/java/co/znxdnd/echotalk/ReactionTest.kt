@@ -51,7 +51,10 @@ class ReactionTest {
         )
         repo.setDMsDirect(mapOf("partner-maya" to listOf(msg)))
 
-        val expectedEmojis = listOf("❤️", "😆", "😮", "😢", "😡", "👍")
+        val expectedEmojis = co.znxdnd.echotalk.data.chat.MessageReactionRules.orderedQuickBarEmojis(
+            usageCounts = emptyMap(),
+            maxCount = 6
+        )
         var selectedReaction: String? = null
 
         composeRule.setContent {
@@ -79,6 +82,7 @@ class ReactionTest {
             composeRule.onAllNodesWithText(emoji).assertCountEquals(1)
         }
         composeRule.onNodeWithTag("tray_reaction_6").assertDoesNotExist()
+        composeRule.onNodeWithTag("tray_reaction_more").assertExists()
         composeRule.onAllNodesWithText("+").assertCountEquals(0)
 
         composeRule.onNodeWithTag("tray_reaction_0").performClick()

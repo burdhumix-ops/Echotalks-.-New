@@ -104,7 +104,7 @@ object SessionIsolationCoordinator {
         previousUids: List<String> = emptyList(),
         retainActiveOwnerUid: String? = null,
         clearRoomData: Boolean = true
-    ) = withContext(AppDispatchers.io) {
+    ) = withContext(AppDispatchers.io + kotlinx.coroutines.NonCancellable) {
         val appContext = context.applicationContext
 
         runCatching {
@@ -135,6 +135,9 @@ object SessionIsolationCoordinator {
                 runCatching { repo.clearOtherOwnersLocalDataSuspend(cleanRetain) }
             }
             runCatching {
+                coil.Coil.imageLoader(appContext).diskCache?.clear()
+            }
+            runCatching {
                 appContext.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
             }
         }
@@ -161,5 +164,6 @@ object SessionIsolationCoordinator {
         runCatching { AppLockManager.getInstance(appContext).clearForSessionEnd() }
         runCatching { SyncManager.getInstance(appContext).clearForSessionEnd() }
         runCatching { DriveManager.getInstance(appContext).clearSessionToken() }
+        runCatching { coil.Coil.imageLoader(appContext).memoryCache?.clear() }
     }
 }

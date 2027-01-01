@@ -8,6 +8,9 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import co.znxdnd.echotalk.R
 import co.znxdnd.echotalk.utils.AppDispatchers
@@ -234,9 +237,15 @@ class GoogleAuthManager private constructor(context: Context) {
 
         internal fun mapGoogleAuthError(error: Throwable): String {
             val code = (error as? FirebaseAuthException)?.errorCode?.uppercase(Locale.US)
+            val raw = error.message.orEmpty()
             return when {
                 error is GetCredentialCancellationException ->
                     "Google sign-in was cancelled. Select an account to continue."
+                error is GetCredentialInterruptedException ->
+                    "Google sign-in was interrupted. Please tap Try Again."
+                error is GetCredentialUnsupportedException ||
+                    error is GetCredentialProviderConfigurationException ->
+                    "Google Play Services needs an update to use Google Sign-In on this device."
                 error is NoCredentialException ->
                     "No Google account was found on this device. Add one in Android Settings and try again."
                 error is TimeoutCancellationException ->
@@ -254,8 +263,14 @@ class GoogleAuthManager private constructor(context: Context) {
                     "The selected Google account does not match the currently signed-in account."
                 code == "ERROR_OPERATION_NOT_ALLOWED" ->
                     "Google Sign-In is disabled in Firebase Console. Enable Authentication -> Sign-in method -> Google."
-                error is IllegalStateException && !error.message.isNullOrBlank() ->
-                    error.message!!
+                raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+                    raw.contains("28444") ||
+                    raw.contains("[10]") ||
+                    raw.contains("statusCode=10", ignoreCase = true) ->
+                    "Google Sign-In is misconfigured for this build. Confirm your SHA-1/SHA-256 fingerprints are registered in Firebase Console."
+                error is IllegalStateException ->
+                    error.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not complete Google authentication. Confirm your SHA-1/SHA-256 fingerprints are registered in Firebase Console."
                 else ->
                     "Could not complete Google authentication. Confirm your SHA-1/SHA-256 fingerprints are registered in Firebase Console."
             }

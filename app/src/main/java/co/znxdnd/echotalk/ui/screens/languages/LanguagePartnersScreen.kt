@@ -46,8 +46,7 @@ import androidx.compose.ui.unit.dp
 import co.znxdnd.echotalk.data.languages.LanguagePartner
 import co.znxdnd.echotalk.data.languages.LanguageRepository
 import co.znxdnd.echotalk.data.languages.LanguageRules
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import co.znxdnd.echotalk.ui.components.UserAvatar
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,33 +165,13 @@ fun LanguagePartnersScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (partner.avatarUrl.isNotBlank()) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(partner.avatarUrl)
-                                                    .size(120)
-                                                    .build(),
-                                                contentDescription = partner.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(CircleShape)
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Filled.Person,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
+                                    UserAvatar(
+                                        displayName = partner.name,
+                                        avatarUrl = partner.avatarUrl,
+                                        userId = partner.userId,
+                                        size = 44.dp,
+                                        contentDescription = partner.name
+                                    )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,

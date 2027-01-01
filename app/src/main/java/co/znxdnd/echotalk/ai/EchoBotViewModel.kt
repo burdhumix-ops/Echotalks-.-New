@@ -99,7 +99,12 @@ class EchoBotViewModel(
     private val repository: EchoTalkRepository = EchoTalkRepository.getInstance()
 ) : ViewModel() {
 
-    private val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+    private val timeFormatLocal = ThreadLocal.withInitial {
+        SimpleDateFormat("h:mm a", Locale.getDefault())
+    }
+
+    private fun currentFormattedTime(): String =
+        (timeFormatLocal.get() ?: SimpleDateFormat("h:mm a", Locale.getDefault())).format(Date())
 
     private val _messages = MutableStateFlow<List<EchoBotMessage>>(emptyList())
     val messages: StateFlow<List<EchoBotMessage>> = _messages.asStateFlow()
@@ -142,7 +147,7 @@ class EchoBotViewModel(
             
             ECHOTALK APP ECOSYSTEM KNOWLEDGE:
             - Crew: browse friends, check profiles, see who's online.
-            - Live Audio Rooms: voice lounges with live speakers, listeners, raise-hand, and doodle pad.
+            - Chat Rooms: public topic lounges for group chat, polls, media sharing, and doodle pad.
             - DMs: 1-on-1 private messaging, voice notes, photo sharing, view-once messages.
             - Arcade: multiplayer real-time games including Grandmaster Chess (with ELO & moves) and Mafia.
             - Soundscapes: ambient relaxing audio (Lo-Fi Cafe, Cozy Fireplace, Cyber Rain, Forest Wind, White Noise).
@@ -159,7 +164,7 @@ class EchoBotViewModel(
               [ACTION:DM_USER:userId:exact message to send]
               (For example: [ACTION:DM_USER:<userId>:Hey, up for a quick Chess match in Arcade?])
             - To guide the user to an app screen:
-              [ACTION:NAVIGATE:rooms] (Live Audio Rooms)
+              [ACTION:NAVIGATE:rooms] (Chat Rooms)
               [ACTION:NAVIGATE:dms] (Direct Messages)
               [ACTION:NAVIGATE:arcade] (Arcade Games)
               [ACTION:NAVIGATE:crew] (Crew Directory)
@@ -225,7 +230,7 @@ class EchoBotViewModel(
             id = "u-${System.currentTimeMillis()}",
             role = "user",
             text = trimmed,
-            timestamp = timeFormat.format(Date()),
+            timestamp = currentFormattedTime(),
             isStreaming = false
         )
 
@@ -238,7 +243,7 @@ class EchoBotViewModel(
             id = modelMessageId,
             role = "model",
             text = "Thinking...",
-            timestamp = timeFormat.format(Date()),
+            timestamp = currentFormattedTime(),
             isStreaming = true
         )
         _messages.value = updatedList + initialModelMessage
@@ -342,7 +347,7 @@ class EchoBotViewModel(
             when (type) {
                 "NAVIGATE" -> {
                     when (param.lowercase()) {
-                        "rooms" -> actions.add(EchoAction.Navigate(NavTab.ROOMS, "Join Live Audio Rooms", "Hop into active voice lounges"))
+                        "rooms" -> actions.add(EchoAction.Navigate(NavTab.ROOMS, "Join Chat Rooms", "Hop into active topic lounges"))
                         "dms" -> actions.add(EchoAction.Navigate(NavTab.DMS, "Open Direct Messages", "Private 1-on-1 chats"))
                         "arcade" -> actions.add(EchoAction.Navigate(NavTab.ARCADE, "Enter Arcade Hub", "Play Grandmaster Chess"))
                         "crew", "discover" -> actions.add(EchoAction.Navigate(NavTab.DISCOVER, "Explore Discover Hub", "Browse profiles, real-time filters & 1v1 challenges"))

@@ -234,7 +234,7 @@ class SupabaseStoriesBackendApi : StoriesBackendApi {
                     val user = profile?.toDomain()
                     StoryViewerInfo(
                         viewerId = view.viewerId,
-                        name = user?.name ?: "EchoTalker",
+                        name = user?.name?.ifBlank { "Member" } ?: "Member",
                         handle = user?.handle ?: "@user",
                         avatarUrl = user?.avatarUrl.orEmpty(),
                         isVerified = user?.isVerified == true,

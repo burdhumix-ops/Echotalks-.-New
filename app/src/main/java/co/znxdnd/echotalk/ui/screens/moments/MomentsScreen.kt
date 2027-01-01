@@ -720,10 +720,11 @@ private fun MomentCard(
                 )
             }
 
-            if (signedPhotoUrl != null) {
+            val currentSignedUrl = signedPhotoUrl
+            if (currentSignedUrl != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(context)
-                        .data(signedPhotoUrl)
+                        .data(currentSignedUrl)
                         .size(1000)
                         .crossfade(true)
                         .build(),
@@ -733,7 +734,7 @@ private fun MomentCard(
                         .fillMaxWidth()
                         .height(220.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenPhoto(signedPhotoUrl!!) }
+                        .clickable { onOpenPhoto(currentSignedUrl) }
                 )
             }
 

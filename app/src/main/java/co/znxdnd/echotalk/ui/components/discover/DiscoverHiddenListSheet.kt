@@ -21,10 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import co.znxdnd.echotalk.data.discover.DiscoverHiddenPerson
 import co.znxdnd.echotalk.data.discover.DiscoverRepository
 import co.znxdnd.echotalk.data.discover.DiscoverRules
+import co.znxdnd.echotalk.ui.components.UserAvatar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -261,29 +261,13 @@ fun DiscoverHiddenListSheet(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (person.avatarUrl.isNotBlank()) {
-                                            AsyncImage(
-                                                model = person.avatarUrl,
-                                                contentDescription = "Avatar of ${person.name}",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Default.Person,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                        }
-                                    }
+                                    UserAvatar(
+                                        displayName = person.name.ifBlank { "User" },
+                                        avatarUrl = person.avatarUrl,
+                                        userId = person.userId,
+                                        size = 44.dp,
+                                        contentDescription = "Avatar of ${person.name.ifBlank { "User" }}"
+                                    )
 
                                     Text(
                                         text = person.name.ifBlank { "User" },

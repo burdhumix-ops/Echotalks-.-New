@@ -1,6 +1,9 @@
 package co.znxdnd.echotalk.ui.components.chat
 
 import android.annotation.SuppressLint
+import android.os.Build
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
@@ -28,6 +31,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.net.URI
 
 @Composable
 fun PinnedMessageBar(
@@ -81,6 +90,21 @@ fun PinnedMessageBar(
     }
 }
 
+internal fun safeHttpsBrowserUrlOrNull(rawUrl: String?): String? {
+    val trimmed = rawUrl?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.length > 2048) return null
+    if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
+    return try {
+        val parsed = URI(trimmed)
+        if (!parsed.scheme.equals("https", ignoreCase = true)) return null
+        val host = parsed.host?.trim().orEmpty()
+        if (host.isEmpty() || !parsed.userInfo.isNullOrEmpty()) return null
+        parsed.toASCIIString()
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun InAppBrowser(
@@ -88,6 +112,22 @@ fun InAppBrowser(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val safeUrl = remember(url) { safeHttpsBrowserUrlOrNull(url) }
+    var webViewRef by remember(safeUrl) { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(safeUrl) {
+        onDispose {
+            runCatching {
+                webViewRef?.apply {
+                    stopLoading()
+                    onPause()
+                    destroy()
+                }
+            }
+            webViewRef = null
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize().testTag("in_app_browser")) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -98,7 +138,7 @@ fun InAppBrowser(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close browser")
                 }
                 Text(
-                    text = url,
+                    text = safeUrl ?: "Blocked link",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -107,16 +147,64 @@ fun InAppBrowser(
                 )
             }
         }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    webViewClient = WebViewClient()
-                    settings.javaScriptEnabled = true
-                    loadUrl(url)
-                }
+        if (safeUrl == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp)
+                    .testTag("in_app_browser_blocked"),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Security,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(40.dp)
+                )
+                Spacer(modifier = Modifier.size(12.dp))
+                Text(
+                    text = "This link cannot be opened",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(
+                    text = "Only secure HTTPS web pages are allowed in the in-app viewer.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-        )
+        } else {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val nextUrl = request?.url?.toString()
+                                return safeHttpsBrowserUrlOrNull(nextUrl) == null
+                            }
+                        }
+                        settings.apply {
+                            javaScriptEnabled = true
+                            allowFileAccess = false
+                            allowContentAccess = false
+                            setSupportMultipleWindows(false)
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                safeBrowsingEnabled = true
+                            }
+                        }
+                        webViewRef = this
+                        loadUrl(safeUrl)
+                    }
+                }
+            )
+        }
     }
 }
 

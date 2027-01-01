@@ -6,6 +6,7 @@ import androidx.work.*
 import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.data.local.AppRoomDatabase
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -98,6 +99,8 @@ class SyncWorker(
                 }
                 Result.success()
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             co.znxdnd.echotalk.utils.ResilienceGuardian.reportNonFatal(TAG, e)
             if (runAttemptCount < 3) {

@@ -29,7 +29,7 @@ class NoShapeClippingTest {
     fun viewportFadeInDoesNotDistortCardScale() {
         val animSource = File("src/main/java/co/znxdnd/echotalk/ui/components/EchoAnimations.kt").readText()
         assertTrue(animSource.contains("scaledDuration(260)"))
-        assertTrue(animSource.contains("scaledDuration(200)"))
+        assertTrue(animSource.contains("scaledDuration(180)") || animSource.contains("scaledDuration(200)"))
         assertFalse(animSource.contains("scaleIn(tween(enterMs"))
     }
 }

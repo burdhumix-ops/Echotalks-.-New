@@ -200,8 +200,8 @@ fun ArcadeMatchmakingSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
-                val opp = matchedOpponent!!
+            } else if (matchedOpponent != null) {
+                val opp = matchedOpponent ?: return@Column
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,

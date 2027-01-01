@@ -475,8 +475,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(activeRoomId) {
-                if (!activeRoomId.isNullOrBlank()) {
-                    companionController.onAppEvent(CompanionAppEvent.RoomJoined(activeRoomId!!))
+                val roomId = activeRoomId
+                if (!roomId.isNullOrBlank()) {
+                    companionController.onAppEvent(CompanionAppEvent.RoomJoined(roomId))
                 }
             }
             LaunchedEffect(callUiState.state) {

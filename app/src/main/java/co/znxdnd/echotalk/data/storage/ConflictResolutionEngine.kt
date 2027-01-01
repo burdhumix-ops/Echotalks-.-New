@@ -77,11 +77,21 @@ object ConflictResolutionEngine {
      * Compares last_updated ISO timestamps between local settings and incoming Drive settings.
      * Overwrites local settings only if the cloud backup timestamp is newer.
      */
+    private fun parseIsoEpochMillisOrNull(iso: String): Long? =
+        runCatching { java.time.Instant.parse(iso.trim()).toEpochMilli() }.getOrNull()
+            ?: runCatching { java.time.OffsetDateTime.parse(iso.trim()).toInstant().toEpochMilli() }.getOrNull()
+
     fun resolvePreferencesConflict(
         localPrefs: UserPreferencesBackup,
         drivePrefs: UserPreferencesBackup
     ): UserPreferencesBackup {
-        val isDriveNewer = drivePrefs.lastUpdatedIso.compareTo(localPrefs.lastUpdatedIso) > 0
+        val driveEpoch = parseIsoEpochMillisOrNull(drivePrefs.lastUpdatedIso)
+        val localEpoch = parseIsoEpochMillisOrNull(localPrefs.lastUpdatedIso)
+        val isDriveNewer = if (driveEpoch != null && localEpoch != null) {
+            driveEpoch > localEpoch
+        } else {
+            drivePrefs.lastUpdatedIso.compareTo(localPrefs.lastUpdatedIso) > 0
+        }
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "Preferences compare: local=${localPrefs.lastUpdatedIso}, drive=${drivePrefs.lastUpdatedIso}, driveIsNewer=$isDriveNewer")
         }

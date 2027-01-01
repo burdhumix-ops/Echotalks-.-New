@@ -3,7 +3,7 @@ package co.znxdnd.echotalk.data.model
 data class User(
     val id: String,
     val name: String,
-    val handle: String = "@echotalker",
+    val handle: String = "",
     val country: String = "Global",
     val countryCode: String = "GL",
     val gender: String = "Non-Binary",

@@ -9,10 +9,13 @@ import co.znxdnd.echotalk.calling.CallController
 import co.znxdnd.echotalk.companion.model.CompanionSoundEvent
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.utils.ResilienceGuardian
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.pow
@@ -26,7 +29,9 @@ import kotlin.math.sin
 object CompanionAudioBridge {
 
     private const val SAMPLE_RATE = 22050
-    private val audioScope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+    private val audioScope = CoroutineScope(
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("CompanionAudioBridge")
+    )
 
     @Volatile
     private var lastPlayedAtMs: Long = 0L
@@ -112,7 +117,7 @@ object CompanionAudioBridge {
         }
     }
 
-    private fun playPcmSafe(samples: ShortArray) {
+    private suspend fun playPcmSafe(samples: ShortArray) {
         var track: AudioTrack? = null
         try {
             val minBuf = AudioTrack.getMinBufferSize(
@@ -142,7 +147,9 @@ object CompanionAudioBridge {
             track.write(samples, 0, samples.size)
             track.play()
             val durMs = ((samples.size.toFloat() / SAMPLE_RATE) * 1000f).toLong().coerceAtLeast(40L)
-            Thread.sleep(durMs + 30L)
+            delay(durMs + 30L)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Throwable) {
             // Audio errors must never crash or interfere with the app
         } finally {

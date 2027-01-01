@@ -742,7 +742,10 @@ fun SettingsScreen(
                         "notifications" -> {
                             SettingsNotificationsPage(
                                 settings = settings,
-                                onUpdateNotification = { opt, enabled -> repository.updateNotificationOption(opt, enabled) }
+                                onUpdateNotification = { opt, enabled -> repository.updateNotificationOption(opt, enabled) },
+                                onUpdateQuickReactionEmoji = { emoji -> repository.updateQuickReactionEmoji(emoji) },
+                                onUpdateReactionNotificationScope = { scope -> repository.updateReactionNotificationScope(scope) },
+                                onUpdateHideReactionPreview = { hide -> repository.updateHideReactionPreview(hide) }
                             )
                         }
                         "chats" -> {

@@ -193,33 +193,19 @@ fun RedesignedProfileBannerHeader(
                         )
                 )
             }
-            Box(
+            co.znxdnd.echotalk.ui.components.UserAvatar(
+                displayName = displayName,
+                avatarUrl = avatarUrl,
+                userId = displayName,
+                size = ProfileFieldLimits.AVATAR_SIZE,
+                borderWidth = 3.dp,
+                borderColor = MaterialTheme.colorScheme.background,
+                contentDescription = displayName,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 16.dp)
                     .offset(y = 32.dp)
-                    .size(ProfileFieldLimits.AVATAR_SIZE)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(3.dp, MaterialTheme.colorScheme.background, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                    )
-                } else {
-                    Text(
-                        text = displayName.take(1).uppercase(),
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            )
         }
         Spacer(modifier = Modifier.height(38.dp))
         Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

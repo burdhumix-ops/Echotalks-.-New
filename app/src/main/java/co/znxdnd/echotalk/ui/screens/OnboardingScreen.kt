@@ -152,7 +152,8 @@ fun OnboardingScreen(
                 }
             }
 
-            if (!uiState.saveError.isNullOrBlank()) {
+            val saveErr = uiState.saveError
+            if (!saveErr.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -162,7 +163,7 @@ fun OnboardingScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Text(
-                        text = uiState.saveError!!,
+                        text = saveErr,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -280,8 +281,8 @@ private fun WelcomeStepContent(onStart: () -> Unit) {
 
         FeatureHighlightRow(
             icon = Icons.Default.SurroundSound,
-            title = "Immersive Audio Rooms",
-            subtitle = "Enjoy high-fidelity soundscapes and natural voice notes."
+            title = "Chat Rooms & Voice Notes",
+            subtitle = "Drop into topic chat rooms, listen together, and send crisp voice notes."
         )
 
         Spacer(modifier = Modifier.height(48.dp))
@@ -398,15 +399,6 @@ private fun UsernameStepContent(viewModel: OnboardingViewModel, uiState: Onboard
 
 @Composable
 private fun ProfilePicStepContent(viewModel: OnboardingViewModel, uiState: OnboardingUiState) {
-    val presets = listOf(
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200",
-        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200",
-        "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200",
-        "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200",
-        "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200",
-        "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200"
-    )
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -414,70 +406,41 @@ private fun ProfilePicStepContent(viewModel: OnboardingViewModel, uiState: Onboa
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Pick Your Avatar",
+            text = "Profile Photo",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            text = "Choose an avatar preset or update later from your profile.",
+            text = "You can upload your own photo anytime from your profile.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(CircleShape)
-                .border(3.dp, MaterialTheme.colorScheme.primary, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            AsyncImage(
-                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
-                    data = uiState.avatarUrl,
-                    width = 120.dp
-                ),
-                contentDescription = "Selected Avatar",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        }
+        co.znxdnd.echotalk.ui.components.UserAvatar(
+            displayName = uiState.displayName.ifBlank { uiState.username },
+            avatarUrl = uiState.avatarUrl,
+            userId = uiState.username.ifBlank { uiState.displayName },
+            size = 120.dp,
+            borderWidth = 3.dp,
+            borderColor = MaterialTheme.colorScheme.primary,
+            contentDescription = "Selected Avatar"
+        )
 
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(text = "Suggested Avatars", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(presets, key = { it }) { url ->
-                val isSelected = uiState.avatarUrl == url
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .border(
-                            if (isSelected) 3.dp else 1.dp,
-                            if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            CircleShape
-                        )
-                        .clickable { viewModel.updateAvatarUrl(url) }
-                ) {
-                    AsyncImage(
-                        model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
-                            data = url,
-                            width = 56.dp
-                        ),
-                        contentDescription = "Avatar Preset",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = if (uiState.avatarUrl.isBlank()) {
+                "Every member gets a unique color badge automatically."
+            } else {
+                "Looking great!"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -779,7 +742,7 @@ private fun AgeStepContent(viewModel: OnboardingViewModel, uiState: OnboardingUi
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = uiState.ageError!!,
+                        text = uiState.ageError.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface

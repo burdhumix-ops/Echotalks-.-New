@@ -12,11 +12,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -239,8 +243,40 @@ fun DmConversationPane(
         return
     }
 
+    var showChatInfoPage by remember(activePartnerRef.id) { mutableStateOf(false) }
+    var showInlineEmojiDrawer by remember(activePartnerRef.id) { mutableStateOf(false) }
+    var inlineDrawerExpanded by remember(activePartnerRef.id) { mutableStateOf(false) }
+    var previewStickerPackId by remember(activePartnerRef.id) { mutableStateOf<String?>(null) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    var capturedImeHeightDp by remember { mutableStateOf(300.dp) }
+    LaunchedEffect(imeBottomPx) {
+        if (imeBottomPx > 0) {
+            val h = with(density) { imeBottomPx.toDp() }
+            if (h >= 200.dp) capturedImeHeightDp = h
+        }
+    }
+    val lastReactionNotice by repository.lastReactionNotice.collectAsState()
+    LaunchedEffect(lastReactionNotice) {
+        val note = lastReactionNotice
+        if (!note.isNullOrBlank()) {
+            confirmationController.show(note)
+            repository.clearReactionNotice()
+        }
+    }
+    LaunchedEffect(activePartnerRef.id) {
+        repository.markPartnerReactionSeen(activePartnerRef.id)
+        co.znxdnd.echotalk.data.local.EmojiDrawerPreferences.getInstance(context)
+            .clearPartnerUnseenReaction(activePartnerRef.id)
+    }
+
     BackHandler(enabled = !showFirestoreChatScreen) {
         when {
+            showChatInfoPage -> showChatInfoPage = false
+            previewStickerPackId != null -> previewStickerPackId = null
+            showInlineEmojiDrawer && inlineDrawerExpanded -> inlineDrawerExpanded = false
+            showInlineEmojiDrawer -> showInlineEmojiDrawer = false
             dmMediaState.presentation == MediaStagingPresentation.FULLSCREEN_STUDIO ->
                 dmMediaCoordinator.setPresentation(MediaStagingPresentation.SHEET)
             dmMediaState.presentation == MediaStagingPresentation.SHEET ->
@@ -417,9 +453,13 @@ fun DmConversationPane(
     var showChatThemeDialog by remember(activePartnerRef.id) { mutableStateOf(false) }
     var showPartnerBioDialog by remember(activePartnerRef.id) { mutableStateOf(false) }
 
+    val nicknamesMapForHeader by repository.dmNicknames.collectAsState()
+    val partnerHeaderNickname = nicknamesMapForHeader[activePartnerRef.id]?.second
+
     Column(modifier = paneModifier.echoScreenBackground()) {
         DmConversationTopBar(
             activePartner = activePartnerRef,
+            displayNameOverride = partnerHeaderNickname,
             currentUserId = currentUser.id,
             isPartnerTyping = isPartnerTyping,
             isPartnerBlocked = blockedUsers.contains(activePartnerRef.id),
@@ -437,7 +477,7 @@ fun DmConversationPane(
             partnerThread = partnerThreadRef,
             presenceRepo = presenceRepo,
             onBack = { repository.setActivePartner(null) },
-            onViewProfile = { onViewProfile(activePartnerRef) },
+            onViewProfile = { showChatInfoPage = true },
             onAudioCall = { callController.startOutgoingCall(activePartnerRef, CallType.AUDIO) },
             onVideoCall = { callController.startOutgoingCall(activePartnerRef, CallType.VIDEO) },
             onToggleChatSearch = {
@@ -661,7 +701,8 @@ fun DmConversationPane(
             onLaunchGameChallenge = onLaunchGameChallenge,
             onReactionLimitReached = onReactionLimitReached,
             onSendError = onSendErrorMessageChange,
-            onJumpToMessage = jumpToMessage
+            onJumpToMessage = jumpToMessage,
+            onStickerPackTap = { packId -> previewStickerPackId = packId }
         )
 
         if (sendErrorMessage != null) {
@@ -765,8 +806,74 @@ fun DmConversationPane(
                 onShowMusicPickerDialogChange(true)
                 SoundEffectManager.getInstance(context).playOpenDrawer()
             },
-            onOpenScheduleSheet = { showScheduleSheet = true }
+            onOpenScheduleSheet = { showScheduleSheet = true },
+            isEmojiDrawerOpen = showInlineEmojiDrawer,
+            onToggleEmojiDrawer = {
+                if (showInlineEmojiDrawer) {
+                    showInlineEmojiDrawer = false
+                    inlineDrawerExpanded = false
+                    keyboardController?.show()
+                } else {
+                    keyboardController?.hide()
+                    showInlineEmojiDrawer = true
+                }
+            }
         )
+
+        if (showInlineEmojiDrawer) {
+            co.znxdnd.echotalk.ui.components.InlineEmojiDrawer(
+                drawerHeight = capturedImeHeightDp,
+                isExpandedFullScreen = inlineDrawerExpanded,
+                onExpandedFullScreenChange = { inlineDrawerExpanded = it },
+                onInsertEmoji = { emoji ->
+                    val updated = messageText + emoji
+                    onMessageTextChange(updated)
+                    personalizationManager.saveDmDraft(activePartnerRef.id, updated)
+                },
+                onBackspace = {
+                    if (messageText.isNotEmpty()) {
+                        val lastCodePoint = Character.codePointBefore(messageText, messageText.length)
+                        val dropCount = Character.charCount(lastCodePoint)
+                        val updated = messageText.dropLast(dropCount)
+                        onMessageTextChange(updated)
+                        personalizationManager.saveDmDraft(activePartnerRef.id, updated)
+                    }
+                },
+                onSendSticker = { sticker ->
+                    val (ok, err) = repository.sendDM(
+                        recipientId = activePartnerRef.id,
+                        text = sticker.emoji,
+                        mediaUrl = sticker.mediaUrl,
+                        isSticker = true,
+                        stickerPackId = sticker.packId
+                    )
+                    if (ok) {
+                        EchoHapticManager.getInstance(context).performMessageSent(view)
+                        SoundEffectManager.getInstance(context).playSendMessage()
+                    } else {
+                        onSendErrorMessageChange(err)
+                    }
+                },
+                onSendGif = { url, title, _ ->
+                    val (ok, err) = repository.sendDM(
+                        recipientId = activePartnerRef.id,
+                        text = title.ifBlank { "GIF" },
+                        mediaUrl = url,
+                        isGif = true
+                    )
+                    if (ok) {
+                        EchoHapticManager.getInstance(context).performMessageSent(view)
+                        SoundEffectManager.getInstance(context).playSendMessage()
+                    } else {
+                        onSendErrorMessageChange(err)
+                    }
+                },
+                onDismiss = {
+                    showInlineEmojiDrawer = false
+                    inlineDrawerExpanded = false
+                }
+            )
+        }
 
         DmChatActionsDialogsHost(
             activePartner = activePartnerRef,
@@ -886,5 +993,157 @@ fun DmConversationPane(
                 onDismiss = { showPartnerBioDialog = false }
             )
         }
+    }
+
+    if (showChatInfoPage) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showChatInfoPage = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            val rooms by repository.rooms.collectAsState()
+            val restrictedIds by repository.restrictedPartnerIds.collectAsState()
+            val mutedIds by repository.mutedPartnerIds.collectAsState()
+            val nicknamesMap by repository.dmNicknames.collectAsState()
+            val disappearingMap by repository.dmDisappearingSeconds.collectAsState()
+            val nickPair = nicknamesMap[activePartnerRef.id]
+            val onlineText = when {
+                blockedUsers.contains(activePartnerRef.id) -> "Blocked"
+                activePartnerRef.online -> "Online"
+                else -> "Last seen recently"
+            }
+            ChatInfoPage(
+                partner = activePartnerRef,
+                currentUser = currentUser,
+                messages = partnerThreadRef,
+                allRooms = rooms,
+                isMuted = mutedIds.contains(activePartnerRef.id),
+                isRestricted = restrictedIds.contains(activePartnerRef.id),
+                isBlocked = blockedUsers.contains(activePartnerRef.id),
+                partnerNickname = nickPair?.second,
+                myNickname = nickPair?.first,
+                disappearingSeconds = disappearingMap[activePartnerRef.id],
+                respectPrivacyOnlineText = onlineText,
+                onBack = { showChatInfoPage = false },
+                onOpenProfile = {
+                    showChatInfoPage = false
+                    onViewProfile(activePartnerRef)
+                },
+                onAudioCall = {
+                    showChatInfoPage = false
+                    callController.startOutgoingCall(activePartnerRef, CallType.AUDIO)
+                },
+                onVideoCall = {
+                    showChatInfoPage = false
+                    callController.startOutgoingCall(activePartnerRef, CallType.VIDEO)
+                },
+                onSearchInChat = {
+                    showChatInfoPage = false
+                    onDmChatSearchActiveChange(true)
+                },
+                onMuteForDuration = { dur ->
+                    repository.muteConversationForDuration(activePartnerRef.id, dur)
+                    confirmationController.show(if (dur == null) "Unmuted." else "Notifications muted.")
+                },
+                onOpenThemeWallpaper = {
+                    showChatInfoPage = false
+                    showChatThemeDialog = true
+                },
+                onSaveNicknames = { pNick, mNick ->
+                    repository.setChatNickname(activePartnerRef.id, forMe = false, nickname = pNick)
+                    repository.setChatNickname(activePartnerRef.id, forMe = true, nickname = mNick)
+                    confirmationController.show("Nicknames updated.")
+                },
+                onSetDisappearingSeconds = { secs ->
+                    repository.setDisappearingSeconds(activePartnerRef.id, secs)
+                    confirmationController.show(if (secs == null) "Disappearing messages turned off." else "Disappearing timer updated.")
+                },
+                onShareProfile = {
+                    showChatInfoPage = false
+                    confirmationController.show("Select a chat to share ${activePartnerRef.name}'s profile.")
+                },
+                onCreateGroupWithPartner = {
+                    showChatInfoPage = false
+                    confirmationController.show("Create a new group in Rooms with ${activePartnerRef.name}.")
+                },
+                onToggleRestrict = {
+                    if (restrictedIds.contains(activePartnerRef.id)) {
+                        repository.unrestrictUser(activePartnerRef.id)
+                        confirmationController.show("${activePartnerRef.name} unrestricted.")
+                    } else {
+                        repository.restrictUser(activePartnerRef.id)
+                        confirmationController.show("${activePartnerRef.name} moved to Message requests.")
+                    }
+                },
+                onToggleBlock = {
+                    showChatInfoPage = false
+                    onBlockUserTargetChange(activePartnerRef)
+                },
+                onReport = { reason ->
+                    repository.submitSafetyReport(activePartnerRef.name, reason)
+                    confirmationController.show("Report submitted.")
+                },
+                onClearHistory = { forBoth ->
+                    repository.clearDMs(activePartnerRef.id)
+                    confirmationController.show(if (forBoth) "History cleared for both." else "History cleared.")
+                    showChatInfoPage = false
+                },
+                onDeleteChat = { forBoth ->
+                    repository.deleteConversation(activePartnerRef.id)
+                    confirmationController.show(if (forBoth) "Chat deleted for both." else "Chat deleted.")
+                    showChatInfoPage = false
+                },
+                onShowMessageInChat = { msg ->
+                    showChatInfoPage = false
+                    jumpToMessage(msg.id)
+                },
+                onForwardMessage = { msg ->
+                    showChatInfoPage = false
+                    onMessageToForwardChange(msg)
+                },
+                onSaveMediaMessage = { msg ->
+                    repository.toggleBookmarkMessage(activePartnerRef.id, msg.id)
+                    confirmationController.show("Saved to bookmarks.")
+                },
+                onDeleteMessage = { msg ->
+                    repository.deleteDM(activePartnerRef.id, msg.id)
+                    confirmationController.show("Message deleted.")
+                },
+                onOpenMediaItem = { msg ->
+                    showChatInfoPage = false
+                    onActiveMediaLightboxMessageChange(msg)
+                },
+                onOpenGroupRoom = { room ->
+                    showChatInfoPage = false
+                    repository.setActiveRoom(room.id)
+                },
+                hasMoreOlderMedia = hasMoreOlderDms,
+                onLoadOlderMedia = { repository.loadOlderDMs(activePartnerRef.id) {} }
+            )
+        }
+    }
+
+    previewStickerPackId?.let { packId ->
+        co.znxdnd.echotalk.ui.components.StickerPackPreviewSheet(
+            packId = packId,
+            onDismiss = { previewStickerPackId = null },
+            onSendSticker = { sticker ->
+                val (ok, err) = repository.sendDM(
+                    recipientId = activePartnerRef.id,
+                    text = sticker.emoji,
+                    mediaUrl = sticker.mediaUrl,
+                    isSticker = true,
+                    stickerPackId = sticker.packId
+                )
+                if (ok) {
+                    EchoHapticManager.getInstance(context).performMessageSent(view)
+                    SoundEffectManager.getInstance(context).playSendMessage()
+                } else {
+                    onSendErrorMessageChange(err)
+                }
+            }
+        )
     }
 }

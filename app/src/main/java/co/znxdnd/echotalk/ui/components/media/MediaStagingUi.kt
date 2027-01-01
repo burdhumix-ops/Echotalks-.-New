@@ -63,6 +63,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -401,6 +402,7 @@ fun MediaStagingSheet(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(10.dp)
+                                .minimumInteractiveComponentSize()
                                 .size(38.dp)
                                 .clickable {
                                     haptic.performPixelClick(view)
@@ -510,6 +512,7 @@ fun MediaStagingSheet(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(3.dp)
+                                .minimumInteractiveComponentSize()
                                 .size(20.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.7f))

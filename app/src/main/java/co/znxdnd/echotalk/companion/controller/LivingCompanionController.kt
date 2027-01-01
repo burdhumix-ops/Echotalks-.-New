@@ -1770,6 +1770,23 @@ class LivingCompanionController private constructor(
         return true
     }
 
+    /**
+     * Gently turns Aiden toward a falling weather target's normalized horizontal coordinate
+     * without teleporting or interrupting user drags, holds, or sleep.
+     * Returns the resulting facing sign (+1f right, -1f left).
+     */
+    fun faceTowardNormalizedX(normalizedX: Float): Float {
+        if (isDragging || isHolding || stateMachine.currentState == CharacterState.SLEEPING) {
+            return facingSign
+        }
+        val clamped = normalizedX.coerceIn(0.08f, 0.92f)
+        val delta = clamped - _uiState.value.anchorNormalizedX
+        if (abs(delta) > 0.04f) {
+            facingSign = if (delta >= 0f) 1f else -1f
+        }
+        return facingSign
+    }
+
     fun requestExpression(expression: FacialExpression) {
         lastInteractionMs = System.currentTimeMillis()
         expressionController.setExpression(expression)

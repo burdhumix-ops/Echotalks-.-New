@@ -123,7 +123,9 @@ fun DmConversationComposer(
     onOpenDoodle: () -> Unit,
     onToggleGamePicker: () -> Unit,
     onOpenMusicPicker: () -> Unit,
-    onOpenScheduleSheet: () -> Unit
+    onOpenScheduleSheet: () -> Unit,
+    isEmojiDrawerOpen: Boolean = false,
+    onToggleEmojiDrawer: (() -> Unit)? = null
 ) {
     SuggestionFadeContainer(visible = smartReplyChips.isNotEmpty() && !isInputBlocked && !isRecording) {
         Row(
@@ -220,6 +222,100 @@ fun DmConversationComposer(
         onOpenGallery = {
             dmGalleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
         },
+        isEmojiDrawerOpen = isEmojiDrawerOpen,
+        onToggleEmojiDrawer = onToggleEmojiDrawer ?: onToggleStickerDrawer,
+        suggestionStripContent = if (!isInputBlocked && !isRecording && messageText.length >= 2) {
+            {
+                val suggestedEmojis = androidx.compose.runtime.remember(messageText) {
+                    co.znxdnd.echotalk.data.chat.EmojiCatalog.suggestForTyping(messageText, maxResults = 6)
+                }
+                val stickerManager = androidx.compose.runtime.remember(context) {
+                    co.znxdnd.echotalk.data.stickers.TelegramStickerManager.getInstance(context)
+                }
+                val suggestedStickers = androidx.compose.runtime.remember(messageText) {
+                    val token = messageText.trimEnd().substringAfterLast(' ').trim().lowercase()
+                    if (token.length < 3) emptyList()
+                    else stickerManager.getAllPacks().flatMap { it.stickers }
+                        .filter { it.label.lowercase().contains(token) }
+                        .take(3)
+                }
+                if (suggestedEmojis.isNotEmpty() || suggestedStickers.isNotEmpty()) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .testTag("dm_emoji_suggestion_strip"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(suggestedEmojis.size) { idx ->
+                            val emoji = suggestedEmojis[idx]
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val lastSpace = messageText.trimEnd().lastIndexOf(' ')
+                                        val prefix = if (lastSpace >= 0) messageText.substring(0, lastSpace + 1) else ""
+                                        val updated = "$prefix$emoji "
+                                        onMessageTextChange(updated)
+                                        personalizationManager.saveDmDraft(activePartnerRef.id, updated)
+                                        co.znxdnd.echotalk.data.local.EmojiDrawerPreferences.getInstance(context)
+                                            .recordRecentEmoji(emoji)
+                                    }
+                                    .testTag("dm_suggest_emoji_$idx")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(emoji, fontSize = 18.sp)
+                                }
+                            }
+                        }
+                        items(suggestedStickers.size) { idx ->
+                            val sticker = suggestedStickers[idx]
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val (ok, err) = repository.sendDM(
+                                            recipientId = activePartnerRef.id,
+                                            text = sticker.emoji,
+                                            mediaUrl = sticker.mediaUrl,
+                                            isSticker = true,
+                                            stickerPackId = sticker.packId
+                                        )
+                                        if (ok) {
+                                            EchoHapticManager.getInstance(context).performMessageSent(view)
+                                            SoundEffectManager.getInstance(context).playSendMessage()
+                                            onMessageTextChange("")
+                                            personalizationManager.saveDmDraft(activePartnerRef.id, "")
+                                        } else {
+                                            onSendError(err)
+                                        }
+                                    }
+                                    .testTag("dm_suggest_sticker_$idx")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(sticker.emoji, fontSize = 15.sp)
+                                    Text(sticker.label, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else null,
         hasStagedMedia = dmMediaState.hasAnyItems,
         extraOverlayContent = if (dmMediaState.hasAnyItems || isRecording) {
             {

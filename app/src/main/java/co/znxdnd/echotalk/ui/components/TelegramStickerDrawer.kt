@@ -453,7 +453,7 @@ fun TelegramStickerDrawer(
                     "😱", "😖", "😣", "😞", "😓", "😩", "😫", "🥱", "😤", "😡",
                     "👍", "👎", "👏", "🙌", "🫶", "🤝", "🔥", "💯", "🎉", "❤️",
                     "✨", "🚀", "💡", "🎮", "🏆", "🍕", "🍔", "☕", "🍺", "🥂"
-                )
+                ).distinct()
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(7),
@@ -464,6 +464,7 @@ fun TelegramStickerDrawer(
                     items(emojiList, key = { it }) { emoji ->
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {

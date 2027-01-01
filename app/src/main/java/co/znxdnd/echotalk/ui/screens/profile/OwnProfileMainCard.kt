@@ -235,34 +235,16 @@ fun OwnProfileMainCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 14.dp)
             ) {
-                Box(
+                co.znxdnd.echotalk.ui.components.UserAvatar(
+                    displayName = currentUser.name,
+                    avatarUrl = currentUser.avatarUrl,
+                    userId = currentUser.id,
+                    size = if (isShort) 48.dp else 64.dp,
+                    contentDescription = currentUser.name,
                     modifier = Modifier
-                        .size(if (isShort) 48.dp else 64.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
                         .clickable(onClick = onOpenAvatarViewer)
-                        .testTag("profile_avatar_tap_target"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (currentUser.avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = rememberBoundedImageRequest(
-                                data = currentUser.avatarUrl,
-                                width = 64.dp
-                            ),
-                            contentDescription = currentUser.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                        )
-                    } else {
-                        Text(
-                            text = currentUser.name.take(1).uppercase(),
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                }
+                        .testTag("profile_avatar_tap_target")
+                )
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(

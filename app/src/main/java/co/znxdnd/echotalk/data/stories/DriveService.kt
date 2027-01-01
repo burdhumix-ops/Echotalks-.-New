@@ -136,7 +136,14 @@ object DriveService {
                 lastTransientError = DriveError.NETWORK
             }
             if (attempt == maxAttempts) return DriveResult.Err(lastTransientError)
-            Thread.sleep(co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
+            if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                try {
+                    Thread.sleep(co.znxdnd.echotalk.data.storage.DriveAccountAndErrorHelper.computeBackoffDelayMs(attempt))
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return DriveResult.Err(DriveError.NETWORK)
+                }
+            }
         }
         return DriveResult.Err(lastTransientError)
     }

@@ -6,5 +6,9 @@
     <exclude domain="sharedpref" path="echotalk_resilience_prefs.xml" />
     <exclude domain="sharedpref" path="echotalk_sync_prefs.xml" />
     <exclude domain="sharedpref" path="echotalk_onboarding_prefs.xml" />
+    <exclude domain="sharedpref" path="echotalk_applock_prefs.xml" />
+    <exclude domain="sharedpref" path="echotalk_session_owner.xml" />
+    <exclude domain="sharedpref" path="echotalk_email_link_auth.xml" />
+    <exclude domain="sharedpref" path="drive_settings.xml" />
     <exclude domain="file" path="datastore/" />
 </full-backup-content>

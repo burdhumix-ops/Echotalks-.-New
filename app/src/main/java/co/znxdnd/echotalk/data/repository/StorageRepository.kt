@@ -12,6 +12,7 @@ import co.znxdnd.echotalk.data.stories.SavedStoryRow
 import co.znxdnd.echotalk.data.stories.StorageReport
 import co.znxdnd.echotalk.data.stories.StorageRules
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -31,6 +32,8 @@ object StorageRepository {
                 .decodeList<StoryDto>()
                 .map { it.driveFileId }
                 .toSet()
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             emptySet()
         }

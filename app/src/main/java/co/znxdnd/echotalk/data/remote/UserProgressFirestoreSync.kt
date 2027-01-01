@@ -242,7 +242,7 @@ object UserProgressFirestoreSync {
     }
 
     internal fun buildPersonalizationPayload(userId: String, doc: SyncedPersonalizationDoc): Map<String, Any> {
-        return mapOf<String, Any?>(
+        return mapOf(
             "userId" to userId,
             "activeCustomThemeId" to doc.activeCustomThemeId.take(80),
             "activeCuratedFontId" to doc.activeCuratedFontId.take(40),
@@ -250,7 +250,7 @@ object UserProgressFirestoreSync {
             "cornerRadiusId" to doc.cornerRadiusId.take(30),
             "animationLevelId" to doc.animationLevelId.take(30),
             "updatedAt" to FieldValue.serverTimestamp()
-        ).filterValues { it != null }.mapValues { it.value!! }
+        )
     }
 
     internal fun parsePersonalization(snapshot: DocumentSnapshot): SyncedPersonalizationDoc? {

@@ -36,7 +36,7 @@ class FcmPushNotificationTest {
     fun liveAudioRoomsNotificationChannel_isRegisteredWithHighImportance() {
         val channel = notificationManager.getNotificationChannel(EchoTalkFirebaseMessagingService.CHANNEL_ROOMS_ID)
         assertNotNull("Rooms channel must exist in NotificationManager", channel)
-        assertEquals("EchoTalks Live Audio Rooms", channel.name.toString())
+        assertEquals("EchoTalks Chat Rooms", channel.name.toString())
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
     }
 

@@ -28,7 +28,7 @@ data class OwnerAuditLogEntry(
 data class ProfileDto(
     val id: String,
     val username: String? = null,
-    @SerialName("display_name") val displayName: String = "EchoTalker",
+    @SerialName("display_name") val displayName: String = "Member",
     @SerialName("avatar_url") val avatarUrl: String = "",
     @SerialName("banner_url") val bannerUrl: String = "",
     val photos: List<String> = emptyList(),
@@ -479,7 +479,7 @@ data class ActiveRestrictionInfo(
 data class DiscoveryCandidateDto(
     val id: String,
     val username: String? = null,
-    @SerialName("display_name") val displayName: String = "EchoTalker",
+    @SerialName("display_name") val displayName: String = "Member",
     @SerialName("avatar_url") val avatarUrl: String = "",
     @SerialName("banner_url") val bannerUrl: String = "",
     val photos: List<String> = emptyList(),
@@ -591,7 +591,7 @@ object SupabaseMappers {
         val visibleLastSeen = if (showOnlineStatus && !ghostMode) parseIsoMillis(lastSeenAt) else null
         return User(
             id = id,
-            name = displayName.ifBlank { "EchoTalker" },
+            name = displayName.ifBlank { "Member" },
             handle = cleanHandle,
             country = country?.takeIf { it.isNotBlank() } ?: "Global",
             countryCode = countryCode?.takeIf { it.isNotBlank() } ?: "GL",

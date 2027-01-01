@@ -1,7 +1,5 @@
 package co.znxdnd.echotalk.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,7 +34,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.lazy.LazyRow
 import co.znxdnd.echotalk.companion.interaction.AnchorRole
 import co.znxdnd.echotalk.companion.interaction.InteractionAnchor
@@ -59,18 +56,9 @@ import co.znxdnd.echotalk.ui.components.DoodleCanvasDialog
 import co.znxdnd.echotalk.ui.components.EchoConfirmationSnackbarHost
 import co.znxdnd.echotalk.ui.components.InteractiveFilterPill
 import co.znxdnd.echotalk.ui.components.InteractiveSemanticButton
-import co.znxdnd.echotalk.ui.components.LiveRoomPollCard
 import co.znxdnd.echotalk.ui.components.LocalFloatingBottomBarClearance
 import co.znxdnd.echotalk.ui.components.NavTab
-import co.znxdnd.echotalk.ui.components.RoomLivePoll
-import co.znxdnd.echotalk.ui.components.RoomPollOption
-import co.znxdnd.echotalk.ui.components.RoomSoundboardReactionBar
 import co.znxdnd.echotalk.ui.components.SemanticActionRole
-import co.znxdnd.echotalk.ui.components.RoomAudioWaveVisualizer
-import co.znxdnd.echotalk.ui.components.SpatialAudioMode
-import co.znxdnd.echotalk.ui.components.SpatialAudioModeChip
-import co.znxdnd.echotalk.ui.components.SpeakerActivityState
-import co.znxdnd.echotalk.ui.components.SpeakerAvatarWaveHalo
 import co.znxdnd.echotalk.ui.components.PublicGroupChatTimelineView
 import co.znxdnd.echotalk.ui.components.SafetyReportDialog
 import co.znxdnd.echotalk.ui.components.rememberEchoConfirmationController
@@ -113,11 +101,6 @@ import co.znxdnd.echotalk.companion.ruby.RubyPrefsStore
 import co.znxdnd.echotalk.companion.weather.CompanionCue
 import co.znxdnd.echotalk.companion.weather.LivingCompanionCueAdapter
 import co.znxdnd.echotalk.premium.LimitReachedDialog
-import co.znxdnd.echotalk.ui.motion.rememberReduceMotion
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.ui.graphics.graphicsLayer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,73 +166,33 @@ fun RoomsScreen(
     var roomChessError by remember { mutableStateOf<String?>(null) }
     var messageText by remember(activeRoomId) {
         mutableStateOf(
-            if (activeRoomId != null) personalizationManager.getRoomDraft(activeRoomId!!) else ""
+            activeRoomId?.let { personalizationManager.getRoomDraft(it) } ?: ""
         )
     }
-    var isMicMuted by remember { mutableStateOf(true) }
-    var isHandRaised by remember { mutableStateOf(false) }
-    val raisedHandsQueue = remember(activeRoomId) { mutableStateListOf<String>() }
-    var floatingReactions by remember { mutableStateOf<List<String>>(emptyList()) }
     var reactionLimitDialogBounds by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    var stageCheerCount by remember(activeRoomId) { mutableIntStateOf(0) }
-    var stageAidenMood by remember(activeRoomId) { mutableStateOf("Listening") }
-    var stagePulseTrigger by remember(activeRoomId) { mutableIntStateOf(0) }
-    val reduceMotionStage = rememberReduceMotion()
     val companionController = remember(context) { LivingCompanionController.getInstance(context) }
-    val stageCueAdapter = remember(companionController) { LivingCompanionCueAdapter(companionController) }
-    var spatialAudioMode by remember(activeRoomId) { mutableStateOf(SpatialAudioMode.WIDE_STAGE) }
-    var pollPresetIndex by remember(activeRoomId) { mutableIntStateOf(0) }
-    var livePoll by remember(activeRoomId) {
-        mutableStateOf(RoomLivePoll.defaultForRoom("Stage"))
-    }
-    var showVoiceRoomChat by remember { mutableStateOf(false) }
     var showVipPasscodeDialog by remember { mutableStateOf(false) }
     var vipPasscodeInput by remember { mutableStateOf("") }
     var vipPasscodeError by remember { mutableStateOf("") }
     val isRoleGatewayUnlocked by repository.isRoleGatewayUnlocked.collectAsState()
     val isUserAdminOrOwner = isRoleGatewayUnlocked && (currentUser.role == "owner" || currentUser.role == "admin")
     var vipUnlocked by remember(isUserAdminOrOwner) { mutableStateOf(isUserAdminOrOwner) }
+    val visibleRooms = remember(rooms) { rooms.filterNot { it.type == "voice" } }
     var selectedCategory by remember {
         mutableStateOf(
-            if (personalizationConfig.personalizationEnabled) personalizationConfig.lastRoomCategory
+            if (personalizationConfig.personalizationEnabled &&
+                personalizationConfig.lastRoomCategory != "🎙️ Audio Rooms"
+            ) personalizationConfig.lastRoomCategory
             else "All Spaces"
         )
     }
 
-    val activeRoom = rooms.find { it.id == activeRoomId }
+    val activeRoom = visibleRooms.find { it.id == activeRoomId }
     var showRubyChat by remember { mutableStateOf(false) }
     val rubyState = remember(showRubyChat) { RubyPrefsStore.load(context) }
 
     LaunchedEffect(activeRoom?.id) {
         activeRoom?.let { companionController.onAppEvent(CompanionAppEvent.RoomJoined(it.name)) }
-    }
-
-    var showRoomMicRationale by remember { mutableStateOf(false) }
-
-    val voiceRoomMicLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            isMicMuted = false
-        } else {
-            confirmationController.show("Microphone permission is needed to speak in the Voice Room.")
-        }
-    }
-
-    val toggleVoiceRoomMic: () -> Unit = {
-        if (!isMicMuted) {
-            isMicMuted = true
-        } else {
-            val hasMic = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
-            if (hasMic) {
-                isMicMuted = false
-            } else {
-                showRoomMicRationale = true
-            }
-        }
     }
 
     BackHandler(enabled = roomMediaState.presentation != MediaStagingPresentation.HIDDEN || showRoomDoodleDialog || activeRoom != null) {
@@ -305,8 +248,8 @@ fun RoomsScreen(
     }
 
     LaunchedEffect(activeRoomId) {
-        if (activeRoomId != null) {
-            val savedDraft = personalizationManager.getRoomDraft(activeRoomId!!)
+        activeRoomId?.let { id ->
+            val savedDraft = personalizationManager.getRoomDraft(id)
             if (savedDraft.isNotBlank()) {
                 confirmationController.show("Draft restored.")
             }
@@ -655,6 +598,102 @@ fun RoomsScreen(
                                 fontSize = 11.sp,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             )
+
+                            // Admin Reaction Policy Controls
+                            var showReactionPolicyDialog by remember(activeRoom.id) { mutableStateOf(false) }
+                            InteractiveSemanticButton(
+                                onClick = { showReactionPolicyDialog = true },
+                                role = SemanticActionRole.NEUTRAL,
+                                text = if (activeRoom.reactionsEnabled) "Reactions: On" else "Reactions: Off",
+                                fontSize = 11.sp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                            if (showReactionPolicyDialog) {
+                                var policyEnabled by remember(activeRoom.id) { mutableStateOf(activeRoom.reactionsEnabled) }
+                                var allowedSet by remember(activeRoom.id) {
+                                    mutableStateOf(activeRoom.allowedReactionEmojis?.toSet() ?: emptySet())
+                                }
+                                val choices = remember {
+                                    co.znxdnd.echotalk.data.chat.EmojiCatalog.defaultQuickReactions
+                                }
+                                AlertDialog(
+                                    onDismissRequest = { showReactionPolicyDialog = false },
+                                    title = { Text("Reaction settings") },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Allow reactions", style = MaterialTheme.typography.bodyMedium)
+                                                Switch(
+                                                    checked = policyEnabled,
+                                                    onCheckedChange = { policyEnabled = it },
+                                                    modifier = Modifier.testTag("room_reactions_enabled_switch")
+                                                )
+                                            }
+                                            if (policyEnabled) {
+                                                Text(
+                                                    text = if (allowedSet.isEmpty()) "All emoji allowed (tap to restrict):"
+                                                    else "Allowed emoji (${allowedSet.size} selected):",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    choices.forEach { emoji ->
+                                                        val picked = allowedSet.contains(emoji)
+                                                        Surface(
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = if (picked) MaterialTheme.colorScheme.primaryContainer
+                                                            else MaterialTheme.colorScheme.surfaceVariant,
+                                                            modifier = Modifier
+                                                                .minimumInteractiveComponentSize()
+                                                                .clip(RoundedCornerShape(10.dp))
+                                                                .clickable {
+                                                                    allowedSet = if (picked) allowedSet - emoji else allowedSet + emoji
+                                                                }
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text(emoji, fontSize = 18.sp)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (allowedSet.isNotEmpty()) {
+                                                    TextButton(onClick = { allowedSet = emptySet() }) {
+                                                        Text("Allow all emoji")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(
+                                            onClick = {
+                                                repository.updateRoomReactionPolicy(
+                                                    roomId = activeRoom.id,
+                                                    reactionsEnabled = policyEnabled,
+                                                    allowedEmojis = allowedSet.takeIf { it.isNotEmpty() }?.toList()
+                                                )
+                                                showReactionPolicyDialog = false
+                                            },
+                                            modifier = Modifier.testTag("room_reactions_policy_save")
+                                        ) { Text("Save") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showReactionPolicyDialog = false }) { Text("Cancel") }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -767,617 +806,8 @@ fun RoomsScreen(
                 }
             }
 
-            // Voice Room Live Interactive Stage vs Text Chat Stream
-            if (activeRoom.type == "voice") {
-                // Voice Stage vs Room Chat Tab Switcher
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable { showVoiceRoomChat = false },
-                        color = if (!showVoiceRoomChat) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        shape = RoundedCornerShape(9.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 6.dp)) {
-                            Text(
-                                text = "🎙️ Live Stage",
-                                fontSize = 11.5.sp,
-                                fontWeight = if (!showVoiceRoomChat) FontWeight.Bold else FontWeight.Medium,
-                                color = if (!showVoiceRoomChat) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable { showVoiceRoomChat = true },
-                        color = if (showVoiceRoomChat) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        shape = RoundedCornerShape(9.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 6.dp)) {
-                            Text(
-                                text = "💬 Room Chat (${activeRoom.messages.size})",
-                                fontSize = 11.5.sp,
-                                fontWeight = if (showVoiceRoomChat) FontWeight.Bold else FontWeight.Medium,
-                                color = if (showVoiceRoomChat) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                if (showVoiceRoomChat) {
-                    val roomScrollKey = "room:${activeRoom.id}"
-                    val savedRoomScroll = remember(roomScrollKey) { repository.getScrollPosition(roomScrollKey) }
-                    val lastReadId = remember(roomScrollKey) { repository.getLastReadMessageId(roomScrollKey) }
-                    val initialRoomMsgIds = remember(activeRoom.id) { activeRoom.messages.map { it.id }.toSet() }
-                    RoomWeatherLayer(
-                        roomId = activeRoom.id,
-                        latestMessageId = activeRoom.messages.lastOrNull()?.id,
-                        latestMessageText = activeRoom.messages.lastOrNull()?.text,
-                        initialMessageIds = initialRoomMsgIds,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    ) {
-                    PublicGroupChatTimelineView(
-                        messages = activeRoom.messages,
-                        currentUserName = currentUser.name,
-                        messageText = messageText,
-                        onReportMessage = { msg -> reportRoomMessageTarget = msg },
-                        onMessageTextChange = { updated ->
-                            messageText = updated
-                            personalizationManager.saveRoomDraft(activeRoom.id, updated)
-                            precacheCoordinator.syncRoomDraft(activeRoom.id, updated)
-                        },
-                        onSendMessage = { replyTo ->
-                            val trimmed = messageText.trim()
-                            if (trimmed.isNotEmpty() && !repository.isDuplicateSubmission(roomScrollKey, trimmed)) {
-                                val sent = repository.sendRoomMessage(
-                                    roomId = activeRoom.id,
-                                    text = trimmed,
-                                    replyToId = replyTo?.id,
-                                    replyToSender = replyTo?.sender,
-                                    replyToText = replyTo?.text
-                                )
-                                if (sent) {
-                                    EchoHapticManager.getInstance(context).performMessageSent(view)
-                                    SoundEffectManager.getInstance(context).playSendMessage()
-                                    messageText = ""
-                                    personalizationManager.saveRoomDraft(activeRoom.id, "")
-                                } else {
-                                    val failed = repository.recordFailedRoomMessage(
-                                        roomId = activeRoom.id,
-                                        text = trimmed,
-                                        replyToId = replyTo?.id,
-                                        replyToSender = replyTo?.sender,
-                                        replyToText = replyTo?.text
-                                    )
-                                    messageText = ""
-                                    personalizationManager.saveRoomDraft(activeRoom.id, "")
-                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
-                                    confirmationController.show(
-                                        message = "Something went wrong. Try again.",
-                                        actionLabel = if (failed != null) "Retry" else null,
-                                        onAction = if (failed != null) {
-                                            {
-                                                val ok = repository.retryFailedRoomMessage(activeRoom.id, failed.id)
-                                                if (!ok) {
-                                                    EchoHapticManager.getInstance(context).performAlertReceived(view)
-                                                    confirmationController.show("Retry failed.")
-                                                } else {
-                                                    EchoHapticManager.getInstance(context).performMessageSent(view)
-                                                    SoundEffectManager.getInstance(context).playSendMessage()
-                                                }
-                                            }
-                                        } else null
-                                    )
-                                }
-                            }
-                        },
-                        onReactMessage = { msg, emoji ->
-                            val alreadyReacted = msg.userReactions[emoji]?.contains(currentUser.name) == true
-                            if (!alreadyReacted && !repository.canAddReactionEmoji(msg, emoji)) {
-                                reactionLimitDialogBounds = repository.currentReactionLimit() to repository.premiumReactionLimit()
-                            } else {
-                                val ok = repository.toggleRoomMessageReaction(activeRoom.id, msg.id, emoji, currentUser.name)
-                                EchoHapticManager.getInstance(context).performPixelClick(view)
-                                if (ok && !alreadyReacted) {
-                                    confirmationController.show("Reaction added.")
-                                }
-                            }
-                        },
-                        onDeleteMessage = { msg ->
-                            val idx = activeRoom.messages.indexOfFirst { it.id == msg.id }.coerceAtLeast(0)
-                            repository.deleteRoomMessage(activeRoom.id, msg.id)
-                            EchoHapticManager.getInstance(context).performTelegramMediaDelete(view)
-                            confirmationController.show(
-                                message = "Message deleted.",
-                                actionLabel = "Undo",
-                                onAction = {
-                                    repository.restoreRoomMessage(activeRoom.id, msg, idx)
-                                }
-                            )
-                        },
-                        isLocked = activeRoom.locked || !activeRoom.isOpen,
-                        roomKey = roomScrollKey,
-                        initialScrollIndex = savedRoomScroll.first,
-                        initialScrollOffset = savedRoomScroll.second,
-                        onScrollPositionChanged = { idx, off ->
-                            repository.saveScrollPosition(roomScrollKey, idx, off)
-                        },
-                        lastReadMessageId = lastReadId,
-                        onMarkRead = { lastId ->
-                            repository.markConversationRead(roomScrollKey, lastId)
-                        },
-                        onCopySuccess = {
-                            confirmationController.show("Message copied.")
-                        },
-                        onRetryFailed = { failedMsg ->
-                            val ok = repository.retryFailedRoomMessage(activeRoom.id, failedMsg.id)
-                            if (!ok) {
-                                confirmationController.show("Something went wrong. Try again.")
-                            }
-                        },
-                        onOpenDoodle = {
-                            showRoomDoodleDialog = true
-                            onOpenDoodle()
-                        },
-                        messageTextSizeSp = personalizationConfig.messageTextSizeSp,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    }
-                } else {
-                    // VOICE STAGE VIEW
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                    val defaultRemoteSpeaker = activeRoom.speakers.firstOrNull().orEmpty()
-                    var activeSpeakerName by remember(activeRoom.id) { mutableStateOf(defaultRemoteSpeaker) }
-                    val currentSpeaker = if (!isMicMuted) "You" else activeSpeakerName.ifBlank { "Stage Open" }
-                    val isUserSpeaking = !isMicMuted
-                    val isRemoteSpeaking = isMicMuted && activeSpeakerName.isNotBlank()
-                    val speakerActivity = remember(currentSpeaker, isMicMuted, activeSpeakerName) {
-                        val anyoneSpeaking = isUserSpeaking || isRemoteSpeaking
-                        SpeakerActivityState(
-                            speakerName = currentSpeaker,
-                            isSpeaking = anyoneSpeaking,
-                            amplitude = if (anyoneSpeaking) 0.84f else 0.08f,
-                            dBLevel = if (anyoneSpeaking) -16 else -48,
-                            dominantFrequencyHz = if (!anyoneSpeaking) 0 else if (isUserSpeaking) 280 else 340
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        var cheerPopped by remember(activeRoom.id) { mutableStateOf(false) }
-                        LaunchedEffect(stagePulseTrigger) {
-                            if (stagePulseTrigger > 0 && !reduceMotionStage) {
-                                cheerPopped = true
-                                delay(220)
-                                cheerPopped = false
-                            }
-                        }
-                        val vibeScale by animateFloatAsState(
-                            targetValue = if (cheerPopped && !reduceMotionStage) 1.07f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "stageAidenVibeScale"
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Live Speakers on Stage",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            SpatialAudioModeChip(
-                                mode = spatialAudioMode,
-                                onCycle = {
-                                    EchoHapticManager.getInstance(context).performPixelClick(view)
-                                    spatialAudioMode = spatialAudioMode.next()
-                                    confirmationController.show("Audio: ${spatialAudioMode.label} — ${spatialAudioMode.shortHint}")
-                                }
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .graphicsLayer {
-                                    scaleX = vibeScale
-                                    scaleY = vibeScale
-                                }
-                                .clip(RoundedCornerShape(16.dp))
-                                .testTag("room_stage_aiden_chip")
-                                .clickable {
-                                    EchoHapticManager.getInstance(context).performPixelClick(view)
-                                    stageCueAdapter.perform(CompanionCue.ProudBounce)
-                                    stageAidenMood = if (isUserSpeaking) "Cheering you on" else "Vibing along"
-                                    stagePulseTrigger++
-                                    confirmationController.show("${CompanionIdentity.DISPLAY_NAME} reacted on stage!")
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "${CompanionIdentity.DISPLAY_NAME} • $stageAidenMood",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                                Text(
-                                    text = if (stageCheerCount == 0) "Tap to cheer" else "$stageCheerCount cheers",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-
-                        // Speakers Pods Grid
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // User Pod
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable {
-                                        // Request RECORD_AUDIO before enabling live mic
-                                        toggleVoiceRoomMic()
-                                    },
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                tonalElevation = 3.dp
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SpeakerAvatarWaveHalo(
-                                        isSpeaking = isUserSpeaking,
-                                        haloColor = Color(0xFF10B981),
-                                        modifier = Modifier.size(58.dp)
-                                    ) {
-                                        Box(modifier = Modifier.size(54.dp)) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(text = "You", color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clip(CircleShape)
-                                                    .background(if (isMicMuted) Color(0xFFE11D48) else Color(0xFF10B981))
-                                                    .align(Alignment.BottomEnd),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isMicMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(10.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text(text = "You", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = if (isUserSpeaking) "Speaking Live" else "Mic Muted",
-                                        fontSize = 9.sp,
-                                        color = if (isUserSpeaking) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
-                                        fontWeight = if (isUserSpeaking) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                }
-                            }
-
-                            // Remote Speakers
-                            activeRoom.speakers.take(2).forEach { spName ->
-                                val isThisRemoteSpeaking = isRemoteSpeaking && (spName == activeSpeakerName)
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .clickable {
-                                            activeSpeakerName = spName
-                                        },
-                                    color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceVariant),
-                                    tonalElevation = 3.dp
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        SpeakerAvatarWaveHalo(
-                                            isSpeaking = isThisRemoteSpeaking,
-                                            haloColor = Color(0xFF38BDF8),
-                                            modifier = Modifier.size(58.dp)
-                                        ) {
-                                            Box(modifier = Modifier.size(54.dp)) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(CircleShape)
-                                                    .background(Color(0xFF818CF8)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(text = spName.take(1), color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(14.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFF10B981))
-                                                    .align(Alignment.BottomEnd)
-                                            )
-                                        }
-                                        }
-                                        Text(text = spName.split(" ")[0], fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                        Text(
-                                            text = if (isThisRemoteSpeaking) "Speaking" else "Listening",
-                                            fontSize = 9.sp,
-                                            color = if (isThisRemoteSpeaking) Color(0xFF38BDF8) else if (isAuroraPulse) AuroraPulseInkSecondary else Color.Gray,
-                                            fontWeight = if (isThisRemoteSpeaking) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Real-Time Dynamic Wave Visualizer Component (Fluid Wave, Spectrum, and Orbital)
-                        RoomAudioWaveVisualizer(
-                            speakerState = speakerActivity,
-                            onSpeakerClick = {
-                                val nextSpeaker = activeRoom.speakers.firstOrNull { it != activeSpeakerName }
-                                    ?: activeRoom.speakers.firstOrNull().orEmpty()
-                                activeSpeakerName = nextSpeaker
-                            }
-                        )
-                    }
-
-                    // Voice Controls Dock
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // Emoji soundboard reactions (48dp touch targets + playful haptics + Aiden reactions)
-                        RoomSoundboardReactionBar(
-                            onReact = { emoji ->
-                                EchoHapticManager.getInstance(context).performMessengerEmojiBurst(view)
-                                floatingReactions = (floatingReactions + emoji).takeLast(12)
-                                stageCheerCount++
-                                stagePulseTrigger++
-                                val (cue, mood) = when (emoji) {
-                                    "🔥", "🎉" -> CompanionCue.Hop to "Hyped!"
-                                    "👏" -> CompanionCue.ProudBounce to "Applauding"
-                                    "❤️", "✨" -> CompanionCue.Admire to "Loving the vibe"
-                                    else -> CompanionCue.HandsOpen to "Reacting $emoji"
-                                }
-                                stageAidenMood = mood
-                                stageCueAdapter.perform(cue)
-                            }
-                        )
-
-                        // Speaker Hand-Raise Queue
-                        AnimatedVisibility(visible = raisedHandsQueue.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("room_hand_raise_queue")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Speaker Queue (${raisedHandsQueue.size})",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (isHandRaised) {
-                                            val pos = raisedHandsQueue.indexOf(currentUser.name).takeIf { it >= 0 }?.plus(1)
-                                            if (pos != null) {
-                                                Text(
-                                                    text = "Your spot: #$pos",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        raisedHandsQueue.forEachIndexed { idx, speakerName ->
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = MaterialTheme.colorScheme.surfaceContainerHighest
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(start = 10.dp, end = if (isUserAdminOrOwner) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "#${idx + 1} $speakerName",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    if (isUserAdminOrOwner) {
-                                                        IconButton(
-                                                            onClick = {
-                                                                raisedHandsQueue.remove(speakerName)
-                                                                if (speakerName == currentUser.name) {
-                                                                    isHandRaised = false
-                                                                    if (isMicMuted) toggleVoiceRoomMic()
-                                                                }
-                                                            },
-                                                            modifier = Modifier.testTag("room_queue_dismiss_$idx")
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Check,
-                                                                contentDescription = "Approve speaker",
-                                                                tint = Color(0xFF10B981),
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Live Room Poll Card (interactive quick audience pulse)
-                        LiveRoomPollCard(
-                            poll = livePoll,
-                            onVote = { optionId ->
-                                EchoHapticManager.getInstance(context).performPixelClick(view)
-                                livePoll = livePoll.vote(optionId)
-                            },
-                            onCycleTopic = {
-                                EchoHapticManager.getInstance(context).performPixelClick(view)
-                                val nextIdx = (pollPresetIndex + 1) % 3
-                                pollPresetIndex = nextIdx
-                                livePoll = when (nextIdx) {
-                                    0 -> RoomLivePoll.defaultForRoom(activeRoom.name)
-                                    1 -> RoomLivePoll(
-                                        question = "Pick our next music vibe?",
-                                        options = listOf(
-                                            RoomPollOption("lofi", "Lo-Fi Chill", 2),
-                                            RoomPollOption("synth", "Night Synthwave", 3),
-                                            RoomPollOption("acoustic", "Soft Acoustic", 1)
-                                        )
-                                    )
-                                    else -> RoomLivePoll(
-                                        question = "Start a lightning Q&A round?",
-                                        options = listOf(
-                                            RoomPollOption("yes", "Yes, open the mic!", 4),
-                                            RoomPollOption("later", "Maybe in 10 min", 1)
-                                        )
-                                    )
-                                }
-                            }
-                        )
-
-                        // Mic Toggle & Hand Raise
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    EchoHapticManager.getInstance(context).performPixelClick(view)
-                                    toggleVoiceRoomMic()
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isMicMuted) Color(0xFFE11D48) else Color(0xFF10B981)
-                                ),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                            ) {
-                                Icon(if (isMicMuted) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(text = if (isMicMuted) "Unmute Mic" else "Mic Live", fontWeight = FontWeight.Bold)
-                            }
-
-                            val queuePos = raisedHandsQueue.indexOf(currentUser.name).takeIf { it >= 0 }?.plus(1)
-                            FilledTonalButton(
-                                onClick = {
-                                    EchoHapticManager.getInstance(context).performPixelClick(view)
-                                    isHandRaised = !isHandRaised
-                                    if (isHandRaised) {
-                                        if (!raisedHandsQueue.contains(currentUser.name)) {
-                                            raisedHandsQueue.add(currentUser.name)
-                                        }
-                                    } else {
-                                        raisedHandsQueue.remove(currentUser.name)
-                                    }
-                                },
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = if (isHandRaised) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    }
-                                ),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("room_raise_hand_button")
-                            ) {
-                                Text(
-                                    text = if (isHandRaised && queuePos != null) "✋ #$queuePos" else if (isHandRaised) "✋ Raised" else "✋ Raise Hand",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-                }
-            } else {
-                // DEDICATED PUBLIC GROUP CHAT TIMELINE (MAIN ROOM, ENGLISH PRACTICE, VIP, ETC.)
-                val roomScrollKey = "room:${activeRoom.id}"
+            // DEDICATED PUBLIC GROUP CHAT TIMELINE (MAIN ROOM, ENGLISH PRACTICE, VIP, ETC.)
+            val roomScrollKey = "room:${activeRoom.id}"
                 val savedRoomScroll = remember(roomScrollKey) { repository.getScrollPosition(roomScrollKey) }
                 val lastReadId = remember(roomScrollKey) { repository.getLastReadMessageId(roomScrollKey) }
                 val initialRoomMsgIds = remember(activeRoom.id) { activeRoom.messages.map { it.id }.toSet() }
@@ -1563,7 +993,6 @@ fun RoomsScreen(
                     modifier = Modifier.fillMaxSize()
                 )
                 }
-            }
 
             MediaStagingOverlayHost(
                 coordinator = roomMediaCoordinator,
@@ -1601,8 +1030,7 @@ fun RoomsScreen(
                 }
             )
 
-            if (activeRoomMediaLightbox != null) {
-                val lightboxMsg = activeRoomMediaLightbox!!
+            activeRoomMediaLightbox?.let { lightboxMsg ->
                 val url = lightboxMsg.mediaUrl
                 val isVideo = MediaImportFormatting.isVideoReference(url)
                 if (!url.isNullOrBlank() && !isVideo) {
@@ -1678,13 +1106,12 @@ fun RoomsScreen(
         }
     } else {
         // -------------------------------------------------------------
-        // ROOMS LIST VIEW (Clean, 4 sleek room cards)
+        // ROOMS LIST VIEW (Clean text lounges & VIP space)
         // -------------------------------------------------------------
         val filteredRooms = when (selectedCategory) {
-            "🎙️ Audio Rooms" -> rooms.filter { it.type == "voice" }
-            "💬 Text Lounges" -> rooms.filter { it.type == "text" && !it.isSpecial }
-            "👑 VIP Lounge" -> rooms.filter { it.isSpecial }
-            else -> rooms
+            "💬 Text Lounges" -> visibleRooms.filter { it.type == "text" && !it.isSpecial }
+            "👑 VIP Lounge" -> visibleRooms.filter { it.isSpecial }
+            else -> visibleRooms
         }
         val rankedRoomCandidates = remember(filteredRooms, personalizationConfig, cooldowns) {
             experienceCoordinator.roomRecommendationRepository.getRankedRooms(
@@ -1694,13 +1121,13 @@ fun RoomsScreen(
             )
         }
         val orderedRooms = remember(rankedRoomCandidates) { rankedRoomCandidates.map { it.item } }
-        val roomMetadataMap = remember(rooms) {
-            experienceCoordinator.roomRecommendationRepository.getMetadataMap(rooms)
+        val roomMetadataMap = remember(visibleRooms) {
+            experienceCoordinator.roomRecommendationRepository.getMetadataMap(visibleRooms)
         }
-        val recentRoomToResume = remember(rooms, personalizationConfig) {
+        val recentRoomToResume = remember(visibleRooms, personalizationConfig) {
             if (!personalizationConfig.personalizationEnabled) null
             else personalizationConfig.recentRoomIds.firstOrNull()?.let { recentId ->
-                rooms.firstOrNull { it.id == recentId && it.isOpen && !it.locked }
+                visibleRooms.firstOrNull { it.id == recentId && it.isOpen && !it.locked }
             }
         }
 
@@ -1746,7 +1173,7 @@ fun RoomsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${rooms.size} Spaces",
+                            text = "${visibleRooms.size} Spaces",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1756,7 +1183,7 @@ fun RoomsScreen(
             }
 
                 item(key = "rooms_categories_row", contentType = "filter_pills") {
-                    val categories = remember { listOf("All Spaces", "🎙️ Audio Rooms", "💬 Text Lounges", "👑 VIP Lounge") }
+                    val categories = remember { listOf("All Spaces", "💬 Text Lounges", "👑 VIP Lounge") }
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1847,7 +1274,6 @@ fun RoomsScreen(
                 key = { _, room -> room.id },
                 contentType = { _, room -> room.type }
             ) { index, room ->
-                val isVoice = room.type == "voice"
                 val cardTint = when (index % 4) {
                     0 -> AuroraGlassTint.CYAN
                     1 -> AuroraGlassTint.BLUE
@@ -1909,14 +1335,13 @@ fun RoomsScreen(
                                     .size(50.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
-                                        if (isVoice) Color(0x33FB7185)
-                                        else if (room.isSpecial) Color(0x33FBBF24)
+                                        if (room.isSpecial) Color(0x33FBBF24)
                                         else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isVoice) "🎙️" else if (room.isSpecial) "👑" else "💬",
+                                    text = if (room.isSpecial) "👑" else "💬",
                                     fontSize = 22.sp
                                 )
                             }
@@ -2021,7 +1446,7 @@ fun RoomsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Switch back to All Spaces or refresh to check for live audio rooms.",
+                                text = "Switch back to All Spaces or refresh to check for active rooms.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -2225,8 +1650,9 @@ fun RoomsScreen(
         )
     }
 
-    if (reportRoomMessageTarget != null && activeRoom != null) {
-        val target = reportRoomMessageTarget!!
+    val reportTarget = reportRoomMessageTarget
+    if (reportTarget != null && activeRoom != null) {
+        val target = reportTarget
         var isSubmittingReport by remember(target.id) { mutableStateOf(false) }
         var reportError by remember(target.id) { mutableStateOf<String?>(null) }
 
@@ -2274,8 +1700,9 @@ fun RoomsScreen(
         )
     }
 
-    if (selectedMemberForAction != null && activeRoom != null) {
-        val person = selectedMemberForAction!!
+    val memberForAction = selectedMemberForAction
+    if (memberForAction != null && activeRoom != null) {
+        val person = memberForAction
         val matchedUser = users.find {
             it.name.equals(person, ignoreCase = true) ||
                 it.handle.removePrefix("@").equals(person.removePrefix("@"), ignoreCase = true)
@@ -2325,8 +1752,9 @@ fun RoomsScreen(
         )
     }
 
-    if (showRoomMemberPickerMode != null && activeRoom != null) {
-        val mode = showRoomMemberPickerMode!!
+    val pickerMode = showRoomMemberPickerMode
+    if (pickerMode != null && activeRoom != null) {
+        val mode = pickerMode
         val candidates = (activeRoom.participants + activeRoom.messages.map { it.sender })
             .distinct()
             .filter { it.isNotBlank() && !it.equals(currentUser.name, ignoreCase = true) }
@@ -2379,8 +1807,9 @@ fun RoomsScreen(
         )
     }
 
-    if (reportRoomParticipantName != null && activeRoom != null) {
-        val targetName = reportRoomParticipantName!!
+    val reportParticipant = reportRoomParticipantName
+    if (reportParticipant != null && activeRoom != null) {
+        val targetName = reportParticipant
         var isSubmittingReport by remember(targetName) { mutableStateOf(false) }
         var reportError by remember(targetName) { mutableStateOf<String?>(null) }
 
@@ -2425,8 +1854,7 @@ fun RoomsScreen(
         )
     }
 
-    if (blockRoomParticipantName != null) {
-        val targetName = blockRoomParticipantName!!
+    blockRoomParticipantName?.let { targetName ->
         val matchedUser = users.find {
             it.name.equals(targetName, ignoreCase = true) ||
                 it.handle.removePrefix("@").equals(targetName.removePrefix("@"), ignoreCase = true)
@@ -2498,20 +1926,7 @@ fun RoomsScreen(
         )
     }
 
-    if (showRoomMicRationale) {
-        co.znxdnd.echotalk.ui.components.PermissionRationaleDialog(
-            title = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_mic_title),
-            body = androidx.compose.ui.res.stringResource(co.znxdnd.echotalk.R.string.permission_mic_body),
-            dialogTestTag = "room_mic_rationale_dialog",
-            continueTestTag = "room_mic_rationale_continue",
-            dismissTestTag = "room_mic_rationale_not_now",
-            onContinue = {
-                showRoomMicRationale = false
-                voiceRoomMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            },
-            onDismiss = { showRoomMicRationale = false }
-        )
-    }
+
 
     if (showSaveRoomCollectionSheet && activeRoom != null) {
         AddToCollectionSheet(

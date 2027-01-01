@@ -79,10 +79,7 @@ class MusicCacheManager(
         val target = File(cacheDirectory, fileKey(track))
         val tmp = File(cacheDirectory, "${fileKey(track)}.tmp")
         tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            target.writeBytes(bytes)
-            tmp.delete()
-        }
+        co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.safeMoveFile(tmp, target)
         runCatching { target.setLastModified(System.currentTimeMillis()) }
         evictIfNeeded()
         refreshStats()

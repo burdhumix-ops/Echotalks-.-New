@@ -57,7 +57,7 @@ fun ProfileSetupScreen(
     var displayName by remember { mutableStateOf(currentUser.name) }
     var handle by remember { mutableStateOf(currentUser.handle.removePrefix("@")) }
     var bio by remember { mutableStateOf(currentUser.bio) }
-    var avatarUrl by remember { mutableStateOf(currentUser.avatarUrl.ifEmpty { "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200" }) }
+    var avatarUrl by remember { mutableStateOf(currentUser.avatarUrl) }
     var selectedGender by remember { mutableStateOf(currentUser.gender) }
     var selectedCountry by remember { mutableStateOf(currentUser.country.ifBlank { "Global" }) }
     var selectedCountryCode by remember { mutableStateOf(currentUser.countryCode.ifBlank { "GL" }) }
@@ -109,13 +109,7 @@ fun ProfileSetupScreen(
         }
     }
 
-    val presets = listOf(
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200",
-        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200",
-        "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200",
-        "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200",
-        "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200"
-    )
+    // Users upload their own profile photo via the device Photo Picker.
 
     AdaptiveContainer(maxWidth = 640.dp) {
         Column(
@@ -156,21 +150,21 @@ fun ProfileSetupScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Avatar Display
-                Box(
-                    modifier = Modifier
-                        .size(110.dp)
-                        .clip(CircleShape)
-                        .border(3.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AsyncImage(
-                        model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
-                            data = avatarUrl,
-                            width = 110.dp
-                        ),
-                        contentDescription = "Profile Picture",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                co.znxdnd.echotalk.ui.components.UserAvatar(
+                    displayName = displayName.ifBlank { currentUser.name },
+                    avatarUrl = avatarUrl,
+                    userId = currentUser.id,
+                    size = 110.dp,
+                    borderWidth = 3.dp,
+                    borderColor = MaterialTheme.colorScheme.primary,
+                    contentDescription = "Profile Picture"
+                )
+                if (avatarUrl.isBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Your unique badge is ready — or upload a photo below",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -186,7 +180,8 @@ fun ProfileSetupScreen(
                             )
                         },
                         enabled = !isUploadingAvatar,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("profile_setup_pick_photo_button")
                     ) {
                         if (isUploadingAvatar) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -195,14 +190,16 @@ fun ProfileSetupScreen(
                         } else {
                             Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Choose from Gallery")
+                            Text(if (avatarUrl.isBlank()) "Upload Photo" else "Change Photo")
                         }
                     }
 
-                    if (!isUploadingAvatar) {
+                    val hasEditablePhoto = lastPickedUri != null || avatarUrl.isNotBlank()
+                    if (!isUploadingAvatar && hasEditablePhoto) {
                         OutlinedButton(
                             onClick = { showAvatarEditor = true },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("profile_setup_edit_photo_button")
                         ) {
                             Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -211,9 +208,10 @@ fun ProfileSetupScreen(
                     }
                 }
 
-                if (showAvatarEditor) {
+                val editableUri = lastPickedUri ?: avatarUrl.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(it) }
+                if (showAvatarEditor && editableUri != null) {
                     co.znxdnd.echotalk.ui.screens.editor.EditorScreenDialog(
-                        initialUri = lastPickedUri ?: android.net.Uri.parse(avatarUrl),
+                        initialUri = editableUri,
                         mediaKind = co.znxdnd.echotalk.data.editor.EditorMediaKind.PHOTO,
                         purpose = "profile",
                         primaryActionLabel = "Use Photo",
@@ -228,49 +226,30 @@ fun ProfileSetupScreen(
                 }
                 if (!avatarError.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = avatarError.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp,
-                        modifier = Modifier.testTag("profile_setup_avatar_error")
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Or Select Avatar Preset",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(presets, key = { it }) { url ->
-                        val isSelected = avatarUrl == url
-                        Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = avatarError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
                             modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    if (isSelected) 3.dp else 1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    CircleShape
-                                )
-                                .clickable { avatarUrl = url }
-                        ) {
-                            AsyncImage(
-                                model = co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest(
-                                    data = url,
-                                    width = 50.dp
-                                ),
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
+                                .weight(1f, fill = false)
+                                .testTag("profile_setup_avatar_error")
+                        )
+                        val retryUri = lastPickedUri
+                        if (retryUri != null && !isUploadingAvatar) {
+                            TextButton(
+                                onClick = { uploadAvatarUri(retryUri) },
+                                modifier = Modifier.testTag("profile_setup_retry_upload_button")
+                            ) {
+                                Text("Retry")
+                            }
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 OutlinedTextField(
                     value = displayName,

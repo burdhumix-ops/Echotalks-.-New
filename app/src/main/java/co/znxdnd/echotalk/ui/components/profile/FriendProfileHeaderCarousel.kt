@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,21 +115,41 @@ fun FriendProfileHeaderCarousel(
                         }
                 )
             } else {
+                val style = remember(liveUser.id, liveUser.name) {
+                    co.znxdnd.echotalk.ui.components.AvatarIdentityGenerator.styleFor(
+                        userId = liveUser.id,
+                        displayName = liveUser.name
+                    )
+                }
+                val initials = remember(liveUser.name) {
+                    co.znxdnd.echotalk.ui.components.AvatarIdentityGenerator.extractInitials(liveUser.name)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF6366F1), Color(0xFFEC4899))
+                                listOf(style.startColor, style.midColor, style.endColor)
                             )
                         ),
                     contentAlignment = Alignment.Center
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(style.glowColor.copy(alpha = 0.36f), Color.Transparent),
+                                    radius = 520f
+                                )
+                            )
+                    )
                     Text(
-                        text = user.name.take(2).uppercase(),
-                        fontSize = 48.sp,
+                        text = initials.ifBlank { "?" },
+                        fontSize = 60.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        letterSpacing = 1.sp,
                         maxLines = 1,
                         softWrap = false
                     )

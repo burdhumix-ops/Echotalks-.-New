@@ -29,8 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import co.znxdnd.echotalk.data.model.User
+import co.znxdnd.echotalk.ui.components.AvatarIdentityGenerator
 import co.znxdnd.echotalk.ui.components.BlueTickBadge
 import co.znxdnd.echotalk.ui.components.TrustBadgesChipRow
 import co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest
@@ -100,8 +101,53 @@ fun DiscoverProfileCard(
                 )
             }
     ) {
+        val fallbackStyle = remember(user.id, user.name) {
+            AvatarIdentityGenerator.styleFor(userId = user.id, displayName = user.name)
+        }
+        val fallbackInitials = remember(user.name) {
+            AvatarIdentityGenerator.extractInitials(user.name)
+        }
+        val renderFallback: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                fallbackStyle.startColor,
+                                fallbackStyle.midColor,
+                                fallbackStyle.endColor
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    fallbackStyle.glowColor.copy(alpha = 0.36f),
+                                    Color.Transparent
+                                ),
+                                radius = 360f
+                            )
+                        )
+                )
+                Text(
+                    text = fallbackInitials.ifBlank { "?" },
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
         if (photoUrl.isNotBlank()) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = rememberBoundedImageRequest(
                     data = photoUrl,
                     width = 240.dp,
@@ -109,32 +155,12 @@ fun DiscoverProfileCard(
                 ),
                 contentDescription = "${user.name}'s profile photo",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                loading = { renderFallback() },
+                error = { renderFallback() }
             )
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary,
-                                MaterialTheme.colorScheme.tertiary
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = user.name.take(2).uppercase(),
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            renderFallback()
         }
 
         val isAuroraPulse = ThemeManager.colors.isAuroraPulse

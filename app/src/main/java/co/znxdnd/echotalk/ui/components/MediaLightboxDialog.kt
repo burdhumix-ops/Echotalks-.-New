@@ -151,11 +151,12 @@ fun MediaLightboxDialog(
                             translationX = offset.x,
                             translationY = offset.y
                         )
-                    if (hasDisplayableUrl && isVideo) {
-                        var videoReady by remember(mediaUrl) { mutableStateOf(false) }
-                        var videoFailed by remember(mediaUrl) { mutableStateOf(false) }
-                        val resolvedUri = remember(mediaUrl) {
-                            if (mediaUrl!!.startsWith("/")) Uri.fromFile(File(mediaUrl)) else Uri.parse(mediaUrl)
+                    val safeMediaUrl = mediaUrl?.takeIf { hasDisplayableUrl }
+                    if (safeMediaUrl != null && isVideo) {
+                        var videoReady by remember(safeMediaUrl) { mutableStateOf(false) }
+                        var videoFailed by remember(safeMediaUrl) { mutableStateOf(false) }
+                        val resolvedUri = remember(safeMediaUrl) {
+                            if (safeMediaUrl.startsWith("/")) Uri.fromFile(File(safeMediaUrl)) else Uri.parse(safeMediaUrl)
                         }
                         val videoViewRef = remember(resolvedUri) { mutableStateOf<VideoView?>(null) }
                         DisposableEffect(resolvedUri) {
@@ -213,9 +214,9 @@ fun MediaLightboxDialog(
                                 )
                             }
                         }
-                    } else if (hasDisplayableUrl) {
+                    } else if (safeMediaUrl != null) {
                         SubcomposeAsyncImage(
-                            model = if (mediaUrl!!.startsWith("/")) File(mediaUrl) else mediaUrl,
+                            model = if (safeMediaUrl.startsWith("/")) File(safeMediaUrl) else safeMediaUrl,
                             contentDescription = message.text,
                             contentScale = ContentScale.Fit,
                             modifier = mediaModifier,
@@ -348,13 +349,14 @@ fun MediaLightboxDialog(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (hasDisplayableUrl) {
+                            val safeActionUrl = mediaUrl?.takeIf { hasDisplayableUrl }
+                            if (safeActionUrl != null) {
                                 OutlinedButton(
                                     onClick = {
                                         if (isSaving) return@OutlinedButton
                                         isSaving = true
                                         scope.launch {
-                                            val res = ProImageEngine.saveMediaUrlToGallery(context, mediaUrl!!)
+                                            val res = ProImageEngine.saveMediaUrlToGallery(context, safeActionUrl)
                                             isSaving = false
                                             res.onSuccess { savedLabel ->
                                                 haptic.performPixelConfirm(view)
@@ -391,11 +393,11 @@ fun MediaLightboxDialog(
                                 }
                             }
 
-                            if (hasDisplayableUrl && !isVideo && onEditInStudio != null) {
+                            if (safeActionUrl != null && !isVideo && onEditInStudio != null) {
                                 Button(
                                     onClick = {
                                         haptic.performPixelClick(view)
-                                        onEditInStudio(mediaUrl!!)
+                                        onEditInStudio(safeActionUrl)
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (isAuroraPulse) AuroraPulseRoyalBlue else colorScheme.primary,

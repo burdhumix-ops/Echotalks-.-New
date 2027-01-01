@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.data.notifications.NotificationCategory
 import co.znxdnd.echotalk.data.notifications.NotificationRow
+import co.znxdnd.echotalk.ui.components.GradientInitialsAvatar
 import co.znxdnd.echotalk.data.notifications.NotificationRules
 import co.znxdnd.echotalk.data.remote.SupabaseMappers
 import co.znxdnd.echotalk.ui.theme.activeSpecialPalette
@@ -497,14 +498,14 @@ fun NotificationAvatarWithBadge(
         modifier = modifier.size(44.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            if (category == NotificationCategory.VERIFICATION) {
+        if (category == NotificationCategory.VERIFICATION) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     imageVector = Icons.Default.VerifiedUser,
                     contentDescription = "Verification status",
@@ -515,21 +516,29 @@ fun NotificationAvatarWithBadge(
                     },
                     modifier = Modifier.size(22.dp)
                 )
-            } else if (category == NotificationCategory.SYSTEM) {
+            }
+        } else if (category == NotificationCategory.SYSTEM) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     imageVector = Icons.Default.Campaign,
                     contentDescription = "Announcement",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-            } else {
-                Text(
-                    text = initial,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
             }
+        } else {
+            GradientInitialsAvatar(
+                displayName = actorName.orEmpty(),
+                userId = actorName.orEmpty(),
+                size = 42.dp,
+                fontSize = 15.sp
+            )
         }
 
         Box(

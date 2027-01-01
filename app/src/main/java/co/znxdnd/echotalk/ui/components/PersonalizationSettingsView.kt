@@ -523,8 +523,9 @@ fun PersonalizationSettingsView(
     }
 
     // Dialog: Import Custom Font (Max 2 Slots, TTF/OTF only)
-    if (showImportFontDialog != null) {
-        val slot = showImportFontDialog!!
+    val fontSlot = showImportFontDialog
+    if (fontSlot != null) {
+        val slot = fontSlot
         AlertDialog(
             onDismissRequest = { showImportFontDialog = null },
             title = { Text("Import Font (Slot $slot/2)", fontSize = 16.sp, fontWeight = FontWeight.Bold) },

@@ -55,5 +55,11 @@ data class ChatMessage(
     val isBookmarked: Boolean = false,
     val audioTranscript: String? = null,
     val editedAt: String? = null,
-    val isSilent: Boolean = false
+    val isSilent: Boolean = false,
+    val reactionTimestamps: Map<String, Map<String, Long>> = emptyMap(),
+    val isDeleted: Boolean = false,
+    val videoDurationLabel: String? = null,
+    val fileName: String? = null,
+    val fileSizeBytes: Long? = null,
+    val mimeType: String? = null
 )

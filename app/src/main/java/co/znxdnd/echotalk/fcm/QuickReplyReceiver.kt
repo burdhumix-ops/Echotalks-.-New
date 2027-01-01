@@ -7,9 +7,11 @@ import android.content.Intent
 import androidx.core.app.RemoteInput
 import co.znxdnd.echotalk.data.repository.EchoTalkRepository
 import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Handles inline RemoteInput quick replies from unlocked DM notifications.
@@ -38,16 +40,20 @@ class QuickReplyReceiver : BroadcastReceiver() {
         if (replyText.isBlank() || recipientId.isBlank() || recipientId == "u-unknown") return
 
         val pendingResult = goAsync()
-        val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+        val scope = CoroutineScope(
+            SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("QuickReplyReceiver")
+        )
         scope.launch {
             try {
-                EchoTalkRepository.getInstance().sendDM(
-                    recipientId = recipientId,
-                    text = replyText
-                )
-                if (notificationId >= 0) {
-                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                    nm?.cancel(notificationId)
+                withTimeoutOrNull(8_500L) {
+                    EchoTalkRepository.getInstance().sendDM(
+                        recipientId = recipientId,
+                        text = replyText
+                    )
+                    if (notificationId >= 0) {
+                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        nm?.cancel(notificationId)
+                    }
                 }
             } finally {
                 runCatching { pendingResult.finish() }

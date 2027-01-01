@@ -702,8 +702,7 @@ fun ChatScreen(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { searchQuery = "" },
-                                        modifier = Modifier.size(32.dp)
+                                        onClick = { searchQuery = "" }
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
@@ -1033,8 +1032,7 @@ fun ChatScreen(
         }
     }
 
-    if (selectedMessageForMenu != null) {
-        val menuMsg = selectedMessageForMenu!!
+    selectedMessageForMenu?.let { menuMsg ->
         val isMenuMe = menuMsg.sender == currentUser.name
         MessengerFloatingTray(
             message = menuMsg,
@@ -1105,8 +1103,7 @@ fun ChatScreen(
         )
     }
 
-    if (messageToForward != null) {
-        val forwardingMsg = messageToForward!!
+    messageToForward?.let { forwardingMsg ->
         ForwardMessageDialog(
             message = forwardingMsg,
             users = users,
@@ -1319,8 +1316,7 @@ fun ChatScreen(
         )
     }
 
-    if (lightboxMessage != null) {
-        val mediaMsg = lightboxMessage!!
+    lightboxMessage?.let { mediaMsg ->
         MediaLightboxDialog(
             message = mediaMsg,
             onDismiss = { lightboxMessage = null },
@@ -1336,8 +1332,7 @@ fun ChatScreen(
         )
     }
 
-    if (viewOnceMessage != null) {
-        val secretMsg = viewOnceMessage!!
+    viewOnceMessage?.let { secretMsg ->
         ViewOnceViewerDialog(
             senderName = secretMsg.sender,
             mediaUrl = secretMsg.mediaUrl,

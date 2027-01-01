@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -133,36 +135,41 @@ fun InlineMediaStagingStrip(
                         modifier = Modifier.weight(1f)
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = (if (isAuroraPulse) AuroraPulseElectricBlue else MaterialTheme.colorScheme.primary).copy(alpha = 0.16f),
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
                             modifier = Modifier
+                                .testTag("inline_strip_review_btn")
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     haptic.performPixelClick(view)
                                     onOpenStagingSheet()
-                                }
-                                .testTag("inline_strip_review_btn")
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Review",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isAuroraPulse) AuroraPulseElectricBlue else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = (if (isAuroraPulse) AuroraPulseElectricBlue else MaterialTheme.colorScheme.primary).copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "Review",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isAuroraPulse) AuroraPulseElectricBlue else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .semantics { contentDescription = "Clear staged media" }
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(CircleShape)
                                 .clickable {
                                     haptic.performPixelClick(view)
                                     onClearAll()
-                                }
-                                .semantics { contentDescription = "Clear staged media" },
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -234,11 +241,12 @@ fun InlineMediaStagingStrip(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(2.dp)
+                                    .semantics { contentDescription = "Remove staged item ${index + 1}" }
+                                    .minimumInteractiveComponentSize()
                                     .size(18.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.7f))
-                                    .clickable { onRemoveItem(item.id) }
-                                    .semantics { contentDescription = "Remove staged item ${index + 1}" },
+                                    .clickable { onRemoveItem(item.id) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))

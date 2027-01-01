@@ -40,6 +40,7 @@ import coil.compose.AsyncImage
 @Composable
 internal fun DmConversationTopBar(
     activePartner: User,
+    displayNameOverride: String? = null,
     currentUserId: String,
     isPartnerTyping: Boolean,
     isPartnerBlocked: Boolean,
@@ -87,12 +88,13 @@ internal fun DmConversationTopBar(
         }
     }
 
+    val currentPartnerPresence = partnerPresence
     val statusText = when {
         isPartnerBlocked -> "Blocked"
         isPartnerTyping -> "Typing..."
-        partnerPresence != null && PresenceRules.shouldShowChip(partnerPresence) -> {
-            val label = PresenceRules.statusLabel(partnerPresence!!.status, partnerPresence!!.online || activePartner.online)
-            if (partnerPresence!!.text.isNotBlank()) "$label · ${partnerPresence!!.text}" else label
+        currentPartnerPresence != null && PresenceRules.shouldShowChip(currentPartnerPresence) -> {
+            val label = PresenceRules.statusLabel(currentPartnerPresence.status, currentPartnerPresence.online || activePartner.online)
+            if (currentPartnerPresence.text.isNotBlank()) "$label · ${currentPartnerPresence.text}" else label
         }
         activePartner.online -> "Online"
         else -> "Last seen recently"
@@ -134,30 +136,14 @@ internal fun DmConversationTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (activePartner.avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = rememberBoundedImageRequest(data = activePartner.avatarUrl, width = 38.dp),
-                            contentDescription = "${activePartner.name} avatar",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(activeBubbleColor.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = activePartner.name.firstOrNull()?.uppercase() ?: "?",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    val headerName = displayNameOverride?.takeIf { it.isNotBlank() } ?: activePartner.name
+                    co.znxdnd.echotalk.ui.components.UserAvatar(
+                        displayName = headerName,
+                        avatarUrl = activePartner.avatarUrl,
+                        userId = activePartner.id,
+                        size = 38.dp,
+                        contentDescription = "$headerName avatar"
+                    )
 
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
@@ -165,7 +151,7 @@ internal fun DmConversationTopBar(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = activePartner.name,
+                                text = headerName,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,

@@ -178,15 +178,43 @@ class ExperienceFeaturesRepository private constructor() {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val client = SupabaseClientProvider.getClientOrNull()
             ?: return@withContext Result.failure(IllegalStateException("Service is unavailable."))
-        val bytes = encodeToWebp(context, uri, ExperienceFeatureRules.MOOD_BOARD_PHOTO_MAX_SIDE_PX)
-            ?: return@withContext Result.failure(IllegalStateException("Could not prepare that image."))
-        val objectPath = "${userId.trim()}/${UUID.randomUUID()}.webp"
+        val encoded = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.encodeUriToLimit(
+            context = context,
+            uri = uri,
+            maxLongSide = ExperienceFeatureRules.MOOD_BOARD_PHOTO_MAX_SIDE_PX,
+            targetMaxBytes = 1_500_000,
+            hardMaxBytes = 2_500_000,
+            preferredCodec = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.OutputCodec.WEBP,
+            startQuality = 84,
+            minQuality = 35
+        ).getOrElse { err ->
+            return@withContext Result.failure(
+                IllegalStateException(
+                    co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.mapFriendlyError(
+                        err,
+                        "Could not prepare that image."
+                    )
+                )
+            )
+        }
+        val objectPath = "${userId.trim()}/${UUID.randomUUID()}.${encoded.extension}"
+        val contentSubtype = encoded.mimeType.substringAfter('/', "webp")
         val bucket = client.storage.from(ExperienceFeatureRules.MOOD_BOARD_BUCKET)
-        val uploadResult = runCatching {
-            bucket.upload(path = objectPath, data = bytes) { upsert = false }
+        val uploadResult = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.executeWithRetry("uploadMoodBoardPhoto") {
+            bucket.upload(path = objectPath, data = encoded.bytes) {
+                upsert = false
+                contentType = io.ktor.http.ContentType("image", contentSubtype)
+            }
         }
         if (uploadResult.isFailure) {
-            return@withContext Result.failure(IllegalStateException("Could not upload the photo."))
+            return@withContext Result.failure(
+                IllegalStateException(
+                    co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.mapFriendlyError(
+                        uploadResult.exceptionOrNull(),
+                        "Could not upload the photo. Please try again."
+                    )
+                )
+            )
         }
         val rpcResult = ResilienceGuardian.executeSupabaseCall("mood_board_add_item", maxTransientRetries = 0) {
             client.postgrest.rpc(
@@ -218,48 +246,6 @@ class ExperienceFeaturesRepository private constructor() {
                 Unit
             }
         }
-
-    private fun encodeToWebp(context: Context, uri: Uri, maxSidePx: Int): ByteArray? {
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            while (max(bounds.outWidth / sample, bounds.outHeight / sample) > maxSidePx * 2) {
-                sample *= 2
-            }
-            val decoded = context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: return null
-            val longest = max(decoded.width, decoded.height)
-            val scaled = if (longest > maxSidePx) {
-                val ratio = maxSidePx.toFloat() / longest.toFloat()
-                Bitmap.createScaledBitmap(
-                    decoded,
-                    (decoded.width * ratio).toInt().coerceAtLeast(1),
-                    (decoded.height * ratio).toInt().coerceAtLeast(1),
-                    true
-                )
-            } else {
-                decoded
-            }
-            val out = ByteArrayOutputStream()
-            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSY
-            } else {
-                @Suppress("DEPRECATION")
-                Bitmap.CompressFormat.WEBP
-            }
-            scaled.compress(format, 82, out)
-            if (scaled !== decoded) decoded.recycle()
-            scaled.recycle()
-            out.toByteArray()
-        } catch (_: Exception) {
-            null
-        }
-    }
 
     // --- Time Capsules ---
 

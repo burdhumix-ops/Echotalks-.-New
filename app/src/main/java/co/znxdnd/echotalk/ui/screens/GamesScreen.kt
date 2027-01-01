@@ -567,7 +567,8 @@ fun GamesScreen(
         }
 
         // Frosted Glass Peek Info Modal (Opens on onTouchStart, snaps closed on release)
-        if (peekingGame != null) {
+        val activePeek = peekingGame
+        if (activePeek != null) {
             Dialog(
                 onDismissRequest = { peekingGame = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -583,7 +584,7 @@ fun GamesScreen(
                         modifier = Modifier
                             .fillMaxWidth(0.85f)
                             .clip(RoundedCornerShape(24.dp))
-                            .border(1.dp, peekingGame!!.accentColor.copy(alpha = 0.5f), RoundedCornerShape(24.dp)),
+                            .border(1.dp, activePeek.accentColor.copy(alpha = 0.5f), RoundedCornerShape(24.dp)),
                         color = echoAdaptiveSurfaceColor(AuroraGlassTint.DIALOG, MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
                         tonalElevation = if (isAuroraPulse) 0.dp else 8.dp
                     ) {
@@ -596,35 +597,35 @@ fun GamesScreen(
                                 modifier = Modifier
                                     .size(64.dp)
                                     .clip(CircleShape)
-                                    .background(peekingGame!!.accentColor.copy(alpha = 0.2f)),
+                                    .background(activePeek.accentColor.copy(alpha = 0.2f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(text = peekingGame!!.icon, fontSize = 36.sp)
+                                Text(text = activePeek.icon, fontSize = 36.sp)
                             }
                             Text(
-                                text = peekingGame!!.title,
+                                text = activePeek.title,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Black,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = peekingGame!!.badge,
+                                text = activePeek.badge,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = peekingGame!!.accentColor,
+                                color = activePeek.accentColor,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(peekingGame!!.accentColor.copy(alpha = 0.15f))
+                                    .background(activePeek.accentColor.copy(alpha = 0.15f))
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                             Text(
-                                text = "👥 Players: ${peekingGame!!.playerCount}",
+                                text = "👥 Players: ${activePeek.playerCount}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = peekingGame!!.rules,
+                                text = activePeek.rules,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 16.sp,
@@ -632,11 +633,11 @@ fun GamesScreen(
                             )
                             Button(
                                 onClick = {
-                                    val targetId = peekingGame!!.id
+                                    val targetId = activePeek.id
                                     peekingGame = null
                                     activeGame = targetId
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = peekingGame!!.accentColor),
+                                colors = ButtonDefaults.buttonColors(containerColor = activePeek.accentColor),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1140,10 +1141,11 @@ fun ChessGameView(
         winner = null
         puzzleStepIndex = 0
         puzzleSolved = false
-        puzzleStatusMsg = "${p.theme} • ${if (p.sideToMoveWhite) "White" else "Black"} to play"
+        val introMsg = "${p.theme} • ${if (p.sideToMoveWhite) "White" else "Black"} to play"
+        puzzleStatusMsg = introMsg
         turn = if (p.sideToMoveWhite) "White" else "Black"
         isBoardFlipped = !p.sideToMoveWhite
-        lastMoveText = puzzleStatusMsg!!
+        lastMoveText = introMsg
     }
 
     // Live Match Clock Tick (starts once opening move is played; skipped in puzzle/no_clock mode or Robolectric)
@@ -1511,8 +1513,9 @@ fun ChessGameView(
             if (!matches) {
                 selectedSquare = null
                 hintMove = null
-                puzzleStatusMsg = "Not quite — try another move!"
-                lastMoveText = puzzleStatusMsg!!
+                val msg = "Not quite — try another move!"
+                puzzleStatusMsg = msg
+                lastMoveText = msg
                 soundMgr.playEventSound(ChessSoundManager.SoundEvent.ILLEGAL)
                 chessHaptics.play(ChessHaptics.Event.ILLEGAL, liteMode = isLiteMode)
                 return
@@ -1540,8 +1543,9 @@ fun ChessGameView(
                 soundMgr.playEventSound(ChessSoundManager.SoundEvent.WIN)
                 chessHaptics.play(ChessHaptics.Event.WIN, liteMode = isLiteMode)
             } else {
-                puzzleStatusMsg = "Good move! Find the follow-up."
-                lastMoveText = puzzleStatusMsg!!
+                val msg = "Good move! Find the follow-up."
+                puzzleStatusMsg = msg
+                lastMoveText = msg
                 val replyUci = puzzle.solutionUci[nextIdx]
                 coroutineScope.launch {
                     delay(280L)
@@ -1562,8 +1566,9 @@ fun ChessGameView(
                             fenHistory = fenHistory + replyRes.newState.fen
                             turn = if (replyRes.newState.activeColor == "w") "White" else "Black"
                             puzzleStepIndex = nextIdx + 1
-                            puzzleStatusMsg = "Your turn — complete the tactic!"
-                            lastMoveText = puzzleStatusMsg!!
+                            val nextMsg = "Your turn — complete the tactic!"
+                            puzzleStatusMsg = nextMsg
+                            lastMoveText = nextMsg
                         }
                     }
                 }
@@ -1937,19 +1942,19 @@ fun ChessGameView(
                     if (winner != null || pendingPromotion != null) return@TournamentChessBoard
                     val piece = board[r][c]
 
+                    val premoveSelection = selectedSquare
                     if (isAiCalculating) {
                         if (!premovesEnabled || currentMode != "ai") return@TournamentChessBoard
-                        if (selectedSquare == null) {
+                        if (premoveSelection == null) {
                             if (piece.isNotEmpty() && piece.first().isUpperCase()) {
                                 selectedSquare = r to c
                                 premoveFrom = null
                                 premoveTo = null
                             }
                         } else {
-                            val sr = selectedSquare!!
-                            if (sr == (r to c)) selectedSquare = null
+                            if (premoveSelection == (r to c)) selectedSquare = null
                             else {
-                                premoveFrom = sr
+                                premoveFrom = premoveSelection
                                 premoveTo = r to c
                                 selectedSquare = null
                             }
@@ -1957,7 +1962,8 @@ fun ChessGameView(
                         return@TournamentChessBoard
                     }
 
-                    if (selectedSquare == null) {
+                    val activeSelection = selectedSquare
+                    if (activeSelection == null) {
                         if (piece.isNotEmpty()) {
                             val isWhitePiece = piece.first().isUpperCase()
                             if ((turn == "White" && isWhitePiece) || (turn == "Black" && !isWhitePiece)) {
@@ -1968,7 +1974,7 @@ fun ChessGameView(
                             }
                         }
                     } else {
-                        val (sr, sc) = selectedSquare!!
+                        val (sr, sc) = activeSelection
                         if (sr == r && sc == c) {
                             selectedSquare = null
                         } else if (piece.isNotEmpty() &&
@@ -2100,11 +2106,12 @@ fun ChessGameView(
             }
 
             val currentChessRating = appSettings.getChessRatingHistoryList().lastOrNull() ?: EloRating.START
+            val activeWinner = winner
             ChessOutcomeSummaryCard(
-                visible = winner != null || puzzleSolved,
+                visible = activeWinner != null || puzzleSolved,
                 headline = when {
                     puzzleSolved -> "Puzzle Solved! Nice tactic"
-                    winner != null -> winner!!
+                    activeWinner != null -> activeWinner
                     else -> "Game Complete"
                 },
                 currentRating = currentChessRating,
@@ -2126,8 +2133,9 @@ fun ChessGameView(
                 }
             )
 
-            if (inspectedPlyIndex != null && moveHistory.isNotEmpty()) {
-                val activePly = inspectedPlyIndex!!.coerceIn(0, moveHistory.lastIndex)
+            val plySnapshot = inspectedPlyIndex
+            if (plySnapshot != null && moveHistory.isNotEmpty()) {
+                val activePly = plySnapshot.coerceIn(0, moveHistory.lastIndex)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2329,8 +2337,7 @@ fun ChessGameView(
         )
     }
 
-    if (pendingPromotion != null) {
-        val promo = pendingPromotion!!
+    pendingPromotion?.let { promo ->
         PawnPromotionDialog(
             isWhite = promo.isWhite,
             onSelectPiece = { chosenCode ->

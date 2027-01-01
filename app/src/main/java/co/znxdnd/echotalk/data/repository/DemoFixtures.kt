@@ -26,16 +26,12 @@ object DemoFixtures {
             reqCount = 0,
             bio = "EchoTalk Founder & Digital Sound Architect. Passionate about spatial audio, analog synths, and borderless design.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 342,
             isLiked = false,
             friendStatus = "accepted",
-            bannerUrl = "https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "San Francisco Skyline Beats (5s)",
             profileCompleted = true,
             onboardingCompleted = true
@@ -53,16 +49,12 @@ object DemoFixtures {
             reqCount = 0,
             bio = "Photographer & Chess enthusiast from Rio de Janeiro. Capturing Copacabana light & deep chess endgames.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 289,
             isLiked = false,
             friendStatus = "accepted",
-            bannerUrl = "https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Bossa Nova Sunset Vibes (5s)"
         ),
         User(
@@ -78,16 +70,12 @@ object DemoFixtures {
             reqCount = 0,
             bio = "Art director in Paris. Lo-fi audio & ambient synthesizer enthusiast. Exploring vintage tape loops.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 412,
             isLiked = false,
             friendStatus = "accepted",
-            bannerUrl = "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Parisian Rain Lo-Fi (5s)"
         ),
         User(
@@ -103,15 +91,12 @@ object DemoFixtures {
             reqCount = 0,
             bio = "Synthesizer builder & acoustic designer in Tokyo. Designing custom modular filters and neon soundscapes.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 195,
             isLiked = false,
             friendStatus = "accepted",
-            bannerUrl = "https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Shibuya Neon Synth Pulse (5s)"
         ),
         User(
@@ -127,15 +112,12 @@ object DemoFixtures {
             reqCount = 2,
             bio = "Spatial audio DSP engineer & cybersecurity researcher. Looking for chess challenges and synth collabs.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 310,
             isLiked = false,
             friendStatus = "none",
-            bannerUrl = "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Baltic Aurora Synthwave (5s)"
         ),
         User(
@@ -151,15 +133,12 @@ object DemoFixtures {
             reqCount = 1,
             bio = "Spatial UI designer and modular audio hacker. Coffee addict, borderless minimalism lover.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 230,
             isLiked = false,
             friendStatus = "none",
-            bannerUrl = "https://images.unsplash.com/photo-1525625293386-3f8f99389edd?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Singapore Rooftop Ambience (5s)"
         ),
         User(
@@ -175,15 +154,12 @@ object DemoFixtures {
             reqCount = 0,
             bio = "Creative director & podcast sound master from Lagos. Afrobeat rhythms & vocal mastering.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 524,
             isLiked = false,
             friendStatus = "accepted",
-            bannerUrl = "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Lagos Groove Percussion (5s)"
         ),
         User(
@@ -199,38 +175,17 @@ object DemoFixtures {
             reqCount = 0,
             bio = "Jazz pianist & ambient acoustic soundscape creator in Milan. Coffee & analog tape.",
             role = "member",
-            avatarUrl = "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=500&auto=format&fit=crop&q=80",
-            photos = listOf(
-                "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=800&auto=format&fit=crop&q=80",
-                "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=800&auto=format&fit=crop&q=80"
-            ),
+            avatarUrl = "",
+            photos = emptyList(),
             likesCount = 188,
             isLiked = false,
             friendStatus = "accepted",
-            bannerUrl = "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200&auto=format&fit=crop&q=80",
+            bannerUrl = "",
             audioPreviewTitle = "Duomo Piano Interlude (5s)"
         )
     )
 
     fun buildInitialRooms(nowMillis: Long = System.currentTimeMillis()): List<ChatRoom> = listOf(
-        ChatRoom(
-            id = "r-voice",
-            name = "Voice Room",
-            subtitle = "Spatial Live Audio Stage",
-            description = "Live audio lounge: speak on stage, listen in spatial fidelity, and send instant soundboard reactions.",
-            type = "voice",
-            badge = "Live Audio",
-            isSpecial = false,
-            locked = false,
-            isOpen = true,
-            memberCount = 54,
-            speakers = listOf("Chloe Dubois", "Lucas Silva", "Kenji Sato"),
-            participants = listOf("Zavier", "Chloe Dubois", "Lucas Silva", "Kenji Sato", "Amara Okafor"),
-            messages = listOf(
-                ChatMessage(id = "m-v1", sender = "Chloe Dubois", text = "Welcome to the Voice Room stage! Spatial audio is active.", timestamp = "11:20 AM"),
-                ChatMessage(id = "m-v2", sender = "Lucas Silva", text = "Audio latency is lightning fast today.", timestamp = "11:22 AM")
-            )
-        ),
         ChatRoom(
             id = "r-chat1",
             name = "Public Chat Room 1",
@@ -246,7 +201,7 @@ object DemoFixtures {
             messages = listOf(
                 ChatMessage(id = "m-c1", sender = "Kenji Sato", text = "Hey everyone! Checking in from Tokyo.", timestamp = "10:15 AM"),
                 ChatMessage(id = "m-c2", sender = "Amara Okafor", text = "Loving the new EchoTalk UI! Who's ready for Chess?", timestamp = "10:20 AM"),
-                ChatMessage(id = "m-c3", sender = "Zavier", text = "Welcome crew! Feel free to challenge anyone or hop into Voice.", timestamp = "10:30 AM")
+                ChatMessage(id = "m-c3", sender = "Zavier", text = "Welcome crew! Feel free to challenge anyone or start a chat.", timestamp = "10:30 AM")
             )
         ),
         ChatRoom(

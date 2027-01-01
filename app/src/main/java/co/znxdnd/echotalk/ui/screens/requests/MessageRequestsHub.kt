@@ -314,18 +314,13 @@ private fun RequestItemCard(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                    if (item.user.avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = rememberBoundedImageRequest(data = item.user.avatarUrl, width = 48.dp),
-                            contentDescription = item.user.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                        )
-                    } else {
-                        Text(item.user.name.take(1).uppercase(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
+                co.znxdnd.echotalk.ui.components.UserAvatar(
+                    displayName = item.user.name,
+                    avatarUrl = item.user.avatarUrl,
+                    userId = item.user.id,
+                    size = 48.dp,
+                    contentDescription = item.user.name
+                )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.user.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(

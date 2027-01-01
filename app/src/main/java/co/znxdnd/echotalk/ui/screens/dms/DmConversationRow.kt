@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
@@ -57,6 +58,7 @@ internal fun DmConversationRow(
     isArchived: Boolean,
     isPinned: Boolean,
     isMuted: Boolean = false,
+    hasUnseenReaction: Boolean = false,
     isArchivedTab: Boolean,
     isSelectedInSplit: Boolean,
     isAuroraPulseList: Boolean,
@@ -149,31 +151,13 @@ internal fun DmConversationRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(48.dp)) {
-                        if (partner.avatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = rememberBoundedImageRequest(data = partner.avatarUrl, width = 48.dp),
-                                contentDescription = "${partner.name} avatar",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = partner.name.firstOrNull()?.uppercase() ?: "?",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
+                        co.znxdnd.echotalk.ui.components.UserAvatar(
+                            displayName = partner.name,
+                            avatarUrl = partner.avatarUrl,
+                            userId = partner.id,
+                            size = 48.dp,
+                            contentDescription = "${partner.name} avatar"
+                        )
 
                         if (partner.online) {
                             Box(
@@ -255,26 +239,47 @@ internal fun DmConversationRow(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (unreadCount > 0) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isMuted) {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.primary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (hasUnseenReaction) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier.testTag("dm_row_unseen_reaction_${partner.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Favorite,
+                                        contentDescription = "New reaction",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier
+                                            .padding(4.dp)
+                                            .size(12.dp)
+                                    )
                                 }
-                            ) {
-                                Text(
-                                    text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                            }
+                            if (unreadCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
                                     color = if (isMuted) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        MaterialTheme.colorScheme.surfaceVariant
                                     } else {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    },
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                ) {
+                                    Text(
+                                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isMuted) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        },
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }

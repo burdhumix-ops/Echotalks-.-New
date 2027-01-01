@@ -172,22 +172,15 @@ fun AdaptiveNavigationRail(
                     Box(
                         contentAlignment = Alignment.TopEnd
                     ) {
-                        if (tab == NavTab.PROFILE && currentUser.avatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = rememberBoundedImageRequest(
-                                    data = currentUser.avatarUrl,
-                                    width = 28.dp
-                                ),
+                        if (tab == NavTab.PROFILE) {
+                            UserAvatar(
+                                displayName = currentUser.name,
+                                avatarUrl = currentUser.avatarUrl,
+                                userId = currentUser.id,
+                                size = if (isFlip) 24.dp else 28.dp,
                                 contentDescription = tab.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(if (isFlip) 24.dp else 28.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = if (isSelected) 1.5.dp else 0.dp,
-                                        color = if (isSelected) activeAccent else Color.Transparent,
-                                        shape = CircleShape
-                                    )
+                                borderWidth = if (isSelected) 1.5.dp else 0.5.dp,
+                                borderColor = if (isSelected) activeAccent else Color.White.copy(alpha = 0.4f)
                             )
                         } else {
                             Icon(

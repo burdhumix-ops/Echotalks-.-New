@@ -22,6 +22,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,23 +127,27 @@ internal fun DmChatActionsDialogsHost(
     if (selectedMessageForMenu != null) {
         val menuMsg = selectedMessageForMenu
         val isMsgFromMe = (menuMsg.sender == currentUser.name)
+        val drawerPrefs = remember(context) { co.znxdnd.echotalk.data.local.EmojiDrawerPreferences.getInstance(context) }
+        val drawerSnap by drawerPrefs.state.collectAsState()
+        val repoSettings by repository.settings.collectAsState()
         MessengerFloatingTray(
             message = menuMsg,
             isMe = isMsgFromMe,
             entitlements = entitlements,
             onOpenPremium = onOpenPremium,
+            usageCounts = drawerSnap.reactionUsageCounts,
+            quickReactionEmoji = repoSettings.quickReactionEmoji,
             onReactionSelect = { emoji ->
-                if (!repository.canAddReactionEmoji(menuMsg, emoji)) {
-                    onSelectedMessageForMenuChange(null)
-                    onReactionLimitReached?.invoke(
-                        repository.currentReactionLimit(),
-                        repository.premiumReactionLimit()
-                    )
-                } else {
-                    val added = repository.toggleReactionOnDM(activePartner.id, menuMsg.id, emoji)
-                    confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
-                    onSelectedMessageForMenuChange(null)
-                }
+                val added = repository.toggleReactionOnDM(activePartner.id, menuMsg.id, emoji)
+                if (added) drawerPrefs.recordReactionUsed(emoji)
+                confirmationController.show(if (added) "Reaction added." else "Reaction removed.")
+                onSelectedMessageForMenuChange(null)
+            },
+            onReactionLongPress = { emoji ->
+                val added = repository.toggleReactionOnDM(activePartner.id, menuMsg.id, emoji)
+                if (added) drawerPrefs.recordReactionUsed(emoji)
+                confirmationController.show(if (added) "Sent big $emoji reaction." else "Reaction removed.")
+                onSelectedMessageForMenuChange(null)
             },
             onReply = {
                 onReplyToMessage(menuMsg)

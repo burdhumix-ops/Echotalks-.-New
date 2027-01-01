@@ -76,12 +76,15 @@ object EchoAnimations {
         return if (scale <= 0f) 0 else (baseMs * scale).toInt().coerceAtLeast(16)
     }
 
-    // Button Press Physics: Scale 1.0f -> 0.97f (100–150ms)
+    // Button Press Physics: Responsive tactile spring (instant down, silky bounce up)
     val buttonPressSpec: AnimationSpec<Float>
-        get() = tween(
-            durationMillis = scaledDuration(120),
-            easing = FastOutSlowInEasing
-        )
+        get() = if (isMotionReduced()) {
+            tween(durationMillis = 0)
+        } else if (animationLevelGlobal == AnimationLevel.SUBTLE) {
+            tween(durationMillis = scaledDuration(95), easing = FastOutSlowInEasing)
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+        }
 
     // Card Selection Physics: Spring stiffness 400f, damping ratio 0.8f
     val cardSelectionSpring: AnimationSpec<Float>
@@ -117,23 +120,28 @@ object EchoAnimations {
         )
 
     /**
-     * Smooth directional + fade transition for top-level tabs and section views.
+     * Smooth directional spring + scale + fade transition for top-level tabs and section views.
      */
     fun <T> smoothSwitchSpec(isForward: Boolean = true): AnimatedContentTransitionScope<T>.() -> ContentTransform = {
         if (isMotionReduced()) {
             fadeIn(tween(0)) togetherWith fadeOut(tween(0))
         } else {
-            val enterMs = scaledDuration(260)
-            val exitMs = scaledDuration(200)
+            val enterMs = scaledDuration(220)
+            val exitMs = scaledDuration(150)
             val slideDist: (Int) -> Int = { fullWidth ->
-                val offset = (fullWidth * 0.055f).toInt().coerceAtLeast(12)
+                val offset = (fullWidth * 0.045f).toInt().coerceAtLeast(10)
                 if (isForward) offset else -offset
             }
+            val slideSpring = spring<androidx.compose.ui.unit.IntOffset>(
+                dampingRatio = 0.9f,
+                stiffness = Spring.StiffnessMediumLow
+            )
             (fadeIn(tween(enterMs, easing = SmoothEaseOut)) +
-                slideInHorizontally(tween(enterMs, easing = SmoothEaseOut), initialOffsetX = slideDist))
+                scaleIn(initialScale = 0.975f, animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)) +
+                slideInHorizontally(slideSpring, initialOffsetX = slideDist))
                 .togetherWith(
                     fadeOut(tween(exitMs, easing = SmoothEaseOut)) +
-                        slideOutHorizontally(tween(exitMs, easing = SmoothEaseOut), targetOffsetX = { -slideDist(it) / 2 })
+                        slideOutHorizontally(slideSpring, targetOffsetX = { -slideDist(it) / 2 })
                 )
         }
     }
@@ -169,9 +177,10 @@ fun Modifier.viewportFadeIn(
     }
 
     val slidePx = with(LocalDensity.current) { slideOffsetDp.dp.toPx() }
-    val t = progress.value
 
+    // Defer progress.value read into graphicsLayer so scrolling never triggers recomposition per frame.
     this.graphicsLayer {
+        val t = progress.value
         alpha = t
         translationY = (1f - t) * slidePx
     }
@@ -192,7 +201,7 @@ fun Modifier.tactilePress(
         if (EchoAnimations.animationLevelGlobal == AnimationLevel.SUBTLE) 0.985f else targetScale
     } else 1f
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = effectiveTarget,
         animationSpec = EchoAnimations.buttonPressSpec,
         label = "tactile_press_scale"
@@ -200,6 +209,7 @@ fun Modifier.tactilePress(
 
     this
         .graphicsLayer {
+            val scale = scaleState.value
             scaleX = scale
             scaleY = scale
         }
@@ -216,13 +226,14 @@ fun Modifier.tactilePress(
 fun Modifier.springCardElevation(
     isSelected: Boolean
 ): Modifier = composed {
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isSelected && !EchoAnimations.isMotionReduced()) 1.02f else 1.0f,
         animationSpec = EchoAnimations.cardSelectionSpring,
         label = "card_selection_spring"
     )
 
     this.graphicsLayer {
+        val scale = scaleState.value
         scaleX = scale
         scaleY = scale
     }

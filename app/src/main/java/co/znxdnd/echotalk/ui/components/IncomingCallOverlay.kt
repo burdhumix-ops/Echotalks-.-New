@@ -218,41 +218,16 @@ fun IncomingCallOverlay(
                                     }
                                     .border(2.5.dp, acceptGreen, CircleShape)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(128.dp)
-                                    .clip(CircleShape)
-                                    .background(colorScheme.primary)
-                                    .border(3.dp, acceptGreen.copy(alpha = 0.78f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (caller.avatarUrl.isNotBlank()) {
-                                    SubcomposeAsyncImage(
-                                        model = rememberBoundedImageRequest(
-                                            data = caller.avatarUrl,
-                                            width = 128.dp
-                                        ),
-                                        contentDescription = caller.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                        error = {
-                                            Text(
-                                                text = caller.name.take(1).uppercase(),
-                                                fontSize = 48.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = colorScheme.onPrimary
-                                            )
-                                        }
-                                    )
-                                } else {
-                                    Text(
-                                        text = caller.name.take(1).uppercase(),
-                                        fontSize = 48.sp,
-                                        fontWeight = FontWeight.Black,
-                                        color = colorScheme.onPrimary
-                                    )
-                                }
-                            }
+                            UserAvatar(
+                                displayName = caller.name,
+                                avatarUrl = caller.avatarUrl,
+                                userId = caller.id,
+                                size = 128.dp,
+                                fontSize = 48.sp,
+                                contentDescription = caller.name,
+                                borderWidth = 3.dp,
+                                borderColor = acceptGreen.copy(alpha = 0.78f)
+                            )
                         }
 
                         Text(

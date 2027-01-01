@@ -54,6 +54,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -297,10 +298,11 @@ fun StoryComposerSheet(
                 StoryUploader.resetState()
 
                 val nextReadyDraft = drafts.firstOrNull { it.prepared != null }
-                if (nextReadyDraft != null && activity != null) {
+                val nextPrepared = nextReadyDraft?.prepared
+                if (nextReadyDraft != null && nextPrepared != null && activity != null) {
                     StoryUploader.uploadStory(
                         activity = activity,
-                        preparedMedia = nextReadyDraft.prepared!!,
+                        preparedMedia = nextPrepared,
                         caption = caption,
                         quality = nextReadyDraft.quality,
                         visibility = selectedVisibility
@@ -668,7 +670,7 @@ fun StoryComposerSheet(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = selectedAudioTrack!!,
+                                        text = selectedAudioTrack.orEmpty(),
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -735,6 +737,7 @@ fun StoryComposerSheet(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(3.dp)
+                                            .minimumInteractiveComponentSize()
                                             .size(18.dp)
                                             .clip(CircleShape)
                                             .background(Color.Black.copy(alpha = 0.72f))

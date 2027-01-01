@@ -755,8 +755,7 @@ fun IosMessageInputDock(
                                     }
                                 }
                                 IconButton(
-                                    onClick = onClearPendingAttachment,
-                                    modifier = Modifier.size(32.dp)
+                                    onClick = onClearPendingAttachment
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -901,8 +900,7 @@ fun IosMessageInputDock(
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
-                                onClick = onToggleViewOnce,
-                                modifier = Modifier.size(24.dp)
+                                onClick = onToggleViewOnce
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -974,8 +972,7 @@ private fun ComposerContextStrip(
                 )
             }
             IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(28.dp)
+                onClick = onDismiss
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,

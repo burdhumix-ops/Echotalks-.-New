@@ -601,7 +601,7 @@ fun ConfigurePrivacyPinDialog(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
                     ) {
                         Text(
-                            text = errorText!!,
+                            text = errorText.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier

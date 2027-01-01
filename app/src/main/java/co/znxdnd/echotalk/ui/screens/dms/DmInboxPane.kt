@@ -856,6 +856,10 @@ internal fun DmInboxPane(
                             val isArchivedTab = selectedFolderTab == "archive"
                             val isSelectedInSplit = isTwoPaneSplit && partner.id == activePartnerId
 
+                            val unseenReactionPartnersRepo by repository.unseenReactionPartners.collectAsState()
+                            val hasUnseenReaction = unseenReactionPartnersRepo.contains(partner.id) ||
+                                co.znxdnd.echotalk.data.local.EmojiDrawerPreferences.getInstance(context).hasUnseenReaction(partner.id)
+
                             Box(
                                 modifier = Modifier
                                     .animateItem()
@@ -869,6 +873,7 @@ internal fun DmInboxPane(
                                     isArchived = isArchived,
                                     isPinned = isPinned,
                                     isMuted = isMuted,
+                                    hasUnseenReaction = hasUnseenReaction,
                                     isArchivedTab = isArchivedTab,
                                     isSelectedInSplit = isSelectedInSplit,
                                     isAuroraPulseList = isAuroraPulseList,

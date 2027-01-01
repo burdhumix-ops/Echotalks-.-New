@@ -8,12 +8,17 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -74,6 +79,7 @@ import kotlinx.coroutines.launch
  * 4. Actions: Unsend (user messages only), Edit (user text messages), Copy, Translate, Reply, Forward.
  * 5. Strict adherence: Never mentions "vaporize" or "vaporizing" anywhere.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessengerFloatingTray(
     message: ChatMessage,
@@ -100,15 +106,31 @@ fun MessengerFloatingTray(
     onAddToProfile: (() -> Unit)? = null,
     entitlements: co.znxdnd.echotalk.premium.Entitlements = co.znxdnd.echotalk.premium.Entitlements.FREE,
     onOpenPremium: (() -> Unit)? = null,
+    usageCounts: Map<String, Int> = emptyMap(),
+    quickReactionEmoji: String = "❤️",
+    allowedReactionEmojis: List<String>? = null,
+    reactionsEnabled: Boolean = true,
+    onReactionLongPress: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
     val hapticManager = remember { EchoHapticManager.getInstance(context) }
-    val emojis = listOf("❤️", "😆", "😮", "😢", "😡", "👍")
-    val extraEmojis = remember(entitlements) { co.znxdnd.echotalk.premium.PremiumCatalog.extraReactions }
+    val emojis = remember(usageCounts, quickReactionEmoji, allowedReactionEmojis) {
+        co.znxdnd.echotalk.data.chat.MessageReactionRules.orderedQuickBarEmojis(
+            usageCounts = usageCounts,
+            maxCount = 6,
+            allowedEmojis = allowedReactionEmojis,
+            quickReactionEmoji = quickReactionEmoji
+        )
+    }
     var showExtraReactions by remember { mutableStateOf(false) }
+    var emojiSearchQuery by remember { mutableStateOf("") }
+    val searchableEmojis = remember(emojiSearchQuery, allowedReactionEmojis) {
+        val base = co.znxdnd.echotalk.data.chat.EmojiCatalog.search(emojiSearchQuery).map { it.emoji }
+        if (!allowedReactionEmojis.isNullOrEmpty()) base.filter { it in allowedReactionEmojis } else base
+    }
     val isAuroraPulse = ThemeManager.colors.isAuroraPulse
 
     // Entrance Spring: cubic-bezier(0.175, 0.885, 0.32, 1.275) over 220ms
@@ -209,133 +231,191 @@ fun MessengerFloatingTray(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Tier 1: Messenger-style Frosted Glass Emoji Reaction Bar (100% copy)
-                Surface(
-                    shape = RoundedCornerShape(32.dp),
-                    color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xF20F172A),
-                    border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                    else BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                    shadowElevation = if (isAuroraPulse) 10.dp else 18.dp,
-                    tonalElevation = if (isAuroraPulse) 0.dp else 8.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        emojis.forEachIndexed { index, emoji ->
-                            val isRevealed = revealedEmojiCount > index
-                            val emojiScale by animateFloatAsState(
-                                targetValue = if (isRevealed) 1.0f else 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "emojiScale_$emoji"
-                            )
-
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val isPressed by interactionSource.collectIsPressedAsState()
-                            val pressScale by animateFloatAsState(
-                                targetValue = if (isPressed) 1.35f else 1.0f,
-                                animationSpec = spring(dampingRatio = 0.5f),
-                                label = "pressScale_$emoji"
-                            )
-
-                            LaunchedEffect(isPressed) {
-                                if (isPressed) {
-                                    hapticManager.performPixelTick(view)
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(40.dp)
-                                    .testTag("tray_reaction_${index}")
-                                    .semantics { contentDescription = "React $emoji" }
-                                    .graphicsLayer {
-                                        scaleX = emojiScale * pressScale
-                                        scaleY = emojiScale * pressScale
-                                        alpha = if (isRevealed) 1f else 0f
-                                    }
-                                    .clip(CircleShape)
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null
-                                    ) {
-                                        hapticManager.performMessengerEmojiSelect(view, emoji)
-                                        try { view.playSoundEffect(SoundEffectConstants.CLICK) } catch (_: Exception) {}
-                                        onReactionSelect(emoji)
-                                        dismissWithAnimation()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = emoji,
-                                    fontSize = 19.sp
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(34.dp)
-                                .testTag("tray_reaction_more")
-                                .semantics {
-                                    contentDescription = if (entitlements.isPremium) "More reactions" else "Unlock more reactions with Premium"
-                                }
-                                .clip(CircleShape)
-                                .clickable {
-                                    hapticManager.performPixelTick(view)
-                                    if (entitlements.isPremium) {
-                                        showExtraReactions = !showExtraReactions
-                                    } else {
-                                        onOpenPremium?.invoke()
-                                        dismissWithAnimation()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (entitlements.isPremium) (if (showExtraReactions) "−" else "+") else "✨",
-                                fontSize = 16.sp,
-                                color = if (isAuroraPulse) MaterialTheme.colorScheme.primary else Color.White
-                            )
-                        }
-                    }
-                }
-
-                androidx.compose.animation.AnimatedVisibility(visible = showExtraReactions && entitlements.isPremium) {
+                // Tier 1: Telegram/Messenger-style Frosted Glass Emoji Reaction Bar (most-used first, tap = short anim, hold = big anim)
+                if (reactionsEnabled) {
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(32.dp),
                         color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xF20F172A),
                         border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
-                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                        modifier = Modifier.widthIn(max = 280.dp)
+                        else BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        shadowElevation = if (isAuroraPulse) 10.dp else 18.dp,
+                        tonalElevation = if (isAuroraPulse) 0.dp else 8.dp
                     ) {
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(extraEmojis.size) { idx ->
-                                val extra = extraEmojis[idx]
+                            emojis.forEachIndexed { index, emoji ->
+                                val isRevealed = revealedEmojiCount > index
+                                val emojiScale by animateFloatAsState(
+                                    targetValue = if (isRevealed) 1.0f else 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    ),
+                                    label = "emojiScale_$emoji"
+                                )
+
+                                val interactionSource = remember { MutableInteractionSource() }
+                                val isPressed by interactionSource.collectIsPressedAsState()
+                                val pressScale by animateFloatAsState(
+                                    targetValue = if (isPressed) 1.45f else 1.0f,
+                                    animationSpec = spring(dampingRatio = 0.45f),
+                                    label = "pressScale_$emoji"
+                                )
+
+                                LaunchedEffect(isPressed) {
+                                    if (isPressed) {
+                                        hapticManager.performPixelTick(view)
+                                    }
+                                }
+
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(38.dp)
+                                        .testTag("tray_reaction_${index}")
+                                        .semantics { contentDescription = "React $emoji" }
+                                        .graphicsLayer {
+                                            scaleX = emojiScale * pressScale
+                                            scaleY = emojiScale * pressScale
+                                            alpha = if (isRevealed) 1f else 0f
+                                        }
                                         .clip(CircleShape)
-                                        .clickable {
-                                            hapticManager.performMessengerEmojiSelect(view, extra)
-                                            onReactionSelect(extra)
-                                            dismissWithAnimation()
-                                        },
+                                        .combinedClickable(
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            onClick = {
+                                                hapticManager.performMessengerEmojiSelect(view, emoji)
+                                                try { view.playSoundEffect(SoundEffectConstants.CLICK) } catch (_: Exception) {}
+                                                onReactionSelect(emoji)
+                                                dismissWithAnimation()
+                                            },
+                                            onLongClick = {
+                                                hapticManager.performMessengerEmojiBurst(view)
+                                                try { view.playSoundEffect(SoundEffectConstants.CLICK) } catch (_: Exception) {}
+                                                if (onReactionLongPress != null) {
+                                                    onReactionLongPress(emoji)
+                                                } else {
+                                                    onReactionSelect(emoji)
+                                                }
+                                                dismissWithAnimation()
+                                            }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = extra, fontSize = 18.sp)
+                                    Text(
+                                        text = emoji,
+                                        fontSize = 19.sp
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(34.dp)
+                                    .testTag("tray_reaction_more")
+                                    .semantics {
+                                        contentDescription = if (showExtraReactions) "Collapse reactions" else "More reactions"
+                                    }
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        hapticManager.performPixelTick(view)
+                                        showExtraReactions = !showExtraReactions
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (showExtraReactions) "▴" else "▾",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isAuroraPulse) MaterialTheme.colorScheme.primary else Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(visible = showExtraReactions) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xF20F172A),
+                            border = if (isAuroraPulse) auroraGlassBorder(1f, AuroraGlassTint.DIALOG)
+                            else BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tray_expanded_emoji_panel")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = emojiSearchQuery,
+                                    onValueChange = { emojiSearchQuery = it },
+                                    placeholder = { Text("Search emoji", fontSize = 12.sp) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White,
+                                        unfocusedTextColor = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White,
+                                        focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                                        unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("tray_emoji_search_input")
+                                )
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(6),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 180.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    items(searchableEmojis) { extra ->
+                                        Box(
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        hapticManager.performMessengerEmojiSelect(view, extra)
+                                                        onReactionSelect(extra)
+                                                        dismissWithAnimation()
+                                                    },
+                                                    onLongClick = {
+                                                        hapticManager.performMessengerEmojiBurst(view)
+                                                        if (onReactionLongPress != null) onReactionLongPress(extra) else onReactionSelect(extra)
+                                                        dismissWithAnimation()
+                                                    }
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(text = extra, fontSize = 19.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isAuroraPulse) auroraGlassColor(AuroraGlassTint.DIALOG) else Color(0xD90F172A),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    ) {
+                        Text(
+                            text = "Reactions are turned off in this group",
+                            fontSize = 12.sp,
+                            color = if (isAuroraPulse) AuroraPulseInkPrimary else Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
                     }
                 }
 

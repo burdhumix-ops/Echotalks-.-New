@@ -186,6 +186,17 @@ class EchoCallForegroundService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        runCatching {
+            val controller = CallController.getInstance()
+            if (controller.uiState.value.state.isActiveSession || controller.uiState.value.isIncomingVisible) {
+                controller.endCall("app_task_removed")
+            }
+        }
+        stopSelfCompat()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         stopSelfCompat()

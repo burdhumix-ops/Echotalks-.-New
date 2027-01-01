@@ -13,7 +13,11 @@ import coil.memory.MemoryCache
 import co.znxdnd.echotalk.core.cache.EchoMemoryGuard
 import co.znxdnd.echotalk.core.network.ConnectivityWatcher
 import co.znxdnd.echotalk.media.MusicPlaybackManager
+import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.PerformanceManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * EchoTalkApplication:
@@ -54,11 +58,17 @@ class EchoTalkApplication : Application(), ImageLoaderFactory {
             override fun onActivityStarted(activity: android.app.Activity) {}
             override fun onActivityStopped(activity: android.app.Activity) {}
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
-            override fun onActivityDestroyed(activity: android.app.Activity) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {
+                if (resumedActivityRef?.get() === activity) {
+                    resumedActivityRef = null
+                }
+            }
         })
 
         co.znxdnd.echotalk.data.stories.StoryUploader.init(this)
-        co.znxdnd.echotalk.data.verification.SelfieFiles.cleanupExpiredFiles(this)
+        CoroutineScope(SupervisorJob() + AppDispatchers.io).launch {
+            runCatching { co.znxdnd.echotalk.data.verification.SelfieFiles.cleanupExpiredFiles(this@EchoTalkApplication) }
+        }
     }
 
     override fun newImageLoader(): ImageLoader {

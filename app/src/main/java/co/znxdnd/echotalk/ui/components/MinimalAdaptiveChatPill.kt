@@ -140,7 +140,9 @@ fun MinimalAdaptiveChatPill(
     trailingIdleActions: List<ChatPillAction> = emptyList(),
     persistentTrailingAction: ChatPillAction? = null,
     contextBannerContent: (@Composable ColumnScope.() -> Unit)? = null,
+    suggestionStripContent: (@Composable ColumnScope.() -> Unit)? = null,
     extraOverlayContent: (@Composable ColumnScope.() -> Unit)? = null,
+    leadingInsidePillAction: ChatPillAction? = null,
     inputTestTag: String? = null,
     sendTestTag: String? = null,
     toolsToggleTestTag: String? = null,
@@ -251,6 +253,11 @@ fun MinimalAdaptiveChatPill(
             // Optional slim context banner (e.g., reply preview, edit strip, view-once badge)
             if (contextBannerContent != null) {
                 contextBannerContent()
+            }
+
+            // Optional inline suggestion strip above the text box (e.g., matching emoji & stickers)
+            if (suggestionStripContent != null) {
+                suggestionStripContent()
             }
 
             // Expandable floating tools tray (secondary actions tucked cleanly above the pill)
@@ -420,6 +427,15 @@ fun MinimalAdaptiveChatPill(
                         }
                     } else {
                         Spacer(modifier = Modifier.size(8.dp))
+                    }
+
+                    // 1b. Optional smiley / keyboard toggle right beside the text box
+                    if (leadingInsidePillAction != null) {
+                        PillIconActionSlot(
+                            action = leadingInsidePillAction,
+                            defaultTint = inkSecondary,
+                            haptic = haptic
+                        )
                     }
 
                     // 2. Slim Adaptive Text Field (single line collapsed -> grows smoothly up to 5 lines)

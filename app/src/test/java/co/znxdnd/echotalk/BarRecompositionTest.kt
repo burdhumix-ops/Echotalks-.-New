@@ -104,8 +104,10 @@ class BarRecompositionTest {
         assertFalse(source.contains("by elasticController.barPullProgress.collectAsState"))
         assertFalse(source.contains("by elasticController.barDisplacementPx.collectAsState"))
 
-        val graphicsLayerIdx = source.indexOf(".graphicsLayer {")
-        assertTrue("Expected graphicsLayer block in BottomNavBar.kt", graphicsLayerIdx >= 0)
+        val bottomNavBarIdx = source.indexOf("fun BottomNavBar(")
+        assertTrue("Expected fun BottomNavBar( in BottomNavBar.kt", bottomNavBarIdx >= 0)
+        val graphicsLayerIdx = source.indexOf(".graphicsLayer {", startIndex = bottomNavBarIdx)
+        assertTrue("Expected graphicsLayer block in BottomNavBar", graphicsLayerIdx >= 0)
         val graphicsLayerWindow = source.substring(graphicsLayerIdx, minOf(source.length, graphicsLayerIdx + 320))
         assertTrue(graphicsLayerWindow.contains("barPullState.value"))
         assertTrue(graphicsLayerWindow.contains("barDisplacementState.value"))

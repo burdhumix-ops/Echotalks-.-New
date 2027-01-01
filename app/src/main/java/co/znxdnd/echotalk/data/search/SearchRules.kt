@@ -36,7 +36,7 @@ object SearchRules {
         "person" to "People",
         "topic" to "Discussions",
         "community" to "Communities",
-        "room" to "Voice rooms",
+        "room" to "Rooms",
         "moment" to "Moments",
         "game" to "Arcade & Games"
     )
@@ -48,9 +48,9 @@ object SearchRules {
     )
 
     val BUILT_IN_ROOMS: List<SearchResultItem> = listOf(
-        SearchResultItem("room", "general", "General Voice Lounge", "Open community voice room", 0.85),
-        SearchResultItem("room", "chill", "Chill & Music", "Ambient audio & casual chat", 0.80),
-        SearchResultItem("room", "languages", "Language Exchange Corner", "Practice speaking languages together", 0.82)
+        SearchResultItem("room", "general", "Public Chat Lounge", "Open community chat room", 0.85),
+        SearchResultItem("room", "chill", "Chill & Music", "Music sharing & casual chat", 0.80),
+        SearchResultItem("room", "languages", "Language Exchange Corner", "Practice languages together", 0.82)
     )
 
     fun isSearchableQuery(query: String): Boolean = query.trim().length >= MIN_QUERY_LENGTH

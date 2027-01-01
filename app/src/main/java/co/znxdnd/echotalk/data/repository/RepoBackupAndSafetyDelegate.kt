@@ -224,16 +224,18 @@ internal class RepoBackupAndSafetyDelegate(private val core: RepoCore) {
         }
         val opKey = "img-${UUID.randomUUID()}"
         core._chatUploadProgress.update { it + (opKey to 0.25f) }
-        val res = core.supabaseRepo.uploadChatImageWithSafetyIntake(
-            context = context,
-            localPathOrUri = localPathOrUri,
-            sourceKind = sourceKind,
-            partnerId = partnerId,
-            roomId = roomId,
-            isDoodle = isDoodle
-        )
-        core._chatUploadProgress.update { it - opKey }
-        return res
+        return try {
+            core.supabaseRepo.uploadChatImageWithSafetyIntake(
+                context = context,
+                localPathOrUri = localPathOrUri,
+                sourceKind = sourceKind,
+                partnerId = partnerId,
+                roomId = roomId,
+                isDoodle = isDoodle
+            )
+        } finally {
+            core._chatUploadProgress.update { it - opKey }
+        }
     }
 
     suspend fun uploadChatVideoFile(localFilePath: String): Result<String> {
@@ -243,9 +245,11 @@ internal class RepoBackupAndSafetyDelegate(private val core: RepoCore) {
         if (!core.isCloudSyncActive()) return Result.success(localFilePath)
         val opKey = "vid-${UUID.randomUUID()}"
         core._chatUploadProgress.update { it + (opKey to 0.25f) }
-        val res = core.supabaseRepo.uploadChatVideoFile(localFilePath)
-        core._chatUploadProgress.update { it - opKey }
-        return res
+        return try {
+            core.supabaseRepo.uploadChatVideoFile(localFilePath)
+        } finally {
+            core._chatUploadProgress.update { it - opKey }
+        }
     }
 
     suspend fun uploadChatAudioFile(localFilePath: String): Result<String> {
@@ -255,9 +259,11 @@ internal class RepoBackupAndSafetyDelegate(private val core: RepoCore) {
         if (!core.isCloudSyncActive()) return Result.success(localFilePath)
         val opKey = "aud-${UUID.randomUUID()}"
         core._chatUploadProgress.update { it + (opKey to 0.25f) }
-        val res = core.supabaseRepo.uploadChatAudioFile(localFilePath)
-        core._chatUploadProgress.update { it - opKey }
-        return res
+        return try {
+            core.supabaseRepo.uploadChatAudioFile(localFilePath)
+        } finally {
+            core._chatUploadProgress.update { it - opKey }
+        }
     }
 
     suspend fun submitSafetyVaultReport(

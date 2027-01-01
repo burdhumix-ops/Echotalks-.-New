@@ -28,11 +28,13 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +75,12 @@ data class QueuedMessageMetadata(
     val safetyBlurred: Boolean = false
 )
 
+@Serializable
+data class QueuedDmReactionPayload(
+    val added: Boolean = true,
+    val reactions: Map<String, Int>? = null
+)
+
 /**
  * OfflineQueueManager: Persists outgoing DMs, room messages, profile updates, and preference syncs
  * in Room partitioned by owning account UID, claiming batches atomically and deleting tasks only
@@ -99,6 +107,7 @@ class OfflineQueueManager private constructor(
         const val TASK_PROFILE_UPSERT = "PROFILE_UPSERT"
         const val TASK_PREFERENCES_SYNC = "PREFERENCES_SYNC"
         const val TASK_FRIENDSHIP_RESPONSE = "FRIENDSHIP_RESPONSE"
+        const val TASK_DM_REACTION = "DM_REACTION"
 
         @Volatile
         private var instance: OfflineQueueManager? = null
@@ -117,6 +126,7 @@ class OfflineQueueManager private constructor(
         fun resetForTesting() {
             synchronized(this) {
                 instance?.unregisterNetworkCallback()
+                instance?.cancelScheduledRetry()
                 instance?.scope?.coroutineContext?.get(Job)?.cancelChildren()
                 instance = null
             }
@@ -179,6 +189,22 @@ class OfflineQueueManager private constructor(
             }.getOrNull()
         }
 
+        internal fun encodeDmReactionPayload(added: Boolean, reactions: Map<String, Int>?): String {
+            val payload = QueuedDmReactionPayload(added = added, reactions = reactions)
+            return runCatching {
+                SupabaseClientProvider.json.encodeToString(QueuedDmReactionPayload.serializer(), payload)
+            }.getOrDefault(if (added) "add" else "remove")
+        }
+
+        internal fun decodeDmReactionPayload(payloadJson: String): QueuedDmReactionPayload? {
+            if (payloadJson.isBlank()) return null
+            if (payloadJson == "add") return QueuedDmReactionPayload(added = true, reactions = null)
+            if (payloadJson == "remove") return QueuedDmReactionPayload(added = false, reactions = null)
+            return runCatching {
+                SupabaseClientProvider.json.decodeFromString(QueuedDmReactionPayload.serializer(), payloadJson)
+            }.getOrNull()
+        }
+
         internal fun computeBackoffDelayMs(retryCount: Int): Long {
             val exponent = retryCount.coerceIn(0, 5)
             return (1_000L * (1L shl exponent)).coerceAtMost(32_000L)
@@ -209,6 +235,33 @@ class OfflineQueueManager private constructor(
     val activeOwnerId: StateFlow<String?> = _activeOwnerId.asStateFlow()
 
     private val lastReconnectFlushMs = AtomicLong(0L)
+    private val retryLock = Any()
+    private var retrySchedulerJob: Job? = null
+
+    private fun cancelScheduledRetry() {
+        synchronized(retryLock) {
+            retrySchedulerJob?.cancel()
+            retrySchedulerJob = null
+        }
+    }
+
+    private fun scheduleRetryFlushIfNeeded(delayMs: Long) {
+        if (isTestHarness || !_isConnected.value || !SupabaseConfig.isConfigured) return
+        val clampedDelay = delayMs.coerceIn(1_000L, 32_000L)
+        synchronized(retryLock) {
+            if (retrySchedulerJob?.isActive == true) return
+            retrySchedulerJob = scope.launch {
+                try {
+                    delay(clampedDelay)
+                } finally {
+                    synchronized(retryLock) { retrySchedulerJob = null }
+                }
+                if (_isConnected.value && SupabaseConfig.isConfigured && !ResilienceGuardian.isSchemaCircuitOpen()) {
+                    flushQueue()
+                }
+            }
+        }
+    }
 
     val pendingTasks: Flow<List<PendingQueueEntity>> = _activeOwnerId.flatMapLatest { ownerId ->
         val validOwner = ownerId?.takeIf { isValidAccountOwner(it) }
@@ -279,6 +332,7 @@ class OfflineQueueManager private constructor(
                 override fun onLost(network: Network) {
                     Log.w(TAG, "Network connection lost. Offline queuing active.")
                     _isConnected.value = false
+                    cancelScheduledRetry()
                 }
             }
             networkCallback = callback
@@ -301,6 +355,8 @@ class OfflineQueueManager private constructor(
         return try {
             val staleBefore = nowProvider() - STALE_CLAIM_TIMEOUT_MS
             dao.releaseStaleClaimsForOwner(validOwner, staleBefore)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w(TAG, "Queue task recovery warning: ${e.message}")
             0
@@ -435,6 +491,8 @@ class OfflineQueueManager private constructor(
                 status = PendingQueueEntity.STATUS_PENDING
             )
             dao.upsertNonProcessingTask(entity)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w(TAG, "Could not enqueue profile sync: ${e.message}")
         }
@@ -457,9 +515,39 @@ class OfflineQueueManager private constructor(
                 status = PendingQueueEntity.STATUS_PENDING
             )
             dao.upsertNonProcessingTask(entity)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w(TAG, "Could not enqueue preferences sync: ${e.message}")
         }
+    }
+
+    suspend fun enqueueDmReaction(
+        partnerId: String,
+        messageId: String,
+        emoji: String,
+        added: Boolean,
+        ownerAccountId: String? = null,
+        reactionsSnapshot: Map<String, Int>? = null
+    ): PendingQueueEntity {
+        val resolvedOwner = (ownerAccountId ?: resolveActiveOwnerId())
+            ?.takeIf { isValidAccountOwner(it) }
+            ?: throw IllegalStateException("Cannot enqueue offline reaction without an authenticated account owner.")
+        val taskId = "react-dm-$resolvedOwner-$messageId-${emoji.hashCode()}"
+        val entity = PendingQueueEntity(
+            id = taskId,
+            ownerAccountId = resolvedOwner,
+            idempotencyKey = taskId,
+            taskType = TASK_DM_REACTION,
+            recipientId = partnerId,
+            senderName = messageId,
+            text = emoji,
+            timestamp = nowProvider(),
+            payloadJson = encodeDmReactionPayload(added, reactionsSnapshot),
+            status = PendingQueueEntity.STATUS_PENDING
+        )
+        dao.upsertNonProcessingTask(entity)
+        return entity
     }
 
     suspend fun enqueueFriendshipResponse(
@@ -500,6 +588,8 @@ class OfflineQueueManager private constructor(
             dao.getPendingForOwnerList(ownerAccountId)
                 .filter { it.taskType == TASK_FRIENDSHIP_RESPONSE }
                 .associate { it.recipientId to (it.text == "accepted") }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             emptyMap()
         }
@@ -653,7 +743,14 @@ class OfflineQueueManager private constructor(
                                 } else if (!isTestHarness) {
                                     val repo = EchoTalkRepository.getInstance()
                                     if (repo.resolveCanonicalAccountId() != task.ownerAccountId) {
-                                        throw SecurityException("Account owner mismatch before profile sync")
+                                        dao.revertClaimToPending(
+                                            id = task.id,
+                                            ownerAccountId = task.ownerAccountId,
+                                            claimToken = claimToken,
+                                            nextRetryAtMs = 0L,
+                                            lastError = "Waiting for matching account session"
+                                        )
+                                        continue
                                     }
                                     SupabaseSocialRepository.getInstance()
                                         .upsertProfile(repo.currentUser.value, repo.settings.value)
@@ -670,7 +767,14 @@ class OfflineQueueManager private constructor(
                                 } else if (!isTestHarness) {
                                     val repo = EchoTalkRepository.getInstance()
                                     if (repo.resolveCanonicalAccountId() != task.ownerAccountId) {
-                                        throw SecurityException("Account owner mismatch before preferences sync")
+                                        dao.revertClaimToPending(
+                                            id = task.id,
+                                            ownerAccountId = task.ownerAccountId,
+                                            claimToken = claimToken,
+                                            nextRetryAtMs = 0L,
+                                            lastError = "Waiting for matching account session"
+                                        )
+                                        continue
                                     }
                                     SupabaseSocialRepository.getInstance()
                                         .syncPreferences(repo.settings.value)
@@ -697,6 +801,46 @@ class OfflineQueueManager private constructor(
                                 }
                             }
 
+                            TASK_DM_REACTION -> {
+                                if (testDispatcher != null) {
+                                    testDispatcher.invoke(task).getOrElse { err -> throw err }
+                                } else if (!isTestHarness) {
+                                    val socialRepo = SupabaseSocialRepository.getInstance()
+                                    if (socialRepo.currentUid() != task.ownerAccountId) {
+                                        dao.revertClaimToPending(
+                                            id = task.id,
+                                            ownerAccountId = task.ownerAccountId,
+                                            claimToken = claimToken,
+                                            nextRetryAtMs = 0L,
+                                            lastError = "Waiting for matching account session"
+                                        )
+                                        continue
+                                    }
+                                    val repo = EchoTalkRepository.getInstance()
+                                    val inMemoryMsg = repo.dms.value[task.recipientId]?.firstOrNull { it.id == task.senderName }
+                                    val roomReactions = if (inMemoryMsg == null) {
+                                        runCatching {
+                                            AppRoomDatabase.getInstance(context).chatMessageDao()
+                                                .getMessageByIdForOwner(task.senderName, task.ownerAccountId)
+                                                ?.toChatMessage()
+                                                ?.reactions
+                                        }.getOrNull()
+                                    } else null
+                                    val payloadSnapshot = decodeDmReactionPayload(task.payloadJson)?.reactions
+                                    val reactionsToSend = inMemoryMsg?.reactions ?: roomReactions ?: payloadSnapshot
+                                    if (reactionsToSend != null) {
+                                        socialRepo
+                                            .updateDirectMessageReactions(task.senderName, reactionsToSend)
+                                            .getOrElse { err -> throw err }
+                                    } else {
+                                        Log.w(TAG, "Skipping stale offline DM reaction task ${task.id}: message missing locally and no snapshot.")
+                                    }
+                                }
+                                if (dao.confirmAcceptedAndDelete(task.id, task.ownerAccountId, claimToken)) {
+                                    dispatchedCount++
+                                }
+                            }
+
                             TASK_ROOM_MESSAGE -> {
                                 val draftMessage = buildDraftMessage(task)
                                 val deliveredMessage = when {
@@ -706,7 +850,15 @@ class OfflineQueueManager private constructor(
                                     else -> {
                                         val socialRepo = SupabaseSocialRepository.getInstance()
                                         if (socialRepo.currentUid() != task.ownerAccountId) {
-                                            throw SecurityException("Supabase session mismatch before room send")
+                                            blockedConversationKeys.add(fifoKey)
+                                            dao.revertClaimToPending(
+                                                id = task.id,
+                                                ownerAccountId = task.ownerAccountId,
+                                                claimToken = claimToken,
+                                                nextRetryAtMs = 0L,
+                                                lastError = "Waiting for matching account session"
+                                            )
+                                            continue
                                         }
                                         val readyMediaUrl = resolveQueuedRemoteMediaUrl(
                                             socialRepo = socialRepo,
@@ -724,9 +876,13 @@ class OfflineQueueManager private constructor(
                                             duration = draftMessage.audioDuration,
                                             isDoodle = draftMessage.isDoodle,
                                             mediaUrl = readyMediaUrl,
+                                            safetyCaseId = draftMessage.safetyCaseId,
+                                            safetyBlurred = draftMessage.safetyBlurred,
                                             replyToId = draftMessage.replyToId,
                                             replyToSender = draftMessage.replyToSender,
-                                            replyToText = draftMessage.replyToText
+                                            replyToText = draftMessage.replyToText,
+                                            isMusic = draftMessage.isMusic,
+                                            musicTrack = draftMessage.musicTrack
                                         ).getOrElse { err -> throw err }
                                     }
                                 }
@@ -747,7 +903,15 @@ class OfflineQueueManager private constructor(
                                     else -> {
                                         val socialRepo = SupabaseSocialRepository.getInstance()
                                         if (socialRepo.currentUid() != task.ownerAccountId) {
-                                            throw SecurityException("Supabase session mismatch before DM send")
+                                            blockedConversationKeys.add(fifoKey)
+                                            dao.revertClaimToPending(
+                                                id = task.id,
+                                                ownerAccountId = task.ownerAccountId,
+                                                claimToken = claimToken,
+                                                nextRetryAtMs = 0L,
+                                                lastError = "Waiting for matching account session"
+                                            )
+                                            continue
                                         }
                                         val readyMediaUrl = resolveQueuedRemoteMediaUrl(
                                             socialRepo = socialRepo,
@@ -772,11 +936,33 @@ class OfflineQueueManager private constructor(
                                 }
                             }
                         }
+                    } catch (ce: CancellationException) {
+                        dao.revertClaimToPending(
+                            id = task.id,
+                            ownerAccountId = task.ownerAccountId,
+                            claimToken = claimToken,
+                            nextRetryAtMs = 0L,
+                            lastError = null
+                        )
+                        throw ce
                     } catch (e: Exception) {
                         if (isOrderedMessage) {
                             blockedConversationKeys.add(fifoKey)
                         }
                         handleTaskDispatchFailure(task, claimToken, e)
+                    }
+                }
+
+                // Schedule an automatic retry if retryable items remain waiting on backoff while online.
+                if (!isTestHarness && _isConnected.value && SupabaseConfig.isConfigured) {
+                    val remaining = dao.getPendingForOwnerList(activeOwnerAtStart)
+                    val earliestFutureRetry = remaining
+                        .filter { it.status == PendingQueueEntity.STATUS_FAILED && it.retryCount < MAX_RETRY_ATTEMPTS }
+                        .map { it.nextRetryAtMs - nowProvider() }
+                        .filter { it > 0L }
+                        .minOrNull()
+                    if (earliestFutureRetry != null) {
+                        scheduleRetryFlushIfNeeded(earliestFutureRetry)
                     }
                 }
             } finally {
@@ -843,7 +1029,7 @@ class OfflineQueueManager private constructor(
             ErrorCategory.AUTHENTICATION, ErrorCategory.SCHEMA_MISSING -> {
                 val nextRetries = task.retryCount + 1
                 val isPermanent = nextRetries >= MAX_RETRY_ATTEMPTS
-                val delayMs = computeBackoffDelayMs(task.retryCount)
+                val delayMs = OfflineQueuePolicy.computeJitteredBackoffDelayMs(task.retryCount)
                 dao.finishAttemptWithFailureIfClaimed(
                     id = task.id,
                     ownerAccountId = task.ownerAccountId,
@@ -885,7 +1071,7 @@ class OfflineQueueManager private constructor(
                             PendingQueueEntity.STATUS_FAILED
                         },
                         nextRetryCount = nextRetries,
-                        nextRetryAtMs = now + computeBackoffDelayMs(task.retryCount),
+                        nextRetryAtMs = now + OfflineQueuePolicy.computeJitteredBackoffDelayMs(task.retryCount),
                         lastError = errorSummary
                     )
                 }
@@ -908,7 +1094,7 @@ class OfflineQueueManager private constructor(
             ErrorCategory.NETWORK, ErrorCategory.RATE_LIMITED, ErrorCategory.STORAGE, ErrorCategory.UNKNOWN -> {
                 val nextRetries = task.retryCount + 1
                 val isPermanent = nextRetries >= MAX_RETRY_ATTEMPTS
-                val delayMs = computeBackoffDelayMs(task.retryCount)
+                val delayMs = OfflineQueuePolicy.computeJitteredBackoffDelayMs(task.retryCount)
                 val nextAt = if (isPermanent) Long.MAX_VALUE else now + delayMs
                 Log.w(TAG, "Deferred queue task ${task.id} ($category), retry=$nextRetries, backoff=${delayMs}ms: $errorSummary")
                 dao.finishAttemptWithFailureIfClaimed(

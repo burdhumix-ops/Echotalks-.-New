@@ -20,12 +20,19 @@ import io.github.jan.supabase.realtime.realtime
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
 import io.ktor.http.HttpStatusCode
+import co.znxdnd.echotalk.data.remote.RealtimeSubscriptionGuard
 import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.utils.ResilienceGuardian
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
@@ -94,7 +101,9 @@ class SupabaseCallSignalingGateway(
         private const val TAG = "CallSignalingGateway"
     }
 
-    private val ioScope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+    private val ioScope = CoroutineScope(
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+    )
 
     private var incomingChannel: RealtimeChannel? = null
     private var incomingJob: Job? = null
@@ -293,34 +302,66 @@ class SupabaseCallSignalingGateway(
         observedIncomingUid = userId
 
         incomingJob = ioScope.launch {
-            try {
-                val ch = client.realtime.channel("incoming-calls-$userId")
-                incomingChannel = ch
-                val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
-                    table = "call_sessions"
-                }
-                launch {
-                    flow.collect { action ->
-                        val record = when (action) {
-                            is PostgresAction.Insert -> action.record
-                            is PostgresAction.Update -> action.record
-                            else -> null
-                        } ?: return@collect
-                        runCatching {
-                            val dto = SupabaseClientProvider.json.decodeFromString(
-                                CallSessionDto.serializer(),
-                                record.toString()
-                            )
-                            val domain = dto.toDomain()
-                            if (domain.calleeId == userId || domain.callerId == userId) {
-                                onCallEvent(domain)
+            var attempt = 0
+            while (isActive && observedIncomingUid == userId && attempt < RealtimeSubscriptionGuard.MAX_RETRY_ATTEMPTS) {
+                var ch: RealtimeChannel? = null
+                try {
+                    cleanupChannelSuspend(client, incomingChannel)
+                    incomingChannel = null
+                    val channelName = "incoming-calls-$userId"
+                    val oldExisting = client.realtime.subscriptions[channelName]
+                    if (oldExisting != null) cleanupChannelSuspend(client, oldExisting)
+
+                    val created = client.realtime.channel(channelName)
+                    ch = created
+                    incomingChannel = created
+                    val flow = created.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "call_sessions"
+                    }
+                    coroutineScope {
+                        val collectJob = launch {
+                            flow.collect { action ->
+                                val record = when (action) {
+                                    is PostgresAction.Insert -> action.record
+                                    is PostgresAction.Update -> action.record
+                                    else -> null
+                                } ?: return@collect
+                                runCatching {
+                                    val dto = SupabaseClientProvider.json.decodeFromString(
+                                        CallSessionDto.serializer(),
+                                        record.toString()
+                                    )
+                                    val domain = dto.toDomain()
+                                    if (domain.calleeId == userId || domain.callerId == userId) {
+                                        onCallEvent(domain)
+                                    }
+                                }
                             }
                         }
+                        val subscribed = withTimeoutOrNull(12_000L) {
+                            created.subscribe()
+                            true
+                        } ?: false
+                        if (!subscribed) {
+                            collectJob.cancel()
+                            throw IllegalStateException("Incoming call channel subscribe timed out")
+                        }
+                        attempt = 0
                     }
+                    if (!isActive || observedIncomingUid != userId) break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Incoming call realtime stream warning: ${e.message}")
+                } finally {
+                    cleanupChannelSuspend(client, ch)
+                    if (incomingChannel === ch) incomingChannel = null
                 }
-                ch.subscribe()
-            } catch (e: Exception) {
-                Log.w(TAG, "Incoming call realtime stream warning: ${e.message}")
+                attempt++
+                if (isActive && observedIncomingUid == userId && attempt < RealtimeSubscriptionGuard.MAX_RETRY_ATTEMPTS) {
+                    val jitter = kotlin.random.Random.nextDouble(0.0, 0.25)
+                    delay(RealtimeSubscriptionGuard.computeReconnectDelayMs(attempt, jitter))
+                }
             }
         }
     }
@@ -332,35 +373,76 @@ class SupabaseCallSignalingGateway(
         val client = SupabaseClientProvider.getClientOrNull() ?: return
         stopActiveCallObserver()
         activeCallJob = ioScope.launch {
-            try {
-                val ch = client.realtime.channel("call-session-$callId")
-                activeCallChannel = ch
-                val flow = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
-                    table = "call_sessions"
-                }
-                launch {
-                    flow.collect { action ->
-                        val record = when (action) {
-                            is PostgresAction.Update -> action.record
-                            is PostgresAction.Insert -> action.record
-                            else -> null
-                        } ?: return@collect
-                        runCatching {
-                            val dto = SupabaseClientProvider.json.decodeFromString(
-                                CallSessionDto.serializer(),
-                                record.toString()
-                            )
-                            if (dto.id == callId) {
-                                onCallUpdated(dto.toDomain())
+            var attempt = 0
+            while (isActive && attempt < RealtimeSubscriptionGuard.MAX_RETRY_ATTEMPTS) {
+                var ch: RealtimeChannel? = null
+                try {
+                    cleanupChannelSuspend(client, activeCallChannel)
+                    activeCallChannel = null
+                    val channelName = "call-session-$callId"
+                    val oldExisting = client.realtime.subscriptions[channelName]
+                    if (oldExisting != null) cleanupChannelSuspend(client, oldExisting)
+
+                    val created = client.realtime.channel(channelName)
+                    ch = created
+                    activeCallChannel = created
+                    val flow = created.postgresChangeFlow<PostgresAction>(schema = "public") {
+                        table = "call_sessions"
+                    }
+                    coroutineScope {
+                        val collectJob = launch {
+                            flow.collect { action ->
+                                val record = when (action) {
+                                    is PostgresAction.Update -> action.record
+                                    is PostgresAction.Insert -> action.record
+                                    else -> null
+                                } ?: return@collect
+                                runCatching {
+                                    val dto = SupabaseClientProvider.json.decodeFromString(
+                                        CallSessionDto.serializer(),
+                                        record.toString()
+                                    )
+                                    if (dto.id == callId) {
+                                        onCallUpdated(dto.toDomain())
+                                    }
+                                }
                             }
                         }
+                        val subscribed = withTimeoutOrNull(12_000L) {
+                            created.subscribe()
+                            true
+                        } ?: false
+                        if (!subscribed) {
+                            collectJob.cancel()
+                            throw IllegalStateException("Active call channel subscribe timed out")
+                        }
+                        attempt = 0
                     }
+                    if (!isActive) break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Active call observer warning: ${e.message}")
+                } finally {
+                    cleanupChannelSuspend(client, ch)
+                    if (activeCallChannel === ch) activeCallChannel = null
                 }
-                ch.subscribe()
-            } catch (e: Exception) {
-                Log.w(TAG, "Active call observer warning: ${e.message}")
+                attempt++
+                if (isActive && attempt < RealtimeSubscriptionGuard.MAX_RETRY_ATTEMPTS) {
+                    val jitter = kotlin.random.Random.nextDouble(0.0, 0.25)
+                    delay(RealtimeSubscriptionGuard.computeReconnectDelayMs(attempt, jitter))
+                }
             }
         }
+    }
+
+    private suspend fun cleanupChannelSuspend(
+        client: io.github.jan.supabase.SupabaseClient,
+        channel: RealtimeChannel?
+    ) {
+        if (channel == null) return
+        runCatching { channel.unsubscribe() }
+        runCatching { client.realtime.removeChannel(channel) }
     }
 
     override fun stopActiveCallObserver() {
@@ -369,7 +451,11 @@ class SupabaseCallSignalingGateway(
         val ch = activeCallChannel
         activeCallChannel = null
         if (ch != null) {
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            val client = if (SupabaseClientProvider.isInitialized) SupabaseClientProvider.getClientOrNull() else null
+            ioScope.launch {
+                runCatching { ch.unsubscribe() }
+                if (client != null) runCatching { client.realtime.removeChannel(ch) }
+            }
         }
     }
 
@@ -380,7 +466,11 @@ class SupabaseCallSignalingGateway(
         val ch = incomingChannel
         incomingChannel = null
         if (ch != null) {
-            ioScope.launch { runCatching { ch.unsubscribe() } }
+            val client = if (SupabaseClientProvider.isInitialized) SupabaseClientProvider.getClientOrNull() else null
+            ioScope.launch {
+                runCatching { ch.unsubscribe() }
+                if (client != null) runCatching { client.realtime.removeChannel(ch) }
+            }
         }
     }
 

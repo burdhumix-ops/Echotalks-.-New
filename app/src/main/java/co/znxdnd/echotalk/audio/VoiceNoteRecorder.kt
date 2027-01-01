@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import co.znxdnd.echotalk.utils.AppDispatchers
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -37,7 +38,9 @@ data class RecordedVoiceNote(
  */
 class VoiceNoteRecorder(private val context: Context) {
 
-    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.io)
+    private val scope = CoroutineScope(
+        SupervisorJob() + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("VoiceNoteRecorder")
+    )
     private var recordingJob: Job? = null
     private var audioRecord: AudioRecord? = null
 

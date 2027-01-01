@@ -13,7 +13,7 @@ object CollectionRules {
         "profile" to "Person",
         "community" to "Community",
         "event" to "Event",
-        "room" to "Voice room"
+        "room" to "Chat room"
     )
 
     fun labelForKind(kind: String): String = KIND_LABELS[kind] ?: "Saved item"

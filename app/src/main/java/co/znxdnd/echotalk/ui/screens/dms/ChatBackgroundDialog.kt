@@ -143,13 +143,14 @@ fun ChatBackgroundDialog(
                                         .size(42.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                 ) {
-                                    if (preset.gradientColors != null) {
+                                    val presetGradient = preset.gradientColors?.takeIf { it.size >= 2 }
+                                    if (presetGradient != null) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .background(
                                                     Brush.verticalGradient(
-                                                        colors = preset.gradientColors!!.map { Color(it) }
+                                                        colors = presetGradient.map { Color(it) }
                                                     )
                                                 )
                                         )

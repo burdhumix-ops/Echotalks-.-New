@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class MediaImportCoordinator(
     private val appContext: Context,
@@ -27,8 +28,8 @@ class MediaImportCoordinator(
     private val _state = MutableStateFlow(MediaStagingUiState())
     val state: StateFlow<MediaStagingUiState> = _state.asStateFlow()
 
-    private val prepJobs = mutableMapOf<String, Job>()
-    private val probedCache = mutableMapOf<String, ProbedMedia>()
+    private val prepJobs = ConcurrentHashMap<String, Job>()
+    private val probedCache = ConcurrentHashMap<String, ProbedMedia>()
 
     fun enqueueUris(
         uris: List<Uri>,

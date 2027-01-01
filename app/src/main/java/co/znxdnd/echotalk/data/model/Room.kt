@@ -15,5 +15,7 @@ data class ChatRoom(
     val messages: List<ChatMessage> = emptyList(),
     val participants: List<String> = emptyList(),
     val cleanupTimerSeconds: Int? = null,
-    val cleanupTimerExpiresAt: Long? = null
+    val cleanupTimerExpiresAt: Long? = null,
+    val reactionsEnabled: Boolean = true,
+    val allowedReactionEmojis: List<String>? = null
 )

@@ -17,7 +17,8 @@ enum class ChatImageFormat(val mimeType: String, val extension: String) {
     JPEG("image/jpeg", "jpg"),
     PNG("image/png", "png"),
     WEBP("image/webp", "webp"),
-    GIF("image/gif", "gif")
+    GIF("image/gif", "gif"),
+    HEIC("image/heic", "heic")
 }
 
 data class PreparedChatImage(
@@ -49,41 +50,15 @@ object ChatMediaPreparer {
         return "$uid/${UUID.randomUUID()}.$cleanExt"
     }
 
-    fun detectImageFormat(mimeType: String?, header: ByteArray): ChatImageFormat? {
-        if (header.size >= 6) {
-            val isGif87 = header[0] == 'G'.code.toByte() && header[1] == 'I'.code.toByte() &&
-                header[2] == 'F'.code.toByte() && header[3] == '8'.code.toByte() &&
-                (header[4] == '7'.code.toByte() || header[4] == '9'.code.toByte()) &&
-                header[5] == 'a'.code.toByte()
-            if (isGif87) return ChatImageFormat.GIF
+    fun detectImageFormat(mimeType: String?, header: ByteArray): ChatImageFormat? =
+        when (ReliableImageUploadEngine.sniffFormat(mimeType, header)) {
+            ReliableImageUploadEngine.DetectedFormat.JPEG -> ChatImageFormat.JPEG
+            ReliableImageUploadEngine.DetectedFormat.PNG -> ChatImageFormat.PNG
+            ReliableImageUploadEngine.DetectedFormat.WEBP -> ChatImageFormat.WEBP
+            ReliableImageUploadEngine.DetectedFormat.GIF -> ChatImageFormat.GIF
+            ReliableImageUploadEngine.DetectedFormat.HEIC -> ChatImageFormat.HEIC
+            null -> null
         }
-        if (header.size >= 8 &&
-            header[0] == 0x89.toByte() && header[1] == 0x50.toByte() &&
-            header[2] == 0x4E.toByte() && header[3] == 0x47.toByte()
-        ) {
-            return ChatImageFormat.PNG
-        }
-        if (header.size >= 3 &&
-            header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()
-        ) {
-            return ChatImageFormat.JPEG
-        }
-        if (header.size >= 12 &&
-            header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
-            header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
-            header[8] == 'W'.code.toByte() && header[9] == 'E'.code.toByte() &&
-            header[10] == 'B'.code.toByte() && header[11] == 'P'.code.toByte()
-        ) {
-            return ChatImageFormat.WEBP
-        }
-        return when (mimeType?.lowercase(Locale.US)?.substringBefore(';')?.trim()) {
-            "image/jpeg", "image/jpg" -> ChatImageFormat.JPEG
-            "image/png" -> ChatImageFormat.PNG
-            "image/webp" -> ChatImageFormat.WEBP
-            "image/gif" -> ChatImageFormat.GIF
-            else -> null
-        }
-    }
 
     fun exifTransformMatrix(exifOrientation: Int, scale: Float = 1f): Matrix {
         val m = Matrix()
@@ -123,25 +98,25 @@ object ChatMediaPreparer {
     ): Result<PreparedChatImage> {
         return try {
             val resolver = context.contentResolver
-            val rawBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return Result.failure(IllegalStateException("Unable to open selected image."))
-            if (rawBytes.isEmpty()) {
-                return Result.failure(IllegalArgumentException("Selected image file is empty."))
-            }
-            val header = rawBytes.copyOfRange(0, minOf(16, rawBytes.size))
-            val mime = resolver.getType(uri)
-            val format = detectImageFormat(mime, header)
-                ?: return Result.failure(IllegalArgumentException("Unsupported image format. Please choose JPEG, PNG, WebP, or GIF."))
+            val rawBytes = ReliableImageUploadEngine.readBytesCapped(
+                resolver = resolver,
+                uri = uri,
+                maxBytes = ReliableImageUploadEngine.MAX_RAW_IMAGE_BYTES
+            ).getOrElse { return Result.failure(it) }
 
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
-            val srcW = bounds.outWidth
-            val srcH = bounds.outHeight
-            if (srcW <= 0 || srcH <= 0) {
-                return Result.failure(IllegalArgumentException("Unsupported or unreadable image file."))
-            }
+            val header = rawBytes.copyOfRange(0, minOf(16, rawBytes.size))
+            val mime = runCatching { resolver.getType(uri) }.getOrNull()
+            val format = detectImageFormat(mime, header)
+                ?: return Result.failure(IllegalArgumentException("Unsupported image format. Please choose JPEG, PNG, WebP, GIF, or HEIC."))
 
             if (format == ChatImageFormat.GIF) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+                val srcW = bounds.outWidth
+                val srcH = bounds.outHeight
+                if (srcW <= 0 || srcH <= 0) {
+                    return Result.failure(IllegalArgumentException("Unsupported or unreadable GIF file."))
+                }
                 if (rawBytes.size.toLong() > CHAT_MEDIA_MAX_BYTES) {
                     return Result.failure(IllegalArgumentException("GIF is larger than the 20 MB limit."))
                 }
@@ -162,43 +137,16 @@ object ChatMediaPreparer {
                 )
             }
 
-            val exifOrientation = runCatching {
-                rawBytes.inputStream().use {
-                    ExifInterface(it).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
-                }
-            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-            var inSampleSize = 1
-            val longest = max(srcW, srcH)
-            while (longest / (inSampleSize * 2) >= CHAT_IMAGE_MAX_LONG_SIDE) {
-                inSampleSize *= 2
-            }
-            val decoded = BitmapFactory.decodeByteArray(
-                rawBytes,
-                0,
-                rawBytes.size,
-                BitmapFactory.Options().apply {
-                    this.inSampleSize = inSampleSize
-                    this.inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-            ) ?: return Result.failure(IllegalArgumentException("Could not decode image."))
-
-            val curLong = max(decoded.width, decoded.height)
-            val scale = if (curLong > CHAT_IMAGE_MAX_LONG_SIDE) {
-                CHAT_IMAGE_MAX_LONG_SIDE.toFloat() / curLong.toFloat()
+            val oriented = if (format == ChatImageFormat.HEIC) {
+                ReliableImageUploadEngine.decodeOrientedBitmap(context, uri, CHAT_IMAGE_MAX_LONG_SIDE)
+                    .getOrElse { return Result.failure(it) }
             } else {
-                1f
-            }
-            val matrix = exifTransformMatrix(exifOrientation, scale)
-            val oriented = if (!matrix.isIdentity) {
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
+                ReliableImageUploadEngine.decodeBytesLegacy(rawBytes, CHAT_IMAGE_MAX_LONG_SIDE)
+                    .getOrElse {
+                        // Fall back to platform ImageDecoder when BitmapFactory struggles on unusual encodings
+                        ReliableImageUploadEngine.decodeOrientedBitmap(context, uri, CHAT_IMAGE_MAX_LONG_SIDE)
+                            .getOrElse { err -> return Result.failure(err) }
+                    }
             }
 
             val keepAlpha = isDoodle || (format == ChatImageFormat.PNG && (oriented.hasAlpha() || hasTransparentPixel(oriented)))
@@ -217,19 +165,36 @@ object ChatMediaPreparer {
                     outExt = ChatImageFormat.PNG.extension
                     outBytes = pngBytes
                 } else {
-                    outMime = ChatImageFormat.JPEG.mimeType
-                    outExt = ChatImageFormat.JPEG.extension
-                    outBytes = compressJpegWithinLimit(oriented, CHAT_IMAGE_JPEG_QUALITY, CHAT_IMAGE_MAX_UPLOAD_BYTES.toLong())
+                    val encoded = ReliableImageUploadEngine.encodeBitmapAdaptively(
+                        source = oriented,
+                        targetMaxBytes = CHAT_IMAGE_MAX_UPLOAD_BYTES,
+                        hardMaxBytes = CHAT_IMAGE_MAX_UPLOAD_BYTES,
+                        preferredCodec = ReliableImageUploadEngine.OutputCodec.JPEG,
+                        startQuality = CHAT_IMAGE_JPEG_QUALITY,
+                        minQuality = 20
+                    ).getOrElse {
+                        oriented.recycle()
+                        return Result.failure(it)
+                    }
+                    outMime = encoded.mimeType
+                    outExt = encoded.extension
+                    outBytes = encoded.bytes
                 }
             } else {
-                outMime = ChatImageFormat.JPEG.mimeType
-                outExt = ChatImageFormat.JPEG.extension
-                outBytes = compressJpegWithinLimit(oriented, CHAT_IMAGE_JPEG_QUALITY, CHAT_IMAGE_MAX_UPLOAD_BYTES.toLong())
-            }
-
-            if (outBytes.size > CHAT_IMAGE_MAX_UPLOAD_BYTES) {
-                oriented.recycle()
-                return Result.failure(IllegalArgumentException("This image is too large. Choose a smaller one."))
+                val encoded = ReliableImageUploadEngine.encodeBitmapAdaptively(
+                    source = oriented,
+                    targetMaxBytes = CHAT_IMAGE_MAX_UPLOAD_BYTES,
+                    hardMaxBytes = CHAT_IMAGE_MAX_UPLOAD_BYTES,
+                    preferredCodec = ReliableImageUploadEngine.OutputCodec.JPEG,
+                    startQuality = CHAT_IMAGE_JPEG_QUALITY,
+                    minQuality = 20
+                ).getOrElse {
+                    oriented.recycle()
+                    return Result.failure(it)
+                }
+                outMime = encoded.mimeType
+                outExt = encoded.extension
+                outBytes = encoded.bytes
             }
 
             val probeBytes = if (outMime == "image/jpeg" && outBytes.size <= SAFETY_PROBE_MAX_BYTES) {
@@ -252,8 +217,10 @@ object ChatMediaPreparer {
                     height = outH
                 )
             )
+        } catch (_: OutOfMemoryError) {
+            Result.failure(IllegalStateException("Not enough memory to process this photo. Try a smaller image."))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(ReliableImageUploadEngine.mapFriendlyError(e, "Could not prepare image."), e))
         }
     }
 
@@ -270,7 +237,13 @@ object ChatMediaPreparer {
             "webm" -> "video/webm"
             else -> "video/mp4"
         }
-        return Result.success(PreparedBinaryUpload(file.readBytes(), mime, if (ext == "mp4" || ext == "mov" || ext == "webm") ext else "mp4"))
+        val bytes = ReliableImageUploadEngine.readFileBytesCapped(
+            file = file,
+            maxBytes = CHAT_MEDIA_MAX_BYTES,
+            emptyMessage = "Video file is empty.",
+            tooLargeMessage = "Video exceeds the 20 MB chat upload limit."
+        ).getOrElse { return Result.failure(it) }
+        return Result.success(PreparedBinaryUpload(bytes, mime, if (ext == "mp4" || ext == "mov" || ext == "webm") ext else "mp4"))
     }
 
     fun prepareAudioUpload(file: File): Result<PreparedBinaryUpload> {
@@ -291,7 +264,13 @@ object ChatMediaPreparer {
             "m4a", "mp4", "mp3", "ogg", "wav" -> ext
             else -> "wav"
         }
-        return Result.success(PreparedBinaryUpload(file.readBytes(), mime, resolvedExt))
+        val bytes = ReliableImageUploadEngine.readFileBytesCapped(
+            file = file,
+            maxBytes = CHAT_MEDIA_MAX_BYTES,
+            emptyMessage = "Voice note file is empty.",
+            tooLargeMessage = "Voice note exceeds the 20 MB limit."
+        ).getOrElse { return Result.failure(it) }
+        return Result.success(PreparedBinaryUpload(bytes, mime, resolvedExt))
     }
 
     fun mapFriendlyUploadError(err: Throwable): String {
@@ -309,8 +288,8 @@ object ChatMediaPreparer {
                 "Upload timed out. Tap Retry on the message."
             raw.contains("network") || raw.contains("unable to resolve host") || raw.contains("connect") ->
                 "No internet connection. Tap Retry once back online."
-            !err.message.isNullOrBlank() -> err.message!!
-            else -> "Could not upload media. Tap Retry to try again."
+            else -> err.message?.takeIf { it.isNotBlank() }
+                ?: "Could not upload media. Tap Retry to try again."
         }
     }
 

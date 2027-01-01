@@ -219,7 +219,7 @@ object SettingsRegistry {
         SettingsRegistryEntry(
             id = "rooms",
             title = "Rooms and voice calls",
-            description = "Stage invites, incoming calls, spatial audio and mic access",
+            description = "Incoming calls, voice notes, and mic access",
             icon = Icons.Default.Phone,
             section = SettingsSection.ROOMS_AND_CALLS,
             route = "rooms",

@@ -1,6 +1,7 @@
 package co.znxdnd.echotalk.data.repository
 
 import android.content.Context
+import co.znxdnd.echotalk.data.local.ChatSettingsStore
 import co.znxdnd.echotalk.data.local.EchoSettings
 import co.znxdnd.echotalk.data.local.SettingsDataStore
 import co.znxdnd.echotalk.data.model.User
@@ -12,6 +13,10 @@ import kotlinx.coroutines.launch
 internal class RepoSettingsPrefsDelegate(private val core: RepoCore) {
 
     fun initSettings(context: Context) {
+        if (core.chatSettingsStore == null) {
+            core.chatSettingsStore = ChatSettingsStore.getInstance(context)
+            core.resolveCanonicalAccountId()?.let { core.hydrateChatSettingsForOwner(it) }
+        }
         if (core.settingsDataStore != null && core.settingsObserverJob?.isActive == true) return
         val ds = SettingsDataStore.getInstance(context)
         core.settingsDataStore = ds
@@ -425,5 +430,26 @@ internal class RepoSettingsPrefsDelegate(private val core: RepoCore) {
         core.repositoryScope.launch {
             core.settingsDataStore?.recordChessGameOutcome(newRating, won, nextStreakOut, nextBestOut)
         }
+    }
+
+    fun updateQuickReactionEmoji(emoji: String) {
+        if (!core.guardWritable("Updating quick reaction")) return
+        val clean = emoji.trim().ifEmpty { "❤️" }
+        core._settings.update { it.copy(quickReactionEmoji = clean) }
+        core.repositoryScope.launch { core.settingsDataStore?.updateQuickReactionEmoji(clean) }
+    }
+
+    fun updateReactionNotificationScope(scope: String) {
+        if (!core.guardWritable("Updating reaction notifications")) return
+        val allowed = setOf("Everyone", "Contacts only", "Off")
+        val clean = if (scope in allowed) scope else "Everyone"
+        core._settings.update { it.copy(reactionNotificationScope = clean) }
+        core.repositoryScope.launch { core.settingsDataStore?.updateReactionNotificationScope(clean) }
+    }
+
+    fun updateHideReactionPreview(hide: Boolean) {
+        if (!core.guardWritable("Updating reaction preview")) return
+        core._settings.update { it.copy(hideReactionPreview = hide) }
+        core.repositoryScope.launch { core.settingsDataStore?.updateHideReactionPreview(hide) }
     }
 }

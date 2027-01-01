@@ -346,9 +346,15 @@ object StoryUploader {
         var activeToken = initialToken
 
         while (true) {
-            // Check if app has active activity
+            // Wait briefly for an active foreground activity without wedging the upload mutex forever
+            var waitedMs = 0L
             while (EchoTalkApplication.currentActivity == null) {
-                delay(1000)
+                if (waitedMs >= 60_000L) {
+                    _state.value = UploadState.Failed("Upload paused while app was in background. Return to resume.")
+                    return null
+                }
+                delay(1_000L)
+                waitedMs += 1_000L
             }
 
             val result = DriveService.uploadFrom(

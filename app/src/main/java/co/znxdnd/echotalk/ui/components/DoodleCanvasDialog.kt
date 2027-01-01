@@ -412,6 +412,7 @@ fun DoodleCanvasDialog(
                             val selected = activeBrush != DoodleBrushStyle.ERASER && selectedColor == color
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(26.dp)
                                     .clip(CircleShape)
                                     .background(color)

@@ -522,9 +522,10 @@ fun PublicGroupChatMessageItem(
                                     }
                                 }
 
-                                if (!acceptError.isNullOrBlank()) {
+                                val activeAcceptError = acceptError
+                                if (!activeAcceptError.isNullOrBlank()) {
                                     Text(
-                                        text = acceptError!!,
+                                        text = activeAcceptError,
                                         fontSize = 10.5.sp,
                                         color = Color(0xFFEF4444)
                                     )
@@ -578,8 +579,9 @@ fun PublicGroupChatMessageItem(
                                 }
                             }
                         } else if (message.isMusic && message.musicTrack != null) {
+                            val track = message.musicTrack
                             MusicChatCard(
-                                track = message.musicTrack!!,
+                                track = track,
                                 messageId = message.id,
                                 isMe = isMe,
                                 onLongPress = { showActionMenu = true }
@@ -945,8 +947,7 @@ fun PublicGroupChatComposer(
                             )
                         }
                         IconButton(
-                            onClick = onCancelReply,
-                            modifier = Modifier.size(22.dp)
+                            onClick = onCancelReply
                         ) {
                             Icon(
                                 Icons.Default.Close,

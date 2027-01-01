@@ -9,7 +9,7 @@ object RoomTopicManager {
 
     private val topicKeywords = listOf(
         "Languages" to listOf("english", "spanish", "language", "practice", "speak", "translate"),
-        "Voice" to listOf("voice", "audio", "mic", "chill", "lounge"),
+        "Lounge" to listOf("chill", "lounge", "hangout", "casual"),
         "Music" to listOf("music", "synth", "lofi", "beat", "song"),
         "Gaming" to listOf("chess", "mafia", "game", "arcade", "match"),
         "VIP" to listOf("vip", "special", "exclusive"),
@@ -22,7 +22,7 @@ object RoomTopicManager {
             if (keywords.any { haystack.contains(it) }) topic else null
         }.toMutableList()
         if (matched.isEmpty()) {
-            matched.add(if (room.type == "voice") "Voice" else "Community")
+            matched.add("Community")
         }
         return matched.distinct().take(3)
     }

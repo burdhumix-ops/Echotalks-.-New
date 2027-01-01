@@ -109,7 +109,7 @@ object FcmNotificationManager {
     }
 
     /**
-     * Sends a local notification to simulate an incoming Live Audio Room invite.
+     * Sends a local notification to simulate an incoming Chat Room invite.
      */
     fun simulateIncomingRoomInvite(
         context: Context,
@@ -120,8 +120,8 @@ object FcmNotificationManager {
     ) {
         EchoTalkFirebaseMessagingService.showRoomInviteNotification(
             context = context,
-            title = "Live Audio Room Invite from $senderName",
-            message = "$senderName invited you to join the \"$roomTitle\" audio room",
+            title = "Room Invite from $senderName",
+            message = "$senderName invited you to join the \"$roomTitle\" chat room",
             roomId = roomId,
             senderId = senderId,
             roomTitle = roomTitle

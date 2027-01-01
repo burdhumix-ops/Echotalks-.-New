@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -63,6 +64,9 @@ fun TelegramInputBar(
     onOpenMusicPicker: () -> Unit = {},
     onOpenGallery: () -> Unit = {},
     onOpenSchedule: (() -> Unit)? = null,
+    isEmojiDrawerOpen: Boolean = false,
+    onToggleEmojiDrawer: (() -> Unit)? = null,
+    suggestionStripContent: (@Composable ColumnScope.() -> Unit)? = null,
     hasStagedMedia: Boolean = false,
     extraOverlayContent: (@Composable ColumnScope.() -> Unit)? = null,
     isInputBlocked: Boolean,
@@ -199,7 +203,20 @@ fun TelegramInputBar(
         leadingActionContentDescription = "Attachments & Chat Tools",
         leadingActionActive = hasStagedMedia,
         expandableTools = toolsList,
+        suggestionStripContent = suggestionStripContent,
         extraOverlayContent = extraOverlayContent,
+        leadingInsidePillAction = if (onToggleEmojiDrawer != null) {
+            ChatPillAction(
+                id = "${surfaceIdPrefix}_emoji_toggle",
+                icon = if (isEmojiDrawerOpen) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions,
+                label = if (isEmojiDrawerOpen) "Show keyboard" else "Open emoji drawer",
+                tint = if (isEmojiDrawerOpen) MaterialTheme.colorScheme.primary else null,
+                selected = isEmojiDrawerOpen,
+                enabled = !isInputBlocked,
+                testTag = "${surfaceIdPrefix}_emoji_drawer_toggle",
+                onClick = onToggleEmojiDrawer
+            )
+        } else null,
         inlinePillAction = when {
             isSendViewOnce -> ChatPillAction(
                 id = "dm_view_once_badge",
@@ -331,7 +348,7 @@ fun TelegramInputBar(
         sendTestTag = "${surfaceIdPrefix}_send_button",
         toolsToggleTestTag = "${surfaceIdPrefix}_attachment_button",
         applyNavigationBarPadding = false,
-        applyImePadding = true,
+        applyImePadding = !isEmojiDrawerOpen,
         modifier = modifier
     )
 }

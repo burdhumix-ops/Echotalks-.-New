@@ -9,14 +9,18 @@ import co.znxdnd.echotalk.premium.PremiumRepository
 import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 internal class RepoDmActionsDelegate(private val core: RepoCore) {
+
+    private val typingExpiryJobs = ConcurrentHashMap<String, Job>()
 
     fun markConversationRead(conversationKey: String, lastMessageId: String?) {
         if (!lastMessageId.isNullOrBlank()) core.lastReadMessageIds[conversationKey] = lastMessageId
@@ -75,7 +79,7 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
                         core._dms.update { currentMap ->
                             val thread = currentMap[recipientId] ?: emptyList()
                             val updatedThread = thread.map { m ->
-                                if (RepoCore.matchesMessageIdentity(m, deliveredMsg) || (m.text == deliveredMsg.text && m.status == "sending")) {
+                                if (RepoCore.matchesMessageIdentity(m, deliveredMsg)) {
                                     deliveredMsg
                                 } else m
                             }.distinctBy { it.id }
@@ -88,7 +92,7 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
                             rooms.map { r ->
                                 if (r.id == roomId) {
                                     val updatedMsgs = r.messages.map { m ->
-                                        if (RepoCore.matchesMessageIdentity(m, deliveredMsg) || (m.text == deliveredMsg.text && m.status == "sending")) {
+                                        if (RepoCore.matchesMessageIdentity(m, deliveredMsg)) {
                                             deliveredMsg
                                         } else m
                                     }.distinctBy { it.id }
@@ -108,79 +112,266 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
     }
 
     fun currentReactionLimit(): Int =
-        PremiumRepository.peek()?.state?.value?.limits?.reactions ?: Entitlements.FREE.limits.reactions
+        maxOf(
+            co.znxdnd.echotalk.data.chat.MessageReactionRules.MAX_REACTIONS_PER_USER_PER_MESSAGE,
+            PremiumRepository.peek()?.state?.value?.limits?.reactions ?: Entitlements.FREE.limits.reactions
+        )
 
     fun premiumReactionLimit(): Int = Entitlements.PREMIUM_DEFAULT_LIMITS.reactions
 
+    private fun resolveDmReactorKey(msg: ChatMessage, emoji: String): String {
+        val current = core._currentUser.value
+        val idKey = current.id.ifBlank { "" }
+        val nameKey = current.name.ifBlank { "" }
+        val primary = idKey.ifBlank { nameKey.ifBlank { "me" } }
+        val cleanEmoji = emoji.trim()
+        val reactors = msg.userReactions[cleanEmoji].orEmpty()
+        // Backward compatibility for legacy messages recorded under display name before key unification.
+        return if (idKey.isNotBlank() && nameKey.isNotBlank() && !reactors.contains(idKey) && reactors.contains(nameKey)) {
+            nameKey
+        } else {
+            primary
+        }
+    }
+
     fun addReactionToDM(recipientId: String, msgId: String, emoji: String) {
         if (!core.guardWritable("Reacting to messages")) return
-        var updatedReactions: Map<String, Int>? = null
-        var updatedMsgForRoom: ChatMessage? = null
+        var previousMsg: ChatMessage? = null
+        var updatedMsg: ChatMessage? = null
         core._dms.update { currentMap ->
             val thread = currentMap[recipientId] ?: return@update currentMap
             currentMap + (recipientId to thread.map { msg ->
                 if (msg.id == msgId) {
-                    val newReactions = msg.reactions + (emoji to ((msg.reactions[emoji] ?: 0) + 1))
-                    updatedReactions = newReactions
-                    msg.copy(reactions = newReactions).also { updatedMsgForRoom = it }
+                    previousMsg = msg
+                    val reactorKey = resolveDmReactorKey(msg, emoji)
+                    val outcome = co.znxdnd.echotalk.data.chat.MessageReactionRules.toggleReaction(
+                        message = msg,
+                        userId = reactorKey,
+                        emoji = emoji,
+                        nowMillis = System.currentTimeMillis(),
+                        maxPerUser = co.znxdnd.echotalk.data.chat.MessageReactionRules.MAX_REACTIONS_PER_USER_PER_MESSAGE
+                    )
+                    // addReactionToDM is additive: if already reacted, keep it instead of toggling off
+                    if (!outcome.added) msg else outcome.updatedMessage.also { updatedMsg = it }
                 } else msg
             })
         }
-        persistDmReactionSideEffects(recipientId, msgId, updatedReactions, updatedMsgForRoom)
+        val finalMsg = updatedMsg ?: return
+        persistDmReactionSideEffects(recipientId, msgId, finalMsg.reactions, finalMsg, previousMsg, emoji, added = true)
     }
 
     fun toggleReactionOnDM(recipientId: String, msgId: String, emoji: String): Boolean {
         if (!core.guardWritable("Reacting to messages")) return false
-        val reactorName = core._currentUser.value.name.ifBlank { core._currentUser.value.id }
         var added = false
-        var updatedReactions: Map<String, Int>? = null
-        var updatedMsgForRoom: ChatMessage? = null
-        val reactionLimit = currentReactionLimit()
+        var previousMsg: ChatMessage? = null
+        var updatedMsg: ChatMessage? = null
         core._dms.update { currentMap ->
             val thread = currentMap[recipientId] ?: return@update currentMap
             currentMap + (recipientId to thread.map { msg ->
                 if (msg.id == msgId) {
-                    val currentReactors = msg.userReactions[emoji].orEmpty()
-                    val alreadyReacted = currentReactors.contains(reactorName)
-                    if (!alreadyReacted && !msg.reactions.containsKey(emoji) && msg.reactions.size >= reactionLimit) return@map msg
-                    val nextReactors = if (alreadyReacted) currentReactors - reactorName else currentReactors + reactorName
-                    val nextCount = if (alreadyReacted) ((msg.reactions[emoji] ?: 0) - 1).coerceAtLeast(0) else (msg.reactions[emoji] ?: 0) + 1
-                    added = !alreadyReacted
-                    val cleanedReactions = (msg.reactions + (emoji to nextCount)).filterValues { it > 0 }
-                    val cleanedUserReactions = if (nextReactors.isEmpty()) msg.userReactions - emoji else msg.userReactions + (emoji to nextReactors)
-                    updatedReactions = cleanedReactions
-                    msg.copy(reactions = cleanedReactions, userReactions = cleanedUserReactions).also { updatedMsgForRoom = it }
+                    previousMsg = msg
+                    val reactorKey = resolveDmReactorKey(msg, emoji)
+                    val outcome = co.znxdnd.echotalk.data.chat.MessageReactionRules.toggleReaction(
+                        message = msg,
+                        userId = reactorKey,
+                        emoji = emoji,
+                        nowMillis = System.currentTimeMillis(),
+                        maxPerUser = co.znxdnd.echotalk.data.chat.MessageReactionRules.MAX_REACTIONS_PER_USER_PER_MESSAGE
+                    )
+                    added = outcome.added
+                    if (outcome.rejectedReason != null) {
+                        core._lastReactionNotice.value = outcome.rejectedReason
+                        msg
+                    } else {
+                        outcome.updatedMessage.also { updatedMsg = it }
+                    }
                 } else msg
             })
         }
-        persistDmReactionSideEffects(recipientId, msgId, updatedReactions, updatedMsgForRoom)
+        val finalMsg = updatedMsg ?: return false
+        persistDmReactionSideEffects(recipientId, msgId, finalMsg.reactions, finalMsg, previousMsg, emoji, added)
         return added
+    }
+
+    private fun revertDmReactionOptimistic(
+        recipientId: String,
+        msgId: String,
+        previousMsg: ChatMessage?,
+        notice: String,
+        expectedOwner: String? = core.resolveCanonicalAccountId()
+    ) {
+        if (expectedOwner != null && core.resolveCanonicalAccountId() != expectedOwner) return
+        if (previousMsg != null) {
+            core._dms.update { currentMap ->
+                val thread = currentMap[recipientId] ?: return@update currentMap
+                currentMap + (recipientId to thread.map { msg ->
+                    if (msg.id == msgId) {
+                        msg.copy(
+                            reactions = previousMsg.reactions,
+                            userReactions = previousMsg.userReactions,
+                            reactionTimestamps = previousMsg.reactionTimestamps
+                        )
+                    } else msg
+                })
+            }
+            if (!expectedOwner.isNullOrBlank() && core._sessionMode.value == SessionMode.AUTHENTICATED) {
+                core.roomDatabase?.let { db ->
+                    core.sessionIoScope.launch {
+                        if (core.resolveCanonicalAccountId() != expectedOwner) return@launch
+                        try {
+                            val existing = db.chatMessageDao().getMessageByIdForOwner(msgId, expectedOwner)
+                            val ts = previousMsg.timestampMillis.takeIf { it > 0L }
+                                ?: existing?.timestampMillis
+                                ?: System.currentTimeMillis()
+                            val exp = previousMsg.expiresAtMillis.takeIf { it > 0L }
+                                ?: existing?.expiresAtMillis
+                                ?: (ts + RepoCore.DM_EXPIRATION_MILLIS)
+                            db.chatMessageDao().insertMessage(
+                                LocalChatMessageEntity.fromChatMessage(recipientId, previousMsg, ts, expectedOwner, exp)
+                            )
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            Log.w("EchoTalkRepository", "Error reverting DM reaction in Room: ${e.message}")
+                        }
+                    }
+                }
+            }
+        }
+        core._lastReactionNotice.value = notice
     }
 
     private fun persistDmReactionSideEffects(
         recipientId: String,
         msgId: String,
         updatedReactions: Map<String, Int>?,
-        updatedMsgForRoom: ChatMessage?
+        updatedMsgForRoom: ChatMessage?,
+        previousMsg: ChatMessage? = null,
+        emoji: String = "",
+        added: Boolean = true
     ) {
-        if (core.isCloudSyncActive() && updatedReactions != null) {
-            core.sessionIoScope.launch { core.supabaseRepo.updateDirectMessageReactions(msgId, updatedReactions) }
-        }
         val ownerId = core.resolveCanonicalAccountId()
+        if (core._isOffline.value && core.isCloudSyncActive() && !ownerId.isNullOrBlank() && emoji.isNotBlank()) {
+            val mgr = core.offlineQueueManager
+            if (mgr != null) {
+                core.sessionIoScope.launch {
+                    try {
+                        mgr.enqueueDmReaction(
+                            partnerId = recipientId,
+                            messageId = msgId,
+                            emoji = emoji,
+                            added = added,
+                            ownerAccountId = ownerId,
+                            reactionsSnapshot = updatedReactions
+                        )
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        revertDmReactionOptimistic(recipientId, msgId, previousMsg, "Couldn't save reaction offline.", ownerId)
+                    }
+                }
+            } else {
+                revertDmReactionOptimistic(recipientId, msgId, previousMsg, "Offline queue unavailable. Reaction removed.", ownerId)
+                return
+            }
+        } else if (core.isCloudSyncActive() && updatedReactions != null) {
+            val expectedOwner = ownerId
+            core.sessionIoScope.launch {
+                val res = core.supabaseRepo.updateDirectMessageReactions(msgId, updatedReactions)
+                if (res.isFailure) {
+                    val err = res.exceptionOrNull()
+                    if (err is kotlinx.coroutines.CancellationException) throw err
+                    if (expectedOwner == core.resolveCanonicalAccountId()) {
+                        revertDmReactionOptimistic(recipientId, msgId, previousMsg, "Reaction couldn't be sent. Removed.", expectedOwner)
+                    }
+                }
+            }
+        }
         if (!ownerId.isNullOrBlank() && core._sessionMode.value == SessionMode.AUTHENTICATED && updatedMsgForRoom != null) {
             core.roomDatabase?.let { db ->
                 core.sessionIoScope.launch {
-                    runCatching {
+                    if (core.resolveCanonicalAccountId() != ownerId) return@launch
+                    try {
                         val existing = db.chatMessageDao().getMessageByIdForOwner(msgId, ownerId)
                         val ts = updatedMsgForRoom.timestampMillis.takeIf { it > 0L } ?: existing?.timestampMillis ?: System.currentTimeMillis()
                         val exp = updatedMsgForRoom.expiresAtMillis.takeIf { it > 0L } ?: existing?.expiresAtMillis ?: (ts + RepoCore.DM_EXPIRATION_MILLIS)
                         db.chatMessageDao().insertMessage(
                             LocalChatMessageEntity.fromChatMessage(recipientId, updatedMsgForRoom, ts, ownerId, exp)
                         )
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        Log.w("EchoTalkRepository", "Error persisting DM reaction in Room: ${e.message}")
                     }
                 }
             }
         }
+    }
+
+    fun restrictUser(partnerId: String) {
+        if (!core.guardWritable("Restricting user")) return
+        core._restrictedPartnerIds.update { it + partnerId }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun unrestrictUser(partnerId: String) {
+        if (!core.guardWritable("Unrestricting user")) return
+        core._restrictedPartnerIds.update { it - partnerId }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun muteConversationForDuration(partnerId: String, durationMillis: Long?) {
+        if (!core.guardWritable("Muting conversation")) return
+        if (durationMillis == null) {
+            core._mutedPartnerIds.update { it - partnerId }
+            core._mutedUntilMillis.update { it - partnerId }
+        } else {
+            core._mutedPartnerIds.update { it + partnerId }
+            val until = if (durationMillis == Long.MAX_VALUE) Long.MAX_VALUE else System.currentTimeMillis() + durationMillis
+            core._mutedUntilMillis.update { it + (partnerId to until) }
+        }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun setChatNickname(partnerId: String, forMe: Boolean, nickname: String?) {
+        if (!core.guardWritable("Updating nickname")) return
+        val clean = nickname?.trim()?.take(48)?.ifEmpty { null }
+        core._dmNicknames.update { map ->
+            val current = map[partnerId] ?: (null to null)
+            val next = if (forMe) (clean to current.second) else (current.first to clean)
+            if (next.first == null && next.second == null) map - partnerId else map + (partnerId to next)
+        }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun setChatTheme(partnerId: String, themeId: String) {
+        if (!core.guardWritable("Updating chat theme")) return
+        core._dmChatThemes.update { it + (partnerId to themeId) }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun setChatWallpaper(partnerId: String, wallpaperId: String) {
+        if (!core.guardWritable("Updating chat wallpaper")) return
+        core._dmChatWallpapers.update { it + (partnerId to wallpaperId) }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun setDisappearingSeconds(partnerId: String, seconds: Int?) {
+        if (!core.guardWritable("Updating disappearing messages")) return
+        core._dmDisappearingSeconds.update { map ->
+            if (seconds == null || seconds <= 0) map - partnerId else map + (partnerId to seconds)
+        }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun markPartnerReactionSeen(partnerId: String) {
+        core._unseenReactionPartners.update { it - partnerId }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun markPartnerHasUnseenReaction(partnerId: String) {
+        core._unseenReactionPartners.update { it + partnerId }
+        core.persistChatSettingsForActiveOwner()
     }
 
     fun deleteDM(recipientId: String, msgId: String) {
@@ -199,6 +390,8 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
             core.sessionIoScope.launch {
                 try {
                     db.chatMessageDao().deleteMessageByIdForOwner(msgId, ownerId)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w("EchoTalkRepository", "Error deleting DM from Room: ${e.message}")
                 }
@@ -223,6 +416,8 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
                 try {
                     val entity = db.chatMessageDao().getMessageByIdForOwner(msgId, ownerId)
                     if (entity != null) db.chatMessageDao().insertMessage(entity.copy(text = newText))
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w("EchoTalkRepository", "Error updating DM in Room: ${e.message}")
                 }
@@ -239,6 +434,8 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
             core.sessionIoScope.launch {
                 try {
                     db.chatMessageDao().deleteConversationForOwner(recipientId, ownerId)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w("EchoTalkRepository", "Error clearing conversation from Room: ${e.message}")
                 }
@@ -300,10 +497,36 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
     }
 
     fun toggleMuteConversation(partnerId: String): Boolean {
-        if (!core.guardWritable("Muting conversations")) return core._mutedPartnerIds.value.contains(partnerId)
-        val currentlyMuted = core._mutedPartnerIds.value.contains(partnerId)
-        core._mutedPartnerIds.value = if (currentlyMuted) core._mutedPartnerIds.value - partnerId else core._mutedPartnerIds.value + partnerId
+        if (!core.guardWritable("Muting conversations")) return isConversationMuted(partnerId)
+        val currentlyMuted = isConversationMuted(partnerId)
+        if (currentlyMuted) {
+            core._mutedPartnerIds.value = core._mutedPartnerIds.value - partnerId
+            core._mutedUntilMillis.update { it - partnerId }
+        } else {
+            core._mutedPartnerIds.value = core._mutedPartnerIds.value + partnerId
+            core._mutedUntilMillis.update { it + (partnerId to Long.MAX_VALUE) }
+        }
+        core.persistChatSettingsForActiveOwner()
         return !currentlyMuted
+    }
+
+    fun muteConversation(partnerId: String) {
+        if (!core.guardWritable("Muting conversations")) return
+        core._mutedPartnerIds.value = core._mutedPartnerIds.value + partnerId
+        core._mutedUntilMillis.update { it + (partnerId to Long.MAX_VALUE) }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun unmuteConversation(partnerId: String) {
+        if (!core.guardWritable("Unmuting conversations")) return
+        core._mutedPartnerIds.value = core._mutedPartnerIds.value - partnerId
+        core._mutedUntilMillis.update { it - partnerId }
+        core.persistChatSettingsForActiveOwner()
+    }
+
+    fun isConversationMuted(partnerId: String): Boolean {
+        core.pruneExpiredMutesInMemory()
+        return core._mutedPartnerIds.value.contains(partnerId)
     }
 
     fun togglePinMessage(conversationId: String, messageId: String): Boolean {
@@ -324,7 +547,20 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
 
     fun setParticipantTyping(partnerId: String, isTyping: Boolean) {
         if (!core._settings.value.typingIndicators && isTyping) return
-        core._typingParticipants.value = if (isTyping) core._typingParticipants.value + (partnerId to true) else core._typingParticipants.value - partnerId
+        typingExpiryJobs.remove(partnerId)?.cancel()
+        if (isTyping) {
+            core._typingParticipants.value = core._typingParticipants.value + (partnerId to true)
+            val expectedOwner = core.resolveCanonicalAccountId()
+            val expiryJob = core.sessionIoScope.launch {
+                delay(6_000L)
+                if (expectedOwner == null || core.resolveCanonicalAccountId() == expectedOwner) {
+                    core._typingParticipants.value = core._typingParticipants.value - partnerId
+                }
+            }
+            typingExpiryJobs[partnerId] = expiryJob
+        } else {
+            core._typingParticipants.value = core._typingParticipants.value - partnerId
+        }
     }
 
     fun setUserTyping(recipientId: String, isTyping: Boolean) {
@@ -388,6 +624,8 @@ internal class RepoDmActionsDelegate(private val core: RepoCore) {
                         )
                     }
                     db.chatMessageDao().insertMessages(entities)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w("EchoTalkRepository", "Error restoring conversation to Room: ${e.message}")
                 }

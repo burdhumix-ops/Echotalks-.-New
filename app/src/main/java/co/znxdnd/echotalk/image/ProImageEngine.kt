@@ -20,11 +20,15 @@ import android.provider.MediaStore
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import co.znxdnd.echotalk.network.NetHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
-import java.net.URL
+import java.io.FilterInputStream
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -871,24 +875,64 @@ object ProImageEngine {
             return@withContext saveVideoUrlToGallery(context, mediaUrl)
         }
         try {
-            val bitmap: Bitmap = when {
-                mediaUrl.startsWith("/") -> BitmapFactory.decodeFile(mediaUrl)
-                mediaUrl.startsWith("file://") -> Uri.parse(mediaUrl).path?.let { BitmapFactory.decodeFile(it) }
-                mediaUrl.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(mediaUrl))?.use {
-                    BitmapFactory.decodeStream(it)
+            val bitmap: Bitmap? = when {
+                mediaUrl.startsWith("/") -> {
+                    val file = File(mediaUrl)
+                    if (file.exists()) {
+                        co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                            .decodeOrientedBitmap(context, Uri.fromFile(file), maxLongSide = 4096)
+                            .getOrNull()
+                    } else null
                 }
-                mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://") -> URL(mediaUrl).openStream().use {
-                    BitmapFactory.decodeStream(it)
+                mediaUrl.startsWith("file://") -> {
+                    val file = Uri.parse(mediaUrl).path?.let { File(it) }
+                    if (file != null && file.exists()) {
+                        co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                            .decodeOrientedBitmap(context, Uri.fromFile(file), maxLongSide = 4096)
+                            .getOrNull()
+                    } else null
+                }
+                mediaUrl.startsWith("content://") -> {
+                    co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                        .decodeOrientedBitmap(context, Uri.parse(mediaUrl), maxLongSide = 4096)
+                        .getOrNull()
+                }
+                mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://") -> {
+                    val parsedUrl = mediaUrl.toHttpUrlOrNull()
+                    if (parsedUrl == null) null else {
+                        val callClient = NetHttp.client.newBuilder()
+                            .connectTimeout(15, TimeUnit.SECONDS)
+                            .readTimeout(30, TimeUnit.SECONDS)
+                            .build()
+                        val req = Request.Builder().url(parsedUrl).build()
+                        callClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) null
+                            else resp.body?.byteStream()?.use { stream ->
+                                co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                                    .readStreamBytesCapped(stream)
+                                    .getOrNull()
+                            }?.let { bytes ->
+                                co.znxdnd.echotalk.data.media.ReliableImageUploadEngine
+                                    .decodeBytesLegacy(bytes, maxLongSide = 4096)
+                                    .getOrNull()
+                            }
+                        }
+                    }
                 }
                 else -> null
-            } ?: return@withContext Result.failure(IllegalArgumentException("Image source unavailable"))
+            }
+            if (bitmap == null) {
+                return@withContext Result.failure(IllegalArgumentException("Image source unavailable"))
+            }
             try {
                 saveBitmapToGallery(context, bitmap)
             } finally {
                 bitmap.recycle()
             }
+        } catch (_: OutOfMemoryError) {
+            Result.failure(IllegalStateException("Not enough memory to save this photo."))
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.mapFriendlyError(e, "Could not save photo to gallery."), e))
         }
     }
 
@@ -903,7 +947,34 @@ object ProImageEngine {
                     mediaUrl.startsWith("/") -> File(mediaUrl).takeIf { it.exists() }?.inputStream()
                     mediaUrl.startsWith("file://") -> Uri.parse(mediaUrl).path?.let { File(it) }?.takeIf { it.exists() }?.inputStream()
                     mediaUrl.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(mediaUrl))
-                    mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://") -> URL(mediaUrl).openStream()
+                    mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://") -> {
+                        val parsedUrl = mediaUrl.toHttpUrlOrNull()
+                        if (parsedUrl == null) {
+                            null
+                        } else {
+                            val callClient = NetHttp.client.newBuilder()
+                                .connectTimeout(15, TimeUnit.SECONDS)
+                                .readTimeout(60, TimeUnit.SECONDS)
+                                .build()
+                            val req = Request.Builder().url(parsedUrl).get().build()
+                            val resp = callClient.newCall(req).execute()
+                            val body = resp.body
+                            if (!resp.isSuccessful || body == null) {
+                                resp.close()
+                                null
+                            } else {
+                                object : FilterInputStream(body.byteStream()) {
+                                    override fun close() {
+                                        try {
+                                            super.close()
+                                        } finally {
+                                            resp.close()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     else -> null
                 }
             }

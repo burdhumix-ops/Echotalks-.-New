@@ -35,6 +35,9 @@ object SupabaseClientProvider {
     @Volatile
     private var cachedClient: SupabaseClient? = null
 
+    val isInitialized: Boolean
+        get() = cachedClient != null
+
     @Volatile
     private var cachedUrl: String = ""
 

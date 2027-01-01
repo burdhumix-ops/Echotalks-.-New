@@ -247,8 +247,9 @@ fun ProfileStoriesShelf(
     }
 
     // Change Visibility Dialog
-    if (selectedRowForVisibility != null) {
-        val row = selectedRowForVisibility!!
+    val visibilityRow = selectedRowForVisibility
+    if (visibilityRow != null) {
+        val row = visibilityRow
         AlertDialog(
             onDismissRequest = { if (!isChangingVisibility) selectedRowForVisibility = null },
             title = { Text("Change Visibility", fontWeight = FontWeight.Bold) },
@@ -307,8 +308,9 @@ fun ProfileStoriesShelf(
     }
 
     // Report Dialog for Other People's Saved Stories
-    if (selectedRowForReport != null) {
-        val row = selectedRowForReport!!
+    val reportRow = selectedRowForReport
+    if (reportRow != null) {
+        val row = reportRow
         val reportReasons = remember {
             listOf(
                 "Harassment" to "harassment",

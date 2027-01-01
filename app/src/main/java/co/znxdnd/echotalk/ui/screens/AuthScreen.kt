@@ -315,7 +315,12 @@ fun AuthScreen(
                                     }
                                 },
                                 onFailure = { err ->
-                                    codeStepError = err.message ?: "Email isn't verified yet."
+                                    val msg = err.message ?: "Email isn't verified yet."
+                                    codeStepError = msg
+                                    if (msg.contains("sign in with your password", ignoreCase = true)) {
+                                        authViewModel.onIdentifierChanged(verifyEmail)
+                                        authViewModel.switchMode(AuthScreenMode.SIGN_IN)
+                                    }
                                 }
                             )
                         }
@@ -418,7 +423,7 @@ fun AuthScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     haptics.performPixelClick(view)
@@ -441,7 +446,7 @@ fun AuthScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable {
                                     haptics.performPixelClick(view)
@@ -522,7 +527,7 @@ fun AuthScreen(
                                     onClick = {
                                         focusManager.clearFocus()
                                         haptics.performPixelClick(view)
-                                        authViewModel.retrySignIn(onAuthSuccess)
+                                        authViewModel.retrySignIn(onAuthSuccess, context.findActivity() ?: context)
                                     },
                                     enabled = !uiState.isLoading,
                                     modifier = Modifier
@@ -554,7 +559,7 @@ fun AuthScreen(
                     onSubmitSignIn = {
                         focusManager.clearFocus()
                         haptics.performPixelClick(view)
-                        authViewModel.submitSignIn(onAuthSuccess)
+                        authViewModel.submitSignIn(onAuthSuccess, context.findActivity() ?: context)
                     },
                     onMoveFocusNext = { focusManager.moveFocus(FocusDirection.Down) },
                     onForgotPassword = {

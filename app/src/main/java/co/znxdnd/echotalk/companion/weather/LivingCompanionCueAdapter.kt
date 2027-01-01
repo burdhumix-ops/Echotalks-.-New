@@ -1,5 +1,6 @@
 package co.znxdnd.echotalk.companion.weather
 
+import androidx.compose.ui.geometry.Offset
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.model.CharacterState
 import co.znxdnd.echotalk.companion.model.FacialExpression
@@ -13,8 +14,13 @@ import co.znxdnd.echotalk.companion.rig.HandPoseType
  */
 class LivingCompanionCueAdapter(
     private val controller: LivingCompanionController,
-    @Volatile var batterySaver: Boolean = false
+    @Volatile var batterySaver: Boolean = false,
+    private val onCatchSparkle: ((Offset) -> Unit)? = null,
+    private val onPuddleSplash: ((Float) -> Unit)? = null
 ) : CompanionCueSink {
+
+    @Volatile var lastTargetNormalized: Offset = Offset(0.5f, 0.62f)
+    private var chaseAlternator: Boolean = false
 
     override fun perform(cue: CompanionCue) {
         when (cue) {
@@ -47,8 +53,10 @@ class LivingCompanionCueAdapter(
                     force = true
                 )
             is CompanionCue.ReachFor -> {
+                val facing = controller.faceTowardNormalizedX(lastTargetNormalized.x)
+                val look = if (facing >= 0f) LookTarget.RIGHT else LookTarget.LEFT
                 controller.setHandPoseMode(HandPoseType.OPEN)
-                controller.requestState(CharacterState.REACHING, FacialExpression.CURIOUS, force = true)
+                controller.requestState(CharacterState.REACHING, FacialExpression.CURIOUS, lookTarget = look, force = true)
             }
             CompanionCue.ReachUpInPlace -> {
                 controller.setHandPoseMode(HandPoseType.OPEN)
@@ -68,8 +76,18 @@ class LivingCompanionCueAdapter(
                     FacialExpression.PROUD,
                     force = true
                 )
-            CompanionCue.Chase ->
-                controller.requestState(CharacterState.RUNNING, FacialExpression.EXCITED, force = true)
+            CompanionCue.Chase -> {
+                // Alternate playful zig-zag dashes when chasing successive flakes/leaves like a kid
+                chaseAlternator = !chaseAlternator
+                val chaseX = if (chaseAlternator) {
+                    lastTargetNormalized.x
+                } else {
+                    (1f - lastTargetNormalized.x).coerceIn(0.18f, 0.82f)
+                }
+                val facing = controller.faceTowardNormalizedX(chaseX)
+                val look = if (facing >= 0f) LookTarget.RIGHT else LookTarget.LEFT
+                controller.requestState(CharacterState.RUNNING, FacialExpression.EXCITED, lookTarget = look, force = true)
+            }
             CompanionCue.Pause ->
                 controller.requestState(CharacterState.SURPRISED, FacialExpression.SURPRISED, force = true)
             CompanionCue.BatAtLeaf -> {
@@ -130,6 +148,21 @@ class LivingCompanionCueAdapter(
                 controller.requestState(CharacterState.STANDING_UP, FacialExpression.HAPPY, force = false)
             CompanionCue.Glance ->
                 controller.requestState(CharacterState.OBSERVING, FacialExpression.PROUD, lookTarget = LookTarget.USER, force = false)
+            is CompanionCue.CatchPop -> {
+                controller.setHandPoseMode(HandPoseType.GRAB)
+                controller.requestState(CharacterState.EXCITED, FacialExpression.EXCITED, lookTarget = LookTarget.UP, force = true)
+                onCatchSparkle?.invoke(cue.targetNormalized)
+            }
+            is CompanionCue.PuddleSplash -> {
+                controller.requestState(
+                    if (batterySaver) CharacterState.STANDING_UP else CharacterState.HOPPING,
+                    FacialExpression.EXCITED,
+                    lookTarget = LookTarget.CENTER,
+                    force = true
+                )
+                val liveX = controller.uiState.value.anchorNormalizedX.coerceIn(0.10f, 0.90f)
+                onPuddleSplash?.invoke(liveX)
+            }
             CompanionCue.Settle -> {
                 controller.setHandPoseMode(null)
                 controller.requestState(CharacterState.IDLE, FacialExpression.NEUTRAL, lookTarget = LookTarget.CENTER, force = true)

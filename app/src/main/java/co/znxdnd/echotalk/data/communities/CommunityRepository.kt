@@ -322,12 +322,23 @@ class CommunityRepository private constructor() {
             .getOrElse { return@withContext Result.failure(it) }
 
         val objectPath = "$communityId/$uid/${UUID.randomUUID()}.${compressed.extension}"
-        return@withContext runCatching {
+        val parsedContentType = runCatching { io.ktor.http.ContentType.parse(compressed.mimeType) }
+            .getOrDefault(io.ktor.http.ContentType.Image.JPEG)
+        return@withContext co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.executeWithRetry("uploadCommunityMedia") {
             val bucket = client.storage.from(CommunityMath.STORAGE_BUCKET_COMMUNITY_MEDIA)
             bucket.upload(objectPath, compressed.bytes) {
                 upsert = false
+                contentType = parsedContentType
             }
             objectPath
+        }.recoverCatching { err ->
+            throw IllegalStateException(
+                co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.mapFriendlyError(
+                    err,
+                    "Could not upload community photo. Please try again."
+                ),
+                err
+            )
         }
     }
 

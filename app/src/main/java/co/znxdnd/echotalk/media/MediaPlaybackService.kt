@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +23,9 @@ import kotlinx.coroutines.launch
  */
 class MediaPlaybackService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + ResilienceGuardian.safeScopeExceptionHandler("MediaPlaybackService")
+    )
     private var stateObserverJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null

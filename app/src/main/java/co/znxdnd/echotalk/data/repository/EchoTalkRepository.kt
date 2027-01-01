@@ -113,6 +113,14 @@ class EchoTalkRepository private constructor() {
     val dmHasMore: StateFlow<Map<String, Boolean>> = core._dmHasMore.asStateFlow()
     val isHydratingRemote: StateFlow<Boolean> = core._isHydratingRemote.asStateFlow()
     val settings: StateFlow<EchoSettings> = core._settings.asStateFlow()
+    val lastReactionNotice: StateFlow<String?> = core._lastReactionNotice.asStateFlow()
+    val restrictedPartnerIds: StateFlow<Set<String>> = core._restrictedPartnerIds.asStateFlow()
+    val mutedUntilMillis: StateFlow<Map<String, Long>> = core._mutedUntilMillis.asStateFlow()
+    val dmNicknames: StateFlow<Map<String, Pair<String?, String?>>> = core._dmNicknames.asStateFlow()
+    val dmChatThemes: StateFlow<Map<String, String>> = core._dmChatThemes.asStateFlow()
+    val dmChatWallpapers: StateFlow<Map<String, String>> = core._dmChatWallpapers.asStateFlow()
+    val dmDisappearingSeconds: StateFlow<Map<String, Int>> = core._dmDisappearingSeconds.asStateFlow()
+    val unseenReactionPartners: StateFlow<Set<String>> = core._unseenReactionPartners.asStateFlow()
 
     init {
         core.repositoryScope.launch {
@@ -130,6 +138,7 @@ class EchoTalkRepository private constructor() {
     fun triggerScrollToTop(tabId: String) { core._scrollToTopEvents.tryEmit(tabId) }
     fun isOwnerPreviewActive(): Boolean = core._ownerPreviewSession.value != null
     fun clearPreviewReadOnlyNotice() { core._previewReadOnlyNotice.value = null }
+    fun clearReactionNotice() { core._lastReactionNotice.value = null }
     fun guardWritable(actionLabel: String = "Action"): Boolean = core.guardWritable(actionLabel)
 
     fun applyRealtimePresenceUpdate(
@@ -298,6 +307,8 @@ class EchoTalkRepository private constructor() {
     )
     fun toggleRoomMessageReaction(roomId: String, messageId: String, emoji: String, userName: String): Boolean =
         roomMessagingDelegate.toggleRoomMessageReaction(roomId, messageId, emoji, userName, currentReactionLimit())
+    fun updateRoomReactionPolicy(roomId: String, reactionsEnabled: Boolean, allowedEmojis: List<String>?): Boolean =
+        roomMessagingDelegate.updateRoomReactionPolicy(roomId, reactionsEnabled, allowedEmojis)
     fun deleteRoomMessage(roomId: String, messageId: String): Boolean = roomMessagingDelegate.deleteRoomMessage(roomId, messageId)
     fun lockRoom(roomId: String): Boolean = roomMessagingDelegate.lockRoom(roomId)
     fun unlockRoom(roomId: String): Boolean = roomMessagingDelegate.unlockRoom(roomId)
@@ -373,8 +384,18 @@ class EchoTalkRepository private constructor() {
     fun addReactionToDM(recipientId: String, msgId: String, emoji: String) = dmActionsDelegate.addReactionToDM(recipientId, msgId, emoji)
     fun currentReactionLimit(): Int = dmActionsDelegate.currentReactionLimit()
     fun premiumReactionLimit(): Int = dmActionsDelegate.premiumReactionLimit()
-    fun canAddReactionEmoji(msg: ChatMessage, emoji: String): Boolean = msg.reactions.containsKey(emoji) || msg.reactions.size < currentReactionLimit()
+    fun canAddReactionEmoji(msg: ChatMessage, emoji: String): Boolean = true
     fun toggleReactionOnDM(recipientId: String, msgId: String, emoji: String): Boolean = dmActionsDelegate.toggleReactionOnDM(recipientId, msgId, emoji)
+    fun restrictUser(partnerId: String) = dmActionsDelegate.restrictUser(partnerId)
+    fun unrestrictUser(partnerId: String) = dmActionsDelegate.unrestrictUser(partnerId)
+    fun isUserRestricted(partnerId: String): Boolean = core._restrictedPartnerIds.value.contains(partnerId)
+    fun muteConversationForDuration(partnerId: String, durationMillis: Long?) = dmActionsDelegate.muteConversationForDuration(partnerId, durationMillis)
+    fun setChatNickname(partnerId: String, forMe: Boolean, nickname: String?) = dmActionsDelegate.setChatNickname(partnerId, forMe, nickname)
+    fun setChatTheme(partnerId: String, themeId: String) = dmActionsDelegate.setChatTheme(partnerId, themeId)
+    fun setChatWallpaper(partnerId: String, wallpaperId: String) = dmActionsDelegate.setChatWallpaper(partnerId, wallpaperId)
+    fun setDisappearingSeconds(partnerId: String, seconds: Int?) = dmActionsDelegate.setDisappearingSeconds(partnerId, seconds)
+    fun markPartnerReactionSeen(partnerId: String) = dmActionsDelegate.markPartnerReactionSeen(partnerId)
+    fun markPartnerHasUnseenReaction(partnerId: String) = dmActionsDelegate.markPartnerHasUnseenReaction(partnerId)
     fun deleteDM(recipientId: String, msgId: String) = dmActionsDelegate.deleteDM(recipientId, msgId)
     fun updateDMText(recipientId: String, msgId: String, newText: String) = dmActionsDelegate.updateDMText(recipientId, msgId, newText)
     fun clearDMs(recipientId: String) = dmActionsDelegate.clearDMs(recipientId)
@@ -391,9 +412,9 @@ class EchoTalkRepository private constructor() {
     fun unpinConversation(partnerId: String) = dmActionsDelegate.unpinConversation(partnerId)
     fun isConversationPinned(partnerId: String): Boolean = core._pinnedPartnerIds.value.contains(partnerId)
     fun toggleMuteConversation(partnerId: String): Boolean = dmActionsDelegate.toggleMuteConversation(partnerId)
-    fun muteConversation(partnerId: String) { if (core.guardWritable("Muting conversations")) core._mutedPartnerIds.value += partnerId }
-    fun unmuteConversation(partnerId: String) { if (core.guardWritable("Unmuting conversations")) core._mutedPartnerIds.value -= partnerId }
-    fun isConversationMuted(partnerId: String): Boolean = core._mutedPartnerIds.value.contains(partnerId)
+    fun muteConversation(partnerId: String) = dmActionsDelegate.muteConversation(partnerId)
+    fun unmuteConversation(partnerId: String) = dmActionsDelegate.unmuteConversation(partnerId)
+    fun isConversationMuted(partnerId: String): Boolean = dmActionsDelegate.isConversationMuted(partnerId)
     fun togglePinMessage(conversationId: String, messageId: String): Boolean = dmActionsDelegate.togglePinMessage(conversationId, messageId)
     fun isMessagePinned(conversationId: String, messageId: String): Boolean = core._pinnedMessageIds.value[conversationId]?.contains(messageId) == true
     fun toggleBookmarkMessage(conversationId: String, messageId: String): Boolean = dmActionsDelegate.toggleBookmarkMessage(conversationId, messageId)
@@ -452,4 +473,7 @@ class EchoTalkRepository private constructor() {
     fun shouldUseServerDiscovery(): Boolean =
         core._sessionMode.value == SessionMode.AUTHENTICATED && SupabaseConfig.isConfigured && !core._isPreSignInPreviewSession.value && !core.isLocalFixtureActive
     fun submitDiagnosticReport(description: String): String? = safetyDelegate.submitDiagnosticReport(description)
+    fun updateQuickReactionEmoji(emoji: String) = settingsDelegate.updateQuickReactionEmoji(emoji)
+    fun updateReactionNotificationScope(scope: String) = settingsDelegate.updateReactionNotificationScope(scope)
+    fun updateHideReactionPreview(hide: Boolean) = settingsDelegate.updateHideReactionPreview(hide)
 }

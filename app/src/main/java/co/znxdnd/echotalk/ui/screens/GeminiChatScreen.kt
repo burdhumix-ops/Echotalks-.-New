@@ -362,7 +362,7 @@ fun IosChatScreen(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     Text(
-                        text = "Your genuine best friend & texting wingman. Need help texting a friend, checking your tone, or finding active voice rooms? I've got you.",
+                        text = "Your genuine best friend & texting wingman. Need help texting a friend, checking your tone, or finding active chat rooms? I've got you.",
                         fontSize = 13.sp,
                         color = if (isAuroraPulse) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.7f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

@@ -67,7 +67,7 @@ data class OnboardingUiState(
     val isUsernameAvailable: Boolean? = null,
     val usernameError: String? = null,
     val displayName: String = "",
-    val avatarUrl: String = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
+    val avatarUrl: String = "",
     val bio: String = "",
     val age: Int? = null,
     val isUnder18Selected: Boolean = false,
@@ -108,7 +108,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             .orEmpty()
         val seededAvatar = existingUser.avatarUrl.takeIf { it.isNotBlank() }
             ?: _uiState.value.avatarUrl
-        val seededName = existingUser.name.takeIf { it.isNotBlank() && it != "EchoTalker" }
+        val seededName = existingUser.name.takeIf { it.isNotBlank() && it != "Member" }
             .orEmpty()
         val seededAge = existingUser.age.takeIf { existingUser.ageDeclared && it in 18..99 }
         val seededCode = existingUser.countryCode.uppercase(Locale.US)
@@ -384,7 +384,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
             val profileData = hashMapOf<String, Any>(
                 "username" to if (state.username.isNotBlank()) state.username else "user_${state.userId.take(6)}",
-                "displayName" to if (state.displayName.isNotBlank()) state.displayName else "EchoTalker",
+                "displayName" to if (state.displayName.isNotBlank()) state.displayName else "Member",
                 "photoURL" to state.avatarUrl,
                 "bio" to state.bio,
                 "gender" to state.gender,

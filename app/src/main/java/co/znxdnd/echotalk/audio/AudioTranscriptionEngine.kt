@@ -25,7 +25,7 @@ object AudioTranscriptionEngine {
     )
 
     private val contextualTranscripts = listOf(
-        "Hey! Let me know if you want to hop on the voice room later tonight.",
+        "Hey! Let me know if you want to hop on a quick call later tonight.",
         "Just checked out the updates, everything is looking super clean!",
         "Sounds like a plan, I will send over the files in just a moment.",
         "Catch you in a bit! Let me know when you're online.",

@@ -155,7 +155,7 @@ fun SavedStoryViewer(
                     }
                     mediaError != null -> {
                         Text(
-                            text = mediaError!!,
+                            text = mediaError.orEmpty(),
                             color = Color.White,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(24.dp)

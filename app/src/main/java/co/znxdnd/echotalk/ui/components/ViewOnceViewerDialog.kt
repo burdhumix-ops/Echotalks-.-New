@@ -232,20 +232,22 @@ fun ViewOnceViewerDialog(
                     .graphicsLayer { alpha = photoAlpha },
                 contentAlignment = Alignment.Center
             ) {
-                val hasRealMedia = !mediaUrl.isNullOrBlank() &&
-                    (mediaUrl.startsWith("/") ||
-                        mediaUrl.startsWith("http") ||
-                        mediaUrl.startsWith("content://") ||
-                        mediaUrl.startsWith("file://"))
-                val isVideoMedia = remember(mediaUrl) {
-                    co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(mediaUrl)
+                val safeMediaUrl = mediaUrl?.takeIf {
+                    it.isNotBlank() &&
+                        (it.startsWith("/") ||
+                            it.startsWith("http") ||
+                            it.startsWith("content://") ||
+                            it.startsWith("file://"))
+                }
+                val isVideoMedia = remember(safeMediaUrl) {
+                    co.znxdnd.echotalk.data.media.MediaImportFormatting.isVideoReference(safeMediaUrl)
                 }
 
-                if (hasRealMedia && isVideoMedia) {
-                    var videoFailed by remember(mediaUrl) { mutableStateOf(false) }
-                    val resolvedUri = remember(mediaUrl) {
-                        if (mediaUrl!!.startsWith("/")) android.net.Uri.fromFile(File(mediaUrl))
-                        else android.net.Uri.parse(mediaUrl)
+                if (safeMediaUrl != null && isVideoMedia) {
+                    var videoFailed by remember(safeMediaUrl) { mutableStateOf(false) }
+                    val resolvedUri = remember(safeMediaUrl) {
+                        if (safeMediaUrl.startsWith("/")) android.net.Uri.fromFile(File(safeMediaUrl))
+                        else android.net.Uri.parse(safeMediaUrl)
                     }
                     if (videoFailed) {
                         ViewOnceErrorState(onDone = { closeImmediately() })
@@ -267,9 +269,9 @@ fun ViewOnceViewerDialog(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
-                } else if (hasRealMedia) {
+                } else if (safeMediaUrl != null) {
                     SubcomposeAsyncImage(
-                        model = if (mediaUrl!!.startsWith("/")) File(mediaUrl) else mediaUrl,
+                        model = if (safeMediaUrl.startsWith("/")) File(safeMediaUrl) else safeMediaUrl,
                         contentDescription = "View-once photo from $senderName",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit,

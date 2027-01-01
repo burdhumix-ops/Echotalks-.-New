@@ -151,7 +151,7 @@ fun DeviceSessionsSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = errorMessage!!,
+                                    text = errorMessage.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.testTag("devices_error_text")
@@ -211,9 +211,10 @@ fun DeviceSessionsSheet(
                     }
                 }
 
-                if (!statusNotice.isNullOrBlank()) {
+                val activeNotice = statusNotice
+                if (!activeNotice.isNullOrBlank()) {
                     Text(
-                        text = statusNotice!!,
+                        text = activeNotice,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("devices_status_notice")

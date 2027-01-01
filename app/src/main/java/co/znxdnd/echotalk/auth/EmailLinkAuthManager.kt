@@ -259,8 +259,9 @@ class EmailLinkAuthManager private constructor(private val context: Context) {
                     "Enter a valid email address."
                 code == "ERROR_UNAUTHORIZED_DOMAIN" || code == "ERROR_INVALID_CONTINUE_URI" ->
                     "The continue URL domain is not authorized in Firebase Console -> Authentication -> Settings."
-                error is IllegalStateException && !error.message.isNullOrBlank() ->
-                    error.message!!
+                error is IllegalStateException ->
+                    error.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not complete email link authentication. Request a new link and try again."
                 else ->
                     "Could not complete email link authentication. Request a new link and try again."
             }

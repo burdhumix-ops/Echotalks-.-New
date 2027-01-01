@@ -56,7 +56,7 @@ object PeopleSearchSpecs {
 data class PeopleSearchResult(
     val id: String,
     val username: String? = null,
-    @SerialName("display_name") val displayName: String = "EchoTalker",
+    @SerialName("display_name") val displayName: String = "Member",
     @SerialName("avatar_url") val avatarUrl: String = "",
     @SerialName("is_verified") val isVerified: Boolean = false
 )
@@ -253,28 +253,13 @@ fun PeopleSearchResultRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (person.avatarUrl.isNotBlank()) {
-            AsyncImage(
-                model = person.avatarUrl,
-                contentDescription = person.displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(40.dp).clip(CircleShape)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = person.displayName.take(1).uppercase(),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
+        UserAvatar(
+            displayName = person.displayName,
+            avatarUrl = person.avatarUrl,
+            userId = person.id,
+            size = 40.dp,
+            contentDescription = person.displayName
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

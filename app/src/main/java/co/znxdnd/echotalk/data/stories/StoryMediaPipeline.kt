@@ -209,7 +209,10 @@ object StoryMediaPipeline {
             } else if (isPng || isWebp) {
                 val ext = if (isPng) "png" else "webp"
                 val outUnchanged = File(cacheDir, "photo_${UUID.randomUUID()}.$ext")
-                tempRaw.renameTo(outUnchanged)
+                if (!co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.safeMoveFile(tempRaw, outUnchanged)) {
+                    tempRaw.delete()
+                    return@withContext PrepareResult.Error("Could not save story photo.")
+                }
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(outUnchanged.absolutePath, opts)
                 return@withContext PrepareResult.Success(
@@ -225,7 +228,10 @@ object StoryMediaPipeline {
                 )
             } else {
                 // Original JPEG: clear GPS tags with ExifInterface and keep pixels exactly as they are
-                tempRaw.renameTo(targetFile)
+                if (!co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.safeMoveFile(tempRaw, targetFile)) {
+                    tempRaw.delete()
+                    return@withContext PrepareResult.Error("Could not save story photo.")
+                }
                 if (removeLocation && hasLocation) {
                     try {
                         val exif = ExifInterface(targetFile.absolutePath)
@@ -268,7 +274,10 @@ object StoryMediaPipeline {
         val origLong = maxOf(origW, origH)
 
         if (origLong <= maxLong && isJpeg && (!hasLocation || !removeLocation)) {
-            tempRaw.renameTo(targetFile)
+            if (!co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.safeMoveFile(tempRaw, targetFile)) {
+                tempRaw.delete()
+                return@withContext PrepareResult.Error("Could not save story photo.")
+            }
             val note = "This photo is already within ${quality.label} limits."
             return@withContext PrepareResult.Success(
                 PreparedMedia(
@@ -300,19 +309,9 @@ object StoryMediaPipeline {
             return@withContext PrepareResult.Error("Could not decode photo.")
         }
 
-        val rotationDegrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-            else -> 0
-        }
-
         val currentLong = maxOf(decoded.width, decoded.height)
         val scale = if (currentLong > maxLong) maxLong.toFloat() / currentLong.toFloat() else 1f
-
-        val matrix = Matrix()
-        if (scale != 1f) matrix.postScale(scale, scale)
-        if (rotationDegrees != 0) matrix.postRotate(rotationDegrees.toFloat())
+        val matrix = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.exifTransformMatrix(orientation, scale)
 
         val processedBitmap = if (!matrix.isIdentity) {
             Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)

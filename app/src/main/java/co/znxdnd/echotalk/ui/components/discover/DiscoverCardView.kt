@@ -28,9 +28,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import co.znxdnd.echotalk.data.discover.DiscoverCard
 import co.znxdnd.echotalk.data.discover.DiscoverRules
+import co.znxdnd.echotalk.ui.components.UserAvatar
 import kotlinx.coroutines.launch
 
 @Composable
@@ -125,34 +125,18 @@ fun DiscoverCardView(
             )
 
             // Large Avatar
-            Box(
-                modifier = Modifier
-                    .size(136.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .testTag("discover_avatar_box"),
-                contentAlignment = Alignment.Center
-            ) {
-                if (card.avatarUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = card.avatarUrl,
-                        contentDescription = "Avatar of ${card.name}",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Default avatar",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(64.dp)
-                    )
-                }
-            }
+            UserAvatar(
+                displayName = card.name.ifBlank { "Member" },
+                avatarUrl = card.avatarUrl,
+                userId = card.userId,
+                size = 136.dp,
+                contentDescription = "Avatar of ${card.name.ifBlank { "Member" }}",
+                modifier = Modifier.testTag("discover_avatar_box")
+            )
 
             // Name
             Text(
-                text = card.name.ifBlank { "EchoTalker" },
+                text = card.name.ifBlank { "Member" },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

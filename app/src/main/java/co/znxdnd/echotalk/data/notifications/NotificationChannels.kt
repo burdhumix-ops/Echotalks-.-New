@@ -53,10 +53,10 @@ object NotificationChannels {
             },
             NotificationChannel(
                 NotificationRules.CHANNEL_ROOMS,
-                "EchoTalks Live Audio Rooms",
+                "EchoTalks Chat Rooms",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Real-time alerts and invites for Live Audio Rooms"
+                description = "Real-time alerts and invites for Chat Rooms"
                 setSound(messagesSound, messageAttrs)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 200, 100, 200)

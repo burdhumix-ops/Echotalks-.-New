@@ -14,28 +14,15 @@ class ActivityRepository {
     ): List<SocialActivityPrompt> {
         val prompts = ArrayList<SocialActivityPrompt>(4)
 
-        val openVoiceRoom = rooms.firstOrNull { it.type == "voice" && it.isOpen && !it.locked }
-        if (openVoiceRoom != null) {
-            prompts.add(
-                SocialActivityPrompt(
-                    id = "activity-voice-${openVoiceRoom.id}",
-                    title = "Drop into ${openVoiceRoom.name}",
-                    subtitle = SocialActivityAnalyzer.buildChapterHint(openVoiceRoom),
-                    actionType = SocialActivityAction.OPEN_ROOM,
-                    targetId = openVoiceRoom.id
-                )
-            )
-        }
-
         val topicRoom = if (selectedInterests.isNotEmpty()) {
             rooms.firstOrNull { room ->
-                room.isOpen && !room.locked &&
+                room.type != "voice" && room.isOpen && !room.locked &&
                     InterestCompatibilityEngine.findMatchingRoomTopics(selectedInterests, room).isNotEmpty()
             }
         } else {
             rooms.firstOrNull { it.type == "text" && it.isOpen && !it.locked }
         }
-        if (topicRoom != null && topicRoom.id != openVoiceRoom?.id) {
+        if (topicRoom != null) {
             prompts.add(
                 SocialActivityPrompt(
                     id = "activity-room-${topicRoom.id}",

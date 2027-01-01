@@ -225,7 +225,7 @@ fun QuestionCardsSection(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (hasAnswer) answerItem!!.answer else "Add your answer",
+                                text = if (hasAnswer) answerItem?.answer.orEmpty() else "Add your answer",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = if (hasAnswer) {
                                     MaterialTheme.colorScheme.onSurface

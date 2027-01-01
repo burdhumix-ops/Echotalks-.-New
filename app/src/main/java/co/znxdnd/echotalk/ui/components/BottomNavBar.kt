@@ -252,7 +252,7 @@ private fun NavTabItem(
         animationSpec = tween(durationMillis = pillAnimMs),
         label = "contentColor_${tab.id}"
     )
-    val pillScale by animateFloatAsState(
+    val pillScaleState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0.90f,
         animationSpec = if (reducedMotion) {
             tween(durationMillis = 80)
@@ -261,7 +261,7 @@ private fun NavTabItem(
         },
         label = "activePillScale_${tab.id}"
     )
-    val iconScale by animateFloatAsState(
+    val iconScaleState = animateFloatAsState(
         targetValue = if (isSelected) 1.08f else 1f,
         animationSpec = if (reducedMotion) {
             tween(durationMillis = 80)
@@ -282,7 +282,11 @@ private fun NavTabItem(
     ) {
         Box(
             modifier = Modifier
-                .graphicsLayer(scaleX = pillScale, scaleY = pillScale)
+                .graphicsLayer {
+                    val scale = pillScaleState.value
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .let { baseMod ->
                     if (animatedPillBrush != null) {
                         baseMod.background(animatedPillBrush, RoundedCornerShape(22.dp))
@@ -300,55 +304,23 @@ private fun NavTabItem(
                 Box(
                     modifier = Modifier
                         .size(26.dp)
-                        .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
+                        .graphicsLayer {
+                            val scale = iconScaleState.value
+                            scaleX = scale
+                            scaleY = scale
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (tab == NavTab.PROFILE) {
-                        val avatarUrl = currentUser?.avatarUrl ?: ""
-                        if (avatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = rememberBoundedImageRequest(
-                                    data = avatarUrl,
-                                    width = 25.dp
-                                ),
-                                contentDescription = tab.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(25.dp)
-                                    .clip(CircleShape)
-                                    .borderUnlessArtwork(
-                                        width = if (isSelected) 1.5.dp else 0.5.dp,
-                                        color = if (isSelected) activeColor else Color.White.copy(alpha = 0.45f),
-                                        shape = CircleShape
-                                    )
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(25.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            isSelected -> activeColor
-                                            isAuroraPulse -> AuroraPulseElectricBlue
-                                            else -> MaterialTheme.colorScheme.secondary
-                                        }
-                                    )
-                                    .borderUnlessArtwork(
-                                        width = if (isSelected) 1.5.dp else 0.5.dp,
-                                        color = if (isSelected) activeColor else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = (currentUser?.name?.take(1) ?: "U").uppercase(),
-                                    fontSize = EchoTypeScale.minFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-                        }
+                        UserAvatar(
+                            displayName = currentUser?.name.orEmpty(),
+                            avatarUrl = currentUser?.avatarUrl.orEmpty(),
+                            userId = currentUser?.id.orEmpty(),
+                            size = 25.dp,
+                            contentDescription = tab.label,
+                            borderWidth = if (isSelected) 1.5.dp else 0.75.dp,
+                            borderColor = if (isSelected) activeColor else Color.White.copy(alpha = 0.55f)
+                        )
                     } else {
                         Icon(
                             imageVector = tab.icon,
@@ -555,6 +527,7 @@ fun BottomNavBar(
         val elasticController = ElasticInteractionController.instance
         val priorityManager = InteractionPriorityManager.instance
         val reducedMotion = reducedMotionOverride ?: EchoAnimations.isMotionReduced()
+        val barPullState = elasticController.barPullProgress.collectAsState()
         val barDisplacementState = elasticController.barDisplacementPx.collectAsState()
         val screenWidthDp = maxWidth.value + 8f
 
@@ -654,7 +627,7 @@ fun BottomNavBar(
             tonalElevation = 0.dp,
             modifier = Modifier
                 .layout { measurable, constraints ->
-                    val progress = expandProgressState.value.coerceIn(0f, 1f)
+                    val progress = maxOf(expandProgressState.value, barPullState.value).coerceIn(0f, 1f)
                     val targetWidth = (defaultWidthPx + (maxExpandedWidthPx - defaultWidthPx) * progress)
                         .roundToInt()
                         .coerceIn(constraints.minWidth, constraints.maxWidth)
@@ -674,7 +647,9 @@ fun BottomNavBar(
                 .height(BottomBarStateSpecs.FIXED_HEIGHT_DP.dp)
                 .graphicsLayer {
                     // Fixed height & bottom edge; never scale Y.
+                    val pull = barPullState.value.coerceIn(0f, 1f)
                     val disp = barDisplacementState.value
+                    scaleX = 1f + (pull * 0.03f)
                     translationX = (disp * 0.14f).coerceIn(-16f, 16f)
                 }
                 .pointerInput(elasticController, priorityManager, widthState) {

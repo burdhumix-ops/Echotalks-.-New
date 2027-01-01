@@ -120,7 +120,12 @@ class VerificationRepository private constructor() {
             return@withContext Result.failure(IllegalArgumentException("Invalid verification picture path."))
         }
 
-        val bytes = runCatching { file.readBytes() }.getOrElse {
+        val bytes = co.znxdnd.echotalk.data.media.ReliableImageUploadEngine.readFileBytesCapped(
+            file = file,
+            maxBytes = SelfieFiles.MAX_SELFIE_BYTES,
+            emptyMessage = SelfieFiles.PREPARE_ERROR_MESSAGE,
+            tooLargeMessage = SelfieFiles.PREPARE_ERROR_MESSAGE
+        ).getOrElse {
             return@withContext Result.failure(IllegalStateException(SelfieFiles.PREPARE_ERROR_MESSAGE))
         }
         if (!SelfieFiles.isAllowedSelfieSize(bytes.size.toLong())) {

@@ -260,6 +260,8 @@ object ResilienceGuardian {
         return@withLock try {
             client.auth.refreshCurrentSession()
             client.auth.currentSessionOrNull() != null
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Log.w(TAG, "Auto session refresh skipped: ${e.javaClass.simpleName}")
             false

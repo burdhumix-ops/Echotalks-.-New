@@ -165,9 +165,10 @@ internal fun SettingsMainIngredientsPage(
                                 BlueTickBadge(size = 14.dp)
                             }
                         }
-                        val cleanHandle = currentUser.handle.removePrefix("@").ifBlank { "echotalker" }
+                        val cleanHandle = currentUser.handle.removePrefix("@").trim()
+                        val accountLabel = if (isGoogleSignedIn) "Google Account" else "Password Account"
                         Text(
-                            text = "@$cleanHandle • ${if (isGoogleSignedIn) "Google Account" else "Password Account"}",
+                            text = if (cleanHandle.isNotBlank()) "@$cleanHandle • $accountLabel" else accountLabel,
                             fontSize = 12.5.sp,
                             color = secondaryInk,
                             maxLines = 1,

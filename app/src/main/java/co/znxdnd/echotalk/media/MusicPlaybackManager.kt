@@ -26,6 +26,7 @@ import co.znxdnd.echotalk.data.model.MusicQueueItem
 import co.znxdnd.echotalk.data.model.MusicTrack
 import co.znxdnd.echotalk.data.remote.ResolvedAudioStream
 import co.znxdnd.echotalk.data.remote.YouTubeMusicService
+import co.znxdnd.echotalk.utils.ResilienceGuardian
 import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -347,7 +348,9 @@ class MusicPlaybackManager private constructor() {
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = CoroutineScope(
+        SupervisorJob() + ResilienceGuardian.safeScopeExceptionHandler(TAG)
+    )
 
     private val _playbackState = MutableStateFlow(MusicPlaybackState())
     val playbackState: StateFlow<MusicPlaybackState> = _playbackState.asStateFlow()

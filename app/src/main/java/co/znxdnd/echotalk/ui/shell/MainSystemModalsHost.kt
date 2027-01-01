@@ -127,9 +127,9 @@ fun MainSystemModalsHost(
         )
     }
 
-    if (shellState.selectedProfileUser != null) {
+    shellState.selectedProfileUser?.let { profileUser ->
         FullBleedProfileDialog(
-            user = shellState.selectedProfileUser!!,
+            user = profileUser,
             onStartDM = { user ->
                 repository.setActivePartner(user.id)
                 shellState.currentTab = NavTab.DMS
@@ -253,9 +253,10 @@ fun MainSystemModalsHost(
         }
     }
 
-    if (callUiState.isIncomingVisible && callUiState.incomingInvite != null) {
+    val incomingInvite = callUiState.incomingInvite
+    if (callUiState.isIncomingVisible && incomingInvite != null) {
         IncomingCallOverlay(
-            invite = callUiState.incomingInvite!!,
+            invite = incomingInvite,
             onAccept = { callController.acceptIncomingCall() },
             onReject = { callController.rejectIncomingCall() }
         )
@@ -333,7 +334,7 @@ fun MainSystemModalsHost(
                                     initialUser = User(
                                         id = snapshot.uid,
                                         name = snapshot.email?.substringBefore("@")
-                                            ?.takeIf { it.isNotBlank() } ?: "EchoTalker",
+                                            ?.takeIf { it.isNotBlank() } ?: "Member",
                                         role = "member"
                                     ),
                                     firebaseUid = snapshot.uid

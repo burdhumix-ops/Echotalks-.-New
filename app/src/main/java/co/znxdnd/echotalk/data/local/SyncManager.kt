@@ -7,7 +7,11 @@ import co.znxdnd.echotalk.BuildConfig
 import co.znxdnd.echotalk.utils.AppDispatchers
 import co.znxdnd.echotalk.utils.ResilienceGuardian
 import co.znxdnd.echotalk.worker.SyncWorker
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -70,6 +74,11 @@ class SyncManager private constructor(private val context: Context) {
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    private val syncInProgress = AtomicBoolean(false)
+    private val sessionGeneration = AtomicInteger(0)
+    @Volatile
+    private var activeSyncJob: Job? = null
+
     val pendingCount: Flow<Int> = queueManager.pendingTasks.map { it.size }.distinctUntilChanged()
 
     init {
@@ -82,11 +91,12 @@ class SyncManager private constructor(private val context: Context) {
     }
 
     fun triggerSyncNow() {
-        if (_syncState.value == SyncState.SYNCING) return
+        if (!syncInProgress.compareAndSet(false, true)) return
+        val generation = sessionGeneration.get()
         _syncState.value = SyncState.SYNCING
         _lastError.value = null
 
-        scope.launch {
+        activeSyncJob = scope.launch {
             try {
                 try {
                     SyncWorker.enqueueImmediateSync(context)
@@ -94,20 +104,27 @@ class SyncManager private constructor(private val context: Context) {
                     Log.w(TAG, "SyncWorker immediate queue fallback: ${t.message}")
                 }
 
+                if (sessionGeneration.get() != generation) return@launch
+
                 if (!co.znxdnd.echotalk.data.remote.SupabaseConfig.isConfigured) {
-                    _lastError.value = "Supabase backend not configured yet"
-                    _syncState.value = SyncState.IDLE
+                    if (sessionGeneration.get() == generation) {
+                        _lastError.value = "Supabase backend not configured yet"
+                        _syncState.value = SyncState.IDLE
+                    }
                     return@launch
                 }
 
                 if (!queueManager.isConnected.value) {
-                    _lastError.value = "Offline — pending messages remain queued"
-                    _syncState.value = SyncState.ERROR
+                    if (sessionGeneration.get() == generation) {
+                        _lastError.value = "Offline — pending messages remain queued"
+                        _syncState.value = SyncState.ERROR
+                    }
                     return@launch
                 }
 
                 val count = queueManager.flushQueue()
                 val remaining = queueManager.getRetryableCount()
+                if (sessionGeneration.get() != generation) return@launch
                 if (remaining == 0) {
                     val now = System.currentTimeMillis()
                     _lastSyncTimestamp.value = now
@@ -120,10 +137,19 @@ class SyncManager private constructor(private val context: Context) {
                     _lastError.value = "$remaining queued item(s) still waiting to sync"
                     _syncState.value = SyncState.ERROR
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 ResilienceGuardian.reportNonFatal(TAG, e)
-                _lastError.value = e.message ?: "Unknown sync error"
-                _syncState.value = SyncState.ERROR
+                if (sessionGeneration.get() == generation) {
+                    _lastError.value = e.message ?: "Unknown sync error"
+                    _syncState.value = SyncState.ERROR
+                }
+            } finally {
+                if (sessionGeneration.get() == generation) {
+                    syncInProgress.set(false)
+                    activeSyncJob = null
+                }
             }
         }
     }
@@ -144,6 +170,10 @@ class SyncManager private constructor(private val context: Context) {
     }
 
     fun clearForSessionEnd() {
+        sessionGeneration.incrementAndGet()
+        activeSyncJob?.cancel()
+        activeSyncJob = null
+        syncInProgress.set(false)
         prefs.edit().remove(KEY_LAST_SYNC_TIME).apply()
         _lastSyncTimestamp.value = 0L
         _syncState.value = SyncState.IDLE

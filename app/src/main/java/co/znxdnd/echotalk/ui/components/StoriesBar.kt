@@ -295,36 +295,12 @@ private fun StoryAvatarCircle(
     avatarUrl: String,
     modifier: Modifier = Modifier
 ) {
-    val fallbackBg = echoAdaptiveSurfaceColor(
-        AuroraGlassTint.CYAN,
-        MaterialTheme.colorScheme.primaryContainer
+    UserAvatar(
+        displayName = name,
+        avatarUrl = avatarUrl,
+        userId = name,
+        size = 64.dp,
+        contentDescription = "$name story avatar",
+        modifier = modifier
     )
-    if (avatarUrl.isNotBlank()) {
-        AsyncImage(
-            model = rememberBoundedImageRequest(
-                data = avatarUrl,
-                width = 64.dp
-            ),
-            contentDescription = "$name story avatar",
-            contentScale = ContentScale.Crop,
-            modifier = modifier.clip(CircleShape)
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(CircleShape)
-                .background(
-                    if (ThemeManager.colors.isAuroraPulse) fallbackBg
-                    else MaterialTheme.colorScheme.primaryContainer
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = name.take(1).uppercase(),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
-    }
 }

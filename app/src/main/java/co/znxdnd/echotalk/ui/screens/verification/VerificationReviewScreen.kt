@@ -216,6 +216,7 @@ fun VerificationReviewScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            val active = selectedItem
             when {
                 isLoading -> {
                     Box(
@@ -241,8 +242,7 @@ fun VerificationReviewScreen(
                     }
                 }
 
-                selectedItem != null -> {
-                    val active = selectedItem!!
+                active != null -> {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

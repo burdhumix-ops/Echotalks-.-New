@@ -123,6 +123,11 @@ internal class RepoDmMessagingDelegate(
             onTypingEvent = { _, isTyping ->
                 if (expectedOwner != null && core.resolveCanonicalAccountId() != expectedOwner) return@observeDirectConversationRealtime
                 actions.setParticipantTyping(partnerId, isTyping)
+            },
+            onReconnected = {
+                if (expectedOwner == null || core.resolveCanonicalAccountId() == expectedOwner) {
+                    loadDirectMessagesForPartner(partnerId)
+                }
             }
         )
     }
@@ -207,11 +212,12 @@ internal class RepoDmMessagingDelegate(
         val clientMsgId = UUID.randomUUID().toString()
         val msgStatus = if (core._isOffline.value || cloudActive) "sending" else "sent"
 
-        val isMusicPayload = isMusic && musicTrack != null
+        val activeMusicTrack = musicTrack.takeIf { isMusic }
+        val isMusicPayload = activeMusicTrack != null
         val resolvedText = if (isMusicPayload) MUSIC_SHARE_NOTIFICATION_TEXT else text
-        val resolvedMediaUrl = if (isMusicPayload) mediaUrl ?: musicTrack!!.thumbnailUrl else mediaUrl
-        val resolvedAudioDuration = if (isMusicPayload) audioDuration ?: musicTrack!!.formattedDuration() else audioDuration
-        val resolvedStickerPackId = if (isMusicPayload) MusicTrackCodec.encode(musicTrack!!) else stickerPackId
+        val resolvedMediaUrl = if (isMusicPayload) mediaUrl ?: activeMusicTrack.thumbnailUrl else mediaUrl
+        val resolvedAudioDuration = if (isMusicPayload) audioDuration ?: activeMusicTrack.formattedDuration() else audioDuration
+        val resolvedStickerPackId = if (isMusicPayload) MusicTrackCodec.encode(activeMusicTrack) else stickerPackId
 
         val newMsg = ChatMessage(
             id = if (cloudActive) clientMsgId else "dm-${nowMs}-${UUID.randomUUID().toString().take(6)}",
@@ -254,7 +260,9 @@ internal class RepoDmMessagingDelegate(
             core.roomDatabase?.let { db ->
                 core.sessionIoScope.launch {
                     try {
-                        if (core.resolveCanonicalAccountId() == ownerSnapshot) {
+                        if (core.resolveCanonicalAccountId() == ownerSnapshot &&
+                            core._dms.value[recipientId]?.any { it.id == newMsg.id } == true
+                        ) {
                             db.chatMessageDao().insertMessage(
                                 LocalChatMessageEntity.fromChatMessage(recipientId, newMsg, nowMs, ownerSnapshot, dmExpiresAtMs)
                             )
@@ -452,23 +460,27 @@ internal class RepoDmMessagingDelegate(
             !rawUrl.startsWith("http://", ignoreCase = true) &&
             !rawUrl.startsWith("https://", ignoreCase = true) &&
             !target.isSticker && !target.isGif && !target.isMusic
-        if (!needsUpload) return retryFailedDM(recipientId, failedMsgId)
+        val safeRawUrl = rawUrl?.takeIf { it.isNotBlank() }
+        if (!needsUpload || safeRawUrl == null) return retryFailedDM(recipientId, failedMsgId)
         core._chatUploadProgress.update { it + (failedMsgId to 0.25f) }
-        var resolvedUrl: String? = rawUrl
+        var resolvedUrl: String? = safeRawUrl
         var resolvedCaseId = target.safetyCaseId
         var resolvedBlurred = target.safetyBlurred
-        val uploadResult: Result<Unit> = when {
-            target.isAudio -> safety.uploadChatAudioFile(rawUrl!!).map { resolvedUrl = it }
-            MediaImportFormatting.isVideoReference(rawUrl) -> safety.uploadChatVideoFile(rawUrl!!).map { resolvedUrl = it }
-            else -> safety.uploadChatImageWithSafetyIntake(context, rawUrl!!, "dm", partnerId = recipientId, isDoodle = target.isDoodle)
-                .mapCatching { intake ->
-                    if (intake.blocked) throw IllegalStateException(intake.message ?: "Delivery blocked due to safety policy.")
-                    resolvedUrl = intake.mediaUrl ?: rawUrl
-                    resolvedCaseId = intake.caseId
-                    resolvedBlurred = intake.blurred
-                }
+        val uploadResult: Result<Unit> = try {
+            when {
+                target.isAudio -> safety.uploadChatAudioFile(safeRawUrl).map { resolvedUrl = it }
+                MediaImportFormatting.isVideoReference(safeRawUrl) -> safety.uploadChatVideoFile(safeRawUrl).map { resolvedUrl = it }
+                else -> safety.uploadChatImageWithSafetyIntake(context, safeRawUrl, "dm", partnerId = recipientId, isDoodle = target.isDoodle)
+                    .mapCatching { intake ->
+                        if (intake.blocked) throw IllegalStateException(intake.message ?: "Delivery blocked due to safety policy.")
+                        resolvedUrl = intake.mediaUrl ?: safeRawUrl
+                        resolvedCaseId = intake.caseId
+                        resolvedBlurred = intake.blurred
+                    }
+            }
+        } finally {
+            core._chatUploadProgress.update { it - failedMsgId }
         }
-        core._chatUploadProgress.update { it - failedMsgId }
         uploadResult.exceptionOrNull()?.let { return Pair(false, it.message ?: "Upload failed. Tap Retry to try again.") }
         core._dms.update { currentMap ->
             val latest = currentMap[recipientId] ?: emptyList()

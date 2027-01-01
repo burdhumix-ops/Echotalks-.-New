@@ -410,52 +410,16 @@ fun CallModalDialog(
                                                 .border(2.5.dp, statusDotColor, CircleShape)
                                         )
                                     }
-                                    Box(modifier = Modifier.size(avatarSize)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .background(colorScheme.primary),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (partner.avatarUrl.isNotBlank()) {
-                                                SubcomposeAsyncImage(
-                                                    model = rememberBoundedImageRequest(
-                                                        data = partner.avatarUrl,
-                                                        width = avatarSize
-                                                    ),
-                                                    contentDescription = partner.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    error = {
-                                                        Text(
-                                                            text = partner.name.take(1).uppercase(),
-                                                            fontSize = if (isCover) 26.sp else 48.sp,
-                                                            fontWeight = FontWeight.Black,
-                                                            color = colorScheme.onPrimary
-                                                        )
-                                                    }
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = partner.name.take(1).uppercase(),
-                                                    fontSize = if (isCover) 26.sp else 48.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = colorScheme.onPrimary
-                                                )
-                                            }
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .border(
-                                                    3.dp,
-                                                    (if (isAuroraPulse) AuroraPulseRoyalBlue else colorScheme.primary).copy(alpha = 0.65f),
-                                                    CircleShape
-                                                )
-                                        )
-                                    }
+                                    UserAvatar(
+                                        displayName = partner.name,
+                                        avatarUrl = partner.avatarUrl,
+                                        userId = partner.id,
+                                        size = avatarSize,
+                                        fontSize = if (isCover) 26.sp else 48.sp,
+                                        contentDescription = partner.name,
+                                        borderWidth = 3.dp,
+                                        borderColor = (if (isAuroraPulse) AuroraPulseRoyalBlue else colorScheme.primary).copy(alpha = 0.65f)
+                                    )
                                 }
 
                                 Column(

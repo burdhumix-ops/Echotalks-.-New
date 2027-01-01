@@ -2,6 +2,8 @@ package co.znxdnd.echotalk.data.repository
 
 import co.znxdnd.echotalk.core.cache.MessageWindow
 import co.znxdnd.echotalk.data.local.AppRoomDatabase
+import co.znxdnd.echotalk.data.local.ChatSettingsSnapshot
+import co.znxdnd.echotalk.data.local.ChatSettingsStore
 import co.znxdnd.echotalk.data.local.EchoSettings
 import co.znxdnd.echotalk.data.local.OfflineQueueManager
 import co.znxdnd.echotalk.data.local.SettingsDataStore
@@ -35,7 +37,7 @@ internal class RepoCore {
     val _users = MutableStateFlow<List<User>>(emptyList())
     val _crewLoadState = MutableStateFlow(CrewLoadState.IDLE)
     val _crewLoadError = MutableStateFlow<String?>(null)
-    val _currentUser = MutableStateFlow(User(id = "", name = "EchoTalker", role = "member"))
+    val _currentUser = MutableStateFlow(User(id = "", name = "", handle = "", role = "member"))
     val _isRoleGatewayUnlocked = MutableStateFlow(false)
     val _safetyReviewerRole = MutableStateFlow<String?>(null)
     val _isPreSignInPreviewSession = MutableStateFlow(false)
@@ -73,15 +75,23 @@ internal class RepoCore {
     val _dmHasMore = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val _isHydratingRemote = MutableStateFlow(false)
     val _settings = MutableStateFlow(EchoSettings())
+    val _lastReactionNotice = MutableStateFlow<String?>(null)
+    val _restrictedPartnerIds = MutableStateFlow<Set<String>>(emptySet())
+    val _mutedUntilMillis = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val _dmNicknames = MutableStateFlow<Map<String, Pair<String?, String?>>>(emptyMap())
+    val _dmChatThemes = MutableStateFlow<Map<String, String>>(emptyMap())
+    val _dmChatWallpapers = MutableStateFlow<Map<String, String>>(emptyMap())
+    val _dmDisappearingSeconds = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val _unseenReactionPartners = MutableStateFlow<Set<String>>(emptySet())
 
     val friendMutationLock = Any()
     val activeFriendMutations = mutableSetOf<String>()
-    val dmOldestCursor = mutableMapOf<String, String>()
+    val dmOldestCursor = ConcurrentHashMap<String, String>()
     val seenRealtimePresenceUsers: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
     val partnerConversationIds = ConcurrentHashMap<String, String>()
-    val scrollPositions = mutableMapOf<String, Pair<Int, Int>>()
-    val lastReadMessageIds = mutableMapOf<String, String>()
-    val recentSubmissionTimestamps = mutableMapOf<String, Long>()
+    val scrollPositions = ConcurrentHashMap<String, Pair<Int, Int>>()
+    val lastReadMessageIds = ConcurrentHashMap<String, String>()
+    val recentSubmissionTimestamps = ConcurrentHashMap<String, Long>()
 
     @Volatile var _preferencesLastUpdatedIso: String = "2026-01-01T00:00:00.000Z"
     @Volatile var sessionJob: CompletableJob = SupervisorJob()
@@ -89,6 +99,7 @@ internal class RepoCore {
         sessionJob + AppDispatchers.io + ResilienceGuardian.safeScopeExceptionHandler("EchoTalkRepoSessionIO")
     )
     @Volatile var settingsDataStore: SettingsDataStore? = null
+    @Volatile var chatSettingsStore: ChatSettingsStore? = null
     @Volatile var settingsObserverJob: Job? = null
     @Volatile var isLocalFixtureTestSession: Boolean = false
     val isLocalFixtureActive: Boolean
@@ -111,7 +122,11 @@ internal class RepoCore {
         "hack", "token", "secret", "backdoor", "quarantine"
     )
 
-    fun now(): String = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+    private val timeFormatLocal: ThreadLocal<SimpleDateFormat> = ThreadLocal.withInitial {
+        SimpleDateFormat("h:mm a", Locale.getDefault())
+    }
+
+    fun now(): String = (timeFormatLocal.get() ?: SimpleDateFormat("h:mm a", Locale.getDefault())).format(Date())
 
     fun resetSessionScope() {
         sessionJob.cancel()
@@ -228,6 +243,52 @@ internal class RepoCore {
     }
 
     fun syncCrewOnlineFirst(usersList: List<User>): List<User> = usersList.sortedByDescending { it.online }
+
+    fun currentChatSettingsSnapshot(): ChatSettingsSnapshot = ChatSettingsSnapshot(
+        restrictedPartnerIds = _restrictedPartnerIds.value,
+        mutedPartnerIds = _mutedPartnerIds.value,
+        mutedUntilMillis = _mutedUntilMillis.value,
+        dmNicknames = _dmNicknames.value,
+        dmChatThemes = _dmChatThemes.value,
+        dmChatWallpapers = _dmChatWallpapers.value,
+        dmDisappearingSeconds = _dmDisappearingSeconds.value,
+        unseenReactionPartners = _unseenReactionPartners.value
+    )
+
+    fun pruneExpiredMutesInMemory(nowMillis: Long = System.currentTimeMillis()) {
+        val currentTimed = _mutedUntilMillis.value
+        if (currentTimed.isEmpty()) return
+        val activeTimed = currentTimed.filterValues { until -> until == Long.MAX_VALUE || until > nowMillis }
+        val expiredPartners = currentTimed.keys - activeTimed.keys
+        if (expiredPartners.isEmpty()) return
+        _mutedUntilMillis.value = activeTimed
+        _mutedPartnerIds.value = _mutedPartnerIds.value - expiredPartners
+        persistChatSettingsForActiveOwner(nowMillis)
+    }
+
+    fun persistChatSettingsForActiveOwner(nowMillis: Long = System.currentTimeMillis()) {
+        val ownerId = resolveCanonicalAccountId() ?: return
+        val store = chatSettingsStore ?: return
+        val snapshot = currentChatSettingsSnapshot().pruneExpiredMutes(nowMillis)
+        _mutedUntilMillis.value = snapshot.mutedUntilMillis
+        _mutedPartnerIds.value = snapshot.mutedPartnerIds
+        store.save(ownerId, snapshot, nowMillis)
+    }
+
+    fun hydrateChatSettingsForOwner(ownerId: String, nowMillis: Long = System.currentTimeMillis()) {
+        if (ownerId.isBlank()) return
+        val store = chatSettingsStore ?: return
+        if (resolveCanonicalAccountId() != ownerId) return
+        val snapshot = store.load(ownerId, nowMillis)
+        _restrictedPartnerIds.value = snapshot.restrictedPartnerIds
+        _mutedPartnerIds.value = snapshot.mutedPartnerIds
+        _mutedUntilMillis.value = snapshot.mutedUntilMillis
+        _dmNicknames.value = snapshot.dmNicknames
+        _dmChatThemes.value = snapshot.dmChatThemes
+        _dmChatWallpapers.value = snapshot.dmChatWallpapers
+        _dmDisappearingSeconds.value = snapshot.dmDisappearingSeconds
+        _unseenReactionPartners.value = snapshot.unseenReactionPartners
+    }
 
     companion object {
         const val DM_EXPIRATION_MILLIS = 24L * 60L * 60L * 1000L

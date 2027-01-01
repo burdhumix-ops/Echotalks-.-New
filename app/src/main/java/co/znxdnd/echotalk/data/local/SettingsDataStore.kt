@@ -74,7 +74,11 @@ data class EchoSettings(
     val use3DAiden: Boolean = false,
     val keepKidAiden: Boolean = false,
     val aidenStoryStartedAtMillis: Long = 0L,
-    val aidenGrownAlready: Boolean = false
+    val aidenGrownAlready: Boolean = false,
+    // Telegram-style reactions preferences
+    val quickReactionEmoji: String = "❤️",
+    val reactionNotificationScope: String = "Everyone", // "Everyone", "Contacts only", "Off"
+    val hideReactionPreview: Boolean = false
 ) {
     fun getTextSizeSp(): Float {
         return when (chatTextSize.lowercase()) {
@@ -155,6 +159,9 @@ class SettingsDataStore(private val context: Context) {
         private val KEY_KEEP_KID_AIDEN = booleanPreferencesKey("keep_kid_aiden")
         private val KEY_AIDEN_STORY_STARTED_AT = longPreferencesKey("aiden_story_started_at_millis")
         private val KEY_AIDEN_GROWN_ALREADY = booleanPreferencesKey("aiden_grown_already")
+        private val KEY_QUICK_REACTION_EMOJI = stringPreferencesKey("quick_reaction_emoji")
+        private val KEY_REACTION_NOTIFICATION_SCOPE = stringPreferencesKey("reaction_notification_scope")
+        private val KEY_HIDE_REACTION_PREVIEW = booleanPreferencesKey("hide_reaction_preview")
 
         @Volatile
         private var instance: SettingsDataStore? = null
@@ -233,7 +240,10 @@ class SettingsDataStore(private val context: Context) {
                 use3DAiden = prefs[KEY_USE_3D_AIDEN] ?: false,
                 keepKidAiden = prefs[KEY_KEEP_KID_AIDEN] ?: false,
                 aidenStoryStartedAtMillis = prefs[KEY_AIDEN_STORY_STARTED_AT] ?: 0L,
-                aidenGrownAlready = prefs[KEY_AIDEN_GROWN_ALREADY] ?: false
+                aidenGrownAlready = prefs[KEY_AIDEN_GROWN_ALREADY] ?: false,
+                quickReactionEmoji = prefs[KEY_QUICK_REACTION_EMOJI] ?: "❤️",
+                reactionNotificationScope = prefs[KEY_REACTION_NOTIFICATION_SCOPE] ?: "Everyone",
+                hideReactionPreview = prefs[KEY_HIDE_REACTION_PREVIEW] ?: false
             )
         }
 
@@ -454,6 +464,21 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateQuickReactionEmoji(emoji: String) {
+        val clean = emoji.trim().ifEmpty { "❤️" }
+        context.settingsDataStore.edit { it[KEY_QUICK_REACTION_EMOJI] = clean }
+    }
+
+    suspend fun updateReactionNotificationScope(scope: String) {
+        val allowed = setOf("Everyone", "Contacts only", "Off")
+        val clean = if (scope in allowed) scope else "Everyone"
+        context.settingsDataStore.edit { it[KEY_REACTION_NOTIFICATION_SCOPE] = clean }
+    }
+
+    suspend fun updateHideReactionPreview(hide: Boolean) {
+        context.settingsDataStore.edit { it[KEY_HIDE_REACTION_PREVIEW] = hide }
+    }
+
     suspend fun clearUserSessionPreferences() {
         val dismissedSafetyKey = stringSetPreferencesKey("dm_safety_note_dismissed_ids")
         context.settingsDataStore.edit { prefs ->
@@ -507,6 +532,9 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(KEY_KEEP_KID_AIDEN)
             prefs.remove(KEY_AIDEN_STORY_STARTED_AT)
             prefs.remove(KEY_AIDEN_GROWN_ALREADY)
+            prefs.remove(KEY_QUICK_REACTION_EMOJI)
+            prefs.remove(KEY_REACTION_NOTIFICATION_SCOPE)
+            prefs.remove(KEY_HIDE_REACTION_PREVIEW)
             prefs.remove(dismissedSafetyKey)
         }
     }

@@ -231,9 +231,10 @@ internal fun SettingsOwnerPage(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val activeAuditError = auditLogError
                         when {
                             isLoadingAuditLog -> Text("Loading audit trail...", fontSize = 12.sp, color = secondaryInk)
-                            !auditLogError.isNullOrBlank() -> Text(auditLogError!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            !activeAuditError.isNullOrBlank() -> Text(activeAuditError, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                             auditLogEntries.isEmpty() -> Text("No recorded owner audit events yet.", fontSize = 12.sp, color = secondaryInk)
                             else -> auditLogEntries.take(15).forEach { entry ->
                                 Text(

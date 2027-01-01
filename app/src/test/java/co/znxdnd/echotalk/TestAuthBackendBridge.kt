@@ -77,7 +77,7 @@ internal class TestAuthBackendBridge : AuthBackendBridge {
     override suspend fun supabaseSignInWithUsername(username: String, password: String) =
         ProviderResult.Failure(ProviderFailureKind.INVALID_CREDENTIALS, "invalid_credentials", IllegalArgumentException("Bad"))
     override suspend fun supabaseVerifyEmailCode(email: String, code: String) =
-        ProviderResult.Success(SupabaseAuthUser(id = "supa-$email", email = email, displayName = "EchoTalker").also { supabaseUser = it })
+        ProviderResult.Success(SupabaseAuthUser(id = "supa-$email", email = email, displayName = "Member").also { supabaseUser = it })
     override suspend fun supabaseResendEmailCode(email: String) = ProviderResult.Success(Unit)
     override suspend fun supabaseSyncAccountFromFirebase(email: String, password: String) = onSyncAccount(email, password)
     override suspend fun supabaseSignInWithGoogleIdToken(idToken: String, fallbackEmail: String?, fallbackName: String?, rawNonce: String?) =

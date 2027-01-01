@@ -169,9 +169,10 @@ fun RestrictionScreen(
                         CircularProgressIndicator(modifier = Modifier.size(28.dp))
                     }
                 } else {
-                    if (!loadError.isNullOrBlank()) {
+                    val currentLoadError = loadError
+                    if (!currentLoadError.isNullOrBlank()) {
                         Text(
-                            text = loadError!!,
+                            text = currentLoadError,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -220,7 +221,8 @@ fun RestrictionScreen(
                         }
                     }
 
-                    if (!submitConfirmation.isNullOrBlank()) {
+                    val confirmationText = submitConfirmation
+                    if (!confirmationText.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
@@ -229,7 +231,7 @@ fun RestrictionScreen(
                                 .testTag("restriction_appeal_confirmation")
                         ) {
                             Text(
-                                text = submitConfirmation!!,
+                                text = confirmationText,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -267,9 +269,10 @@ fun RestrictionScreen(
                                 .fillMaxWidth()
                                 .testTag("restriction_appeal_input")
                         )
-                        if (!submitError.isNullOrBlank()) {
+                        val currentSubmitError = submitError
+                        if (!currentSubmitError.isNullOrBlank()) {
                             Text(
-                                text = submitError!!,
+                                text = currentSubmitError,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.error
                             )

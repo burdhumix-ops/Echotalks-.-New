@@ -182,8 +182,9 @@ fun FloatingMusicMiniPlayer(
                                     )
                                 }
                                 val timeText = MusicTrackCodec.formatSeconds(playbackState.currentPositionSeconds.toInt())
+                                val errMsg = playbackState.errorMessage
                                 val subtitle = when {
-                                    !playbackState.errorMessage.isNullOrBlank() -> playbackState.errorMessage!!
+                                    !errMsg.isNullOrBlank() -> errMsg
                                     playbackState.isBuffering -> "Loading audio • ${track.artist}"
                                     listenTogetherState.isActive ->
                                         "Synced with ${listenTogetherState.partnerName ?: "Partner"} • $timeText"

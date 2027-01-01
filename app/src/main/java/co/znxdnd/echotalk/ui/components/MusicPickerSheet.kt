@@ -618,7 +618,7 @@ fun MusicPickerSheet(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
-                                                text = playbackState.errorMessage!!,
+                                                text = playbackState.errorMessage.orEmpty(),
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.error,
                                                 maxLines = 2,
@@ -692,7 +692,7 @@ fun MusicPickerSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = errorNotice!!,
+                                    text = errorNotice.orEmpty(),
                                     fontSize = 11.sp,
                                     color = inkSecondary,
                                     modifier = Modifier.weight(1f)

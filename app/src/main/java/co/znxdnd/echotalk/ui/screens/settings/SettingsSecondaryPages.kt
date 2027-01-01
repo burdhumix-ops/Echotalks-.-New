@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,7 +66,10 @@ import co.znxdnd.echotalk.utils.EchoHaptics
 @Composable
 internal fun SettingsNotificationsPage(
     settings: EchoSettings,
-    onUpdateNotification: (String, Boolean) -> Unit
+    onUpdateNotification: (String, Boolean) -> Unit,
+    onUpdateQuickReactionEmoji: (String) -> Unit = {},
+    onUpdateReactionNotificationScope: (String) -> Unit = {},
+    onUpdateHideReactionPreview: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -117,6 +121,76 @@ internal fun SettingsNotificationsPage(
                         subtitle = "Important security announcements and maintenance updates",
                         checked = settings.notifySystem,
                         onCheckedChange = { onUpdateNotification("system", it) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsSectionTitle(title = "Reactions")
+                SettingsGroupCard(tint = AuroraGlassTint.PINK) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Double-tap quick reaction",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = primaryInk
+                        )
+                        Text(
+                            text = "Current: ${settings.quickReactionEmoji}",
+                            fontSize = 12.sp,
+                            color = secondaryInk
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf("❤️", "👍", "😂", "🔥", "😮", "😢").forEach { emoji ->
+                                val selected = settings.quickReactionEmoji == emoji
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onUpdateQuickReactionEmoji(emoji) },
+                                    label = { Text(emoji, fontSize = 16.sp) },
+                                    modifier = Modifier.testTag("settings_quick_reaction_$emoji")
+                                )
+                            }
+                        }
+                    }
+                    SettingsRowDivider(hasLeadingIcon = false)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Reaction notifications",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = primaryInk
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf("Everyone", "Contacts only", "Off").forEach { scope ->
+                                FilterChip(
+                                    selected = settings.reactionNotificationScope == scope,
+                                    onClick = { onUpdateReactionNotificationScope(scope) },
+                                    label = { Text(scope, fontSize = 11.5.sp) },
+                                    modifier = Modifier.testTag("settings_reaction_scope_${scope.lowercase().replace(' ', '_')}")
+                                )
+                            }
+                        }
+                    }
+                    SettingsRowDivider(hasLeadingIcon = false)
+                    SettingsGroupedSwitchRow(
+                        title = "Hide reaction preview",
+                        subtitle = "Don't show which emoji was added in notifications",
+                        checked = settings.hideReactionPreview,
+                        onCheckedChange = onUpdateHideReactionPreview
                     )
                 }
             }
@@ -342,9 +416,9 @@ internal fun SettingsRoomsPage(
                                 )
                                 Text(
                                     text = if (micPermissionGranted) {
-                                        "Hardware access granted for live voice stages"
+                                        "Hardware access granted for voice notes and calls"
                                     } else {
-                                        "Permission required for voice rooms and audio calls"
+                                        "Permission required for voice notes and audio calls"
                                     },
                                     fontSize = 12.sp,
                                     color = secondaryInk
