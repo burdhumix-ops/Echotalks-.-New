@@ -84,4 +84,5 @@
     <string name="storage_cache_cleared">Cleared %1$s of temporary cache. Messages and settings kept safe.</string>
     <string name="validation_display_name_empty">Display name cannot be empty.</string>
     <string name="undo_action">Undo</string>
+    <string name="default_web_client_id">172751640665-hekvg048lbjti2eslq9dn8a0hfonsmmk.apps.googleusercontent.com</string>
 </resources>
