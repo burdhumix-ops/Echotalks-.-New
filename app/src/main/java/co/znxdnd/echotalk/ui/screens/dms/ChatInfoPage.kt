@@ -37,6 +37,8 @@ import co.znxdnd.echotalk.data.model.ChatRoom
 import co.znxdnd.echotalk.data.model.User
 import co.znxdnd.echotalk.ui.components.UserAvatar
 import co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest
+import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
+import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import coil.compose.AsyncImage
 
 /**
@@ -124,9 +126,10 @@ fun ChatInfoPage(
     val displayTitle = partnerNickname?.takeIf { it.isNotBlank() } ?: partner.name
 
     Surface(
-        color = MaterialTheme.colorScheme.background,
+        color = echoScaffoldContainerColor(),
         modifier = Modifier
             .fillMaxSize()
+            .echoScreenBackground()
             .testTag("chat_info_page")
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {

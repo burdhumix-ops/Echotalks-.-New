@@ -60,10 +60,14 @@ data class ThemeCustomColors(
     val isDark: Boolean,
     val isAuroraPulse: Boolean = false,
     val isMintGlowLive: Boolean = false,
+    val isLiveSmoke: Boolean = false,
     val artworkResId: Int? = null,
     val artworkVeilTop: Color = Color.Transparent,
     val artworkVeilBottom: Color = Color.Transparent
-)
+) {
+    val isGlassyAtmospheric: Boolean
+        get() = isAuroraPulse || isMintGlowLive || isLiveSmoke
+}
 
 /**
  * SemanticInteractionColors: Centralized theme-aware semantic color tokens (Section 5).
@@ -577,12 +581,13 @@ object ThemeManager {
         secondaryAccent = palette.smoke2,
         gradientBrush = Brush.horizontalGradient(listOf(palette.smoke1, palette.smoke2, palette.smoke3)),
         bgGradient = Brush.verticalGradient(listOf(palette.base, palette.smoke1, palette.base)),
-        cardBackground = palette.surface,
-        surfaceTranslucent = palette.surface,
-        ambientGlowColor = palette.smoke3.copy(alpha = 0.28f),
+        cardBackground = palette.surface.copy(alpha = 0.66f),
+        surfaceTranslucent = palette.surface.copy(alpha = 0.56f),
+        ambientGlowColor = palette.smoke3.copy(alpha = 0.36f),
         unreadBadgeColor = palette.smoke3,
-        borderStroke = palette.smoke2.copy(alpha = 0.50f),
-        isDark = true
+        borderStroke = Color.White.copy(alpha = 0.22f),
+        isDark = true,
+        isLiveSmoke = true
     )
 
     /**

@@ -84,6 +84,8 @@ import co.znxdnd.echotalk.ui.shell.handleShellNotificationTarget
 import co.znxdnd.echotalk.ui.shell.rememberMainShellUiState
 import co.znxdnd.echotalk.ui.theme.AuroraPulseLivingBackground
 import co.znxdnd.echotalk.ui.theme.EchoTalkTheme
+import co.znxdnd.echotalk.ui.theme.LiveThemeBackground
+import co.znxdnd.echotalk.ui.theme.LiveThemePalettes
 import co.znxdnd.echotalk.ui.theme.MintGlowSmokeBackground
 import co.znxdnd.echotalk.ui.theme.SpecialArtworkBackground
 import co.znxdnd.echotalk.ui.theme.ThemeManager
@@ -531,6 +533,10 @@ class MainActivity : ComponentActivity() {
                             AuroraPulseLivingBackground(modifier = Modifier.fillMaxSize())
                         } else if (themeColors.isMintGlowLive) {
                             MintGlowSmokeBackground(modifier = Modifier.fillMaxSize())
+                        } else {
+                            LiveThemePalettes.forTheme(activeTheme)?.let { livePalette ->
+                                LiveThemeBackground(palette = livePalette, modifier = Modifier.fillMaxSize())
+                            }
                         }
                         if (onboardingState is co.znxdnd.echotalk.auth.OnboardingState.Completed) {
                             EmbeddedYouTubeAudioHost()

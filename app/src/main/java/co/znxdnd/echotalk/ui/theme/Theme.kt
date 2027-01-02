@@ -150,13 +150,18 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
             tertiary = MintGlowSmokeBright,
             onTertiary = MintGlowOnPrimary,
             background = MintGlowBg,
-            surface = MintGlowLiveSurface,
-            surfaceVariant = MintGlowLiveCard,
+            surface = Color(0xAB092827),
+            surfaceVariant = Color(0x9E0E3533),
+            surfaceContainerLowest = Color(0x8A051D1C),
+            surfaceContainerLow = Color(0x9E082524),
+            surfaceContainer = Color(0xAA0B2E2D),
+            surfaceContainerHigh = Color(0xB8113B39),
+            surfaceContainerHighest = Color(0xC2174B48),
             onBackground = MintGlowText,
             onSurface = MintGlowText,
             onSurfaceVariant = MintGlowTextMuted,
-            outline = MintGlowBorder,
-            outlineVariant = MintGlowBorder
+            outline = Color(0x4D5CFFE1),
+            outlineVariant = Color(0x33FFFFFF)
         )
         AppTheme.AURORA_BLOOM -> lightColorScheme(
             primary = AuroraLightPrimary,
@@ -278,20 +283,25 @@ fun getColorSchemeForTheme(theme: AppTheme): ColorScheme {
 private fun liveThemeColorScheme(palette: LiveThemePalette): ColorScheme = darkColorScheme(
     primary = palette.smoke3,
     onPrimary = Color(0xFF0B0B0D),
-    primaryContainer = palette.smoke2,
+    primaryContainer = palette.smoke2.copy(alpha = 0.72f),
     onPrimaryContainer = Color.White,
     secondary = palette.smoke2,
     onSecondary = Color.White,
     tertiary = palette.smoke3,
     onTertiary = Color(0xFF0B0B0D),
     background = palette.base,
-    surface = palette.surface,
-    surfaceVariant = palette.smoke1.copy(alpha = LiveThemeSpecs.LIVE_SURFACE_ALPHA),
+    surface = palette.surface.copy(alpha = 0.64f),
+    surfaceVariant = palette.smoke1.copy(alpha = 0.56f),
+    surfaceContainerLowest = palette.base.copy(alpha = 0.52f),
+    surfaceContainerLow = palette.surface.copy(alpha = 0.58f),
+    surfaceContainer = palette.surface.copy(alpha = 0.64f),
+    surfaceContainerHigh = palette.surface.copy(alpha = 0.72f),
+    surfaceContainerHighest = palette.smoke1.copy(alpha = 0.74f),
     onBackground = palette.onBackground,
     onSurface = palette.onSurface,
     onSurfaceVariant = palette.onSurfaceVariant,
-    outline = palette.smoke2.copy(alpha = 0.55f),
-    outlineVariant = palette.smoke1.copy(alpha = 0.65f)
+    outline = Color.White.copy(alpha = 0.24f),
+    outlineVariant = Color.White.copy(alpha = 0.14f)
 )
 
 @Composable

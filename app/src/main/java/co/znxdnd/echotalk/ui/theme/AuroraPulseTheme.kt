@@ -266,7 +266,7 @@ fun Modifier.echoScreenBackground(
     fallback: Color? = null
 ): Modifier = composed {
     val colors = ThemeManager.colors
-    if (colors.isAuroraPulse || colors.isMintGlowLive || activeSpecialPalette() != null) {
+    if (colors.isGlassyAtmospheric || activeSpecialPalette() != null) {
         this
     } else {
         this.background(fallback ?: MaterialTheme.colorScheme.background)
@@ -274,20 +274,22 @@ fun Modifier.echoScreenBackground(
 }
 
 /**
- * Container color for Scaffolds so Aurora Pulse, Mint Glow Live, and artwork themes reveal the root background continuously.
+ * Container color for Scaffolds so Aurora Pulse, Live Smoke themes, Mint Glow Live, and artwork themes
+ * reveal the root animated background continuously across the whole app.
  */
 @Composable
 fun echoScaffoldContainerColor(
     fallback: Color = MaterialTheme.colorScheme.background
 ): Color {
     val colors = ThemeManager.colors
-    return if (colors.isAuroraPulse || colors.isMintGlowLive) Color.Transparent else specialScreenBackground(fallback)
+    return if (colors.isGlassyAtmospheric) Color.Transparent else specialScreenBackground(fallback)
 }
 
 /**
- * Card/Panel surface color helper that cycles harmonious cyan/blue/violet/pink glass tints
- * when Aurora Pulse is active, uses translucent dark-mint glass in Mint Glow Live,
- * uses frosted glass in artwork themes, and keeps existing themes identical.
+ * Card/Panel surface color helper:
+ * - Aurora Pulse: frosted iridescent pastel glass
+ * - Live Smoke / Mint Glow Live: iOS smoked liquid glass letting subtle colored smoke glow through cards & sheets
+ * - Artwork themes: frosted palette glass
  */
 @Composable
 fun echoAdaptiveSurfaceColor(
@@ -297,7 +299,46 @@ fun echoAdaptiveSurfaceColor(
     val colors = ThemeManager.colors
     return when {
         colors.isAuroraPulse -> auroraGlassColor(tint)
-        colors.isMintGlowLive -> colors.surfaceTranslucent
+        colors.isMintGlowLive || colors.isLiveSmoke -> {
+            val base = colors.surfaceTranslucent
+            val tintOverlay = when (tint) {
+                AuroraGlassTint.CYAN -> colors.primaryAccent.copy(alpha = 0.08f)
+                AuroraGlassTint.BLUE -> colors.secondaryAccent.copy(alpha = 0.09f)
+                AuroraGlassTint.VIOLET -> colors.primaryAccent.copy(alpha = 0.11f)
+                AuroraGlassTint.PINK -> colors.ambientGlowColor.copy(alpha = 0.12f)
+                AuroraGlassTint.DIALOG -> Color.Black.copy(alpha = 0.24f)
+            }
+            androidx.compose.ui.graphics.lerp(
+                base.copy(alpha = if (tint == AuroraGlassTint.DIALOG) 0.78f else 0.62f),
+                tintOverlay,
+                0.22f
+            ).copy(alpha = if (tint == AuroraGlassTint.DIALOG) 0.82f else 0.64f)
+        }
         else -> specialBarColor(fallback)
+    }
+}
+
+/**
+ * Specular iOS frosted-glass hairline border for cards & sheets over moving smoke / aurora backgrounds.
+ */
+@Composable
+fun echoAdaptiveGlassBorder(
+    tint: AuroraGlassTint = AuroraGlassTint.CYAN,
+    width: androidx.compose.ui.unit.Dp = 0.9.dp
+): androidx.compose.foundation.BorderStroke? {
+    val colors = ThemeManager.colors
+    return when {
+        colors.isAuroraPulse -> auroraGlassBorder(width.value, tint)
+        colors.isMintGlowLive || colors.isLiveSmoke -> androidx.compose.foundation.BorderStroke(
+            width = width,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    colors.primaryAccent.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            )
+        )
+        else -> null
     }
 }

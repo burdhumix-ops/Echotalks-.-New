@@ -153,6 +153,8 @@ fun shouldAnimateLiveTheme(
 private const val SMOKE_AGSL_SHADER = """
 uniform float2 uResolution;
 uniform float uTime;
+uniform float2 uParallax;
+uniform float3 uGyro4D;
 uniform half4 uBase;
 uniform half4 uSmoke1;
 uniform half4 uSmoke2;
@@ -176,33 +178,101 @@ float noise(float2 p) {
 float fbm(float2 p) {
     float v = 0.0;
     float a = 0.5;
-    for (int i = 0; i < 4; i++) {
+    float2 shift = float2(19.3, 7.1);
+    for (int i = 0; i < 5; i++) {
         v += a * noise(p);
-        p = p * 2.02 + float2(1.7, 9.2);
+        p = p * 2.03 + shift;
         a *= 0.5;
     }
     return v;
 }
 
+float2 rot2(float2 p, float a) {
+    float s = sin(a);
+    float c = cos(a);
+    return float2(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
 half4 main(float2 fragCoord) {
-    float2 uv = fragCoord / max(uResolution, float2(1.0));
+    float2 res = max(uResolution, float2(1.0));
+    float2 uv = fragCoord / res;
+    float aspect = res.x / res.y;
+    float2 pUv = float2(uv.x * aspect, uv.y);
+
     float t = uTime;
-    float n1 = fbm(uv * 2.4 + float2(sin(t * 0.6), t * 0.35));
-    float n2 = fbm(uv * 3.1 + float2(-t * 0.25, cos(t * 0.45)) + n1 * 0.45);
-    float n3 = fbm(uv * 1.9 + float2(cos(t * 0.3), -t * 0.28) + n2 * 0.35);
+    float depthZ = uGyro4D.x;
+    float curlWarp = uGyro4D.y;
+    float energy = uGyro4D.z;
+
+    // Gentle buoyant flow direction subtly steered by 4D device tilt
+    float2 wind = float2(uParallax.x * 0.28 + sin(t * 0.22) * 0.08, -t * 0.34 + uParallax.y * 0.14);
+
+    // Layer 1: Far velvet atmospheric haze
+    float2 farUv = pUv * (1.75 + depthZ * 0.06) + uParallax * 0.12 + float2(0.0, -t * 0.16);
+    float farVeil = fbm(farUv);
+
+    // Layer 2: Two-stage domain-warped curl smoke (ribbony volumetric billows)
+    float2 midUv = pUv * (2.35 + depthZ * 0.12) + uParallax * 0.32 + wind;
+    float2 q = float2(
+        fbm(midUv + float2(0.0, 0.0)),
+        fbm(midUv + float2(5.2, 1.3))
+    );
+    float swirlAngle = (curlWarp * 0.55 + sin(t * 0.18) * 0.20) + (q.x - q.y) * 1.15;
+    float2 curled = rot2(midUv + q * 1.85, swirlAngle * 0.32);
+    float midBody = fbm(curled + float2(1.7, -t * 0.28));
+
+    // Layer 3: Foreground backlit curl ridges & luminous rims
+    float2 nearUv = pUv * (3.1 + depthZ * 0.18) + uParallax * 0.54 + q * 1.35 + float2(0.0, -t * 0.44);
+    float nearWisp = fbm(nearUv + curlWarp * 0.45);
+    float ridge = pow(clamp(nearWisp * 1.25 - 0.18, 0.0, 1.0), 1.65);
+
+    // Subtle specular silk sheen that sweeps smoothly opposite gyro tilt
+    float2 sheenPos = uv - float2(0.5 - uParallax.x * 0.25, 0.42 - uParallax.y * 0.22);
+    float specularHalo = exp(-dot(sheenPos, sheenPos) * (2.6 - depthZ * 0.4)) * (0.22 + energy * 0.28);
+
+    // Compose rich multi-tone volumetric smoke while preserving deep dark base readability
     half3 col = uBase.rgb;
-    col = mix(col, uSmoke1.rgb, smoothstep(0.28, 0.85, n1) * 0.85);
-    col = mix(col, uSmoke2.rgb, smoothstep(0.42, 0.90, n2) * 0.62);
-    col = mix(col, uSmoke3.rgb, smoothstep(0.60, 0.96, n3) * 0.36);
-    return half4(col, 1.0);
+    col = mix(col, uSmoke1.rgb, smoothstep(0.22, 0.80, farVeil) * 0.90);
+    col = mix(col, uSmoke2.rgb, smoothstep(0.32, 0.86, midBody) * 0.78);
+    col = mix(col, uSmoke3.rgb, smoothstep(0.46, 0.95, ridge) * (0.56 + energy * 0.14));
+    col += uSmoke3.rgb * specularHalo * smoothstep(0.25, 0.85, midBody);
+
+    // Soft glowing floor hearth mist rising from the lower edge
+    float hearth = smoothstep(0.55, 1.02, uv.y) * smoothstep(0.25, 0.82, midBody);
+    col = mix(col, uSmoke2.rgb * 1.15, hearth * 0.34);
+
+    return half4(clamp(col, 0.0, 1.0), 1.0);
 }
 """
 
+private data class SmokeMoteSeed(
+    val x: Float,
+    val phaseOffset: Float,
+    val speed: Float,
+    val radiusDp: Float,
+    val depthFactor: Float,
+    val driftFreq: Float,
+    val alpha: Float
+)
+
+private val SMOKE_MOTE_SEEDS = List(26) { i ->
+    val f = (i * 0.6180339887f) % 1f
+    val g = ((i * 1.32471795f) + 0.17f) % 1f
+    SmokeMoteSeed(
+        x = (0.06f + 0.88f * f),
+        phaseOffset = g,
+        speed = 0.032f + (i % 5) * 0.008f,
+        radiusDp = 1.6f + (i % 4) * 0.95f,
+        depthFactor = 0.45f + (i % 3) * 0.28f,
+        driftFreq = 1.4f + (i % 4) * 0.45f,
+        alpha = 0.22f + (i % 4) * 0.09f
+    )
+}
+
 /**
- * Full-screen live smoke background.
- * Uses AGSL RuntimeShader on Android 13+ and cached radial-gradient blobs on older versions.
- * Pauses automatically when the lifecycle is not STARTED and falls back to a static gradient
- * when reduced motion is enabled.
+ * Full-screen 4D gyroscope live curl smoke background.
+ * Uses domain-warped 5-octave AGSL RuntimeShader on Android 13+ and rich layered plumes on older Androids.
+ * Pauses automatically when the lifecycle is not STARTED and falls back gracefully on reduced motion.
  */
 @Composable
 fun LiveThemeBackground(
@@ -227,12 +297,13 @@ fun LiveThemeBackground(
     val reducedMotion = remember(context) { EchoMotion.reduceMotion(context) }
     val batterySaver = remember(context) { isBatterySaverOn(context) }
     val animate = shouldAnimateLiveTheme(isStarted = isStarted, reducedMotion = reducedMotion, isVisible = isVisible)
+    val gyro4D by rememberGyroscope4DState(enabled = animate && !batterySaver && previewLoopMs == null)
     var phase by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(animate, batterySaver, previewLoopMs) {
         if (!animate) return@LaunchedEffect
         val frameMs = liveThemeFrameDelayMs(batterySaver)
-        val stepRadPerSec = 0.035f
+        val stepRadPerSec = 0.055f
         while (isActive) {
             delay(frameMs)
             phase = if (previewLoopMs != null && previewLoopMs > 0L) {
@@ -245,23 +316,43 @@ fun LiveThemeBackground(
 
     Box(modifier = modifier.fillMaxSize().testTag("live_theme_background_${palette.theme.id}")) {
         if (!animate) {
-            // Static gradient fallback when reduced motion is on or paused.
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(palette.base, palette.smoke1, palette.smoke2.copy(alpha = 0.65f), palette.base)
+                            colors = listOf(palette.base, palette.smoke1, palette.smoke2.copy(alpha = 0.72f), palette.base)
                         )
                     )
             )
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            RuntimeSmokeLayer(palette = palette, phase = phase, modifier = Modifier.matchParentSize())
         } else {
-            RadialSmokeBlobsLayer(palette = palette, phase = phase, modifier = Modifier.matchParentSize())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                RuntimeSmokeLayer(
+                    palette = palette,
+                    phase = phase,
+                    gyro = gyro4D,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                RadialSmokeBlobsLayer(
+                    palette = palette,
+                    phase = phase,
+                    gyro = gyro4D,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+            if (previewLoopMs == null) {
+                SmokeEmberMotesLayer(
+                    palette = palette,
+                    phase = phase,
+                    gyro = gyro4D,
+                    batterySaver = batterySaver,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
         }
 
-        // Top and bottom 30% black scrim so overlays, titles, and bars maintain crisp contrast.
+        // Top and bottom 30% dark scrim so bars and headers maintain crisp >= 4.5:1 contrast.
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -282,6 +373,7 @@ fun LiveThemeBackground(
 private fun RuntimeSmokeLayer(
     palette: LiveThemePalette,
     phase: Float,
+    gyro: Gyroscope4DState,
     modifier: Modifier = Modifier
 ) {
     val shader = remember { RuntimeShader(SMOKE_AGSL_SHADER) }
@@ -289,6 +381,8 @@ private fun RuntimeSmokeLayer(
     Canvas(modifier = modifier) {
         shader.setFloatUniform("uResolution", size.width, size.height)
         shader.setFloatUniform("uTime", phase * 18f)
+        shader.setFloatUniform("uParallax", gyro.tiltX, gyro.tiltY)
+        shader.setFloatUniform("uGyro4D", gyro.depthZ, gyro.curlWarp, gyro.energy)
         shader.setFloatUniform("uBase", palette.base.red, palette.base.green, palette.base.blue, 1f)
         shader.setFloatUniform("uSmoke1", palette.smoke1.red, palette.smoke1.green, palette.smoke1.blue, 1f)
         shader.setFloatUniform("uSmoke2", palette.smoke2.red, palette.smoke2.green, palette.smoke2.blue, 1f)
@@ -298,32 +392,101 @@ private fun RuntimeSmokeLayer(
 }
 
 @Composable
+private fun SmokeEmberMotesLayer(
+    palette: LiveThemePalette,
+    phase: Float,
+    gyro: Gyroscope4DState,
+    batterySaver: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        val step = if (batterySaver) 2 else 1
+        val nearPx = Gyro4DSpecs.NEAR_SHIFT_DP * density
+        val t = phase * 18f
+        for (i in SMOKE_MOTE_SEEDS.indices step step) {
+            val m = SMOKE_MOTE_SEEDS[i]
+            val progress = (m.phaseOffset + phase * (m.speed * 14f)) % 1f
+            val riseY = (1f - progress) * h
+            val swayX = sin((t * 0.45f * m.driftFreq + i).toDouble()).toFloat() * (14f * density) +
+                gyro.curlWarp * 18f * m.depthFactor * density
+            val cx = (m.x * w + swayX + gyro.tiltX * nearPx * m.depthFactor)
+            val cy = (riseY + gyro.tiltY * nearPx * m.depthFactor)
+            val fadeEdge = sin(progress * Math.PI).toFloat().coerceIn(0f, 1f)
+            val boost = 1f + gyro.energy * 0.35f
+            val r = m.radiusDp * density * (1f + gyro.depthZ * 0.12f * m.depthFactor)
+            val coreAlpha = (m.alpha * fadeEdge * boost).coerceIn(0f, 0.72f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(palette.smoke3.copy(alpha = coreAlpha), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = r * 4.5f
+                ),
+                radius = r * 4.5f,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                color = palette.smoke3.copy(alpha = (coreAlpha * 1.15f).coerceAtMost(0.85f)),
+                radius = r,
+                center = Offset(cx, cy)
+            )
+        }
+    }
+}
+
+@Composable
 private fun RadialSmokeBlobsLayer(
     palette: LiveThemePalette,
     phase: Float,
+    gyro: Gyroscope4DState,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.background(palette.base)) {
-        val w = size.width
-        val h = size.height
-        val radiusBase = max(w, h) * 0.65f
-        val angle = phase * 6.283185f
-        val centers = listOf(
-            Offset(w * (0.30f + 0.16f * sin(angle)), h * (0.28f + 0.12f * cos(angle * 0.9f))),
-            Offset(w * (0.72f + 0.15f * cos(angle * 0.8f)), h * (0.56f + 0.14f * sin(angle * 1.1f))),
-            Offset(w * (0.45f + 0.18f * sin(angle * 0.7f)), h * (0.80f + 0.10f * cos(angle * 0.6f)))
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        val radiusBase = max(w, h) * (0.68f + gyro.depthZ * 0.04f)
+        val angle = phase * 6.283185f + gyro.curlWarp * 0.45f
+        val shiftFar = Gyro4DSpecs.FAR_SHIFT_DP * density
+        val shiftMid = Gyro4DSpecs.MID_SHIFT_DP * density
+        val shiftNear = Gyro4DSpecs.NEAR_SHIFT_DP * density
+
+        val plumes = listOf(
+            Triple(
+                Offset(w * (0.24f + 0.18f * sin(angle * 0.7f)) + gyro.tiltX * shiftFar, h * (0.24f + 0.12f * cos(angle * 0.6f)) + gyro.tiltY * shiftFar),
+                palette.smoke1, 0.88f
+            ),
+            Triple(
+                Offset(w * (0.76f + 0.16f * cos(angle * 0.8f)) + gyro.tiltX * shiftFar, h * (0.44f + 0.14f * sin(angle * 0.9f)) + gyro.tiltY * shiftFar),
+                palette.smoke1, 0.80f
+            ),
+            Triple(
+                Offset(w * (0.48f + 0.20f * sin(angle * 1.1f)) + gyro.tiltX * shiftMid, h * (0.36f + 0.14f * cos(angle * 0.8f)) + gyro.tiltY * shiftMid),
+                palette.smoke2, 0.68f
+            ),
+            Triple(
+                Offset(w * (0.26f + 0.16f * cos(angle * 0.9f)) + gyro.tiltX * shiftMid, h * (0.74f + 0.12f * sin(angle * 0.7f)) + gyro.tiltY * shiftMid),
+                palette.smoke2, 0.64f
+            ),
+            Triple(
+                Offset(w * (0.68f + 0.18f * sin(angle * 1.2f)) + gyro.tiltX * shiftNear, h * (0.68f + 0.10f * cos(angle)) + gyro.tiltY * shiftNear),
+                palette.smoke3, 0.44f + gyro.energy * 0.10f
+            ),
+            Triple(
+                Offset(w * (0.38f + 0.14f * cos(angle * 1.3f)) + gyro.tiltX * shiftNear, h * (0.88f - 0.08f * sin(angle * 0.8f)) + gyro.tiltY * shiftNear),
+                palette.smoke3, 0.38f + gyro.energy * 0.10f
+            )
         )
-        val colors = listOf(palette.smoke1, palette.smoke2, palette.smoke3)
-        val alphas = listOf(0.85f, 0.56f, 0.34f)
-        centers.indices.forEach { i ->
+        plumes.forEachIndexed { idx, (center, color, alpha) ->
+            val r = radiusBase * (0.78f + (idx % 3) * 0.16f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(colors[i].copy(alpha = alphas[i]), Color.Transparent),
-                    center = centers[i],
-                    radius = radiusBase * (0.85f + 0.12f * i)
+                    colors = listOf(color.copy(alpha = alpha.coerceIn(0f, 0.92f)), Color.Transparent),
+                    center = center,
+                    radius = r
                 ),
-                radius = radiusBase * (0.85f + 0.12f * i),
-                center = centers[i]
+                radius = r,
+                center = center
             )
         }
     }

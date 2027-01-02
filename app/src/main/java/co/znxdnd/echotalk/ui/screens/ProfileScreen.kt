@@ -2,17 +2,39 @@ package co.znxdnd.echotalk.ui.screens
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,15 +46,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import co.znxdnd.echotalk.companion.controller.LivingCompanionController
 import co.znxdnd.echotalk.companion.ruby.RubyCrossTabChatDialog
 import co.znxdnd.echotalk.companion.ruby.RubyCrossTabCompanionCard
 import co.znxdnd.echotalk.companion.ruby.RubyPrefsStore
 import co.znxdnd.echotalk.companion.ui.ProfileCompanionCard
 import co.znxdnd.echotalk.data.albums.ProfileAlbum
+import co.znxdnd.echotalk.data.answers.QuestionAnswersRepository
 import co.znxdnd.echotalk.data.experience.ExperienceCoordinator
 import co.znxdnd.echotalk.data.experience.ExperienceFeatureRules
 import co.znxdnd.echotalk.data.experience.ExperienceSettingsRepository
@@ -57,25 +84,17 @@ import co.znxdnd.echotalk.ui.components.profile.QuestionCardsSection
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.layout.LocalAdaptiveLayout
 import co.znxdnd.echotalk.ui.screens.profile.AddSavedMomentNoteDialog
-import co.znxdnd.echotalk.ui.screens.profile.FindOnEchoTalkButton
+import co.znxdnd.echotalk.ui.screens.profile.EditProfileStudioPage
+import co.znxdnd.echotalk.ui.screens.profile.EditStudioTab
 import co.znxdnd.echotalk.ui.screens.profile.OwnProfileHeaderRow
 import co.znxdnd.echotalk.ui.screens.profile.OwnProfileMainCard
 import co.znxdnd.echotalk.ui.screens.profile.OwnProfileModalsHost
-import co.znxdnd.echotalk.ui.screens.profile.OwnProfilePersonaSwitcherCard
 import co.znxdnd.echotalk.ui.screens.profile.OwnProfilePlaylistBlock
 import co.znxdnd.echotalk.ui.screens.profile.OwnProfileSavedMomentsCard
-import co.znxdnd.echotalk.ui.screens.profile.OwnProfileThemesCard
-import co.znxdnd.echotalk.ui.screens.profile.OwnProfileTimeCapsulesCard
-import co.znxdnd.echotalk.ui.screens.profile.OwnProfileVerificationCard
-import co.znxdnd.echotalk.ui.screens.profile.OwnerMediaStatsLine
 import co.znxdnd.echotalk.ui.screens.profile.PreviewAsOthersBar
-import co.znxdnd.echotalk.ui.screens.profile.PrivateReceivedGiftsCard
 import co.znxdnd.echotalk.ui.screens.profile.ProfileAccentGate
-import co.znxdnd.echotalk.ui.screens.profile.ProfileAccentPicker
 import co.znxdnd.echotalk.ui.screens.profile.ProfileCachedSnapshot
-import co.znxdnd.echotalk.ui.screens.profile.ProfileCompletionChecklistCard
-import co.znxdnd.echotalk.ui.screens.profile.ProfileCompletionRules
-import co.znxdnd.echotalk.ui.screens.profile.ProfileOptionalPreferences
+import co.znxdnd.echotalk.ui.screens.profile.ProfileConnectedHubSection
 import co.znxdnd.echotalk.ui.screens.profile.ProfilePlaylistRules
 import co.znxdnd.echotalk.ui.screens.profile.ProfileSnapshotCache
 import co.znxdnd.echotalk.ui.screens.profile.ProfileTabKind
@@ -86,12 +105,25 @@ import co.znxdnd.echotalk.ui.screens.profile.ProfileTabsView
 import co.znxdnd.echotalk.ui.screens.profile.ProfileTrack
 import co.znxdnd.echotalk.ui.screens.profile.SharedMediaItem
 import co.znxdnd.echotalk.ui.screens.profile.TabContentState
+import co.znxdnd.echotalk.ui.screens.profile.ThemeStudioPage
 import co.znxdnd.echotalk.ui.screens.profile.UndoRemovalController
 import co.znxdnd.echotalk.ui.screens.profile.fetchProfileTracks
 import co.znxdnd.echotalk.ui.screens.profile.removeProfileTrack
 import co.znxdnd.echotalk.ui.screens.profile.saveProfileTrackOrder
+import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.echoAdaptiveGlassBorder
+import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.ui.theme.echoScreenBackground
+import co.znxdnd.echotalk.utils.EchoHapticManager
+import co.znxdnd.echotalk.utils.EchoHaptics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+private enum class ProfilePageRoute {
+    OVERVIEW,
+    EDIT_STUDIO,
+    THEME_STUDIO
+}
 
 @Composable
 fun ProfileScreen(
@@ -107,13 +139,17 @@ fun ProfileScreen(
     onOpenMoments: (String?) -> Unit = {},
     aidenOverlayVisible: Boolean = false,
     onOpenSafetyCenter: (() -> Unit)? = null,
-    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val currentUser by repository.currentUser.collectAsState()
     val activeTheme by repository.theme.collectAsState()
     val users by repository.users.collectAsState()
     val appSettings by repository.settings.collectAsState()
+
+    var activeRoute by remember { mutableStateOf(ProfilePageRoute.OVERVIEW) }
+    var editStudioInitialTab by remember { mutableStateOf(EditStudioTab.IDENTITY_BIO) }
 
     var isEditingBio by remember { mutableStateOf(false) }
     var editedBio by remember(currentUser.bio) { mutableStateOf(currentUser.bio) }
@@ -131,6 +167,7 @@ fun ProfileScreen(
     var previewAsOthers by remember { mutableStateOf(false) }
     var isEditingPlaylist by remember { mutableStateOf(false) }
     var profileTracks by remember(currentUser.id) { mutableStateOf<List<ProfileTrack>>(emptyList()) }
+    var answeredQuestionsCount by remember(currentUser.id) { mutableIntStateOf(0) }
     var selectedAccentId by remember(currentUser.profileAccentId) { mutableStateOf(currentUser.profileAccentId) }
     var tabSettings by remember(currentUser.profileTabSettings) {
         mutableStateOf(currentUser.profileTabSettings ?: ProfileTabSettings())
@@ -157,7 +194,7 @@ fun ProfileScreen(
     var pendingMomentUndoJob by remember { mutableStateOf<Job?>(null) }
     val profileSnackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(currentUser.id) {
+    LaunchedEffect(currentUser.id, activeRoute) {
         if (currentUser.id.isNotBlank()) {
             val cache = ProfileSnapshotCache.shared
             cache.getValid(currentUser.id)?.let { snap ->
@@ -167,6 +204,9 @@ fun ProfileScreen(
             fetchProfileTracks(currentUser.id).onSuccess { tracks ->
                 profileTracks = tracks
                 cache.put(currentUser.id, ProfileCachedSnapshot(user = currentUser, tracks = tracks, tabSettings = tabSettings))
+            }
+            QuestionAnswersRepository.getInstance().answersFor(currentUser.id).onSuccess { list ->
+                answeredQuestionsCount = list.count { it.answer.isNotBlank() }
             }
         }
     }
@@ -206,264 +246,364 @@ fun ProfileScreen(
     }
     val ownTabCounts = remember(ownTabStates) { ownTabStates.mapValues { (_, st) -> (st as? TabContentState.Loaded)?.items?.size ?: 0 } }
     val ownTabs = remember(ownTabCounts) { ProfileTabRules.visibleTabs(isOwnProfile = true, countsByTab = ownTabCounts) }
-    val dmsMap by repository.dms.collectAsState()
-    val checklistDismissedState = remember { mutableStateOf(ProfileOptionalPreferences.isChecklistDismissed(context)) }
-    val bioSuggestionDismissedState = remember { mutableStateOf(ProfileOptionalPreferences.isBioSuggestionDismissed(context)) }
-    val checklistItems = remember(currentUser, profileTracks.size, tabSettings.mainTab) {
-        ProfileCompletionRules.items(
-            hasPhoto = currentUser.avatarUrl.isNotBlank() || currentUser.photos.isNotEmpty(),
-            hasBanner = currentUser.bannerUrl.isNotBlank(),
-            hasBio = currentUser.bio.isNotBlank(),
-            hasSong = profileTracks.isNotEmpty(),
-            hasMainTab = tabSettings.mainTab.isNotBlank(),
-            hasLanguageOrInterest = currentUser.countryDeclared
-        )
-    }
-    val giftMsgs = remember(currentUser.name, dmsMap) {
-        dmsMap.values.flatten().filter { it.sender != currentUser.name && it.text.contains("virtual gift", ignoreCase = true) }
+
+    fun openEditStudio(tab: EditStudioTab) {
+        EchoHaptics.tick(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
+        editStudioInitialTab = tab
+        activeRoute = ProfilePageRoute.EDIT_STUDIO
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(horizontal = if (isShort) 8.dp else 16.dp),
-            contentPadding = PaddingValues(top = 6.dp, bottom = floatingBottomClearance + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 12.dp)
-        ) {
-            item(key = "profile_screen_header", contentType = "header") {
-                OwnProfileHeaderRow(
-                    handle = currentUser.handle,
-                    onOpenQrScanner = { showQrScanner = true },
-                    onOpenVisibilitySheet = { showVisibilitySheet = true },
-                    onOpenShareSheet = { showShareSheet = true }
-                )
+    fun removeTrackWithUndo(track: ProfileTrack) {
+        profileTracks = profileTracks.filterNot { it.id == track.id }
+        pendingUndoJob?.cancel()
+        undoTrackRemoval.stage(track) { doomed ->
+            removeProfileTrack(doomed.id).onFailure { err ->
+                profileTracks = profileTracks + doomed
+                Toast.makeText(context, err.message ?: "Could not remove track.", Toast.LENGTH_SHORT).show()
+            }.onSuccess {
+                ProfileSnapshotCache.shared.invalidate(currentUser.id)
             }
-            item(key = "profile_main_card", contentType = "main_card") {
-                OwnProfileMainCard(
-                    currentUser = currentUser,
-                    myPresence = myPresence,
-                    isShort = isShort,
-                    isEditingBio = isEditingBio,
-                    editedBio = editedBio,
-                    onEditedBioChange = { editedBio = it },
-                    onToggleEditBio = { commit ->
-                        if (commit) {
-                            val cleanBio = editedBio.trim()
-                            profileScope.launch {
-                                repository.updateCurrentUserProfile(
-                                    name = currentUser.name, handle = currentUser.handle, bio = cleanBio,
-                                    gender = currentUser.gender, age = currentUser.age, country = currentUser.country,
-                                    countryCode = currentUser.countryCode, photos = currentUser.photos,
-                                    bannerUrl = currentUser.bannerUrl, audioPreviewTitle = currentUser.audioPreviewTitle
-                                )
-                            }
-                        }
-                        isEditingBio = !isEditingBio
-                    },
-                    onOpenAvatarViewer = { showAvatarViewer = true },
-                    onOpenPresencePicker = { showPresencePicker = true },
-                    onOpenEditProfileDialog = { showEditProfileDialog = true },
-                    onOpenSetupPreferences = onOpenSetupPreferences
-                )
+        }
+        pendingUndoJob = profileScope.launch {
+            val res = profileSnackbarHostState.showSnackbar("Removed ${track.title}", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (res == SnackbarResult.ActionPerformed) {
+                undoTrackRemoval.undo()?.let { restored -> profileTracks = (profileTracks + restored).sortedBy { it.position } }
+            } else {
+                undoTrackRemoval.commitIfPending()
             }
-            item(key = "profile_v2_preview_toggle", contentType = "preview_toggle") {
-                PreviewAsOthersBar(enabled = previewAsOthers, onToggle = { previewAsOthers = it })
-            }
-            if (profileTracks.isNotEmpty() && visibleOwnMusic) {
-                item(key = "profile_v2_playlist", contentType = "playlist") {
-                    OwnProfilePlaylistBlock(
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().echoScreenBackground()) {
+        AnimatedContent(
+            targetState = activeRoute,
+            transitionSpec = {
+                if (targetState != ProfilePageRoute.OVERVIEW) {
+                    (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 6 } + fadeOut())
+                } else {
+                    (slideInHorizontally { -it / 6 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+                }
+            },
+            label = "ProfileMultiPageTransition"
+        ) { route ->
+            when (route) {
+                ProfilePageRoute.EDIT_STUDIO -> {
+                    EditProfileStudioPage(
+                        currentUser = currentUser,
+                        users = users,
+                        repository = repository,
+                        initialTab = editStudioInitialTab,
                         profileTracks = profileTracks,
                         musicVisibility = tabSettings.musicVisibility,
-                        previewAsOthers = previewAsOthers,
                         isEditingPlaylist = isEditingPlaylist,
                         onToggleEditPlaylist = { isEditingPlaylist = !isEditingPlaylist },
                         playingTrackId = playbackState.takeIf { it.isPlaying }?.activeMessageId,
                         backgroundPlaybackEnabled = appSettings.keepMusicPlayingInBackground,
-                        onRemoveTrack = { track ->
-                            profileTracks = profileTracks.filterNot { it.id == track.id }
-                            pendingUndoJob?.cancel()
-                            undoTrackRemoval.stage(track) { doomed ->
-                                removeProfileTrack(doomed.id).onFailure { err ->
-                                    profileTracks = profileTracks + doomed
-                                    Toast.makeText(context, err.message ?: "Could not remove track.", Toast.LENGTH_SHORT).show()
-                                }.onSuccess {
-                                    ProfileSnapshotCache.shared.invalidate(currentUser.id)
-                                }
-                            }
-                            pendingUndoJob = profileScope.launch {
-                                val res = profileSnackbarHostState.showSnackbar("Removed ${track.title}", actionLabel = "Undo", duration = SnackbarDuration.Long)
-                                if (res == SnackbarResult.ActionPerformed) {
-                                    undoTrackRemoval.undo()?.let { restored -> profileTracks = (profileTracks + restored).sortedBy { it.position } }
-                                } else {
-                                    undoTrackRemoval.commitIfPending()
-                                }
-                            }
-                        },
+                        onRemoveTrack = ::removeTrackWithUndo,
                         onMoveTrack = { fromIdx, toIdx ->
                             val reordered = ProfilePlaylistRules.reorder(profileTracks, fromIdx, toIdx)
                             profileTracks = reordered
                             profileScope.launch { saveProfileTrackOrder(reordered) }
-                        }
-                    )
-                }
-            }
-            item(key = "profile_v2_tabs", contentType = "tabs") {
-                ProfileTabsView(
-                    tabs = ownTabs,
-                    initialTab = ProfileTabRules.initialTab(ProfileTabKind.fromKey(tabSettings.mainTab), ownTabs, ownTabCounts),
-                    isOwnProfile = !previewAsOthers,
-                    statesByTab = ownTabStates,
-                    onTabOpened = {},
-                    onRetryTab = {},
-                    onOpenPhoto = { item ->
-                        if (item.url.isNotBlank()) {
-                            mediaViewerItems = listOf(MediaViewerItem(item.id, item.url, currentUser.name, "profile", currentUser.id))
-                        }
-                    },
-                    onOpenLink = {},
-                    onPlayAudio = { item ->
-                        val t = profileTracks.firstOrNull { it.id == item.id }
-                        if (t != null) {
-                            val platform = if (t.source.equals("upload", ignoreCase = true)) "Uploaded" else "Licensed"
-                            MusicPlaybackManager.getInstance().toggleTrackPlayback(
-                                track = MusicTrack(t.trackRef.ifBlank { t.id }, t.title, t.artist, t.artwork, (t.durationMs / 1000L).toInt().coerceAtLeast(1), t.trackRef.takeIf { it.startsWith("https://") }, platform),
-                                messageId = t.id, conversationId = null, isPreviewMode = false
-                            )
-                        }
-                    },
-                    onOpenMoment = { item -> onOpenMoments(item.id) },
-                    onOpenSavedMessages = onOpenSavedMessages,
-                    onSaveItem = { item -> profileScope.launch { profileSnackbarHostState.showSnackbar("Saved ${item.title.ifBlank { "item" }}") } },
-                    onForwardItem = { item ->
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, item.url.ifBlank { item.title }) }, "Forward"))
-                    },
-                    onSetAsMainPhoto = { item ->
-                        if (item.url.isNotBlank()) {
-                            val reordered = listOf(item.url) + currentUser.photos.filterNot { it == item.url }
-                            profileScope.launch {
-                                repository.updateCurrentUserProfile(currentUser.name, currentUser.handle, currentUser.bio, currentUser.gender, currentUser.age, currentUser.country, currentUser.countryCode, reordered, currentUser.bannerUrl, currentUser.audioPreviewTitle)
-                                profileSnackbarHostState.showSnackbar("Updated main photo")
-                            }
-                        }
-                    },
-                    onDeleteItem = { item ->
-                        if (item.url.isNotBlank()) {
-                            val nextPhotos = currentUser.photos.filterNot { it == item.url }
-                            profileScope.launch {
-                                repository.updateCurrentUserProfile(currentUser.name, currentUser.handle, currentUser.bio, currentUser.gender, currentUser.age, currentUser.country, currentUser.countryCode, nextPhotos, currentUser.bannerUrl, currentUser.audioPreviewTitle)
-                                profileSnackbarHostState.showSnackbar("Photo removed")
-                            }
-                        }
-                    },
-                    indicatorColor = effectiveAccent
-                )
-            }
-            if (!previewAsOthers) {
-                item(key = "profile_v2_owner_stats") {
-                    OwnerMediaStatsLine(currentUser.photos.size, profileTracks.size, savedMoments.size)
-                }
-                if (ProfileCompletionRules.shouldShowCard(checklistItems, checklistDismissedState.value)) {
-                    item(key = "profile_v2_completion_card") {
-                        ProfileCompletionChecklistCard(
-                            items = checklistItems,
-                            showBioSuggestion = ProfileCompletionRules.shouldShowBioSuggestion(currentUser.bio.isNotBlank(), currentUser.createdAt, bioSuggestionDismissedState.value),
-                            onItemClick = { item -> if (item.id == "main_tab") showVisibilitySheet = true else showEditProfileDialog = true },
-                            onDismiss = { checklistDismissedState.value = true; ProfileOptionalPreferences.setChecklistDismissed(context, true) },
-                            onDismissBioSuggestion = { bioSuggestionDismissedState.value = true; ProfileOptionalPreferences.setBioSuggestionDismissed(context, true) }
-                        )
-                    }
-                }
-                item(key = "profile_v2_at_a_glance") {
-                    co.znxdnd.echotalk.ui.screens.profile.ProfileAtAGlanceCard(users.count { it.isFriend }, profileTracks.size, savedMoments.size, currentUser.photos.size)
-                }
-                item(key = "profile_v2_find_on_echotalk") {
-                    FindOnEchoTalkButton(onClick = { onViewScannedProfile(currentUser) })
-                }
-                if (giftMsgs.isNotEmpty()) {
-                    item(key = "profile_v2_private_gifts") { PrivateReceivedGiftsCard(isOwner = true, giftMessages = giftMsgs) }
-                }
-                item(key = "profile_v2_accent_picker") {
-                    ProfileAccentPicker(
+                        },
                         isPremium = entitlements.isPremium,
                         selectedAccentId = selectedAccentId,
                         onSelectAccent = { picked ->
                             selectedAccentId = picked
                             repository.setAuthoritativeCurrentUser(currentUser.copy(profileAccentId = picked))
                         },
-                        onSeePremium = onOpenPremium
+                        onSeePremium = onOpenPremium,
+                        onOpenVisibilitySheet = { showVisibilitySheet = true },
+                        showPersonaSwitcher = showPersonaSwitcher,
+                        onBack = { activeRoute = ProfilePageRoute.OVERVIEW }
                     )
                 }
-            }
-            item(key = "profile_stories_shelf") {
-                ProfileStoriesShelf(posterId = currentUser.id, isCurrentUser = true, onStoryClick = { selectedSavedStory = it })
-            }
-            item(key = "profile_verification_card") {
-                OwnProfileVerificationCard(currentUser = currentUser, onOpenVerification = onOpenVerification)
-            }
-            item(key = "profile_companion_card") {
-                Box(modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_companion_card")) {
-                    ProfileCompanionCard(controller = companionController, onOpenStudio = { showCompanionStudio = true })
+
+                ProfilePageRoute.THEME_STUDIO -> {
+                    ThemeStudioPage(
+                        activeTheme = activeTheme,
+                        onSelectTheme = { picked ->
+                            profileScope.launch { ThemeScheduleStore.getInstance(context).suppressForToday() }
+                            repository.setTheme(picked)
+                        },
+                        onBack = { activeRoute = ProfilePageRoute.OVERVIEW }
+                    )
                 }
-            }
-            item(key = "profile_ruby_companion_card") {
-                RubyCrossTabCompanionCard(
-                    tabId = "profile",
-                    rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
-                    aidenOverlayVisible = aidenOverlayVisible,
-                    onOpenRubyChat = { showRubyChat = true }
-                )
-            }
-            item(key = "profile_saved_moments_card", contentType = "saved_moments") {
-                OwnProfileSavedMomentsCard(
-                    savedMoments = savedMoments,
-                    onAddNoteClick = { showAddNoteDialog = true },
-                    onRemoveMoment = { moment ->
-                        expCoordinator.personalMomentsManager.removeMoment(moment.id)
-                        pendingMomentUndoJob?.cancel()
-                        undoMomentRemoval.stage(moment) {}
-                        pendingMomentUndoJob = profileScope.launch {
-                            val res = profileSnackbarHostState.showSnackbar(
-                                message = "Removed saved moment",
-                                actionLabel = "Undo",
-                                duration = SnackbarDuration.Long
+
+                ProfilePageRoute.OVERVIEW -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = if (isShort) 8.dp else 16.dp),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = floatingBottomClearance + 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 12.dp)
+                    ) {
+                        item(key = "profile_screen_header", contentType = "header") {
+                            OwnProfileHeaderRow(
+                                handle = currentUser.handle,
+                                onOpenQrScanner = { showQrScanner = true },
+                                onOpenVisibilitySheet = { showVisibilitySheet = true },
+                                onOpenShareSheet = { showShareSheet = true }
                             )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                undoMomentRemoval.undo()?.let { restored ->
-                                    expCoordinator.personalMomentsManager.restoreMoment(restored)
-                                }
-                            } else {
-                                undoMomentRemoval.commitIfPending()
+                        }
+                        item(key = "profile_main_card", contentType = "main_card") {
+                            OwnProfileMainCard(
+                                currentUser = currentUser,
+                                myPresence = myPresence,
+                                isShort = isShort,
+                                isEditingBio = isEditingBio,
+                                editedBio = editedBio,
+                                onEditedBioChange = { editedBio = it },
+                                onToggleEditBio = { commit ->
+                                    if (commit) {
+                                        val cleanBio = editedBio.trim()
+                                        profileScope.launch {
+                                            repository.updateCurrentUserProfile(
+                                                name = currentUser.name, handle = currentUser.handle, bio = cleanBio,
+                                                gender = currentUser.gender, age = currentUser.age, country = currentUser.country,
+                                                countryCode = currentUser.countryCode, photos = currentUser.photos,
+                                                bannerUrl = currentUser.bannerUrl, audioPreviewTitle = currentUser.audioPreviewTitle
+                                            )
+                                        }
+                                    }
+                                    isEditingBio = !isEditingBio
+                                },
+                                onOpenAvatarViewer = { showAvatarViewer = true },
+                                onOpenPresencePicker = { showPresencePicker = true },
+                                onOpenEditProfileDialog = { openEditStudio(EditStudioTab.IDENTITY_BIO) },
+                                onOpenSetupPreferences = onOpenSetupPreferences
+                            )
+                        }
+                        item(key = "profile_connected_hub", contentType = "hub") {
+                            ProfileConnectedHubSection(
+                                activeTheme = activeTheme,
+                                photoCount = currentUser.photos.size,
+                                trackCount = profileTracks.size,
+                                answeredQuestionsCount = answeredQuestionsCount,
+                                isVerified = currentUser.isVerified,
+                                timeCapsulesEnabled = timeCapsulesOn,
+                                onOpenEditStudio = { tab -> openEditStudio(tab) },
+                                onOpenThemeStudio = {
+                                    EchoHaptics.tick(view, EchoHapticManager.getInstance(context).isVibrationEnabled)
+                                    activeRoute = ProfilePageRoute.THEME_STUDIO
+                                },
+                                onOpenCompanionStudio = { showCompanionStudio = true },
+                                onOpenVerification = onOpenVerification,
+                                onOpenSetupPreferences = onOpenSetupPreferences,
+                                onOpenTimeCapsules = { showTimeCapsulesScreen = true },
+                                onFindOnEchoTalk = { onViewScannedProfile(currentUser) }
+                            )
+                        }
+                        item(key = "profile_v2_preview_toggle", contentType = "preview_toggle") {
+                            PreviewAsOthersBar(enabled = previewAsOthers, onToggle = { previewAsOthers = it })
+                        }
+                        if (profileTracks.isNotEmpty() && visibleOwnMusic) {
+                            item(key = "profile_v2_playlist", contentType = "playlist") {
+                                OwnProfilePlaylistBlock(
+                                    profileTracks = profileTracks,
+                                    musicVisibility = tabSettings.musicVisibility,
+                                    previewAsOthers = previewAsOthers,
+                                    isEditingPlaylist = isEditingPlaylist,
+                                    onToggleEditPlaylist = { isEditingPlaylist = !isEditingPlaylist },
+                                    playingTrackId = playbackState.takeIf { it.isPlaying }?.activeMessageId,
+                                    backgroundPlaybackEnabled = appSettings.keepMusicPlayingInBackground,
+                                    onRemoveTrack = ::removeTrackWithUndo,
+                                    onMoveTrack = { fromIdx, toIdx ->
+                                        val reordered = ProfilePlaylistRules.reorder(profileTracks, fromIdx, toIdx)
+                                        profileTracks = reordered
+                                        profileScope.launch { saveProfileTrackOrder(reordered) }
+                                    }
+                                )
                             }
                         }
-                    },
-                    onOpenMoment = onOpenMoments,
-                    onOpenMomentsFeed = { onOpenMoments(null) }
-                )
-            }
-            item(key = "profile_question_cards") {
-                QuestionCardsSection(userId = currentUser.id, isOwnProfile = true, modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_question_cards"))
-            }
-            item(key = "profile_albums_section") {
-                AlbumsSection(userId = currentUser.id, isOwnProfile = true, refreshKey = albumRefreshKey, onOpenAlbum = { selectedAlbum = it }, modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_albums_section"))
-            }
-            item(key = "profile_theme_card") {
-                OwnProfileThemesCard(
-                    activeTheme = activeTheme,
-                    onSelectTheme = { picked ->
-                        profileScope.launch { ThemeScheduleStore.getInstance(context).suppressForToday() }
-                        repository.setTheme(picked)
+                        item(key = "profile_v2_tabs", contentType = "tabs") {
+                            ProfileTabsView(
+                                tabs = ownTabs,
+                                initialTab = ProfileTabRules.initialTab(ProfileTabKind.fromKey(tabSettings.mainTab), ownTabs, ownTabCounts),
+                                isOwnProfile = !previewAsOthers,
+                                statesByTab = ownTabStates,
+                                onTabOpened = {},
+                                onRetryTab = {},
+                                onOpenPhoto = { item ->
+                                    if (item.url.isNotBlank()) {
+                                        mediaViewerItems = listOf(MediaViewerItem(item.id, item.url, currentUser.name, "profile", currentUser.id))
+                                    }
+                                },
+                                onOpenLink = {},
+                                onPlayAudio = { item ->
+                                    val t = profileTracks.firstOrNull { it.id == item.id }
+                                    if (t != null) {
+                                        val platform = if (t.source.equals("upload", ignoreCase = true)) "Uploaded" else "Licensed"
+                                        MusicPlaybackManager.getInstance().toggleTrackPlayback(
+                                            track = MusicTrack(t.trackRef.ifBlank { t.id }, t.title, t.artist, t.artwork, (t.durationMs / 1000L).toInt().coerceAtLeast(1), t.trackRef.takeIf { it.startsWith("https://") }, platform),
+                                            messageId = t.id, conversationId = null, isPreviewMode = false
+                                        )
+                                    }
+                                },
+                                onOpenMoment = { item -> onOpenMoments(item.id) },
+                                onOpenSavedMessages = onOpenSavedMessages,
+                                onSaveItem = { item -> profileScope.launch { profileSnackbarHostState.showSnackbar("Saved ${item.title.ifBlank { "item" }}") } },
+                                onForwardItem = { item ->
+                                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, item.url.ifBlank { item.title }) }, "Forward"))
+                                },
+                                onSetAsMainPhoto = { item ->
+                                    if (item.url.isNotBlank()) {
+                                        val reordered = listOf(item.url) + currentUser.photos.filterNot { it == item.url }
+                                        profileScope.launch {
+                                            repository.updateCurrentUserProfile(currentUser.name, currentUser.handle, currentUser.bio, currentUser.gender, currentUser.age, currentUser.country, currentUser.countryCode, reordered, currentUser.bannerUrl, currentUser.audioPreviewTitle)
+                                            profileSnackbarHostState.showSnackbar("Updated main photo")
+                                        }
+                                    }
+                                },
+                                onDeleteItem = { item ->
+                                    if (item.url.isNotBlank()) {
+                                        val nextPhotos = currentUser.photos.filterNot { it == item.url }
+                                        profileScope.launch {
+                                            repository.updateCurrentUserProfile(currentUser.name, currentUser.handle, currentUser.bio, currentUser.gender, currentUser.age, currentUser.country, currentUser.countryCode, nextPhotos, currentUser.bannerUrl, currentUser.audioPreviewTitle)
+                                            profileSnackbarHostState.showSnackbar("Photo removed")
+                                        }
+                                    }
+                                },
+                                indicatorColor = effectiveAccent
+                            )
+                        }
+                        item(key = "profile_stories_shelf") {
+                            ProfileStoriesShelf(posterId = currentUser.id, isCurrentUser = true, onStoryClick = { selectedSavedStory = it })
+                        }
+                        item(key = "profile_question_highlights") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (answeredQuestionsCount == 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        border = echoAdaptiveGlassBorder(AuroraGlassTint.BLUE),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .clickable { openEditStudio(EditStudioTab.QUESTIONS) }
+                                            .testTag("profile_answer_prompts_banner")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 56.dp)
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.QuestionAnswer,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "Profile Prompts",
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "Answer questions inside Edit Studio to share your vibe",
+                                                        fontSize = 11.5.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "Answer",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Prompt Answers ($answeredQuestionsCount)",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        TextButton(
+                                            onClick = { openEditStudio(EditStudioTab.QUESTIONS) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Text(" Edit in Studio", fontSize = 12.sp)
+                                        }
+                                    }
+                                    QuestionCardsSection(
+                                        userId = currentUser.id,
+                                        isOwnProfile = false,
+                                        onAnswersChanged = { list -> answeredQuestionsCount = list.count { it.answer.isNotBlank() } }
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "profile_albums_section") {
+                            AlbumsSection(
+                                userId = currentUser.id,
+                                isOwnProfile = true,
+                                refreshKey = albumRefreshKey,
+                                onOpenAlbum = { selectedAlbum = it },
+                                modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_albums_section")
+                            )
+                        }
+                        item(key = "profile_companion_card") {
+                            Box(modifier = Modifier.viewportFadeIn(staggerIndex = 2, key = "profile_companion_card")) {
+                                ProfileCompanionCard(controller = companionController, onOpenStudio = { showCompanionStudio = true })
+                            }
+                        }
+                        item(key = "profile_ruby_companion_card") {
+                            RubyCrossTabCompanionCard(
+                                tabId = "profile",
+                                rubyVisitsEnabled = rubyState.settings.rubyVisitsChats,
+                                aidenOverlayVisible = aidenOverlayVisible,
+                                onOpenRubyChat = { showRubyChat = true }
+                            )
+                        }
+                        item(key = "profile_saved_moments_card", contentType = "saved_moments") {
+                            OwnProfileSavedMomentsCard(
+                                savedMoments = savedMoments,
+                                onAddNoteClick = { showAddNoteDialog = true },
+                                onRemoveMoment = { moment ->
+                                    expCoordinator.personalMomentsManager.removeMoment(moment.id)
+                                    pendingMomentUndoJob?.cancel()
+                                    undoMomentRemoval.stage(moment) {}
+                                    pendingMomentUndoJob = profileScope.launch {
+                                        val res = profileSnackbarHostState.showSnackbar(
+                                            message = "Removed saved moment",
+                                            actionLabel = "Undo",
+                                            duration = SnackbarDuration.Long
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            undoMomentRemoval.undo()?.let { restored ->
+                                                expCoordinator.personalMomentsManager.restoreMoment(restored)
+                                            }
+                                        } else {
+                                            undoMomentRemoval.commitIfPending()
+                                        }
+                                    }
+                                },
+                                onOpenMoment = onOpenMoments,
+                                onOpenMomentsFeed = { onOpenMoments(null) }
+                            )
+                        }
                     }
-                )
-            }
-            if (showPersonaSwitcher) {
-                item(key = "profile_persona_card") {
-                    OwnProfilePersonaSwitcherCard(users = users, currentUserId = currentUser.id, onSelectUser = { repository.setCurrentUser(it) })
                 }
             }
-            if (timeCapsulesOn) {
-                item(key = "time_capsules_entry") { OwnProfileTimeCapsulesCard(onOpenTimeCapsules = { showTimeCapsulesScreen = true }) }
-            }
         }
+
         SnackbarHost(
             hostState = profileSnackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = floatingBottomClearance + 12.dp, start = 16.dp, end = 16.dp).testTag("profile_snackbar_host")
@@ -524,6 +664,4 @@ fun ProfileScreen(
         onDismiss = { showRubyChat = false },
         onOpenSafetyCenter = onOpenSafetyCenter
     )
-    // Delegated to OwnProfileMainCard:
-    // profile_copy_handle_button copies handle via clipboardManager.setText with EchoHaptics.tick haptic feedback
 }

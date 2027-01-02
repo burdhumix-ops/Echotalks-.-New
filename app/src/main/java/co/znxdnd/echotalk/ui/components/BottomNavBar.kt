@@ -434,6 +434,7 @@ fun BottomNavBar(
     val themeColors = ThemeManager.colors
     val isAuroraPulse = themeColors.isAuroraPulse
     val isMintGlowLive = themeColors.isMintGlowLive
+    val isLiveSmoke = themeColors.isLiveSmoke
     val barTabs = BottomBarStateSpecs.ORDERED_BAR_TABS
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = swipeTabTargetStartIndex(
@@ -456,8 +457,14 @@ fun BottomNavBar(
         )
         isMintGlowLive -> Brush.verticalGradient(
             listOf(
-                co.znxdnd.echotalk.ui.theme.MintGlowLiveSurface.copy(alpha = 0.78f),
-                co.znxdnd.echotalk.ui.theme.MintGlowLiveCard.copy(alpha = 0.68f)
+                co.znxdnd.echotalk.ui.theme.MintGlowLiveSurface.copy(alpha = 0.72f),
+                co.znxdnd.echotalk.ui.theme.MintGlowLiveCard.copy(alpha = 0.58f)
+            )
+        )
+        isLiveSmoke -> Brush.verticalGradient(
+            listOf(
+                themeColors.surfaceTranslucent.copy(alpha = 0.68f),
+                themeColors.cardBackground.copy(alpha = 0.54f)
             )
         )
         isDarkTheme -> Brush.verticalGradient(
@@ -493,6 +500,16 @@ fun BottomNavBar(
                     co.znxdnd.echotalk.ui.theme.MintGlowPrimary.copy(alpha = 0.52f),
                     co.znxdnd.echotalk.ui.theme.MintGlowSecondary.copy(alpha = 0.40f),
                     co.znxdnd.echotalk.ui.theme.MintGlowBorder
+                )
+            )
+        )
+        isLiveSmoke -> BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.34f),
+                    themeColors.primaryAccent.copy(alpha = 0.34f),
+                    Color.White.copy(alpha = 0.12f)
                 )
             )
         )

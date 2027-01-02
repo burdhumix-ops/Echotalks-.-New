@@ -87,10 +87,11 @@ object ConflictResolutionEngine {
     ): UserPreferencesBackup {
         val driveEpoch = parseIsoEpochMillisOrNull(drivePrefs.lastUpdatedIso)
         val localEpoch = parseIsoEpochMillisOrNull(localPrefs.lastUpdatedIso)
-        val isDriveNewer = if (driveEpoch != null && localEpoch != null) {
-            driveEpoch > localEpoch
-        } else {
-            drivePrefs.lastUpdatedIso.compareTo(localPrefs.lastUpdatedIso) > 0
+        val isDriveNewer = when {
+            driveEpoch != null && localEpoch != null -> driveEpoch > localEpoch
+            driveEpoch != null -> true
+            localEpoch != null -> false
+            else -> drivePrefs.lastUpdatedIso.compareTo(localPrefs.lastUpdatedIso) > 0
         }
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "Preferences compare: local=${localPrefs.lastUpdatedIso}, drive=${drivePrefs.lastUpdatedIso}, driveIsNewer=$isDriveNewer")

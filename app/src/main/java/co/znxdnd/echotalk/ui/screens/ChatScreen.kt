@@ -70,7 +70,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
+import co.znxdnd.echotalk.ui.theme.ThemeManager
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
+import co.znxdnd.echotalk.ui.theme.echoScaffoldContainerColor
 import co.znxdnd.echotalk.ui.theme.echoScreenBackground
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -441,13 +443,17 @@ fun ChatScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("chat_screen"),
+        containerColor = echoScaffoldContainerColor(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                tonalElevation = 2.dp
+                color = echoAdaptiveSurfaceColor(
+                    AuroraGlassTint.CYAN,
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                ),
+                tonalElevation = if (ThemeManager.colors.isGlassyAtmospheric) 0.dp else 2.dp
             ) {
                 Column(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
                     Row(

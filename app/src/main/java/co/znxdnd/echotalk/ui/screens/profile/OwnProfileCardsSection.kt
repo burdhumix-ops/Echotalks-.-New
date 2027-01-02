@@ -67,6 +67,7 @@ import co.znxdnd.echotalk.ui.theme.AuroraPulseTurquoise
 import co.znxdnd.echotalk.ui.theme.AuroraPulseViolet
 import co.znxdnd.echotalk.ui.theme.LiveThemePalettes
 import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.echoAdaptiveGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 
 @Composable
@@ -165,7 +166,8 @@ fun OwnProfileVerificationCard(
             .clip(RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.BLUE, MaterialTheme.colorScheme.surfaceContainerHigh),
-        tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
+        border = echoAdaptiveGlassBorder(AuroraGlassTint.BLUE),
+        tonalElevation = if (ThemeManager.colors.isGlassyAtmospheric) 0.dp else 2.dp
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -269,7 +271,8 @@ fun OwnProfileSavedMomentsCard(
             .clip(RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh),
-        tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
+        border = echoAdaptiveGlassBorder(AuroraGlassTint.CYAN),
+        tonalElevation = if (ThemeManager.colors.isGlassyAtmospheric) 0.dp else 2.dp
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -543,7 +546,8 @@ fun OwnProfilePersonaSwitcherCard(
             .clip(RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.PINK, MaterialTheme.colorScheme.surfaceContainerHigh),
-        tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
+        border = echoAdaptiveGlassBorder(AuroraGlassTint.PINK),
+        tonalElevation = if (ThemeManager.colors.isGlassyAtmospheric) 0.dp else 2.dp
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -602,7 +606,8 @@ fun OwnProfileTimeCapsulesCard(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = echoAdaptiveSurfaceColor(AuroraGlassTint.VIOLET, MaterialTheme.colorScheme.surfaceContainerLow),
+        border = echoAdaptiveGlassBorder(AuroraGlassTint.VIOLET),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenTimeCapsules)

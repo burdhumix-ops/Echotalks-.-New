@@ -90,17 +90,33 @@ fun Modifier.profileLayerBlur(blurDp: Dp): Modifier {
 /** Glass background surface for compact bar and sticky tab row (Sections 11.2 & 11.3). */
 @Composable
 fun Modifier.profileGlassBarBackground(collapseFraction: Float): Modifier {
+    val clamped = collapseFraction.coerceIn(0f, 1f)
+    val colors = co.znxdnd.echotalk.ui.theme.ThemeManager.colors
     val surface = MaterialTheme.colorScheme.surface
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        background(surface.copy(alpha = ProfileBlurSpecs.COMPACT_BAR_SURFACE_ALPHA * collapseFraction.coerceIn(0f, 1f)))
-    } else {
-        background(
-            Brush.verticalGradient(
-                listOf(
-                    surface.copy(alpha = 0.94f * collapseFraction.coerceIn(0f, 1f)),
-                    surface.copy(alpha = 0.80f * collapseFraction.coerceIn(0f, 1f))
+    return when {
+        colors.isLiveSmoke || colors.isMintGlowLive -> {
+            background(
+                Brush.verticalGradient(
+                    listOf(
+                        colors.surfaceTranslucent.copy(alpha = (0.72f * clamped).coerceIn(0f, 1f)),
+                        colors.surfaceTranslucent.copy(alpha = (0.56f * clamped).coerceIn(0f, 1f))
+                    )
                 )
             )
-        )
+        }
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            background(surface.copy(alpha = ProfileBlurSpecs.COMPACT_BAR_SURFACE_ALPHA * clamped))
+        }
+        else -> {
+            background(
+                Brush.verticalGradient(
+                    listOf(
+                        surface.copy(alpha = 0.94f * clamped),
+                        surface.copy(alpha = 0.80f * clamped)
+                    )
+                )
+            )
+        }
     }
 }
+

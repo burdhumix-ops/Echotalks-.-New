@@ -1098,7 +1098,7 @@ fun EditProfileDialog(
 }
 
 @Composable
-private fun IdentityFieldRow(
+fun IdentityFieldRow(
     title: String,
     subtitle: String?,
     actionLabel: String?,
@@ -1167,7 +1167,7 @@ private fun IdentityFieldRow(
 }
 
 @Composable
-private fun AgePickerDialog(
+fun AgePickerDialog(
     initialAge: Int,
     onSelectAge: (Int) -> Unit,
     onDismiss: () -> Unit
@@ -1242,7 +1242,7 @@ private fun AgePickerDialog(
 }
 
 @Composable
-private fun SearchableCountryPickerDialog(
+fun SearchableCountryPickerDialog(
     selectedCode: String,
     onSelectCountry: (CountryOption) -> Unit,
     onDismiss: () -> Unit

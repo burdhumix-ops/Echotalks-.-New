@@ -427,6 +427,9 @@ internal class RepoDmMessagingDelegate(
 
     fun retryFailedDM(recipientId: String, failedMsgId: String): Pair<Boolean, String?> {
         if (!core.guardWritable("Retrying messages")) return Pair(false, "Action disabled in preview mode")
+        if (core._settings.value.blockedUsers.contains(recipientId)) {
+            return Pair(false, "Cannot send message: this user is blocked. Unblock them to resume messaging.")
+        }
         val thread = core._dms.value[recipientId] ?: return Pair(false, "Conversation not found")
         val target = thread.find { it.id == failedMsgId } ?: return Pair(false, "Message not found")
         core._dms.update { currentMap ->
@@ -445,7 +448,7 @@ internal class RepoDmMessagingDelegate(
         if (!result.first) {
             core._dms.update { currentMap ->
                 val latestThread = currentMap[recipientId] ?: emptyList()
-                currentMap + (recipientId to (latestThread + target.copy(status = "failed")))
+                currentMap + (recipientId to RepoCore.sortMessagesChronologically(latestThread + target.copy(status = "failed")))
             }
         }
         return result
@@ -453,6 +456,12 @@ internal class RepoDmMessagingDelegate(
 
     suspend fun retryFailedDMWithUpload(context: Context, recipientId: String, failedMsgId: String): Pair<Boolean, String?> {
         if (!core.guardWritable("Retrying messages")) return Pair(false, "Action disabled in preview mode")
+        if (core._settings.value.blockedUsers.contains(recipientId)) {
+            return Pair(false, "Cannot send message: this user is blocked. Unblock them to resume messaging.")
+        }
+        if (core._chatUploadProgress.value.containsKey(failedMsgId)) {
+            return Pair(false, "Upload already in progress.")
+        }
         val thread = core._dms.value[recipientId] ?: return Pair(false, "Conversation not found")
         val target = thread.find { it.id == failedMsgId } ?: return Pair(false, "Message not found")
         val rawUrl = target.mediaUrl
@@ -482,6 +491,9 @@ internal class RepoDmMessagingDelegate(
             core._chatUploadProgress.update { it - failedMsgId }
         }
         uploadResult.exceptionOrNull()?.let { return Pair(false, it.message ?: "Upload failed. Tap Retry to try again.") }
+        if (core._settings.value.blockedUsers.contains(recipientId)) {
+            return Pair(false, "Cannot send message: this user is blocked. Unblock them to resume messaging.")
+        }
         core._dms.update { currentMap ->
             val latest = currentMap[recipientId] ?: emptyList()
             currentMap + (recipientId to latest.filter { it.id != failedMsgId })
@@ -498,7 +510,7 @@ internal class RepoDmMessagingDelegate(
         if (!result.first) {
             core._dms.update { currentMap ->
                 val latestThread = currentMap[recipientId] ?: emptyList()
-                currentMap + (recipientId to (latestThread + target.copy(status = "failed")))
+                currentMap + (recipientId to RepoCore.sortMessagesChronologically(latestThread + target.copy(status = "failed")))
             }
         }
         return result

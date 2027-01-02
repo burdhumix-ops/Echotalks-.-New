@@ -76,6 +76,7 @@ import co.znxdnd.echotalk.ui.components.rememberBoundedImageRequest
 import co.znxdnd.echotalk.ui.components.viewportFadeIn
 import co.znxdnd.echotalk.ui.theme.AuroraGlassTint
 import co.znxdnd.echotalk.ui.theme.ThemeManager
+import co.znxdnd.echotalk.ui.theme.echoAdaptiveGlassBorder
 import co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor
 import co.znxdnd.echotalk.utils.EchoHapticManager
 import co.znxdnd.echotalk.utils.EchoHaptics
@@ -224,12 +225,33 @@ fun OwnProfileMainCard(
             .clip(RoundedCornerShape(26.dp)),
         shape = RoundedCornerShape(26.dp),
         color = echoAdaptiveSurfaceColor(AuroraGlassTint.CYAN, MaterialTheme.colorScheme.surfaceContainerHigh),
-        tonalElevation = if (ThemeManager.colors.isAuroraPulse) 0.dp else 2.dp
+        border = echoAdaptiveGlassBorder(AuroraGlassTint.CYAN),
+        tonalElevation = if (ThemeManager.colors.isGlassyAtmospheric) 0.dp else 2.dp
     ) {
         Column(
             modifier = Modifier.padding(if (isShort) 12.dp else 18.dp),
             verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 14.dp)
         ) {
+            if (currentUser.bannerUrl.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                ) {
+                    AsyncImage(
+                        model = rememberBoundedImageRequest(
+                            data = currentUser.bannerUrl,
+                            width = 360.dp,
+                            height = 92.dp
+                        ),
+                        contentDescription = "Profile banner",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +340,12 @@ fun OwnProfileMainCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(
+                        echoAdaptiveSurfaceColor(
+                            AuroraGlassTint.BLUE,
+                            MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    )
                     .padding(12.dp)
             ) {
                 Row(
@@ -370,84 +397,63 @@ fun OwnProfileMainCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Button(
-                    onClick = onOpenEditProfileDialog,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_edit_suite_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Button(
+                        onClick = onOpenEditProfileDialog,
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_edit_suite_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("Edit Profile Suite (Photos, Banners, Audio)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit Profile Studio", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = {
-                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                        val shareText = "Join me on EchoTalks! Find me at ${currentUser.handle} (${currentUser.name})."
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "EchoTalks Invite")
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(sendIntent, "Share EchoTalks Profile"))
-                        }.onFailure {
-                            clipboardManager.setText(AnnotatedString(shareText))
-                            Toast.makeText(context, "Invite copied to clipboard", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_share_button"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.profile_share_invite),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                OutlinedButton(
-                    onClick = {
-                        EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
-                        onOpenSetupPreferences()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("profile_setup_preferences_button"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.profile_setup_preferences),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    OutlinedButton(
+                        onClick = {
+                            EchoHaptics.tick(view, EchoHapticManager.getInstance(view.context).isVibrationEnabled)
+                            val shareText = "Join me on EchoTalks! Find me at ${currentUser.handle} (${currentUser.name})."
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "EchoTalks Invite")
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(sendIntent, "Share EchoTalks Profile"))
+                            }.onFailure {
+                                clipboardManager.setText(AnnotatedString(shareText))
+                                Toast.makeText(context, "Invite copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_share_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.profile_share_invite),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
     }
 }
+

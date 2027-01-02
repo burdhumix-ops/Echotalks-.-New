@@ -189,10 +189,13 @@ fun MinimalAdaptiveChatPill(
     val inkSecondary = if (isAuroraPulse) AuroraPulseInkSecondary else MaterialTheme.colorScheme.onSurfaceVariant
     val accentColor = if (isAuroraPulse) AuroraPulseElectricBlue else MaterialTheme.colorScheme.primary
 
+    val isLiveGlass = ThemeManager.colors.isLiveSmoke || ThemeManager.colors.isMintGlowLive
     val pillBorderColor by animateColorAsState(
         targetValue = when {
             isAuroraPulse && isFocused -> AuroraPulseCyan.copy(alpha = 0.85f)
             isAuroraPulse -> Color.White.copy(alpha = 0.72f)
+            isLiveGlass && isFocused -> ThemeManager.colors.primaryAccent.copy(alpha = 0.72f)
+            isLiveGlass -> Color.White.copy(alpha = 0.24f)
             isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
         },
@@ -203,6 +206,10 @@ fun MinimalAdaptiveChatPill(
     val pillBgColor by animateColorAsState(
         targetValue = when {
             isAuroraPulse -> auroraGlassColor(if (isFocused) AuroraGlassTint.BLUE else AuroraGlassTint.CYAN)
+            isLiveGlass -> co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor(
+                if (isFocused) AuroraGlassTint.BLUE else AuroraGlassTint.CYAN,
+                MaterialTheme.colorScheme.surfaceVariant
+            )
             isFocused -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.74f)
             else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f)
         },

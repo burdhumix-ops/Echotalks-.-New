@@ -197,8 +197,11 @@ internal fun DmInboxPane(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        MaterialTheme.colorScheme.surface.copy(
-                            alpha = co.znxdnd.echotalk.ui.screens.profile.ProfileBlurSpecs.COMPACT_BAR_SURFACE_ALPHA
+                        echoAdaptiveSurfaceColor(
+                            AuroraGlassTint.DIALOG,
+                            MaterialTheme.colorScheme.surface.copy(
+                                alpha = co.znxdnd.echotalk.ui.screens.profile.ProfileBlurSpecs.COMPACT_BAR_SURFACE_ALPHA
+                            )
                         )
                     )
                     .padding(horizontal = 14.dp, vertical = 2.dp)

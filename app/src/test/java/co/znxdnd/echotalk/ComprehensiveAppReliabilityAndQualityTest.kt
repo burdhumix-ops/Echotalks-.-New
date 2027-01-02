@@ -79,6 +79,7 @@ class ComprehensiveAppReliabilityAndQualityTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        EchoTalkRepository.getInstance().resetForTesting()
         EmojiDrawerPreferences.resetForTesting()
     }
 
@@ -86,6 +87,8 @@ class ComprehensiveAppReliabilityAndQualityTest {
     fun tearDown() = runBlocking {
         RealtimeHub.resetForTests()
         EmojiDrawerPreferences.resetForTesting()
+        EchoTalkRepository.getInstance().resetForTesting()
+        RobolectricTestCleanup.repairComposeSnapshotPipeline()
     }
 
     @Test
@@ -186,29 +189,114 @@ class ComprehensiveAppReliabilityAndQualityTest {
         repo.activateAuthenticatedSession(me.id, me)
         repo.setUsersForTesting(listOf(me, partner))
 
-        val failedDm = repo.recordFailedDM(
-            recipientId = partner.id,
-            text = "Photo",
-            mediaUrl = "/nonexistent/path/missing_photo.jpg"
+        val olderFailedDm = ChatMessage(
+            id = "failed-older-1",
+            sender = me.name,
+            text = "Missing photo",
+            status = "failed",
+            mediaUrl = "/nonexistent/path/missing_photo.jpg",
+            timestampMillis = 10_000L
         )
-        // Simulate failure when partner is blocked during retry
+        val newerSentDm = ChatMessage(
+            id = "sent-newer-2",
+            sender = partner.name,
+            text = "Later reply",
+            status = "seen",
+            timestampMillis = 20_000L
+        )
+        repo.setDMsDirect(mapOf(partner.id to listOf(olderFailedDm, newerSentDm)))
+
+        // 1. Blocked recipient fails fast and NEVER enters upload progress map
         repo.blockUser(partner.id)
-        val (blockedOk, blockedErr) = repo.retryFailedDMWithUpload(context, partner.id, failedDm.id)
+        val (blockedOk, blockedErr) = repo.retryFailedDMWithUpload(context, partner.id, olderFailedDm.id)
         assertFalse(blockedOk)
-        assertNotNull(blockedErr)
+        assertTrue("Expected blocked error message, got: $blockedErr", blockedErr?.contains("blocked", ignoreCase = true) == true)
         assertFalse(
-            "Upload progress must be cleared on failure so spinner never hangs",
-            repo.chatUploadProgress.value.containsKey(failedDm.id)
+            "Upload progress must never start or linger for blocked recipients",
+            repo.chatUploadProgress.value.containsKey(olderFailedDm.id)
+        )
+        assertTrue(
+            "Failed DM must remain in thread after blocked fast-fail",
+            repo.dms.value[partner.id]?.any { it.id == olderFailedDm.id && it.status == "failed" } == true
         )
 
-        // Unblock and retry cleanly: progress remains empty afterward
+        // 2. Unknown message ID returns clean failure without corrupting thread or progress
+        val (missingOk, missingErr) = repo.retryFailedDMWithUpload(context, partner.id, "does-not-exist")
+        assertFalse(missingOk)
+        assertNotNull(missingErr)
+        assertTrue(repo.chatUploadProgress.value.isEmpty())
+
+        // 3. Unblocked non-friend at 3-message limit fails on retry, clears progress, preserves chronological order
         repo.unblockUser(partner.id)
-        val (retryOk, _) = repo.retryFailedDMWithUpload(context, partner.id, failedDm.id)
-        assertTrue(retryOk)
-        assertTrue(
-            "Upload progress map should be completely clean after retry completes",
-            repo.chatUploadProgress.value.isEmpty()
+        val stranger = User(id = "stranger-rel", name = "Riley", handle = "@riley", age = 24, gender = "Other", bio = "", online = true, isFriend = false)
+        repo.setUsersForTesting(listOf(me, partner, stranger))
+        val olderFailedStranger = ChatMessage(
+            id = "failed-stranger-1",
+            sender = me.name,
+            text = "First pending photo",
+            status = "failed",
+            mediaUrl = "/nonexistent/path/missing_photo.jpg",
+            timestampMillis = 10_000L
         )
+        val sent2 = ChatMessage(id = "s-2", sender = me.name, text = "msg 2", status = "sent", timestampMillis = 20_000L)
+        val sent3 = ChatMessage(id = "s-3", sender = me.name, text = "msg 3", status = "sent", timestampMillis = 30_000L)
+        val sent4 = ChatMessage(id = "s-4", sender = me.name, text = "msg 4", status = "sent", timestampMillis = 40_000L)
+        repo.setDMsDirect(mapOf(stranger.id to listOf(olderFailedStranger, sent2, sent3, sent4)))
+        val (limitOk, limitErr) = repo.retryFailedDMWithUpload(context, stranger.id, olderFailedStranger.id)
+        assertFalse("Retry exceeding 3-message non-friend cap must fail cleanly", limitOk)
+        assertFalse("Failure message must be non-blank", limitErr.isNullOrBlank())
+        assertTrue("Upload progress must be cleared on failure", repo.chatUploadProgress.value.isEmpty())
+        val orderedAfterFail = repo.dms.value[stranger.id].orEmpty()
+        assertEquals(
+            "Failed older DM must remain chronologically ordered before newer messages",
+            listOf(olderFailedStranger.id, sent2.id, sent3.id, sent4.id),
+            orderedAfterFail.map { it.id }
+        )
+
+        // 4. Unblocked remote HTTPS / text retry path succeeds cleanly and clears progress
+        val failedRemoteDm = ChatMessage(
+            id = "failed-remote-3",
+            sender = me.name,
+            text = "Retry remote photo",
+            status = "failed",
+            mediaUrl = "https://example.com/already_uploaded.jpg",
+            timestampMillis = 25_000L
+        )
+        repo.setDMsDirect(mapOf(partner.id to listOf(newerSentDm, failedRemoteDm)))
+        val (remoteRetryOk, remoteRetryErr) = repo.retryFailedDMWithUpload(context, partner.id, failedRemoteDm.id)
+        assertTrue("HTTPS media retry should succeed cleanly, err=$remoteRetryErr", remoteRetryOk)
+        assertTrue("Upload progress map must be empty after retry completes", repo.chatUploadProgress.value.isEmpty())
+        val afterRemoteRetry = repo.dms.value[partner.id].orEmpty()
+        assertFalse("Retried failed DM ID should be replaced by sent DM", afterRemoteRetry.any { it.id == failedRemoteDm.id })
+        assertTrue("Sent DM text must appear in thread", afterRemoteRetry.any { it.text == "Retry remote photo" && it.status != "failed" })
+
+        // 5. Blocked recipient on direct retryFailedDM also fails fast without dropping failed DM
+        val textFailedDm = ChatMessage(
+            id = "failed-text-4",
+            sender = me.name,
+            text = "Blocked retry text",
+            status = "failed",
+            timestampMillis = 30_000L
+        )
+        repo.setDMsDirect(mapOf(partner.id to listOf(newerSentDm, textFailedDm)))
+        repo.blockUser(partner.id)
+        val (blockedDirectOk, blockedDirectErr) = repo.retryFailedDM(partner.id, textFailedDm.id)
+        assertFalse(blockedDirectOk)
+        assertTrue(blockedDirectErr?.contains("blocked", ignoreCase = true) == true)
+        assertTrue(repo.dms.value[partner.id]?.any { it.id == textFailedDm.id && it.status == "failed" } == true)
+
+        // 6. Local offline-fixture retry of local media path succeeds cleanly and clears progress
+        repo.unblockUser(partner.id)
+        val localFixtureFailed = repo.recordFailedDM(
+            recipientId = partner.id,
+            text = "Local retry photo",
+            mediaUrl = "/local/fixture/photo.jpg"
+        )
+        repo.isLocalFixtureTestSession = true
+        val (localRetryOk, localRetryErr) = repo.retryFailedDMWithUpload(context, partner.id, localFixtureFailed.id)
+        assertTrue("Local fixture retry should succeed cleanly, err=$localRetryErr", localRetryOk)
+        assertTrue(repo.chatUploadProgress.value.isEmpty())
+        assertFalse(repo.dms.value[partner.id].orEmpty().any { it.id == localFixtureFailed.id })
     }
 
     @Test
@@ -273,13 +361,116 @@ class ComprehensiveAppReliabilityAndQualityTest {
             pool.shutdownNow()
         }
 
-        // 5. Backoff bounds & reconnect debounce invariants
-        val minBackoff = OfflineQueuePolicy.computeJitteredBackoffDelayMs(0, randomUnit = 0.0)
-        val maxBackoff = OfflineQueuePolicy.computeJitteredBackoffDelayMs(10, randomUnit = 1.0)
-        assertTrue(minBackoff >= OfflineQueuePolicy.BASE_BACKOFF_MS)
-        assertTrue(maxBackoff <= OfflineQueuePolicy.MAX_BACKOFF_MS)
+        // 5. Backoff bounds & reconnect debounce invariants across extreme retry counts
+        listOf(-5, -1, 0, 1, 2, 5, 10, 50, Int.MAX_VALUE).forEach { retryCount ->
+            listOf(0.0, 0.25, 0.5, 0.75, 1.0).forEach { unit ->
+                val delayMs = OfflineQueuePolicy.computeJitteredBackoffDelayMs(
+                    retryCount = retryCount,
+                    jitterFraction = 0.2f,
+                    randomUnit = unit
+                )
+                assertTrue(
+                    "Backoff out of bounds for retryCount=$retryCount unit=$unit: $delayMs",
+                    delayMs in OfflineQueuePolicy.BASE_BACKOFF_MS..OfflineQueuePolicy.MAX_BACKOFF_MS
+                )
+            }
+        }
+        assertTrue(
+            "Clock rollback should allow reconnect flush",
+            OfflineQueuePolicy.shouldTriggerReconnectFlush(nowMs = 1_000L, lastFlushTriggerMs = 5_000L)
+        )
+        assertTrue(
+            "First flush with last=0 should always trigger",
+            OfflineQueuePolicy.shouldTriggerReconnectFlush(nowMs = 500L, lastFlushTriggerMs = 0L)
+        )
         assertFalse(OfflineQueuePolicy.shouldTriggerReconnectFlush(nowMs = 2_000L, lastFlushTriggerMs = 1_500L))
         assertTrue(OfflineQueuePolicy.shouldTriggerReconnectFlush(nowMs = 3_100L, lastFlushTriggerMs = 1_500L))
+
+        // 6. Heavy multi-threaded RealtimeHub acquire/release race across multiple topics
+        RealtimeHub.resetForTests()
+        val topicStarts = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+        val topicJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+        val topics = listOf("room:a", "room:b", "room:c", "dm:1")
+        val racePool = Executors.newFixedThreadPool(8)
+        try {
+            val acquires = (0 until 80).map { i ->
+                val topic = topics[i % topics.size]
+                Callable {
+                    runBlocking {
+                        RealtimeHub.acquire(topic) {
+                            topicStarts.computeIfAbsent(topic) { AtomicInteger(0) }.incrementAndGet()
+                            Job().also { topicJobs[topic] = it }
+                        }
+                    }
+                }
+            }
+            racePool.invokeAll(acquires).forEach { it.get() }
+            assertEquals("All 4 topics must be active", topics.size, RealtimeHub.activeTopicsCount())
+            topics.forEach { topic ->
+                assertEquals("Topic $topic must start exactly once under contention", 1, topicStarts[topic]?.get())
+                assertTrue("Topic $topic job must remain active", topicJobs[topic]?.isActive == true)
+            }
+
+            // Release 19 of 20 subscribers per topic -> all jobs must stay active
+            val partialReleases = (0 until 76).map { i ->
+                val topic = topics[i % topics.size]
+                Callable { runBlocking { RealtimeHub.release(topic) } }
+            }
+            racePool.invokeAll(partialReleases).forEach { it.get() }
+            assertEquals("Topics must stay alive while 1 ref remains", topics.size, RealtimeHub.activeTopicsCount())
+            topics.forEach { topic ->
+                assertTrue("Topic $topic job must still be active", topicJobs[topic]?.isActive == true)
+            }
+
+            // Release final subscriber per topic -> all jobs cancelled and count drops to 0
+            val finalReleases = topics.map { topic ->
+                Callable { runBlocking { RealtimeHub.release(topic) } }
+            }
+            racePool.invokeAll(finalReleases).forEach { it.get() }
+            assertEquals(0, RealtimeHub.activeTopicsCount())
+            topics.forEach { topic ->
+                assertTrue("Topic $topic job must be cancelled after final release", topicJobs[topic]?.isCancelled == true)
+            }
+        } finally {
+            racePool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun conflictResolutionHandlesMalformedIsoNegativeOffsetsAndClockSkew() {
+        val localValid = UserPreferencesBackup(
+            themeId = "ember_smoke",
+            lastUpdatedIso = "2027-01-01T10:00:00-05:00" // 15:00Z
+        )
+        val driveMalformed = UserPreferencesBackup(
+            themeId = "black",
+            lastUpdatedIso = "not-a-valid-iso-timestamp"
+        )
+        assertEquals(
+            "Valid local ISO must beat malformed Drive ISO",
+            "ember_smoke",
+            ConflictResolutionEngine.resolvePreferencesConflict(localValid, driveMalformed).themeId
+        )
+
+        val driveBlank = UserPreferencesBackup(
+            themeId = "ocean_haze",
+            lastUpdatedIso = ""
+        )
+        assertEquals(
+            "Valid local ISO must beat blank Drive ISO",
+            "ember_smoke",
+            ConflictResolutionEngine.resolvePreferencesConflict(localValid, driveBlank).themeId
+        )
+
+        val driveEarlierUtc = UserPreferencesBackup(
+            themeId = "violet_dusk",
+            lastUpdatedIso = "2027-01-01T14:59:59.999Z" // 1ms older than 10:00:00-05:00 (15:00:00.000Z)
+        )
+        assertEquals(
+            "Negative offset equivalent to 15:00Z must beat 14:59:59.999Z",
+            "ember_smoke",
+            ConflictResolutionEngine.resolvePreferencesConflict(localValid, driveEarlierUtc).themeId
+        )
     }
 
     @Test

@@ -158,7 +158,13 @@ fun QuestionCardsSection(
                 val hasAnswer = !answerItem?.answer.isNullOrBlank()
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor(
+                        co.znxdnd.echotalk.ui.theme.AuroraGlassTint.BLUE,
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    border = co.znxdnd.echotalk.ui.theme.echoAdaptiveGlassBorder(
+                        co.znxdnd.echotalk.ui.theme.AuroraGlassTint.BLUE
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
@@ -287,7 +293,10 @@ private fun QuestionAnswerEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = co.znxdnd.echotalk.ui.theme.echoAdaptiveSurfaceColor(
+            co.znxdnd.echotalk.ui.theme.AuroraGlassTint.DIALOG,
+            MaterialTheme.colorScheme.surface
+        )
     ) {
         Column(
             modifier = Modifier
